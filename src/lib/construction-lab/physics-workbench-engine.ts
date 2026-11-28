@@ -140,8 +140,16 @@ export interface RefractionResult {
   incidentAngleDeg: number;
   n1: number;
   n2: number;
+  /** Full-precision refracted angle (deg) or null under TIR */
+  exactRefractedAngleDeg: number | null;
+  /** Display-rounded refracted angle (deg) or null under TIR */
   refractedAngleDeg: number | null;
   reflectedAngleDeg: number;
+  /** False when n1 === n2 (optically uniform boundary: no reflection under simplified ray model) */
+  showReflectedRay: boolean;
+  /** Full-precision critical angle (deg) when n1 > n2, else null */
+  exactCriticalAngleDeg: number | null;
+  /** Display-rounded critical angle (deg) when n1 > n2, else null */
   criticalAngleDeg: number | null;
   isTotalInternalReflection: boolean;
   isAtCriticalAngle: boolean;
@@ -151,6 +159,8 @@ export interface RefractionResult {
   summary: string;
 }
 
+const CRITICAL_SIN_EPS = 1e-9;
+
 export function computeRefraction(input: RefractionInput): RefractionResult {
   const errBase = (msg: string): RefractionResult => ({
     ok: false,
@@ -158,8 +168,11 @@ export function computeRefraction(input: RefractionInput): RefractionResult {
     incidentAngleDeg: 0,
     n1: 1,
     n2: 1,
+    exactRefractedAngleDeg: null,
     refractedAngleDeg: null,
     reflectedAngleDeg: 0,
+    showReflectedRay: false,
+    exactCriticalAngleDeg: null,
     criticalAngleDeg: null,
     isTotalInternalReflection: false,
     isAtCriticalAngle: false,
@@ -179,106 +192,126 @@ export function computeRefraction(input: RefractionInput): RefractionResult {
     return errBase(`Refractive indices n₁ and n₂ must be between ${PHYSICS_LIMITS.minRefractiveIndex} and ${PHYSICS_LIMITS.maxRefractiveIndex}.`);
   }
 
-  const thetaI = roundTo(input.incidentAngleDeg, 2);
-  const n1 = roundTo(input.n1, 3);
-  const n2 = roundTo(input.n2, 3);
-  const criticalAngleDeg = n1 > n2 ? roundTo(Math.asin(n2 / n1) * RAD_TO_DEG, 2) : null;
-  const isNormal = Math.abs(thetaI) < 1e-6;
-  const isEqual = Math.abs(n1 - n2) < 1e-6;
+  // Full IEEE-754 precision internally; round ONLY display values!
+  const thetaIExact = input.incidentAngleDeg;
+  const n1Exact = input.n1;
+  const n2Exact = input.n2;
+  const thetaIDisp = roundTo(thetaIExact, 2);
+  const n1Disp = roundTo(n1Exact, 3);
+  const n2Disp = roundTo(n2Exact, 3);
+
+  const exactCriticalAngleDeg = n1Exact > n2Exact ? Math.asin(n2Exact / n1Exact) * RAD_TO_DEG : null;
+  const criticalAngleDeg = exactCriticalAngleDeg !== null ? roundTo(exactCriticalAngleDeg, 2) : null;
+  const isNormal = Math.abs(thetaIExact) < 1e-9;
+  const isEqual = Math.abs(n1Exact - n2Exact) < 1e-9;
+
+  if (isEqual) {
+    return {
+      ok: true,
+      incidentAngleDeg: thetaIDisp,
+      n1: n1Disp,
+      n2: n2Disp,
+      exactRefractedAngleDeg: thetaIExact,
+      refractedAngleDeg: thetaIDisp,
+      reflectedAngleDeg: thetaIDisp,
+      showReflectedRay: false,
+      exactCriticalAngleDeg: null,
+      criticalAngleDeg: null,
+      isTotalInternalReflection: false,
+      isAtCriticalAngle: false,
+      isNormalIncidence: isNormal,
+      isEqualIndex: true,
+      bendDirection: 'undeviated',
+      summary: `Equal refractive indices (n₁ = n₂ = ${n1Disp}): optically uniform medium — ray passes straight through at θᵣ = ${thetaIDisp}° with no reflection, refraction, or TIR.`,
+    };
+  }
 
   if (isNormal) {
     return {
       ok: true,
       incidentAngleDeg: 0,
-      n1,
-      n2,
+      n1: n1Disp,
+      n2: n2Disp,
+      exactRefractedAngleDeg: 0,
       refractedAngleDeg: 0,
       reflectedAngleDeg: 0,
+      showReflectedRay: true,
+      exactCriticalAngleDeg,
       criticalAngleDeg,
       isTotalInternalReflection: false,
       isAtCriticalAngle: false,
       isNormalIncidence: true,
-      isEqualIndex: isEqual,
+      isEqualIndex: false,
       bendDirection: 'undeviated',
-      summary: isEqual
-        ? `Normal incidence with equal refractive indices (n₁ = n₂ = ${n1}): ray continues straight with no change in speed or direction.`
-        : `Normal incidence (θᵢ = 0°): ray enters straight along the normal (θᵣ = 0°) without bending, although wave speed and wavelength change between n₁ = ${n1} and n₂ = ${n2}.`,
+      summary: `Normal incidence (θᵢ = 0°): ray enters straight along the normal (θᵣ = 0°) without bending, although wave speed and wavelength change between n₁ = ${n1Disp} and n₂ = ${n2Disp}.`,
     };
   }
 
-  if (isEqual) {
+  const sinThetaR = (n1Exact / n2Exact) * Math.sin(thetaIExact * DEG_TO_RAD);
+
+  // Exact critical-angle boundary (machine epsilon, NOT a broad 0.05° band!)
+  if (exactCriticalAngleDeg !== null && Math.abs(sinThetaR - 1.0) <= CRITICAL_SIN_EPS) {
     return {
       ok: true,
-      incidentAngleDeg: thetaI,
-      n1,
-      n2,
-      refractedAngleDeg: thetaI,
-      reflectedAngleDeg: thetaI,
-      criticalAngleDeg: null,
-      isTotalInternalReflection: false,
-      isAtCriticalAngle: false,
-      isNormalIncidence: false,
-      isEqualIndex: true,
-      bendDirection: 'undeviated',
-      summary: `Equal refractive indices (n₁ = n₂ = ${n1}): optically uniform boundary — ray passes straight through at θᵣ = ${thetaI}° with no refraction or TIR.`,
-    };
-  }
-
-  const sinThetaR = (n1 / n2) * Math.sin(thetaI * DEG_TO_RAD);
-
-  // Critical angle boundary check (within 0.05° of exact critical angle)
-  if (criticalAngleDeg !== null && Math.abs(thetaI - criticalAngleDeg) <= 0.05) {
-    return {
-      ok: true,
-      incidentAngleDeg: thetaI,
-      n1,
-      n2,
+      incidentAngleDeg: thetaIDisp,
+      n1: n1Disp,
+      n2: n2Disp,
+      exactRefractedAngleDeg: 90,
       refractedAngleDeg: 90,
-      reflectedAngleDeg: thetaI,
+      reflectedAngleDeg: thetaIDisp,
+      showReflectedRay: true,
+      exactCriticalAngleDeg,
       criticalAngleDeg,
       isTotalInternalReflection: false,
       isAtCriticalAngle: true,
       isNormalIncidence: false,
       isEqualIndex: false,
       bendDirection: 'grazing-critical',
-      summary: `At the critical angle (θᵢ ≈ θc = ${criticalAngleDeg}°): the refracted ray grazes along the boundary at θᵣ = 90° alongside partial internal reflection.`,
+      summary: `Exact critical angle (θᵢ = θc = ${criticalAngleDeg}°): the refracted ray grazes along the boundary at θᵣ = 90° alongside partial internal reflection.`,
     };
   }
 
-  if (sinThetaR > 1.0) {
+  if (sinThetaR > 1.0 + CRITICAL_SIN_EPS) {
     return {
       ok: true,
-      incidentAngleDeg: thetaI,
-      n1,
-      n2,
+      incidentAngleDeg: thetaIDisp,
+      n1: n1Disp,
+      n2: n2Disp,
+      exactRefractedAngleDeg: null,
       refractedAngleDeg: null,
-      reflectedAngleDeg: thetaI,
+      reflectedAngleDeg: thetaIDisp,
+      showReflectedRay: true,
+      exactCriticalAngleDeg,
       criticalAngleDeg,
       isTotalInternalReflection: true,
       isAtCriticalAngle: false,
       isNormalIncidence: false,
       isEqualIndex: false,
       bendDirection: 'total-internal-reflection',
-      summary: `Total Internal Reflection (TIR): θᵢ = ${thetaI}° exceeds critical angle θc = ${criticalAngleDeg}° (n₁ = ${n1} > n₂ = ${n2}). No refracted ray exits; 100% reflects at θ = ${thetaI}°.`,
+      summary: `Total Internal Reflection (TIR): θᵢ = ${thetaIDisp}° exceeds critical angle θc = ${criticalAngleDeg}° (n₁ = ${n1Disp} > n₂ = ${n2Disp}). No refracted ray exits; 100% reflects at θ = ${thetaIDisp}°.`,
     };
   }
 
-  const thetaR = roundTo(Math.asin(Math.min(1, Math.max(-1, sinThetaR))) * RAD_TO_DEG, 2);
-  const bendDirection = n2 > n1 ? 'towards-normal' : 'away-from-normal';
+  const exactThetaR = Math.asin(Math.min(1, Math.max(-1, sinThetaR))) * RAD_TO_DEG;
+  const thetaRDisp = roundTo(exactThetaR, 2);
+  const bendDirection = n2Exact > n1Exact ? 'towards-normal' : 'away-from-normal';
   return {
     ok: true,
-    incidentAngleDeg: thetaI,
-    n1,
-    n2,
-    refractedAngleDeg: thetaR,
-    reflectedAngleDeg: thetaI,
+    incidentAngleDeg: thetaIDisp,
+    n1: n1Disp,
+    n2: n2Disp,
+    exactRefractedAngleDeg: exactThetaR,
+    refractedAngleDeg: thetaRDisp,
+    reflectedAngleDeg: thetaIDisp,
+    showReflectedRay: true,
+    exactCriticalAngleDeg,
     criticalAngleDeg,
     isTotalInternalReflection: false,
     isAtCriticalAngle: false,
     isNormalIncidence: false,
     isEqualIndex: false,
     bendDirection,
-    summary: `Snell's law: n₁ sin(${thetaI}°) = n₂ sin(${thetaR}°) → ray bends ${bendDirection === 'towards-normal' ? 'towards' : 'away from'} the normal (θᵣ = ${thetaR}°${criticalAngleDeg !== null ? `; critical angle θc = ${criticalAngleDeg}°` : '; no critical angle because n₁ < n₂'}).`,
+    summary: `Snell's law: n₁ sin(${thetaIDisp}°) = n₂ sin(${thetaRDisp}°) → ray bends ${bendDirection === 'towards-normal' ? 'towards' : 'away from'} the normal (θᵣ = ${thetaRDisp}°${criticalAngleDeg !== null ? `; critical angle θc = ${criticalAngleDeg}°` : '; no critical angle because n₁ < n₂'}).`,
   };
 }
 
@@ -306,10 +339,14 @@ export interface OpticalImageResult {
   objectDistanceCm: number;
   objectHeightCm: number;
   imageAtInfinity: boolean;
-  /** Signed image distance v in cm (real-is-positive: v > 0 real, v < 0 virtual, null at infinity) */
+  /** Full-precision signed image distance v in cm (null at infinity) */
+  exactImageDistanceCm: number | null;
+  /** Display-rounded signed image distance v in cm (real-is-positive: v > 0 real, v < 0 virtual, null at infinity) */
   imageDistanceCm: number | null;
   /** Signed linear magnification m = -v/u (m < 0 inverted, m > 0 upright, null at infinity) */
   magnification: number | null;
+  /** Full-precision signed image height h_i in cm (null at infinity) */
+  exactImageHeightCm: number | null;
   imageHeightCm: number | null;
   imageNature: 'real' | 'virtual' | 'at-infinity';
   orientation: 'inverted' | 'upright' | 'undefined';
@@ -326,8 +363,10 @@ export function computeOpticalImage(input: OpticalImageInput): OpticalImageResul
     objectDistanceCm: 0,
     objectHeightCm: 0,
     imageAtInfinity: false,
+    exactImageDistanceCm: null,
     imageDistanceCm: null,
     magnification: null,
+    exactImageHeightCm: null,
     imageHeightCm: null,
     imageNature: 'at-infinity',
     orientation: 'undefined',
@@ -367,8 +406,10 @@ export function computeOpticalImage(input: OpticalImageInput): OpticalImageResul
       objectDistanceCm: roundTo(u, 2),
       objectHeightCm: roundTo(ho, 2),
       imageAtInfinity: true,
+      exactImageDistanceCm: null,
       imageDistanceCm: null,
       magnification: null,
+      exactImageHeightCm: null,
       imageHeightCm: null,
       imageNature: 'at-infinity',
       orientation: 'undefined',
@@ -398,8 +439,10 @@ export function computeOpticalImage(input: OpticalImageInput): OpticalImageResul
     objectDistanceCm: roundTo(u, 2),
     objectHeightCm: roundTo(ho, 2),
     imageAtInfinity: false,
+    exactImageDistanceCm: vRaw,
     imageDistanceCm: v,
     magnification: m,
+    exactImageHeightCm: hiRaw,
     imageHeightCm: hi,
     imageNature,
     orientation,
@@ -439,6 +482,7 @@ export interface ForceMomentBreakdown {
 export interface MomentsResult {
   ok: boolean;
   error?: string;
+  beamAssumption: 'weightless-light-beam';
   pivotPositionM: number;
   breakdown: ForceMomentBreakdown[];
   totalClockwiseNm: number;
@@ -450,6 +494,8 @@ export interface MomentsResult {
   netExternalVerticalForceN: number;
   /** Upward (+) or downward (-) reaction force the pivot must supply so sum(Fy) = 0 */
   requiredPivotReactionN: number;
+  /** Clarifies whether a simple resting knife-edge pivot suffices (upward/zero) or a clamped/pinned pivot is needed (downward) */
+  supportReactionType: 'upward' | 'downward-requires-clamped-pivot' | 'zero';
   summary: string;
 }
 
@@ -457,6 +503,7 @@ export function computeMomentsEquilibrium(input: MomentsInput): MomentsResult {
   const errBase = (msg: string): MomentsResult => ({
     ok: false,
     error: msg,
+    beamAssumption: 'weightless-light-beam',
     pivotPositionM: 0,
     breakdown: [],
     totalClockwiseNm: 0,
@@ -465,6 +512,7 @@ export function computeMomentsEquilibrium(input: MomentsInput): MomentsResult {
     isRotationalEquilibrium: false,
     netExternalVerticalForceN: 0,
     requiredPivotReactionN: 0,
+    supportReactionType: 'zero',
     summary: msg,
   });
 
@@ -478,9 +526,17 @@ export function computeMomentsEquilibrium(input: MomentsInput): MomentsResult {
   let totalCW = 0;
   let totalACW = 0;
   let netFy = 0;
+  const seenIds = new Set<string>();
   const breakdown: ForceMomentBreakdown[] = [];
 
   for (const f of input.forces) {
+    if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !f.id.trim() || typeof f.label !== 'string' || !f.label.trim()) {
+      return errBase('Each force must be a valid object with non-empty id and label.');
+    }
+    if (seenIds.has(f.id)) {
+      return errBase(`Duplicate force id "${f.id}".`);
+    }
+    seenIds.add(f.id);
     if (!isFiniteInRange(f.forceN, 0, PHYSICS_LIMITS.maxForceN)) {
       return errBase(`Force "${f.label}" magnitude must be between 0 N and ${PHYSICS_LIMITS.maxForceN} N.`);
     }
@@ -491,7 +547,6 @@ export function computeMomentsEquilibrium(input: MomentsInput): MomentsResult {
       return errBase(`Force "${f.label}" direction must be "down" or "up".`);
     }
     const d = f.positionM - input.pivotPositionM;
-    // Clockwise positive: downward force to right (d > 0) OR upward force to left (d < 0)
     const signedTorqueCW = f.direction === 'down' ? f.forceN * d : -f.forceN * d;
     const mag = roundTo(Math.abs(signedTorqueCW), 2);
     let sense: 'clockwise' | 'anticlockwise' | 'zero' = 'zero';
@@ -518,9 +573,23 @@ export function computeMomentsEquilibrium(input: MomentsInput): MomentsResult {
   const netM = roundTo(totalCW - totalACW, 2);
   const isRotEq = Math.abs(totalCW - totalACW) <= tol;
   const reqReaction = roundTo(-netFy, 2);
+  const supportReactionType: MomentsResult['supportReactionType'] =
+    Math.abs(reqReaction) < 1e-6
+      ? 'zero'
+      : reqReaction > 0
+        ? 'upward'
+        : 'downward-requires-clamped-pivot';
+
+  const reactionClause =
+    supportReactionType === 'zero'
+      ? 'External vertical forces already sum to 0 N (0 N pivot reaction needed).'
+      : supportReactionType === 'upward'
+        ? `For complete static equilibrium (ΣF = 0), the pivot must supply an upward normal reaction of +${reqReaction} N (light/weightless beam assumed).`
+        : `For complete static equilibrium (ΣF = 0), the pivot would need a downward reaction of ${reqReaction} N — this requires a clamped/pinned pivot (a simple resting knife-edge support cannot pull downward and would lift off).`;
 
   return {
     ok: true,
+    beamAssumption: 'weightless-light-beam',
     pivotPositionM: roundTo(input.pivotPositionM, 2),
     breakdown,
     totalClockwiseNm: cwR,
@@ -529,9 +598,10 @@ export function computeMomentsEquilibrium(input: MomentsInput): MomentsResult {
     isRotationalEquilibrium: isRotEq,
     netExternalVerticalForceN: roundTo(netFy, 2),
     requiredPivotReactionN: reqReaction,
+    supportReactionType,
     summary: isRotEq
-      ? `Rotational equilibrium reached: Clockwise (${cwR} N·m) = Anticlockwise (${acwR} N·m). For complete static equilibrium, the pivot must also supply a vertical reaction of ${reqReaction >= 0 ? `+${reqReaction}` : reqReaction} N (${reqReaction >= 0 ? 'upward' : 'downward'}) so net force is zero.`
-      : `Not in rotational equilibrium: Clockwise = ${cwR} N·m vs Anticlockwise = ${acwR} N·m (net moment ${Math.abs(netM)} N·m ${netM > 0 ? 'clockwise' : 'anticlockwise'}).`,
+      ? `Rotational equilibrium reached: Clockwise (${cwR} N·m) = Anticlockwise (${acwR} N·m). ${reactionClause}`
+      : `Not in rotational equilibrium: Clockwise = ${cwR} N·m vs Anticlockwise = ${acwR} N·m (net moment ${Math.abs(netM)} N·m ${netM > 0 ? 'clockwise' : 'anticlockwise'}). ${reactionClause}`,
   };
 }
 
@@ -658,7 +728,7 @@ export function computeSimpleMachine(input: SimpleMachineInput): SimpleMachineRe
     workInputJ: roundTo(workIn, 2),
     energyLostToFrictionJ: roundTo(loss, 2),
     inclineAngleDeg,
-    summary: `${input.machineKind.replace('-', ' ')}: VR = ${roundTo(vr, 2)}, MA = ${roundTo(ma, 2)}, actual effort = ${roundTo(actualEffort, 2)} N (ideal = ${roundTo(idealEffort, 2)} N), efficiency = ${roundTo(input.efficiencyPct, 1)}% (${isIdeal ? 'ideal frictionless model' : `${roundTo(loss, 2)} J dissipated against friction/moving parts`}).`,
+    summary: `${input.machineKind.replace('-', ' ')}: VR = ${roundTo(vr, 2)}, MA = ${roundTo(ma, 2)}, actual effort = ${roundTo(actualEffort, 2)} N (ideal = ${roundTo(idealEffort, 2)} N), efficiency = ${roundTo(input.efficiencyPct, 1)}% (${isIdeal ? 'ideal lossless model' : `${roundTo(loss, 2)} J dissipated as energy losses such as friction, moving-part weight, or internal resistance`}).`,
   };
 }
 
