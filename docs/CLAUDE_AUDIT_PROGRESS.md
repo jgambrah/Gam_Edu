@@ -20,6 +20,23 @@ Baseline; math oracle reproduced; 37 adversarial math cases; exhaustive cube-net
 | 16 | Hub pages | `clubs` kept reachable with Under-construction badges; `resources` is not Student Enrichment (D-017) |
 | — | Coordination | Seven coordination documents, AGENTS.md and the Standard updated; v2.4 cumulative kit |
 
+## Checkpoint 3 — substantially complete, resumed after the usage-limit reset (branch `audit/cp3-resume`; full detail in `docs/audit/2026-11-29/CHECKPOINT_3_REPORT.md`)
+Baseline: `3504c444` (PCV-1 Refinement 3 live, CDN v103) then reconciled with Gemini's Step 5G push `9472230f` (merge was clean). Audit work was done in a separate worktree and did not touch Gemini's active files.
+
+| Area | Outcome (EXECUTED unless marked) |
+|---|---|
+| PCV-1 chemistry (atomic, ionic, covalent, VSEPR, equation balancing) | Independent oracle (own Aufbau, ionic charge balance, Lewis/formal-charge, VSEPR vectors, exact-rational balancer): **84 engine + 45 published-content checks, 0 defects** (`chemistry-independent-oracle.test.ts`, `pcv1-content-independent-audit.test.ts`) |
+| Dynamic learner workflows | Real-browser workflows on the actual enriched lesson JSON, Chromium + WebKit + 360px: **6/6** (wrong-state feedback, clamping, simplest-ratio, undo/reset, example switching, keyboard, focus restoration, Explore Further isolation) |
+| Scoped capability activation | **Verified:** omitted/understated/production-level `minEngineVersion` on measurement, data-stats, geometry, number-manipulative and Step 5G physics cannot be published; activated chemistry still publishes (`capability-gate-bypass-audit.test.ts`) |
+| Measuring instruments (D-030) | **20/20** in Chromium and WebKit |
+| Step 5F primary number manipulatives | Money DP, clock and regrouping verified correct; **D-045 fixed** (evaluators accepted invalid input as Verified) |
+| Accessibility (D-038..D-042) | Gemini's 5E-A fix verified partial; **CP3 completed it** (contrast D-047, ARIA D-046, 24px targets). After fixes: **0 automated WCAG A/AA violations on 184-194 slides** in Chromium, 360px and WebKit. Automated only — no screen reader used |
+| Core school management | D-023/D-024 fixes re-read; **D-054 fixed** (historical bills lost supplier name); **D-053 found** (`vendors`/`purchase_orders` not tenant-isolated) — proposal only, rules not changed |
+| Dependencies | `next` 15.5.29 integrated; remaining advisories triaged by exposure (see report) |
+| Build/test gates | See report: full suite, TypeScript ratchet (new rule: no undeclared names in shipped code), lockfile, production build, 16-check production smoke |
+
+**Not examined in checkpoint 3 (carried forward):** NaCCA/Cambridge source documents (D-034), real screen-reader and physical-device/real-Safari testing, performance/memory measurement, publication/rollback lifecycle, jsPDF 4.x compatibility, deep zod/genkit exposure review, per-school Firestore data audit, Step 5G workbench scientific verification (only its publication gate was checked).
+
 ## Not examined in checkpoint 2 (moved to checkpoint 3)
 Browser/mobile/accessibility verification of the gated pilot routes (D-033), measuring-instrument rendering (D-030), curriculum evidence (D-034), performance measurement beyond build output, publication/rollback lifecycle, Safari/Firefox Python sandbox (D-035), geometry learner-facing completeness (D-031, Gemini close-out first).
 

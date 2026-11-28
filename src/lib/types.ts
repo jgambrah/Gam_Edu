@@ -1130,6 +1130,8 @@ export type AccountsPayableRecord = z.infer<typeof payableSchema> & {
   schoolId?: string;
   paidAt?: any;
   paymentAccountId?: string;
+  /** Supplier name recorded when the bill was created (D-054), so history survives deletion of the supplier. */
+  vendorName?: string;
 };
 
 export interface AuditLog {

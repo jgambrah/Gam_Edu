@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
+import { resolveVendorName, vendorNameSnapshot } from '@/lib/finance/vendor-display';
 import { 
   Loader2, PlusCircle, CalendarIcon, Truck, Search, Plus, Trash2, 
   Eye, FileText, CheckCircle2, AlertCircle, Printer, Landmark, Sparkles, Receipt, HelpCircle, Save, ShieldAlert, Edit
@@ -263,6 +264,7 @@ function PayableForm({ setOpen, onBillAdded, schoolId, vendors }: { setOpen: (op
         try {
             await addDocumentNonBlocking(collection(firestore, 'accountsPayable'), {
                 ...values,
+                vendorName: vendorNameSnapshot(vendors, values.vendorId), // D-054: survives supplier deletion
                 status: 'Unpaid',
                 createdAt: serverTimestamp(),
                 schoolId: schoolId,
@@ -1110,7 +1112,8 @@ export default function AccountsPayablePage() {
     const unpaidBills = useMemo(() => payables?.filter(p => p.status === 'Unpaid') || [], [payables]);
     const paidBills = useMemo(() => payables?.filter(p => p.status === 'Paid') || [], [payables]);
 
-    const getVendorName = (vendorId: string) => vendors?.find(v => v.id === vendorId)?.name || 'Unknown Vendor';
+    // D-054: fall back to the name recorded on the bill so deleting a supplier does not erase who a historical bill was owed to.
+    const getVendorName = (vendorId: string, recordedName?: string) => resolveVendorName(vendors, vendorId, recordedName);
 
     const filteredSuppliers = useMemo(() => {
         if (!vendors) return [];
@@ -1388,7 +1391,7 @@ export default function AccountsPayablePage() {
                                                 <TableBody>
                                                     {unpaidBills.length > 0 ? unpaidBills.map(bill => (
                                                         <TableRow key={bill.id} className="hover:bg-slate-50/50 transition-colors">
-                                                            <TableCell className="pl-6 font-bold text-slate-800">{getVendorName(bill.vendorId)}</TableCell>
+                                                            <TableCell className="pl-6 font-bold text-slate-800">{getVendorName(bill.vendorId, bill.vendorName)}</TableCell>
                                                             <TableCell className="max-w-xs truncate text-slate-500 font-medium text-xs">{bill.description}</TableCell>
                                                             <TableCell className="text-right font-mono text-xs text-slate-500 font-semibold">{bill.invoiceNumber || 'N/A'}</TableCell>
                                                             <TableCell className="text-xs text-slate-555 font-medium">{formatDateSafe(bill.dueDate)}</TableCell>
@@ -1428,7 +1431,7 @@ export default function AccountsPayablePage() {
                                                 <TableBody>
                                                     {paidBills.length > 0 ? paidBills.map(bill => (
                                                         <TableRow key={bill.id} className="hover:bg-slate-50/50 transition-colors">
-                                                            <TableCell className="pl-6 font-bold text-slate-800">{getVendorName(bill.vendorId)}</TableCell>
+                                                            <TableCell className="pl-6 font-bold text-slate-800">{getVendorName(bill.vendorId, bill.vendorName)}</TableCell>
                                                             <TableCell className="max-w-xs truncate text-slate-500 font-medium text-xs">{bill.description}</TableCell>
                                                             <TableCell className="text-right font-mono text-xs text-slate-500 font-semibold">{bill.invoiceNumber || 'N/A'}</TableCell>
                                                             <TableCell className="text-xs text-slate-500 font-medium">{formatDateSafe(bill.paidAt)}</TableCell>

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
+import { resolveVendorName, vendorNameSnapshot } from '@/lib/finance/vendor-display';
 import { Loader2, PlusCircle } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -53,6 +54,7 @@ function PayableForm({ setOpen, onBillAdded }: { setOpen: (open: boolean) => voi
         try {
             await addDocumentNonBlocking(collection(firestore, 'accountsPayable'), {
                 ...values,
+                vendorName: vendorNameSnapshot(vendors, values.vendorId), // D-054: survives supplier deletion
                 status: 'Unpaid',
                 createdAt: serverTimestamp(),
                 schoolId,
@@ -161,7 +163,7 @@ export default function AccountsPayablePage() {
     const unpaidBills = useMemo(() => payables?.filter(p => p.status === 'Unpaid'), [payables]);
     const paidBills = useMemo(() => payables?.filter(p => p.status === 'Paid'), [payables]);
 
-    const getVendorName = (vendorId: string) => vendors?.find(v => v.id === vendorId)?.name || 'Unknown Vendor';
+    const getVendorName = (vendorId: string, recordedName?: string) => resolveVendorName(vendors, vendorId, recordedName);
 
     if (!canAccess) {
         return <Card><CardHeader><CardTitle>Access Denied</CardTitle><CardDescription>This module is restricted to financial staff.</CardDescription></CardHeader></Card>;
@@ -198,7 +200,7 @@ export default function AccountsPayablePage() {
                                     <TableBody>
                                         {unpaidBills?.map(bill => (
                                             <TableRow key={bill.id}>
-                                                <TableCell>{getVendorName(bill.vendorId)}</TableCell>
+                                                <TableCell>{getVendorName(bill.vendorId, bill.vendorName)}</TableCell>
                                                 <TableCell>{bill.description}</TableCell>
                                                 <TableCell>GH₵{bill.amount.toFixed(2)}</TableCell>
                                                 <TableCell>{formatDateSafe(bill.dueDate)}</TableCell>
@@ -216,7 +218,7 @@ export default function AccountsPayablePage() {
                                     <TableBody>
                                         {paidBills?.map(bill => (
                                             <TableRow key={bill.id}>
-                                                <TableCell>{getVendorName(bill.vendorId)}</TableCell>
+                                                <TableCell>{getVendorName(bill.vendorId, bill.vendorName)}</TableCell>
                                                 <TableCell>{bill.description}</TableCell>
                                                 <TableCell>GH₵{bill.amount.toFixed(2)}</TableCell>
                                                 <TableCell>{formatDateSafe(bill.paidAt)}</TableCell>
