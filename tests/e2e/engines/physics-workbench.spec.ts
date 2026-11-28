@@ -22,9 +22,9 @@ test.describe('Step 5G Physics Workbench — Real-Browser 6-Mode Functional Veri
   test('Mode 1 (Reflection p01 & p02): renders mirror SVG and passes 90° periscope challenge', async ({ page }) => {
     const errors = await openSlide(page, 'p02');
     await expect(page.getByText(/Periscope Geometry: 90° Turn Challenge/i)).toBeVisible();
-    const angleInput = page.locator('input[type="number"]').first();
-    await angleInput.fill('45');
-    await expect(page.getByText(/90°/)).toBeVisible();
+    const angleSlider = page.locator('input[type="range"]').first();
+    await angleSlider.fill('45');
+    await expect(page.getByText(/90°/).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -35,7 +35,7 @@ test.describe('Step 5G Physics Workbench — Real-Browser 6-Mode Functional Veri
     const critBtn = page.getByRole('button', { name: /Exact θc/i });
     await expect(critBtn).toBeVisible();
     await critBtn.click();
-    await expect(page.getByText(/90°/)).toBeVisible();
+    await expect(page.getByText(/90°/).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 
