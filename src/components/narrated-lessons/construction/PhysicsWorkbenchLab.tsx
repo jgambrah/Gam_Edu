@@ -16,6 +16,7 @@ import {
   type OpticalElementKind,
   type SimpleMachineKind,
 } from '@/lib/construction-lab/physics-workbench-engine';
+import { buildOpticalDiagramGeometry } from '@/lib/construction-lab/physics-optics-geometry';
 
 const MAX_UNDO = 25;
 
@@ -347,13 +348,13 @@ export function PhysicsWorkbenchLab({
         const cx = 180;
         const cy = 110;
         const len = 95;
-        const radI = (refractionRes.incidentAngleDeg * Math.PI) / 180;
+        const radI = (state.incidentAngleDeg * Math.PI) / 180;
         const ix = cx - len * Math.sin(radI);
         const iy = cy - len * Math.cos(radI);
         const reflX = cx + len * Math.sin(radI);
         const reflY = cy - len * Math.cos(radI);
-        const hasRefracted = refractionRes.refractedAngleDeg !== null;
-        const radR = hasRefracted ? (refractionRes.refractedAngleDeg! * Math.PI) / 180 : 0;
+        const hasRefracted = refractionRes.exactRefractedAngleDeg !== null;
+        const radR = hasRefracted ? (refractionRes.exactRefractedAngleDeg! * Math.PI) / 180 : 0;
         const tx = cx + len * Math.sin(radR);
         const ty = cy + len * Math.cos(radR);
         return (
@@ -366,71 +367,136 @@ export function PhysicsWorkbenchLab({
                 className="mx-auto h-48 w-full max-w-md"
               >
                 <rect x="10" y="10" width="340" height={cy - 10} fill="#f8fafc" />
-                <rect x="10" y={cy} width="340" height={210 - cy} fill="#e0f2fe" />
-                <line x1="10" y1={cy} x2="350" y2={cy} stroke="#0f172a" strokeWidth="2" />
+                <rect x="10" y={cy} width="340" height={210 - cy} fill={refractionRes.isEqualIndex ? '#f8fafc' : '#e0f2fe'} />
+                <line x1="10" y1={cy} x2="350" y2={cy} stroke="#0f172a" strokeWidth={refractionRes.isEqualIndex ? '1' : '2'} strokeDasharray={refractionRes.isEqualIndex ? '4 4' : undefined} />
                 <line x1={cx} y1="15" x2={cx} y2="205" stroke="#64748b" strokeDasharray="5 4" strokeWidth="1.5" />
                 <text x="18" y="26" fontSize="10" fontWeight="700" fill="#334155">Medium 1 (n₁ = {refractionRes.n1})</text>
                 <text x="18" y="200" fontSize="10" fontWeight="700" fill="#0369a1">Medium 2 (n₂ = {refractionRes.n2})</text>
                 <line x1={ix} y1={iy} x2={cx} y2={cy} stroke="#2563eb" strokeWidth="2.5" />
-                {/* Partial or Total Internal Reflection ray */}
-                <line
-                  x1={cx}
-                  y1={cy}
-                  x2={reflX}
-                  y2={reflY}
-                  stroke="#dc2626"
-                  strokeWidth={refractionRes.isTotalInternalReflection ? '2.8' : '1.4'}
-                  strokeDasharray={refractionRes.isTotalInternalReflection ? undefined : '4 3'}
-                />
+                {/* Suppress reflected ray when n1 === n2 under simplified uniform-medium model */}
+                {refractionRes.showReflectedRay && (
+                  <line
+                    data-refraction-ray="reflected"
+                    x1={cx}
+                    y1={cy}
+                    x2={reflX}
+                    y2={reflY}
+                    stroke="#dc2626"
+                    strokeWidth={refractionRes.isTotalInternalReflection ? '2.8' : '1.4'}
+                    strokeDasharray={refractionRes.isTotalInternalReflection ? undefined : '4 3'}
+                  />
+                )}
                 {hasRefracted && (
-                  <line x1={cx} y1={cy} x2={tx} y2={ty} stroke="#059669" strokeWidth="2.5" />
+                  <line data-refraction-ray="refracted" x1={cx} y1={cy} x2={tx} y2={ty} stroke="#059669" strokeWidth="2.5" />
                 )}
               </svg>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
-              <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
-                Medium 1 (n₁)
-                <select
-                  aria-label="Medium 1 refractive index"
-                  value={String(state.n1)}
-                  onChange={(e) => commit((p) => ({ ...p, n1: Number(e.target.value) }))}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
-                >
-                  {APPROVED_OPTICAL_MEDIA.map((m) => (
-                    <option key={m.id} value={m.n}>
-                      {m.name} ({m.n})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
-                Medium 2 (n₂)
-                <select
-                  aria-label="Medium 2 refractive index"
-                  value={String(state.n2)}
-                  onChange={(e) => commit((p) => ({ ...p, n2: Number(e.target.value) }))}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
-                >
-                  {APPROVED_OPTICAL_MEDIA.map((m) => (
-                    <option key={m.id} value={m.n}>
-                      {m.name} ({m.n})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
-                Incidence θᵢ: <span className="font-mono text-indigo-700">{state.incidentAngleDeg}°</span>
+              <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
+                <label className="block">
+                  Medium 1 (n₁)
+                  <select
+                    aria-label="Medium 1 refractive index"
+                    value={APPROVED_OPTICAL_MEDIA.some((m) => Math.abs(m.n - state.n1) < 1e-4) ? String(APPROVED_OPTICAL_MEDIA.find((m) => Math.abs(m.n - state.n1) < 1e-4)!.n) : 'custom'}
+                    onChange={(e) => {
+                      if (e.target.value !== 'custom') commit((p) => ({ ...p, n1: Number(e.target.value) }));
+                    }}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
+                  >
+                    {APPROVED_OPTICAL_MEDIA.map((m) => (
+                      <option key={m.id} value={m.n}>{m.name} ({m.n})</option>
+                    ))}
+                    <option value="custom">Custom ({state.n1})</option>
+                  </select>
+                </label>
                 <input
-                  type="range"
-                  aria-label="Angle of incidence in degrees"
-                  min={0}
-                  max={85}
-                  step={1}
-                  value={state.incidentAngleDeg}
-                  onChange={(e) => commit((p) => ({ ...p, incidentAngleDeg: Number(e.target.value) }))}
-                  className="mt-2 w-full accent-indigo-600"
+                  type="number"
+                  aria-label="Custom n1 value"
+                  min={PHYSICS_LIMITS.minRefractiveIndex}
+                  max={PHYSICS_LIMITS.maxRefractiveIndex}
+                  step={0.01}
+                  value={state.n1}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v) && v >= PHYSICS_LIMITS.minRefractiveIndex && v <= PHYSICS_LIMITS.maxRefractiveIndex) {
+                      commit((p) => ({ ...p, n1: v }));
+                    }
+                  }}
+                  className="min-h-[36px] w-full rounded-lg border border-slate-300 px-2 font-mono text-xs"
                 />
-              </label>
+              </div>
+              <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
+                <label className="block">
+                  Medium 2 (n₂)
+                  <select
+                    aria-label="Medium 2 refractive index"
+                    value={APPROVED_OPTICAL_MEDIA.some((m) => Math.abs(m.n - state.n2) < 1e-4) ? String(APPROVED_OPTICAL_MEDIA.find((m) => Math.abs(m.n - state.n2) < 1e-4)!.n) : 'custom'}
+                    onChange={(e) => {
+                      if (e.target.value !== 'custom') commit((p) => ({ ...p, n2: Number(e.target.value) }));
+                    }}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
+                  >
+                    {APPROVED_OPTICAL_MEDIA.map((m) => (
+                      <option key={m.id} value={m.n}>{m.name} ({m.n})</option>
+                    ))}
+                    <option value="custom">Custom ({state.n2})</option>
+                  </select>
+                </label>
+                <input
+                  type="number"
+                  aria-label="Custom n2 value"
+                  min={PHYSICS_LIMITS.minRefractiveIndex}
+                  max={PHYSICS_LIMITS.maxRefractiveIndex}
+                  step={0.01}
+                  value={state.n2}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v) && v >= PHYSICS_LIMITS.minRefractiveIndex && v <= PHYSICS_LIMITS.maxRefractiveIndex) {
+                      commit((p) => ({ ...p, n2: v }));
+                    }
+                  }}
+                  className="min-h-[36px] w-full rounded-lg border border-slate-300 px-2 font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
+                <label className="block">
+                  Incidence θᵢ: <span className="font-mono text-indigo-700">{refractionRes.incidentAngleDeg}°</span>
+                  <input
+                    type="range"
+                    aria-label="Angle of incidence in degrees"
+                    min={0}
+                    max={85}
+                    step={0.5}
+                    value={state.incidentAngleDeg}
+                    onChange={(e) => commit((p) => ({ ...p, incidentAngleDeg: Number(e.target.value) }))}
+                    className="mt-1.5 w-full accent-indigo-600"
+                  />
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    aria-label="Precise incidence angle in degrees"
+                    min={0}
+                    max={85}
+                    step={0.01}
+                    value={Number(state.incidentAngleDeg.toFixed(4))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v) && v >= 0 && v <= 85) commit((p) => ({ ...p, incidentAngleDeg: v }));
+                    }}
+                    className="min-h-[36px] w-24 rounded-lg border border-slate-300 px-2 font-mono text-xs"
+                  />
+                  {refractionRes.exactCriticalAngleDeg !== null && (
+                    <button
+                      type="button"
+                      onClick={() => commit((p) => ({ ...p, incidentAngleDeg: refractionRes.exactCriticalAngleDeg! }))}
+                      className="min-h-[36px] rounded-lg border border-amber-400 bg-amber-50 px-2 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                    >
+                      Exact θc
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
               <div>θᵣ = <strong className="font-mono">{refractionRes.refractedAngleDeg === null ? 'None (TIR)' : `${refractionRes.refractedAngleDeg}°`}</strong></div>
@@ -441,90 +507,133 @@ export function PhysicsWorkbenchLab({
         );
       })()}
 
-      {/* DOMAINS C & D: THIN LENSES & SPHERICAL MIRRORS */}
+      {/* DOMAINS C & D: THIN LENSES & SPHERICAL MIRRORS (SHARED DETERMINISTIC RAY GEOMETRY) */}
       {(effectiveConfig.mode === 'thin-lens' || effectiveConfig.mode === 'spherical-mirror') && opticsRes && (() => {
-        const cx = 200;
-        const axisY = 110;
-        const pxPerCm = 2.6;
-        const objX = cx - Math.min(state.objectDistanceCm * pxPerCm, 175);
-        const objTopY = axisY - Math.min(state.objectHeightCm * 4.5, 75);
-        const fPx = state.focalLengthCm * pxPerCm;
-        const isMirror = effectiveConfig.mode === 'spherical-mirror';
-        const imgX =
-          opticsRes.imageDistanceCm === null
-            ? null
-            : isMirror
-              ? cx - Math.max(-175, Math.min(175, opticsRes.imageDistanceCm * pxPerCm))
-              : cx + Math.max(-175, Math.min(175, opticsRes.imageDistanceCm * pxPerCm));
-        const imgTopY =
-          opticsRes.imageHeightCm === null
-            ? null
-            : axisY - Math.max(-85, Math.min(85, opticsRes.imageHeightCm * 4.5));
+        const geom = buildOpticalDiagramGeometry({
+          elementKind: state.elementKind,
+          focalLengthMagCm: state.focalLengthCm,
+          objectDistanceCm: state.objectDistanceCm,
+          objectHeightCm: state.objectHeightCm,
+        });
+        const cx = geom.cx;
+        const axisY = geom.axisY;
+        const objInView = !geom.isObjectOffScreen;
+        const imgInView = geom.imageBase !== null && geom.imageTip !== null && !geom.isImageOffScreen;
 
         return (
           <div className="space-y-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-2">
               <svg
                 role="img"
-                aria-label={`${state.elementKind} ray diagram: focal length ${opticsRes.signedFocalLengthCm} cm, object at ${state.objectDistanceCm} cm, ${opticsRes.imageAtInfinity ? 'image at infinity' : `${opticsRes.imageNature} ${opticsRes.orientation} image at ${opticsRes.imageDistanceCm} cm`}`}
-                viewBox="0 0 400 220"
-                className="mx-auto h-48 w-full max-w-lg"
+                aria-label={`${state.elementKind} ray diagram: focal length ${opticsRes.signedFocalLengthCm} cm, object at ${state.objectDistanceCm} cm, ${opticsRes.imageAtInfinity ? 'image at infinity (parallel emerging rays)' : `${opticsRes.imageNature} ${opticsRes.orientation} image at ${opticsRes.imageDistanceCm} cm`}`}
+                viewBox={`0 0 ${geom.viewWidth} ${geom.viewHeight}`}
+                className="mx-auto h-52 w-full max-w-lg"
               >
+                <defs>
+                  <marker id="ray-arrow-inc" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+                  </marker>
+                  <marker id="ray-arrow-out" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+                  </marker>
+                </defs>
                 {/* Principal axis */}
-                <line x1="15" y1={axisY} x2="385" y2={axisY} stroke="#64748b" strokeDasharray="4 4" strokeWidth="1.2" />
-                {/* Optical element */}
-                <line x1={cx} y1="20" x2={cx} y2="200" stroke="#0f172a" strokeWidth="3" />
-                {/* Focal points */}
-                <circle cx={cx - fPx} cy={axisY} r="3" fill="#b45309" />
-                <text x={cx - fPx - 4} y={axisY + 14} fontSize="10" fontWeight="700" fill="#b45309">F</text>
-                {!isMirror && (
-                  <>
-                    <circle cx={cx + fPx} cy={axisY} r="3" fill="#b45309" />
-                    <text x={cx + fPx - 4} y={axisY + 14} fontSize="10" fontWeight="700" fill="#b45309">F&apos;</text>
-                  </>
+                <line x1="12" y1={axisY} x2="388" y2={axisY} stroke="#64748b" strokeDasharray="4 4" strokeWidth="1.2" />
+
+                {/* Distinct visual representation for each of the 4 optical elements */}
+                {state.elementKind === 'converging-lens' && (
+                  <g data-optical-element="converging-lens">
+                    <path d={`M ${cx} 22 Q ${cx + 12} ${axisY} ${cx} 198 Q ${cx - 12} ${axisY} ${cx} 22 Z`} fill="#e0f2fe" fillOpacity="0.6" stroke="#0369a1" strokeWidth="2" />
+                    <path d={`M ${cx - 5} 28 L ${cx} 20 L ${cx + 5} 28 M ${cx - 5} 192 L ${cx} 200 L ${cx + 5} 192`} fill="none" stroke="#0369a1" strokeWidth="2" />
+                  </g>
                 )}
-                {/* Object arrow */}
-                <line x1={objX} y1={axisY} x2={objX} y2={objTopY} stroke="#2563eb" strokeWidth="3" />
-                <text x={objX - 10} y={objTopY - 5} fontSize="10" fontWeight="700" fill="#1d4ed8">Obj</text>
-                {/* Principal Ray 1: Parallel to axis */}
-                <line x1={objX} y1={objTopY} x2={cx} y2={objTopY} stroke="#0284c7" strokeWidth="1.6" />
-                {/* Principal Ray 2: Through optical centre / vertex */}
-                <line x1={objX} y1={objTopY} x2={cx} y2={axisY} stroke="#7c3aed" strokeWidth="1.6" />
-                {imgX !== null && imgTopY !== null && (
-                  <>
+                {state.elementKind === 'diverging-lens' && (
+                  <g data-optical-element="diverging-lens">
+                    <path d={`M ${cx - 7} 22 Q ${cx - 1} ${axisY} ${cx - 7} 198 L ${cx + 7} 198 Q ${cx + 1} ${axisY} ${cx + 7} 22 Z`} fill="#e0f2fe" fillOpacity="0.6" stroke="#0369a1" strokeWidth="2" />
+                    <path d={`M ${cx - 6} 18 L ${cx} 25 L ${cx + 6} 18 M ${cx - 6} 202 L ${cx} 195 L ${cx + 6} 202`} fill="none" stroke="#0369a1" strokeWidth="2" />
+                  </g>
+                )}
+                {state.elementKind === 'concave-mirror' && (
+                  <g data-optical-element="concave-mirror">
+                    <path d={`M ${cx - 8} 22 Q ${cx + 10} ${axisY} ${cx - 8} 198`} fill="none" stroke="#0f172a" strokeWidth="3" />
+                    {[35, 65, 95, 125, 155, 185].map((y) => (
+                      <line key={y} x1={cx + 2} y1={y} x2={cx + 10} y2={y + 6} stroke="#94a3b8" strokeWidth="1.2" />
+                    ))}
+                  </g>
+                )}
+                {state.elementKind === 'convex-mirror' && (
+                  <g data-optical-element="convex-mirror">
+                    <path d={`M ${cx + 8} 22 Q ${cx - 10} ${axisY} ${cx + 8} 198`} fill="none" stroke="#0f172a" strokeWidth="3" />
+                    {[35, 65, 95, 125, 155, 185].map((y) => (
+                      <line key={y} x1={cx + 4} y1={y} x2={cx + 12} y2={y + 6} stroke="#94a3b8" strokeWidth="1.2" />
+                    ))}
+                  </g>
+                )}
+
+                {/* Scientifically positioned Focal & Curvature Markers */}
+                {geom.focalMarkers.filter((m) => m.inViewport).map((m) => (
+                  <g key={m.label}>
+                    <circle cx={m.x} cy={m.y} r="3" fill="#b45309" />
+                    <text x={m.x} y={m.y + 14} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#b45309">
+                      {m.label}
+                    </text>
+                  </g>
+                ))}
+
+                {/* Clipped exact-slope rays (incident, actual outgoing, dashed virtual extensions) */}
+                {geom.segments.map((seg, i) => (
+                  <line
+                    key={`${seg.rayId}-${seg.kind}-${i}`}
+                    data-ray-kind={seg.kind}
+                    x1={seg.x1}
+                    y1={seg.y1}
+                    x2={seg.x2}
+                    y2={seg.y2}
+                    stroke={seg.kind === 'incident' ? '#0284c7' : seg.kind === 'outgoing' ? '#0f766e' : '#9333ea'}
+                    strokeWidth={seg.kind === 'virtual-extension' ? '1.4' : '1.8'}
+                    strokeDasharray={seg.kind === 'virtual-extension' ? '4 3' : undefined}
+                    markerEnd={seg.kind === 'incident' ? 'url(#ray-arrow-inc)' : seg.kind === 'outgoing' ? 'url(#ray-arrow-out)' : undefined}
+                  />
+                ))}
+
+                {/* Object arrow (unclamped scale) */}
+                {objInView && (
+                  <g>
+                    <line x1={geom.objectBase.x} y1={geom.objectBase.y} x2={geom.objectTip.x} y2={geom.objectTip.y} stroke="#2563eb" strokeWidth="3" />
+                    <text x={geom.objectTip.x} y={geom.objectTip.y - 5} textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#1d4ed8">Obj</text>
+                  </g>
+                )}
+
+                {/* Image arrow (only drawn when in viewport; never distorted/clamped!) */}
+                {imgInView && geom.imageBase && geom.imageTip && (
+                  <g>
                     <line
-                      x1={cx}
-                      y1={objTopY}
-                      x2={imgX}
-                      y2={imgTopY}
-                      stroke="#0284c7"
-                      strokeWidth="1.6"
-                      strokeDasharray={opticsRes.imageNature === 'virtual' ? '4 3' : undefined}
-                    />
-                    <line
-                      x1={cx}
-                      y1={axisY}
-                      x2={imgX}
-                      y2={imgTopY}
-                      stroke="#7c3aed"
-                      strokeWidth="1.6"
-                      strokeDasharray={opticsRes.imageNature === 'virtual' ? '4 3' : undefined}
-                    />
-                    <line
-                      x1={imgX}
-                      y1={axisY}
-                      x2={imgX}
-                      y2={imgTopY}
+                      x1={geom.imageBase.x}
+                      y1={geom.imageBase.y}
+                      x2={geom.imageTip.x}
+                      y2={geom.imageTip.y}
                       stroke="#dc2626"
                       strokeWidth="3"
                       strokeDasharray={opticsRes.imageNature === 'virtual' ? '4 2' : undefined}
                     />
-                    <text x={imgX - 10} y={imgTopY + (imgTopY < axisY ? -5 : 13)} fontSize="10" fontWeight="700" fill="#b91c1c">
+                    <text
+                      x={geom.imageTip.x}
+                      y={geom.imageTip.y + (geom.imageTip.y < axisY ? -5 : 13)}
+                      textAnchor="middle"
+                      fontSize="9.5"
+                      fontWeight="800"
+                      fill="#b91c1c"
+                    >
                       Img
                     </text>
-                  </>
+                  </g>
                 )}
               </svg>
+              {geom.isImageOffScreen && !opticsRes.imageAtInfinity && (
+                <p data-offscreen-image-indicator="true" className="mt-1 text-center text-[11px] font-bold text-amber-800">
+                  True image forms off-screen at v = {opticsRes.imageDistanceCm} cm (rays clipped to viewport without distorting slope or magnification).
+                </p>
+              )}
             </div>
 
             <div className="grid gap-2 sm:grid-cols-3">
@@ -673,16 +782,90 @@ export function PhysicsWorkbenchLab({
 
             <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
               <div>CW / ACW: <strong className="font-mono">{momentsRes.totalClockwiseNm} / {momentsRes.totalAnticlockwiseNm} N·m</strong></div>
-              <div>Net moment: <strong className="font-mono">{momentsRes.netMomentNm} N·m</strong></div>
-              <div>Pivot reaction (static eq.): <strong className="font-mono">{momentsRes.requiredPivotReactionN} N</strong></div>
+              <div>Net moment: <strong className="font-mono">{momentsRes.netMomentNm} N·m</strong> ({momentsRes.isRotationalEquilibrium ? 'Rotational eq.' : 'Rotating'})</div>
+              <div>
+                Pivot reaction (light beam):{' '}
+                <strong className="font-mono">
+                  {momentsRes.requiredPivotReactionN > 0 ? `+${momentsRes.requiredPivotReactionN} N (up)` : momentsRes.requiredPivotReactionN < 0 ? `${momentsRes.requiredPivotReactionN} N (clamped pivot)` : '0 N'}
+                </strong>
+              </div>
             </div>
           </div>
         );
       })()}
 
-      {/* DOMAIN F: SIMPLE MACHINES */}
-      {effectiveConfig.mode === 'simple-machines' && machineRes && (
+      {/* DOMAIN F: SIMPLE MACHINES (WITH LIVE PROPORTIONAL SVG VISUALISATIONS) */}
+      {effectiveConfig.mode === 'simple-machines' && machineRes && (() => {
+        const leverFulcrumX = 50 + (state.loadArmM / Math.max(0.2, state.loadArmM + state.effortArmM)) * 260;
+        const rampBaseLen = Math.sqrt(Math.max(0.01, state.planeLengthM * state.planeLengthM - state.planeHeightM * state.planeHeightM));
+        const rampScale = 230 / Math.max(state.planeLengthM, 1);
+        const rampBasePx = rampBaseLen * rampScale;
+        const rampHeightPx = Math.min(110, state.planeHeightM * rampScale);
+        return (
         <div className="space-y-3">
+          {/* Dynamic Simple Machine SVG */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-2">
+            {state.machineKind === 'lever' && (
+              <svg
+                role="img"
+                aria-label={`Lever diagram: load arm ${state.loadArmM} m, effort arm ${state.effortArmM} m, VR ${machineRes.velocityRatio}`}
+                viewBox="0 0 360 140"
+                className="mx-auto h-32 w-full max-w-md"
+              >
+                <rect x="40" y="70" width="280" height="8" rx="3" fill="#334155" />
+                <polygon points={`${leverFulcrumX},78 ${leverFulcrumX - 12},108 ${leverFulcrumX + 12},108`} fill="#4338ca" />
+                <line x1="50" y1="32" x2="50" y2="68" stroke="#dc2626" strokeWidth="2.5" />
+                <text x="50" y="24" textAnchor="middle" fontSize="10" fontWeight="700" fill="#b91c1c">Load {state.loadN}N</text>
+                <line x1="310" y1="32" x2="310" y2="68" stroke="#059669" strokeWidth="2.5" />
+                <text x="310" y="24" textAnchor="middle" fontSize="10" fontWeight="700" fill="#047857">Effort {machineRes.actualEffortN}N</text>
+                <text x={(50 + leverFulcrumX) / 2} y="126" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#334155">dₗ = {state.loadArmM}m</text>
+                <text x={(leverFulcrumX + 310) / 2} y="126" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#334155">dₑ = {state.effortArmM}m</text>
+              </svg>
+            )}
+            {state.machineKind === 'pulley' && (
+              <svg
+                role="img"
+                aria-label={`Pulley diagram with ${state.supportingStrands} supporting rope strands, VR ${machineRes.velocityRatio}`}
+                viewBox="0 0 360 150"
+                className="mx-auto h-36 w-full max-w-md"
+              >
+                <rect x="80" y="14" width="200" height="8" fill="#0f172a" />
+                <rect x="130" y="24" width="100" height="16" rx="6" fill="#e2e8f0" stroke="#334155" strokeWidth="1.5" />
+                <rect x="130" y="92" width="100" height="16" rx="6" fill="#e2e8f0" stroke="#334155" strokeWidth="1.5" />
+                {Array.from({ length: state.supportingStrands }).map((_, idx) => {
+                  const sx = 140 + (idx * 80) / Math.max(1, state.supportingStrands - 1 || 1);
+                  const x = state.supportingStrands === 1 ? 180 : sx;
+                  return <line key={idx} data-pulley-strand={idx + 1} x1={x} y1="40" x2={x} y2="92" stroke="#2563eb" strokeWidth="2" />;
+                })}
+                <rect x="155" y="114" width="50" height="24" rx="4" fill="#fee2e2" stroke="#dc2626" strokeWidth="1.5" />
+                <text x="180" y="130" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#991b1b">{state.loadN}N</text>
+                <text x="295" y="70" textAnchor="middle" fontSize="10" fontWeight="700" fill="#047857">{state.supportingStrands} strand(s)</text>
+              </svg>
+            )}
+            {state.machineKind === 'inclined-plane' && (
+              <svg
+                role="img"
+                aria-label={`Inclined plane diagram: length ${state.planeLengthM} m, height ${state.planeHeightM} m, slope ${machineRes.inclineAngleDeg} degrees`}
+                viewBox="0 0 360 150"
+                className="mx-auto h-36 w-full max-w-md"
+              >
+                <polygon
+                  data-incline-polygon="true"
+                  points={`50,130 ${50 + rampBasePx},130 ${50 + rampBasePx},${130 - rampHeightPx}`}
+                  fill="#e0f2fe"
+                  stroke="#0369a1"
+                  strokeWidth="2.5"
+                />
+                <text x={50 + rampBasePx / 2} y={124 - rampHeightPx / 2} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#0c4a6e">
+                  L = {state.planeLengthM}m (θ = {machineRes.inclineAngleDeg}°)
+                </text>
+                <text x={58 + rampBasePx} y={130 - rampHeightPx / 2} fontSize="9.5" fontWeight="700" fill="#0369a1">
+                  h = {state.planeHeightM}m
+                </text>
+              </svg>
+            )}
+          </div>
+
           <div className="grid gap-2 sm:grid-cols-3">
             <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
               Load L: <span className="font-mono text-indigo-700">{state.loadN} N</span>
@@ -741,19 +924,34 @@ export function PhysicsWorkbenchLab({
               </label>
             )}
             {state.machineKind === 'inclined-plane' && (
-              <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
-                Plane length L: <span className="font-mono text-indigo-700">{state.planeLengthM} m</span> (h = {state.planeHeightM} m)
-                <input
-                  type="range"
-                  aria-label="Inclined plane length in metres"
-                  min={Math.max(1, state.planeHeightM)}
-                  max={12}
-                  step={0.5}
-                  value={state.planeLengthM}
-                  onChange={(e) => commit((p) => ({ ...p, planeLengthM: Number(e.target.value) }))}
-                  className="mt-1.5 w-full accent-indigo-600"
-                />
-              </label>
+              <div className="space-y-1 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
+                <label className="block">
+                  Length L: <span className="font-mono text-indigo-700">{state.planeLengthM} m</span>
+                  <input
+                    type="range"
+                    aria-label="Inclined plane length in metres"
+                    min={Math.max(1, state.planeHeightM)}
+                    max={12}
+                    step={0.5}
+                    value={state.planeLengthM}
+                    onChange={(e) => commit((p) => ({ ...p, planeLengthM: Number(e.target.value) }))}
+                    className="mt-1 w-full accent-indigo-600"
+                  />
+                </label>
+                <label className="block">
+                  Height h: <span className="font-mono text-indigo-700">{state.planeHeightM} m</span>
+                  <input
+                    type="range"
+                    aria-label="Inclined plane height in metres"
+                    min={0.5}
+                    max={Math.min(6, state.planeLengthM)}
+                    step={0.5}
+                    value={state.planeHeightM}
+                    onChange={(e) => commit((p) => ({ ...p, planeHeightM: Number(e.target.value) }))}
+                    className="mt-1 w-full accent-indigo-600"
+                  />
+                </label>
+              </div>
             )}
           </div>
 
@@ -764,7 +962,8 @@ export function PhysicsWorkbenchLab({
             <div>Work Out / In = <strong className="font-mono">{machineRes.workOutputJ} / {machineRes.workInputJ} J</strong></div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </ConstructionLabShell>
   );
 }

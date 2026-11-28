@@ -15,6 +15,7 @@ import {
   computeSimpleMachine,
   evaluatePhysicsGoal,
 } from './physics-workbench-engine';
+import { buildOpticalDiagramGeometry } from './physics-optics-geometry';
 import {
   SUPPORTED_INTERACTIVE_ENGINES,
   assertValidLessonInteractives,
@@ -69,9 +70,19 @@ describe('Step 5G — Dynamic Physics Workbench (construction-lab: physics-workb
       const eqN = computeRefraction({ incidentAngleDeg: 45, n1: 1.5, n2: 1.5 });
       expect(eqN.ok && eqN.isEqualIndex && eqN.refractedAngleDeg === 45 && !eqN.isTotalInternalReflection).toBe(true);
 
-      // Crown Glass (1.52) -> Air (1.0): critical angle = arcsin(1/1.52) = 41.14°
-      const atCrit = computeRefraction({ incidentAngleDeg: 41.14, n1: 1.52, n2: 1.0 });
+      // Crown Glass (1.52) -> Air (1.0): exact critical angle = arcsin(1/1.52) = 41.1395°
+      const exactCritGlass = Math.asin(1.0 / 1.52) * (180 / Math.PI);
+      const justBelow = computeRefraction({ incidentAngleDeg: exactCritGlass - 0.01, n1: 1.52, n2: 1.0 });
+      expect(justBelow.ok && !justBelow.isAtCriticalAngle && !justBelow.isTotalInternalReflection && justBelow.refractedAngleDeg !== null).toBe(true);
+
+      const atCrit = computeRefraction({ incidentAngleDeg: exactCritGlass, n1: 1.52, n2: 1.0 });
       expect(atCrit.ok && atCrit.isAtCriticalAngle && atCrit.refractedAngleDeg === 90).toBe(true);
+
+      const justAbove = computeRefraction({ incidentAngleDeg: exactCritGlass + 0.01, n1: 1.52, n2: 1.0 });
+      expect(justAbove.ok && justAbove.isTotalInternalReflection && justAbove.refractedAngleDeg === null).toBe(true);
+
+      // Equal refractive indices suppress reflected ray
+      expect(eqN.showReflectedRay).toBe(false);
 
       const tir = computeRefraction({ incidentAngleDeg: 45, n1: 1.52, n2: 1.0 });
       expect(tir.ok && tir.isTotalInternalReflection && tir.refractedAngleDeg === null).toBe(true);
@@ -246,6 +257,78 @@ describe('Step 5G — Dynamic Physics Workbench (construction-lab: physics-workb
         computeSimpleMachine({ machineKind: 'pulley', loadN: 400, efficiencyPct: 80, supportingStrands: 4 }),
       );
       expect(goalPass.passed).toBe(true);
+    });
+
+    it('Step 5G.1: verifies deterministic optical ray geometry (parallel rays at u=f, convex mirror behind-mirror F/C, off-screen indicator, clamped-pivot moments, simple-machine SVGs, and cross-mode schema rejection)', () => {
+      // 1. Converging lens at u = f -> outgoing rays MUST be strictly parallel (identical slope!)
+      const infGeom = buildOpticalDiagramGeometry({
+        elementKind: 'converging-lens',
+        focalLengthMagCm: 12,
+        objectDistanceCm: 12,
+        objectHeightCm: 6,
+      });
+      const outRays = infGeom.segments.filter((s) => s.kind === 'outgoing');
+      expect(outRays.length).toBe(2);
+      expect(Math.abs(outRays[0].slope! - outRays[1].slope!)).toBeLessThan(1e-6);
+
+      // 2. Convex mirror F and C MUST lie BEHIND the mirror (x > cx)
+      const convexGeom = buildOpticalDiagramGeometry({
+        elementKind: 'convex-mirror',
+        focalLengthMagCm: 10,
+        objectDistanceCm: 20,
+        objectHeightCm: 6,
+      });
+      const fMarker = convexGeom.focalMarkers.find((m) => m.label === 'F')!;
+      const cMarker = convexGeom.focalMarkers.find((m) => m.label === 'C')!;
+      expect(fMarker.x).toBeGreaterThan(convexGeom.cx);
+      expect(cMarker.x).toBeGreaterThan(fMarker.x);
+      expect(convexGeom.segments.some((s) => s.kind === 'virtual-extension')).toBe(true);
+
+      // 3. Off-screen image flagged without distorting magnification (f = 12, u = 13 -> v = +156 cm -> off-screen!)
+      const offScreenGeom = buildOpticalDiagramGeometry({
+        elementKind: 'converging-lens',
+        focalLengthMagCm: 12,
+        objectDistanceCm: 13,
+        objectHeightCm: 6,
+      });
+      expect(offScreenGeom.isImageOffScreen).toBe(true);
+      expect(offScreenGeom.optics.imageDistanceCm).toBe(156);
+
+      // 4. Moments: net upward external force explicitly flags clamped/pinned pivot requirement
+      const liftOff = computeMomentsEquilibrium({
+        pivotPositionM: 0,
+        forces: [
+          { id: 'u1', label: 'Up Left', forceN: 50, positionM: -2, direction: 'up' },
+          { id: 'u2', label: 'Up Right', forceN: 50, positionM: 2, direction: 'up' },
+        ],
+      });
+      expect(liftOff.ok && liftOff.isRotationalEquilibrium).toBe(true);
+      expect(liftOff.requiredPivotReactionN).toBe(-100);
+      expect(liftOff.supportReactionType).toBe('downward-requires-clamped-pivot');
+      expect(liftOff.summary).toMatch(/clamped\/pinned pivot/i);
+
+      // 5. Simple-machine pulley SVG draws exact strand count (4 strands)
+      const p09 = (PILOT_LESSON.slides[8].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      const smView = render(<PhysicsWorkbenchLab config={p09} />);
+      fireEvent.click(within(smView.container).getByRole('tab', { name: /4-Strand Pulley/i }));
+      expect(smView.container.querySelectorAll('[data-pulley-strand]').length).toBe(4);
+      smView.unmount();
+
+      // 6. Strict schema rejects cross-mode goal metric (requireTIR on moments) & missing targetValue on numeric metric
+      const p08 = (PILOT_LESSON.slides[7].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      expect(
+        validateSlideInteractiveConfig(
+          { ...p08, goal: { description: 'Cross-mode bad goal', metric: 'requireTIR' } },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+      const p01 = (PILOT_LESSON.slides[0].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      expect(
+        validateSlideInteractiveConfig(
+          { ...p01, goal: { description: 'Missing numeric target', metric: 'reflectedAngleDeg' } },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
     });
   });
 });

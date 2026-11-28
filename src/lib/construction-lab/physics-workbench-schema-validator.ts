@@ -1,24 +1,35 @@
 /**
- * GAM EDU — Step 5G Strict Schema Validator for `labKind: 'physics-workbench'` (construction-lab 1.10.0)
+ * GAM EDU — Step 5G.1 Self-Contained Strict Schema Validator for `labKind: 'physics-workbench'` (1.10.0)
  *
- * Pure TypeScript, zero React/DOM dependencies.
- * Enforces strict key allowlists, physical parameter bounds, and shared selectable `examples` validation.
+ * Intentionally does NOT import `physics-workbench-engine.ts` or `physics-optics-geometry.ts`
+ * so the shared `/narrated-lessons/[lessonId]` route bundle never downloads the physics simulation
+ * or optical ray geometry code (keeping them 100% inside the lazy-loaded `PhysicsWorkbenchLab` chunk!).
  */
 
-import {
-  PHYSICS_LIMITS,
-  computeMomentsEquilibrium,
-  computeOpticalImage,
-  computePlaneReflection,
-  computeRefraction,
-  computeSimpleMachine,
-  type BeamForceDef,
-  type OpticalElementKind,
-  type PhysicsChallengeGoal,
-  type PhysicsInteractionMode,
-  type PhysicsWorkbenchMode,
-  type SimpleMachineKind,
+import type {
+  PhysicsChallengeGoal,
+  PhysicsInteractionMode,
+  PhysicsWorkbenchMode,
 } from './physics-workbench-engine';
+
+const LIMITS = {
+  minIncidenceDeg: 0,
+  maxIncidenceDeg: 85,
+  minRefractiveIndex: 1.0,
+  maxRefractiveIndex: 2.5,
+  minFocalLengthCm: 4,
+  maxFocalLengthCm: 30,
+  minObjectDistCm: 2,
+  maxObjectDistCm: 80,
+  minObjectHeightCm: 1,
+  maxObjectHeightCm: 15,
+  minBeamPosM: -5,
+  maxBeamPosM: 5,
+  maxForces: 6,
+  maxForceN: 200,
+  maxPulleyStrands: 6,
+  maxExamples: 8,
+} as const;
 
 const SHARED_KEYS = [
   'id',
@@ -64,10 +75,28 @@ const MODE_SPECIFIC_KEYS: Record<PhysicsWorkbenchMode, readonly string[]> = {
   ],
 };
 
+/** Strict per-mode allowed challenge metrics (prevents cross-mode invalid goals like requireTIR on moments!) */
+const MODE_ALLOWED_METRICS: Record<PhysicsWorkbenchMode, ReadonlySet<PhysicsChallengeGoal['metric']>> = {
+  reflection: new Set(['reflectedAngleDeg', 'angleBetweenRaysDeg']),
+  refraction: new Set(['refractedAngleDeg', 'requireTIR']),
+  'thin-lens': new Set(['imageDistanceCm', 'requireVirtualImage', 'requireImageAtInfinity']),
+  'spherical-mirror': new Set(['imageDistanceCm', 'requireVirtualImage', 'requireImageAtInfinity']),
+  moments: new Set(['requireRotationalEquilibrium']),
+  'simple-machines': new Set(['actualEffortN', 'mechanicalAdvantage']),
+};
+
+const NUMERIC_METRICS = new Set<PhysicsChallengeGoal['metric']>([
+  'reflectedAngleDeg',
+  'angleBetweenRaysDeg',
+  'refractedAngleDeg',
+  'imageDistanceCm',
+  'actualEffortN',
+  'mechanicalAdvantage',
+]);
+
 const EXAMPLE_META_KEYS = ['id', 'label', 'prompt', 'modelNote', 'successExplanation', 'goal'] as const;
 const GOAL_ALLOWED_KEYS = new Set(['description', 'metric', 'targetValue', 'tolerance']);
 const FORCE_ALLOWED_KEYS = new Set(['id', 'label', 'forceN', 'positionM', 'direction']);
-
 const VALID_MODES = new Set<PhysicsWorkbenchMode>([
   'reflection',
   'refraction',
@@ -78,28 +107,18 @@ const VALID_MODES = new Set<PhysicsWorkbenchMode>([
 ]);
 const VALID_LEVELS = new Set(['introductory', 'igcse', 'as-a-level']);
 const VALID_INTERACTION_MODES = new Set<PhysicsInteractionMode>(['free-exploration', 'guided', 'independent-challenge']);
-const VALID_METRICS = new Set<PhysicsChallengeGoal['metric']>([
-  'reflectedAngleDeg',
-  'angleBetweenRaysDeg',
-  'refractedAngleDeg',
-  'requireTIR',
-  'imageDistanceCm',
-  'requireVirtualImage',
-  'requireImageAtInfinity',
-  'requireRotationalEquilibrium',
-  'actualEffortN',
-  'mechanicalAdvantage',
-]);
+
+function isFiniteInRange(n: unknown, min: number, max: number): n is number {
+  return typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
+}
 
 function checkAllowed(rec: Record<string, unknown>, allowed: ReadonlySet<string>, ctx: string, errors: string[]): void {
   for (const k of Object.keys(rec)) {
-    if (!allowed.has(k)) {
-      errors.push(`Unknown field "${k}" in ${ctx}.`);
-    }
+    if (!allowed.has(k)) errors.push(`Unknown field "${k}" in ${ctx}.`);
   }
 }
 
-function validateGoal(raw: unknown, ctx: string, errors: string[]): void {
+function validateGoal(mode: PhysicsWorkbenchMode, raw: unknown, ctx: string, errors: string[]): void {
   if (raw === undefined) return;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     errors.push(`${ctx}.goal must be an object.`);
@@ -110,22 +129,44 @@ function validateGoal(raw: unknown, ctx: string, errors: string[]): void {
   if (typeof g.description !== 'string' || g.description.trim().length < 4) {
     errors.push(`${ctx}.goal.description must be a non-empty string.`);
   }
-  if (typeof g.metric !== 'string' || !VALID_METRICS.has(g.metric as PhysicsChallengeGoal['metric'])) {
-    errors.push(`${ctx}.goal.metric "${String(g.metric)}" is invalid.`);
+  const metric = g.metric as PhysicsChallengeGoal['metric'];
+  if (typeof metric !== 'string' || !MODE_ALLOWED_METRICS[mode].has(metric)) {
+    errors.push(`${ctx}.goal.metric "${String(g.metric)}" is not valid for mode "${mode}".`);
+    return;
   }
-  if (g.targetValue !== undefined && (typeof g.targetValue !== 'number' || !Number.isFinite(g.targetValue))) {
-    errors.push(`${ctx}.goal.targetValue must be a finite number.`);
-  }
-  if (g.tolerance !== undefined && (typeof g.tolerance !== 'number' || !Number.isFinite(g.tolerance) || g.tolerance < 0)) {
-    errors.push(`${ctx}.goal.tolerance must be a non-negative finite number.`);
+
+  if (NUMERIC_METRICS.has(metric)) {
+    if (typeof g.targetValue !== 'number' || !Number.isFinite(g.targetValue)) {
+      errors.push(`${ctx}.goal.targetValue must be a finite number for numeric metric "${metric}".`);
+    } else {
+      // Achievability bounds within physical domain limits
+      if (metric === 'reflectedAngleDeg' && (g.targetValue < 0 || g.targetValue > LIMITS.maxIncidenceDeg)) {
+        errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable reflection range 0..${LIMITS.maxIncidenceDeg}°.`);
+      }
+      if (metric === 'angleBetweenRaysDeg' && (g.targetValue < 0 || g.targetValue > 2 * LIMITS.maxIncidenceDeg)) {
+        errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable range 0..${2 * LIMITS.maxIncidenceDeg}°.`);
+      }
+      if (metric === 'refractedAngleDeg' && (g.targetValue < 0 || g.targetValue >= 90)) {
+        errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable refraction range [0°, 90°).`);
+      }
+      if ((metric === 'actualEffortN' || metric === 'mechanicalAdvantage') && g.targetValue <= 0) {
+        errors.push(`${ctx}.goal.targetValue must be > 0 for "${metric}".`);
+      }
+    }
+    if (g.tolerance !== undefined && (!isFiniteInRange(g.tolerance, 0.01, 50))) {
+      errors.push(`${ctx}.goal.tolerance must be a finite number between 0.01 and 50.`);
+    }
+  } else if (g.targetValue !== undefined) {
+    errors.push(`${ctx}.goal.targetValue must not be set for boolean/qualitative metric "${metric}".`);
   }
 }
 
 function validateModePayload(mode: PhysicsWorkbenchMode, rec: Record<string, unknown>, ctx: string, errors: string[]): void {
   if (mode === 'reflection') {
     const angle = rec.initialIncidentAngleDeg === undefined ? 30 : rec.initialIncidentAngleDeg;
-    const res = computePlaneReflection({ incidentAngleDeg: angle as number });
-    if (!res.ok) errors.push(`${ctx}: ${res.error}`);
+    if (!isFiniteInRange(angle, LIMITS.minIncidenceDeg, LIMITS.maxIncidenceDeg)) {
+      errors.push(`${ctx}.initialIncidentAngleDeg must be between ${LIMITS.minIncidenceDeg} and ${LIMITS.maxIncidenceDeg}.`);
+    }
     return;
   }
 
@@ -133,36 +174,46 @@ function validateModePayload(mode: PhysicsWorkbenchMode, rec: Record<string, unk
     const angle = rec.initialIncidentAngleDeg === undefined ? 30 : rec.initialIncidentAngleDeg;
     const n1 = rec.initialN1 === undefined ? 1.0 : rec.initialN1;
     const n2 = rec.initialN2 === undefined ? 1.52 : rec.initialN2;
-    const res = computeRefraction({ incidentAngleDeg: angle as number, n1: n1 as number, n2: n2 as number });
-    if (!res.ok) errors.push(`${ctx}: ${res.error}`);
+    if (!isFiniteInRange(angle, LIMITS.minIncidenceDeg, LIMITS.maxIncidenceDeg)) {
+      errors.push(`${ctx}.initialIncidentAngleDeg must be between ${LIMITS.minIncidenceDeg} and ${LIMITS.maxIncidenceDeg}.`);
+    }
+    if (!isFiniteInRange(n1, LIMITS.minRefractiveIndex, LIMITS.maxRefractiveIndex)) {
+      errors.push(`${ctx}.initialN1 must be between ${LIMITS.minRefractiveIndex} and ${LIMITS.maxRefractiveIndex}.`);
+    }
+    if (!isFiniteInRange(n2, LIMITS.minRefractiveIndex, LIMITS.maxRefractiveIndex)) {
+      errors.push(`${ctx}.initialN2 must be between ${LIMITS.minRefractiveIndex} and ${LIMITS.maxRefractiveIndex}.`);
+    }
     return;
   }
 
   if (mode === 'thin-lens' || mode === 'spherical-mirror') {
-    const kind = rec.elementKind as OpticalElementKind;
     const expectedKinds =
       mode === 'thin-lens' ? ['converging-lens', 'diverging-lens'] : ['concave-mirror', 'convex-mirror'];
-    if (!expectedKinds.includes(kind)) {
+    if (typeof rec.elementKind !== 'string' || !expectedKinds.includes(rec.elementKind)) {
       errors.push(`${ctx}.elementKind must be one of ${expectedKinds.join(', ')}.`);
-      return;
     }
     const f = rec.initialFocalLengthCm === undefined ? 12 : rec.initialFocalLengthCm;
     const u = rec.initialObjectDistanceCm === undefined ? 24 : rec.initialObjectDistanceCm;
     const ho = rec.initialObjectHeightCm === undefined ? 6 : rec.initialObjectHeightCm;
-    const res = computeOpticalImage({
-      elementKind: kind,
-      focalLengthMagCm: f as number,
-      objectDistanceCm: u as number,
-      objectHeightCm: ho as number,
-    });
-    if (!res.ok) errors.push(`${ctx}: ${res.error}`);
+    if (!isFiniteInRange(f, LIMITS.minFocalLengthCm, LIMITS.maxFocalLengthCm)) {
+      errors.push(`${ctx}.initialFocalLengthCm must be between ${LIMITS.minFocalLengthCm} and ${LIMITS.maxFocalLengthCm}.`);
+    }
+    if (!isFiniteInRange(u, LIMITS.minObjectDistCm, LIMITS.maxObjectDistCm)) {
+      errors.push(`${ctx}.initialObjectDistanceCm must be between ${LIMITS.minObjectDistCm} and ${LIMITS.maxObjectDistCm}.`);
+    }
+    if (!isFiniteInRange(ho, LIMITS.minObjectHeightCm, LIMITS.maxObjectHeightCm)) {
+      errors.push(`${ctx}.initialObjectHeightCm must be between ${LIMITS.minObjectHeightCm} and ${LIMITS.maxObjectHeightCm}.`);
+    }
     return;
   }
 
   if (mode === 'moments') {
     const pivot = rec.initialPivotPositionM === undefined ? 0 : rec.initialPivotPositionM;
-    if (!Array.isArray(rec.initialForces) || rec.initialForces.length < 1 || rec.initialForces.length > PHYSICS_LIMITS.maxForces) {
-      errors.push(`${ctx}.initialForces must contain 1 to ${PHYSICS_LIMITS.maxForces} force objects.`);
+    if (!isFiniteInRange(pivot, LIMITS.minBeamPosM, LIMITS.maxBeamPosM)) {
+      errors.push(`${ctx}.initialPivotPositionM must be between ${LIMITS.minBeamPosM} and ${LIMITS.maxBeamPosM}.`);
+    }
+    if (!Array.isArray(rec.initialForces) || rec.initialForces.length < 1 || rec.initialForces.length > LIMITS.maxForces) {
+      errors.push(`${ctx}.initialForces must contain 1 to ${LIMITS.maxForces} force objects.`);
       return;
     }
     const seenIds = new Set<string>();
@@ -184,30 +235,48 @@ function validateModePayload(mode: PhysicsWorkbenchMode, rec: Record<string, unk
       if (typeof fRec.label !== 'string' || !fRec.label.trim()) {
         errors.push(`${ctx}.initialForces[${i}].label must be a non-empty string.`);
       }
+      if (!isFiniteInRange(fRec.forceN, 0, LIMITS.maxForceN)) {
+        errors.push(`${ctx}.initialForces[${i}].forceN must be between 0 and ${LIMITS.maxForceN}.`);
+      }
+      if (!isFiniteInRange(fRec.positionM, LIMITS.minBeamPosM, LIMITS.maxBeamPosM)) {
+        errors.push(`${ctx}.initialForces[${i}].positionM must be between ${LIMITS.minBeamPosM} and ${LIMITS.maxBeamPosM}.`);
+      }
+      if (fRec.direction !== 'down' && fRec.direction !== 'up') {
+        errors.push(`${ctx}.initialForces[${i}].direction must be "down" or "up".`);
+      }
     }
-    const res = computeMomentsEquilibrium({
-      pivotPositionM: pivot as number,
-      forces: rec.initialForces as BeamForceDef[],
-      equilibriumToleranceNm: typeof rec.equilibriumToleranceNm === 'number' ? rec.equilibriumToleranceNm : undefined,
-    });
-    if (!res.ok) errors.push(`${ctx}: ${res.error}`);
     return;
   }
 
   // simple-machines
-  const mk = rec.machineKind as SimpleMachineKind;
-  const res = computeSimpleMachine({
-    machineKind: mk,
-    loadN: (rec.initialLoadN ?? 100) as number,
-    loadDistanceM: (rec.initialLoadDistanceM ?? 1) as number,
-    efficiencyPct: (rec.initialEfficiencyPct ?? 100) as number,
-    effortArmM: rec.initialEffortArmM as number | undefined,
-    loadArmM: rec.initialLoadArmM as number | undefined,
-    supportingStrands: rec.initialSupportingStrands as number | undefined,
-    planeLengthM: rec.initialPlaneLengthM as number | undefined,
-    planeHeightM: rec.initialPlaneHeightM as number | undefined,
-  });
-  if (!res.ok) errors.push(`${ctx}: ${res.error}`);
+  const mk = rec.machineKind;
+  if (mk !== 'lever' && mk !== 'pulley' && mk !== 'inclined-plane') {
+    errors.push(`${ctx}.machineKind must be "lever", "pulley", or "inclined-plane".`);
+    return;
+  }
+  const loadN = rec.initialLoadN ?? 100;
+  const dLoad = rec.initialLoadDistanceM ?? 1;
+  const eff = rec.initialEfficiencyPct ?? 100;
+  if (!isFiniteInRange(loadN, 1, 5000)) errors.push(`${ctx}.initialLoadN must be between 1 and 5000.`);
+  if (!isFiniteInRange(dLoad, 0.1, 20)) errors.push(`${ctx}.initialLoadDistanceM must be between 0.1 and 20.`);
+  if (!isFiniteInRange(eff, 10, 100)) errors.push(`${ctx}.initialEfficiencyPct must be between 10 and 100.`);
+
+  if (mk === 'lever') {
+    if (!isFiniteInRange(rec.initialEffortArmM, 0.1, 10) || !isFiniteInRange(rec.initialLoadArmM, 0.1, 10)) {
+      errors.push(`${ctx}: lever requires initialEffortArmM and initialLoadArmM in 0.1..10 m.`);
+    }
+  } else if (mk === 'pulley') {
+    const s = rec.initialSupportingStrands;
+    if (typeof s !== 'number' || !Number.isInteger(s) || s < 1 || s > LIMITS.maxPulleyStrands) {
+      errors.push(`${ctx}: pulley requires integer initialSupportingStrands in 1..${LIMITS.maxPulleyStrands}.`);
+    }
+  } else {
+    const len = rec.initialPlaneLengthM;
+    const h = rec.initialPlaneHeightM;
+    if (!isFiniteInRange(len, 0.5, 20) || !isFiniteInRange(h, 0.1, 20) || h > len) {
+      errors.push(`${ctx}: inclined-plane requires initialPlaneLengthM in 0.5..20, initialPlaneHeightM in 0.1..20, and height <= length.`);
+    }
+  }
 }
 
 export function validatePhysicsWorkbenchConfig(obj: Record<string, unknown>, errors: string[]): void {
@@ -232,12 +301,12 @@ export function validatePhysicsWorkbenchConfig(obj: Record<string, unknown>, err
     errors.push('physics-workbench "interactionMode" must be "free-exploration", "guided", or "independent-challenge".');
   }
 
-  validateGoal(obj.goal, `physics-workbench(${mode})`, errors);
+  validateGoal(mode, obj.goal, `physics-workbench(${mode})`, errors);
   validateModePayload(mode, obj, `physics-workbench(${mode})`, errors);
 
   if (obj.examples !== undefined) {
-    if (!Array.isArray(obj.examples) || obj.examples.length < 1 || obj.examples.length > PHYSICS_LIMITS.maxExamples) {
-      errors.push(`physics-workbench "examples" must contain 1 to ${PHYSICS_LIMITS.maxExamples} validated examples.`);
+    if (!Array.isArray(obj.examples) || obj.examples.length < 1 || obj.examples.length > LIMITS.maxExamples) {
+      errors.push(`physics-workbench "examples" must contain 1 to ${LIMITS.maxExamples} validated examples.`);
       return;
     }
     const allowedEx = new Set<string>([...EXAMPLE_META_KEYS, ...MODE_SPECIFIC_KEYS[mode]]);
@@ -260,7 +329,7 @@ export function validatePhysicsWorkbenchConfig(obj: Record<string, unknown>, err
       if (typeof rec.label !== 'string' || rec.label.trim().length < 2) {
         errors.push(`${ctx}.label must be a non-empty string.`);
       }
-      validateGoal(rec.goal, ctx, errors);
+      validateGoal(mode, rec.goal, ctx, errors);
       validateModePayload(mode, rec, ctx, errors);
     });
   }
