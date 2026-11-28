@@ -29,8 +29,8 @@ Baseline: `3504c444` (PCV-1 Refinement 3 live, CDN v103) then reconciled with Ge
 | Dynamic learner workflows | Real-browser workflows on the actual enriched lesson JSON, Chromium + WebKit + 360px: **6/6** (wrong-state feedback, clamping, simplest-ratio, undo/reset, example switching, keyboard, focus restoration, Explore Further isolation) |
 | Scoped capability activation | **Verified:** omitted/understated/production-level `minEngineVersion` on measurement, data-stats, geometry, number-manipulative and Step 5G physics cannot be published; activated chemistry still publishes (`capability-gate-bypass-audit.test.ts`) |
 | Measuring instruments (D-030) | **20/20** in Chromium and WebKit |
-| Step 5F primary number manipulatives | Money DP, clock and regrouping verified correct; **D-045 fixed** (evaluators accepted invalid input as Verified) |
-| Accessibility (D-038..D-042) | Gemini's 5E-A fix verified partial; **CP3 completed it** (contrast D-047, ARIA D-046, 24px targets). After fixes: **0 automated WCAG A/AA violations on 184-194 slides** in Chromium, 360px and WebKit. Automated only — no screen reader used |
+| Step 5F primary number manipulatives | Money DP, clock and regrouping verified correct; **D-056 fixed** (evaluators accepted invalid input as Verified) |
+| Accessibility (D-038..D-042) | Gemini's 5E-A fix verified partial; **CP3 completed it** (contrast D-047, ARIA D-057, 24px targets). After fixes: **0 automated WCAG A/AA violations on 184-194 slides** in Chromium, 360px and WebKit. Automated only — no screen reader used |
 | Core school management | D-023/D-024 fixes re-read; **D-054 fixed** (historical bills lost supplier name); **D-053 found** (`vendors`/`purchase_orders` not tenant-isolated) — proposal only, rules not changed |
 | Dependencies | `next` 15.5.29 integrated; remaining advisories triaged by exposure (see report) |
 | Build/test gates | See report: full suite, TypeScript ratchet (new rule: no undeclared names in shipped code), lockfile, production build, 16-check production smoke |

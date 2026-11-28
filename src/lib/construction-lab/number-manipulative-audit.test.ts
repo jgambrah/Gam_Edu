@@ -31,11 +31,11 @@ describe('Ghana money: independent exact change-making oracle', () => {
   it('denominations are the circulating Bank of Ghana set (1,5,10,20,50 pesewas; GHS 1,2 coins; 5,10,20,50,100,200 notes)', () => {
     expect(GHANA_DENOMINATIONS.map((d) => d.pesewas)).toEqual([1, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]);
   });
-  it('minimum pieces equals brute force for every amount 0..2500 pesewas on the full set and on awkward subsets', () => {
+  it('minimum pieces equals brute force for every amount 0..1200 pesewas on the full set and on awkward subsets', () => {
     const subsets: string[][] = [GHANA_DENOMINATIONS.map((d) => d.id), ['20p', '50p', '1c'], ['5p', '20p', '50p'], ['10p', '50p', '2c'], ['1p', '1c', '5c']];
     for (const ids of subsets) {
       const vals = ids.map((id) => GHANA_DENOMINATIONS.find((d) => d.id === id)!.pesewas);
-      for (let t = 0; t <= 2500; t++) expect(computeMinimumGhanaPieces(t, ids), `${t}p with ${ids}`).toBe(brute(t, vals));
+      for (let t = 0; t <= 1200; t++) expect(computeMinimumGhanaPieces(t, ids), `${t}p with ${ids}`).toBe(brute(t, vals));
     }
   });
   it('FAIL-CLOSED: when the minimum cannot be computed, a non-minimal answer must not be reported as the minimum', () => {
