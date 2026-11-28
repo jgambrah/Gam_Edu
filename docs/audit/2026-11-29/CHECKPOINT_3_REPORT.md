@@ -47,7 +47,7 @@ After the fixes, automated axe reports **zero WCAG A/AA violations on 184–194 
 | D-055 | Low | VERIFICATION_REQUIRED | Open | Items not examined — section 13 |
 
 ## 4. Corrective commits (branch `audit/cp3-resume`)
-`e27f5e0d` oracle + content audit + gate audit + D-056 · `52512d66` a11y (D-057, D-047), browser specs, D-052 · `3b32b1ef` gate audit covers 5G · merge of `9472230f` · `94d18955` D-054/D-053 · {{FINAL_COMMITS}}. Production deployment of any of these needs **manual Vercel promotion by the owner**.
+`e27f5e0d` oracle + content audit + gate audit + D-056 · `52512d66` a11y (D-057, D-047), browser specs, D-052 · `3b32b1ef` gate audit covers 5G · merge of `9472230f` · `94d18955` D-054/D-053 · `eb555392` report/register/progress · `b719b129` merge of Step 5G.1 (`cf1a4108`). After this merge: **4,071 tests passed (109 files; same 2 worker-RPC timeouts), TS ratchet 351 ≤ 351, lockfile OK, physics slides 10/10 in Chromium, 360px and WebKit with 0 axe violations, but 85/207 physics controls < 24 px (D-058 is larger than first measured, Gemini). Production deployment of any of these needs **manual Vercel promotion by the owner**.
 
 
 ### Verification gates on the merged tree (EXECUTED)
