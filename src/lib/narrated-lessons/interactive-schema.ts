@@ -173,10 +173,11 @@ export const SUPPORTED_INTERACTIVE_ENGINES: Record<InteractiveEngineId, Interact
     productionCapabilities: {
       'construction-lab:atom-bond-builder': '1.9.0',
       'construction-lab:equation-balancer': '1.9.0',
+      'construction-lab:physics-workbench': '1.10.0',
     },
     supportedSchemaVersions: [1],
     implemented: true,
-    description: 'Shared ConstructionLabShell with independently lazy-loaded domain adapters (boolean-circuit 1.0.0; equation-balancer 1.9.0 LIVE; electrical-circuit, bio-sequence-builder, declarative boolean-circuit 1.1.0; atom-bond-builder 1.9.0 LIVE; geometry-constructor 1.3.0 LIVE + Step 5E 1.6.0 gated; measurement-lab 1.4.0 gated; data-stats-lab 1.5.0 gated; number-manipulative 1.7.0 gated; physics-workbench 1.10.0 gated).',
+    description: 'Shared ConstructionLabShell with independently lazy-loaded domain adapters (boolean-circuit 1.0.0; equation-balancer 1.9.0 LIVE; electrical-circuit, bio-sequence-builder, declarative boolean-circuit 1.1.0; atom-bond-builder 1.9.0 LIVE; geometry-constructor 1.3.0 LIVE + Step 5E 1.6.0 gated; measurement-lab 1.4.0 gated; data-stats-lab 1.5.0 gated; number-manipulative 1.7.0 gated; physics-workbench 1.10.0 scoped-active).',
   },
   'rule-explorer': {
     id: 'rule-explorer',

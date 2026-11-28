@@ -27,7 +27,6 @@ const GATED: Array<[string, string, string]> = [
   ['data-stats-lab 1.5.0', 'step5d-data-stats-pilot.json', 'data-stats-lab'],
   ['geometry-constructor 5E 1.6.0', 'step5e-geometry-extensions-pilot.json', 'geometry-constructor'],
   ['number-manipulative 1.7.0', 'step5f-number-manipulatives-pilot.json', 'number-manipulative'],
-  ['physics-workbench 1.10.0 (Step 5G, dev-only)', 'step5g-physics-workbench-pilot.json', 'physics-workbench'],
 ];
 
 describe('scoped capability gate: version-declaration bypass attempts', () => {
@@ -53,13 +52,21 @@ describe('scoped capability gate: version-declaration bypass attempts', () => {
     });
   }
 
-  it('the two ACTIVATED chemistry capabilities remain publishable (no over-blocking) and legacy 1.x lessons still validate', () => {
+  it('the scoped-activated chemistry (1.9.0) and physics (1.10.0) capabilities remain publishable (no over-blocking) while version-omission bypasses still fail', () => {
     expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].productionCapabilities).toEqual({
       'construction-lab:atom-bond-builder': '1.9.0',
       'construction-lab:equation-balancer': '1.9.0',
+      'construction-lab:physics-workbench': '1.10.0',
     });
-    for (const f of ['step4d-construction-lab-pilot.json', 'step4e-atom-bond-pilot.json']) {
+    for (const f of ['step4d-construction-lab-pilot.json', 'step4e-atom-bond-pilot.json', 'step5g-physics-workbench-pilot.json']) {
       expect(() => assertValidLessonInteractives(load(f), strict), f).not.toThrow();
     }
+    const physicsBase = load('step5g-physics-workbench-pilot.json');
+    expect(() =>
+      assertValidLessonInteractives(
+        mutate(physicsBase, (a) => { if (a.engine === 'construction-lab') a.minEngineVersion = '1.3.0'; }),
+        strict,
+      ),
+    ).toThrow();
   });
 });

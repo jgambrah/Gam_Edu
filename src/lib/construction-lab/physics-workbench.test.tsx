@@ -29,10 +29,17 @@ const PILOT_PATH = path.resolve(process.cwd(), 'public/preview-fixtures/step5g-p
 const PILOT_LESSON = JSON.parse(fs.readFileSync(PILOT_PATH, 'utf8')) as NarratedLesson;
 
 describe('Step 5G — Dynamic Physics Workbench (construction-lab: physics-workbench 1.10.0)', () => {
-  it('advances construction-lab engineVersion to 1.10.0 while keeping shared productionVersion at 1.3.0 and physics-workbench inactive', () => {
-    expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].engineVersion).toBe('1.10.0');
-    expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].productionVersion).toBe('1.3.0');
-    expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].productionCapabilities?.['construction-lab:physics-workbench']).toBeUndefined();
+  it('activates scoped physics-workbench 1.10.0 while preserving shared productionVersion 1.3.0, Chemistry 1.9.0, and unrelated capability restrictions', () => {
+    const meta = SUPPORTED_INTERACTIVE_ENGINES['construction-lab'];
+    expect(meta.engineVersion).toBe('1.10.0');
+    expect(meta.productionVersion).toBe('1.3.0');
+    expect(meta.productionCapabilities?.['construction-lab:atom-bond-builder']).toBe('1.9.0');
+    expect(meta.productionCapabilities?.['construction-lab:equation-balancer']).toBe('1.9.0');
+    expect(meta.productionCapabilities?.['construction-lab:physics-workbench']).toBe('1.10.0');
+    expect(meta.productionCapabilities?.['construction-lab:measurement-lab']).toBeUndefined();
+    expect(meta.productionCapabilities?.['construction-lab:data-stats-lab']).toBeUndefined();
+    expect(meta.productionCapabilities?.['construction-lab:number-manipulative']).toBeUndefined();
+    expect(meta.productionCapabilities?.['construction-lab:geometry-constructor']).toBeUndefined();
   });
 
   describe('1. Independent Scientific Model Verification (Domains A–F + Boundaries & Singularities)', () => {
@@ -224,10 +231,10 @@ describe('Step 5G — Dynamic Physics Workbench (construction-lab: physics-workb
   });
 
   describe('2. Pilot Fixture Validation, Production Gate & UI Interaction', () => {
-    it('validates all 10 slides in step5g-physics-workbench-pilot.json under dev gate while keeping production gate blocked', () => {
+    it('validates all 10 slides in step5g-physics-workbench-pilot.json under both dev and scoped production gates while keeping version-omission rejected', () => {
       expect(PILOT_LESSON.slides.length).toBe(10);
       expect(() => assertValidLessonInteractives(PILOT_LESSON, { allowDevOnlyEngines: true })).not.toThrow();
-      expect(() => assertValidLessonInteractives(PILOT_LESSON, { allowDevOnlyEngines: false })).toThrow(/exceeds productionVersion/i);
+      expect(() => assertValidLessonInteractives(PILOT_LESSON, { allowDevOnlyEngines: false })).not.toThrow();
 
       // Version-omission bypass rejected
       const p01 = (PILOT_LESSON.slides[0].interactive as PhysicsWorkbenchConstructionConfig[])[0];
@@ -329,6 +336,81 @@ describe('Step 5G — Dynamic Physics Workbench (construction-lab: physics-workb
           { requireProduction: false },
         ).ok,
       ).toBe(false);
+      // 7. Step 5G Closure: mandatory goals on independent-challenge / isAssessment, metric-specific tolerance bounds, and achievable target validation
+      const p02 = (PILOT_LESSON.slides[1].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      const p02NoGoal = { ...p02 };
+      delete (p02NoGoal as Record<string, unknown>).goal;
+      expect(validateSlideInteractiveConfig(p02NoGoal, { requireProduction: false }).ok).toBe(false);
+
+      const p01AssessmentNoGoal = { ...p01, isAssessment: true };
+      expect(validateSlideInteractiveConfig(p01AssessmentNoGoal, { requireProduction: false }).ok).toBe(false);
+
+      const p10 = (PILOT_LESSON.slides[9].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      expect(validateSlideInteractiveConfig({ ...p10, exploreFurther: true }, { requireProduction: false }).ok).toBe(false);
+
+      // Overly broad metric tolerances rejected (reflectedAngleDeg max 5°, mechanicalAdvantage max 1.0)
+      expect(
+        validateSlideInteractiveConfig(
+          { ...p01, goal: { description: 'Too loose angle tolerance', metric: 'reflectedAngleDeg', targetValue: 30, tolerance: 20 } },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+      expect(
+        validateSlideInteractiveConfig(
+          { ...p10, goal: { description: 'Too loose MA tolerance', metric: 'mechanicalAdvantage', targetValue: 3, tolerance: 5 } },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+
+      // Unachievable targets rejected
+      const p05 = (PILOT_LESSON.slides[4].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      expect(
+        validateSlideInteractiveConfig(
+          {
+            ...p05,
+            elementKind: 'diverging-lens',
+            goal: { description: 'Impossible positive image distance for diverging lens', metric: 'imageDistanceCm', targetValue: 15 },
+          },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+      const p07 = (PILOT_LESSON.slides[6].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+      expect(
+        validateSlideInteractiveConfig(
+          {
+            ...p07,
+            elementKind: 'convex-mirror',
+            goal: { description: 'Impossible infinity image for convex mirror', metric: 'requireImageAtInfinity' },
+          },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+      expect(
+        validateSlideInteractiveConfig(
+          {
+            ...p10,
+            goal: { description: 'Impossible MA > 6 for bounded 1..6 strand pulley', metric: 'mechanicalAdvantage', targetValue: 10 },
+          },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+      expect(
+        validateSlideInteractiveConfig(
+          {
+            ...p10,
+            goal: { description: 'Impossible 10 N effort for 400 N pulley (min 66.67 N)', metric: 'actualEffortN', targetValue: 10 },
+          },
+          { requireProduction: false },
+        ).ok,
+      ).toBe(false);
+
+      // 8. Representative UI rendering smoke across all remaining modes (Reflection, Thin Lens, Spherical Mirror, Moments)
+      for (const slideIdx of [0, 4, 6, 7]) {
+        const cfg = (PILOT_LESSON.slides[slideIdx].interactive as PhysicsWorkbenchConstructionConfig[])[0];
+        const v = render(<PhysicsWorkbenchLab config={cfg} />);
+        expect(v.container.querySelector('svg')).not.toBeNull();
+        v.unmount();
+      }
     });
   });
 });
