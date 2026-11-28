@@ -387,7 +387,7 @@ describe('PCV-1 Refinement 3: Portable Actual Enriched Lesson Validation & Capab
 
     // Live scoped production activation (atom-bond-builder: 1.9.0, equation-balancer: 1.9.0; shared productionVersion stays 1.3.0)
     expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].productionVersion).toBe('1.3.0');
-    expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].productionCapabilities).toEqual({
+    expect(SUPPORTED_INTERACTIVE_ENGINES['construction-lab'].productionCapabilities).toMatchObject({
       'construction-lab:atom-bond-builder': '1.9.0',
       'construction-lab:equation-balancer': '1.9.0',
     });

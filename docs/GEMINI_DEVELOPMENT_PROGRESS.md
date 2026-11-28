@@ -20,7 +20,7 @@
 - `d9c64274` — **Step 5E-C (Simultaneous Linear Equations D-032 & Positional Quartiles D-011)**: Simultaneous equations and selectable quartile convention implemented.
 - `d08f01f1` — **Step 5F (Primary Number Manipulatives — `construction-lab`, `labKind: 'number-manipulative'`, `engineVersion: '1.7.0'`, `productionVersion: '1.3.0'`)**: Primary Number Manipulatives implemented.
 - **Step 5G (Dynamic Physics Workbench — `construction-lab`, `labKind: 'physics-workbench'`, `engineVersion: '1.10.0'`, shared `productionVersion: '1.3.0'`)**: Implemented on isolated branch `student-enrichment-step5g-physics-workbench` and integrated into `fixed-version` at `9472230f` (**production-inactive** until review & manual Vercel promotion). Covers all 6 bounded domains (Reflection, Refraction/Snell/TIR, Thin Lenses, Spherical Mirrors, Moments & Equilibrium, Simple Machines), 10-slide pilot (`public/preview-fixtures/step5g-physics-workbench-pilot.json`), gated preview route (`/narrated-lessons/physics-workbench-pilot-preview`), `Explore Further`, `isAssessment: true` protection, and cumulative **Authoring Kit v2.7** (POSIX ZIP).
-- **Step 5G.1 (Physics Scientific Accuracy & Functional Hardening)**: Implemented on `student-enrichment-step5g1-physics-hardening` and integrated into `fixed-version` (**production-inactive**). Added pure deterministic optical ray geometry & Liang-Barsky viewport-clipping helper (`physics-optics-geometry.ts`) with exact ray slopes, parallel rays at `u = f`, convex mirror behind-mirror `F`/`C`, distinct lens/mirror SVGs with arrowheads, and off-screen image indicator; hardened Refraction/TIR to full internal floating-point precision with `1e-9` critical-angle epsilon, equal-`n` reflected-ray suppression, custom `n1`/`n2` + exact `θc` preset; added explicit light-beam assumption & clamped-pivot reaction clarification in Moments; added live proportional Lever/Pulley (1–6 strands)/Inclined-Plane SVGs; decoupled `physics-workbench-schema-validator.ts` from `physics-workbench-engine.ts` (reducing `/narrated-lessons/[lessonId]` First Load JS from `265 kB` → `261 kB`; lazy Physics chunk `50.2 kB` raw); packaged cumulative **Authoring Kit v2.8**.
+- **Step 5G.1 & Final Closure (`cf1a4108` live verified; closure prepared on `student-enrichment-step5g-closure`)**: Verified Step 5G.1 live on `https://gam-it-service.app` (`4736-c04706eb4ed1d9cc.js`) and Linux CI Run `46174238435` (`verify`/`rules`/`e2e-python-sandbox` all `success`). Completed final schema hardening (mandatory goals for `independent-challenge`/`isAssessment`, metric-specific tolerance bounds, model/UI achievability validation), prepared scoped capability activation (`construction-lab:physics-workbench: '1.10.0'`, preserving shared `productionVersion: '1.3.0'`, Chemistry `1.9.0`, and all unrelated pending restrictions), added 6-mode Chromium E2E spec (`tests/e2e/engines/physics-workbench.spec.ts`) + full-repo Linux Vitest to `foundation-verification.yml`, and packaged cumulative **Authoring Kit v2.9**. Awaiting ChatGPT sign-off and manual Vercel promotion; Step 5H not commenced.
 - **Step 5H**: Visual Programming, Art Studio and Game Zone remains the next planned foundation assignment (not commenced).
 - **Step 6**: Final Foundation Integration remains planned.
 
@@ -28,7 +28,7 @@
 | Engine | engineVersion | productionVersion |
 |---|---|---|
 | code-playground | 1.0.0 | 1.0.0 |
-| construction-lab | 1.10.0 | **1.3.0** (`productionCapabilities`: **`atom-bond-builder: 1.9.0`**, **`equation-balancer: 1.9.0`** LIVE; `measurement-lab 1.4.0`, `data-stats-lab 1.5.0`, `geometry 5E 1.6.0`, `number-manipulative 1.7.0`, and **`physics-workbench 1.10.0`** remain **NOT** production-activated) |
+| construction-lab | 1.10.0 | **1.3.0** (`productionCapabilities`: **`atom-bond-builder: 1.9.0`**, **`equation-balancer: 1.9.0`** LIVE; **`physics-workbench: 1.10.0`** scoped-active pending manual Vercel promotion; `measurement-lab 1.4.0`, `data-stats-lab 1.5.0`, `geometry 5E 1.6.0`, `number-manipulative 1.7.0` remain **NOT** production-activated) |
 | rule-explorer, graph-slider, process-stepper, diagram-hotspots | 1.0.0 | 1.0.0 |
 | math-evaluator | 1.1.0 | 1.1.0 (extended with exact `simultaneous-linear` 2×2/3×3 RREF) |
 | sort-classify | 1.0.0 | **null** |
@@ -43,12 +43,12 @@
 | 5D | Implemented (+ D-011 selectable positional quartiles) | Renderer defects fixed by audit (D-004..D-008, D-025); stats maths hand-verified |
 | 5E | Close-out implemented (5E-A, 5E-B, 5E-C) | Awaiting independent audit re-verification (Claude's `VERIFICATION_REQUIRED` states preserved) |
 | 5F | Implemented (1.7.0, production gate closed at 1.3.0) | Awaiting independent audit |
-| 5G | Implemented + Step 5G.1 scientific hardening (`1.10.0`, production-inactive) | Awaiting independent audit & browser verification (`D-046`) |
+| 5G | Closed & scoped-active (`physics-workbench: 1.10.0`, awaiting manual Vercel promotion) | Chromium 6-mode E2E wired in CI; mobile/WebKit/axe & independent audit open (`D-046`) |
 | 5H | Not started (planning audit preserved) | Python sandbox prerequisite met by audit |
 | 6 | Not started | — |
 
 ## Next assignment
-Await ChatGPT review of Step 5G.1 (Authoring Kit v2.8) before any production activation or commencing Step 5H (Visual Programming, Art Studio and Game Zone).
+Await ChatGPT review of Step 5G Final Closure (Authoring Kit v2.9) and owner manual Vercel promotion before commencing Step 5H (Visual Programming, Art Studio and Game Zone).
 
 ## Changes made by the audit that touch Gemini-built code (preserved untouched)
 - `data-stats-engine.ts`: "no mode" only when no value repeats ([3,3,3] has mode 3; [1,1,2,2] is bimodal).

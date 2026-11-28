@@ -38,10 +38,33 @@ jobs:
           src/lib/ask-teacher-guard.test.ts
           src/app/api/narrated-lessons
           src/app/dashboard/clubs
+      - name: Full repository unit and component test suite (Linux clean exit-code-0 check)
+        run: npx vitest run
       - name: Independent mathematical oracle (fails on any discrepancy)
         run: npx tsx scripts/math-oracle/run-independent-oracle.ts --no-write
       - name: TypeScript error ratchet (count may only go down)
         run: node scripts/audit/tsc-report.mjs --ratchet
+
+  e2e-physics-workbench:
+    # Real-browser functional verification of all 6 Step 5G Physics Workbench modes in Chromium.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Physics Workbench 6-mode real-browser verification (Chromium)
+        run: npx playwright test -c playwright.engines.config.ts tests/e2e/engines/physics-workbench.spec.ts --project=desktop-chromium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physics-workbench-e2e-results
+          path: test-results/
+          if-no-files-found: ignore
 
   rules:
     # Firebase emulator security-rules suites (Firestore + Storage). Needs Java, which GitHub runners provide.

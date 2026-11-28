@@ -85,6 +85,14 @@ const MODE_ALLOWED_METRICS: Record<PhysicsWorkbenchMode, ReadonlySet<PhysicsChal
   'simple-machines': new Set(['actualEffortN', 'mechanicalAdvantage']),
 };
 
+type NumericPhysicsMetric =
+  | 'reflectedAngleDeg'
+  | 'angleBetweenRaysDeg'
+  | 'refractedAngleDeg'
+  | 'imageDistanceCm'
+  | 'actualEffortN'
+  | 'mechanicalAdvantage';
+
 const NUMERIC_METRICS = new Set<PhysicsChallengeGoal['metric']>([
   'reflectedAngleDeg',
   'angleBetweenRaysDeg',
@@ -93,6 +101,16 @@ const NUMERIC_METRICS = new Set<PhysicsChallengeGoal['metric']>([
   'actualEffortN',
   'mechanicalAdvantage',
 ]);
+
+/** Metric-specific tolerance bounds replacing the overly broad 0.01..50 range (Step 5G closure). */
+const METRIC_TOLERANCE_BOUNDS: Record<NumericPhysicsMetric, { min: number; max: number; unit: string }> = {
+  reflectedAngleDeg: { min: 0.01, max: 5, unit: '°' },
+  angleBetweenRaysDeg: { min: 0.01, max: 10, unit: '°' },
+  refractedAngleDeg: { min: 0.01, max: 5, unit: '°' },
+  imageDistanceCm: { min: 0.05, max: 10, unit: ' cm' },
+  actualEffortN: { min: 0.05, max: 25, unit: ' N' },
+  mechanicalAdvantage: { min: 0.01, max: 1.0, unit: '' },
+};
 
 const EXAMPLE_META_KEYS = ['id', 'label', 'prompt', 'modelNote', 'successExplanation', 'goal'] as const;
 const GOAL_ALLOWED_KEYS = new Set(['description', 'metric', 'targetValue', 'tolerance']);
@@ -118,7 +136,13 @@ function checkAllowed(rec: Record<string, unknown>, allowed: ReadonlySet<string>
   }
 }
 
-function validateGoal(mode: PhysicsWorkbenchMode, raw: unknown, ctx: string, errors: string[]): void {
+function validateGoal(
+  mode: PhysicsWorkbenchMode,
+  raw: unknown,
+  ownerRec: Record<string, unknown>,
+  ctx: string,
+  errors: string[],
+): void {
   if (raw === undefined) return;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     errors.push(`${ctx}.goal must be an object.`);
@@ -135,29 +159,69 @@ function validateGoal(mode: PhysicsWorkbenchMode, raw: unknown, ctx: string, err
     return;
   }
 
+  const elementKind = typeof ownerRec.elementKind === 'string' ? ownerRec.elementKind : undefined;
+  const machineKind = typeof ownerRec.machineKind === 'string' ? ownerRec.machineKind : undefined;
+
   if (NUMERIC_METRICS.has(metric)) {
+    const numMetric = metric as NumericPhysicsMetric;
     if (typeof g.targetValue !== 'number' || !Number.isFinite(g.targetValue)) {
       errors.push(`${ctx}.goal.targetValue must be a finite number for numeric metric "${metric}".`);
     } else {
-      // Achievability bounds within physical domain limits
-      if (metric === 'reflectedAngleDeg' && (g.targetValue < 0 || g.targetValue > LIMITS.maxIncidenceDeg)) {
-        errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable reflection range 0..${LIMITS.maxIncidenceDeg}°.`);
+      // Achievability bounds within supported model and UI ranges
+      if (numMetric === 'reflectedAngleDeg' && (g.targetValue < LIMITS.minIncidenceDeg || g.targetValue > LIMITS.maxIncidenceDeg)) {
+        errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable reflection range ${LIMITS.minIncidenceDeg}..${LIMITS.maxIncidenceDeg}°.`);
       }
-      if (metric === 'angleBetweenRaysDeg' && (g.targetValue < 0 || g.targetValue > 2 * LIMITS.maxIncidenceDeg)) {
+      if (numMetric === 'angleBetweenRaysDeg' && (g.targetValue < 0 || g.targetValue > 2 * LIMITS.maxIncidenceDeg)) {
         errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable range 0..${2 * LIMITS.maxIncidenceDeg}°.`);
       }
-      if (metric === 'refractedAngleDeg' && (g.targetValue < 0 || g.targetValue >= 90)) {
+      if (numMetric === 'refractedAngleDeg' && (g.targetValue < 0 || g.targetValue >= 90)) {
         errors.push(`${ctx}.goal.targetValue ${g.targetValue}° is outside achievable refraction range [0°, 90°).`);
       }
-      if ((metric === 'actualEffortN' || metric === 'mechanicalAdvantage') && g.targetValue <= 0) {
-        errors.push(`${ctx}.goal.targetValue must be > 0 for "${metric}".`);
+      if (numMetric === 'imageDistanceCm') {
+        if (elementKind === 'diverging-lens' || elementKind === 'convex-mirror') {
+          if (g.targetValue >= 0 || g.targetValue <= -LIMITS.maxFocalLengthCm) {
+            errors.push(`${ctx}.goal.targetValue ${g.targetValue} cm is not achievable for ${elementKind} (virtual image distance must satisfy -${LIMITS.maxFocalLengthCm} < v < 0 cm).`);
+          }
+        } else if (g.targetValue === 0 || Math.abs(g.targetValue) < 1 || Math.abs(g.targetValue) > 500) {
+          errors.push(`${ctx}.goal.targetValue ${g.targetValue} cm is outside achievable optical image distance range (1 <= |v| <= 500 cm).`);
+        }
+      }
+      if (numMetric === 'mechanicalAdvantage') {
+        const maMax = machineKind === 'pulley' ? LIMITS.maxPulleyStrands : machineKind === 'lever' ? 100 : 200;
+        const maMin = machineKind === 'lever' ? 0.001 : 0.1;
+        if (g.targetValue < maMin || g.targetValue > maMax) {
+          errors.push(`${ctx}.goal.targetValue ${g.targetValue} is outside achievable mechanicalAdvantage range ${maMin}..${maMax} for ${machineKind ?? 'simple-machines'}.`);
+        }
+      }
+      if (numMetric === 'actualEffortN') {
+        const loadN = isFiniteInRange(ownerRec.initialLoadN, 1, 5000) ? ownerRec.initialLoadN : 100;
+        const vrMax = machineKind === 'pulley' ? LIMITS.maxPulleyStrands : machineKind === 'lever' ? 100 : 200;
+        const vrMin = machineKind === 'lever' ? 0.01 : 1;
+        const minEffort = loadN / vrMax; // best case: max VR at 100% efficiency
+        const maxEffort = loadN / (vrMin * 0.1); // worst case: min VR at 10% efficiency
+        if (g.targetValue <= 0 || g.targetValue < minEffort - 1e-6 || g.targetValue > maxEffort + 1e-6) {
+          errors.push(
+            `${ctx}.goal.targetValue ${g.targetValue} N is outside achievable actualEffortN range ${minEffort.toFixed(2)}..${maxEffort.toFixed(2)} N for ${machineKind ?? 'simple-machines'} (load ${loadN} N).`,
+          );
+        }
       }
     }
-    if (g.tolerance !== undefined && (!isFiniteInRange(g.tolerance, 0.01, 50))) {
-      errors.push(`${ctx}.goal.tolerance must be a finite number between 0.01 and 50.`);
+    const tolBounds = METRIC_TOLERANCE_BOUNDS[numMetric];
+    if (g.tolerance !== undefined && !isFiniteInRange(g.tolerance, tolBounds.min, tolBounds.max)) {
+      errors.push(
+        `${ctx}.goal.tolerance for "${numMetric}" must be a finite number between ${tolBounds.min} and ${tolBounds.max}${tolBounds.unit}.`,
+      );
     }
-  } else if (g.targetValue !== undefined) {
-    errors.push(`${ctx}.goal.targetValue must not be set for boolean/qualitative metric "${metric}".`);
+  } else {
+    if (g.targetValue !== undefined) {
+      errors.push(`${ctx}.goal.targetValue must not be set for boolean/qualitative metric "${metric}".`);
+    }
+    if (g.tolerance !== undefined) {
+      errors.push(`${ctx}.goal.tolerance must not be set for boolean/qualitative metric "${metric}".`);
+    }
+    if (metric === 'requireImageAtInfinity' && (elementKind === 'diverging-lens' || elementKind === 'convex-mirror')) {
+      errors.push(`${ctx}.goal.metric "requireImageAtInfinity" is not achievable for ${elementKind} with a real object.`);
+    }
   }
 }
 
@@ -301,7 +365,20 @@ export function validatePhysicsWorkbenchConfig(obj: Record<string, unknown>, err
     errors.push('physics-workbench "interactionMode" must be "free-exploration", "guided", or "independent-challenge".');
   }
 
-  validateGoal(mode, obj.goal, `physics-workbench(${mode})`, errors);
+  if (obj.isAssessment !== undefined && typeof obj.isAssessment !== 'boolean') {
+    errors.push(`physics-workbench(${mode}) "isAssessment" must be a boolean.`);
+  }
+  if (obj.isAssessment === true && obj.exploreFurther === true) {
+    errors.push(`physics-workbench(${mode}) cannot enable "exploreFurther" when "isAssessment" is true.`);
+  }
+  const requiresGoal = obj.interactionMode === 'independent-challenge' || obj.isAssessment === true;
+  if (requiresGoal && obj.goal === undefined) {
+    errors.push(
+      `physics-workbench(${mode}) requires a valid "goal" when interactionMode is "independent-challenge" or isAssessment is true.`,
+    );
+  }
+
+  validateGoal(mode, obj.goal, obj, `physics-workbench(${mode})`, errors);
   validateModePayload(mode, obj, `physics-workbench(${mode})`, errors);
 
   if (obj.examples !== undefined) {
@@ -329,7 +406,7 @@ export function validatePhysicsWorkbenchConfig(obj: Record<string, unknown>, err
       if (typeof rec.label !== 'string' || rec.label.trim().length < 2) {
         errors.push(`${ctx}.label must be a non-empty string.`);
       }
-      validateGoal(mode, rec.goal, ctx, errors);
+      validateGoal(mode, rec.goal, rec, ctx, errors);
       validateModePayload(mode, rec, ctx, errors);
     });
   }
