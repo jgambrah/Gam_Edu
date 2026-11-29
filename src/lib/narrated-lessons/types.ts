@@ -242,7 +242,7 @@ export interface NarratedLesson {
   checkpoints: LessonCheckpoint[];
   masteryCheck: MasteryCheck;
   summary: LessonSummary;
-  extensionActivity: ExtensionActivity;
+  extensionActivity?: ExtensionActivity;
   coverageMatrix: CoverageMatrixRow[];
   verifyFlags: VerifyFlag[];
 }

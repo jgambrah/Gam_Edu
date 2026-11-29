@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NarratedLessonPlayer } from './NarratedLessonPlayer';
@@ -32,5 +32,66 @@ describe('player with partial lesson JSON', () => {
     window.history.replaceState({}, '', `/?slide=${lesson.slides[0].id}`);
     const { container } = render(<NarratedLessonPlayer lesson={lesson} />);
     expect(container.textContent).not.toMatch(/0-Item Mastery/);
+  });
+
+  it('renders the Summary step cleanly when extensionActivity is omitted (Cambridge lessons)', () => {
+    const lesson = fixture('step5c-measurement-lab-pilot.json');
+    lesson.slides = [lesson.slides[0]];
+    lesson.checkpoints = [];
+    lesson.masteryCheck = { passMark: 0, items: [] };
+    delete (lesson as { extensionActivity?: unknown }).extensionActivity;
+    window.history.replaceState({}, '', `/?slide=${lesson.slides[0].id}`);
+    render(<NarratedLessonPlayer lesson={lesson} />);
+    const continueBtn = screen.getByRole('button', { name: /Continue/i });
+    expect(() => fireEvent.click(continueBtn)).not.toThrow();
+    expect(screen.getByText(/Well Done! Lesson Completed\./i)).toBeTruthy();
+  });
+
+  it('allows refreshing an assessment in place and retaking from Summary with a clean state', () => {
+    const lesson = fixture('step5c-measurement-lab-pilot.json');
+    lesson.slides = [lesson.slides[0]];
+    lesson.checkpoints = [];
+    lesson.masteryCheck = {
+      passMark: 1,
+      items: [
+        {
+          id: 'm1',
+          type: 'mcq',
+          indicatorId: 'I1',
+          cognitiveLevel: 'understand',
+          prompt: 'Which organ pumps blood around the body?',
+          options: [
+            { id: 'a', text: 'Heart' },
+            { id: 'b', text: 'Lungs' },
+          ],
+          correctOptionId: 'a',
+          explanation: 'The heart pumps blood.',
+          onWrong: [{ optionId: 'b', hintText: 'Lungs exchange gases.', misconceptionTargeted: 'organs' }],
+        },
+      ],
+    };
+    delete (lesson as { extensionActivity?: unknown }).extensionActivity;
+    window.history.replaceState({}, '', `/?slide=${lesson.slides[0].id}`);
+    render(<NarratedLessonPlayer lesson={lesson} />);
+
+    // Advance from Slide 1 to Mastery Check
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(screen.getByText(/Score:\s*0\s*\/\s*1/i)).toBeTruthy();
+
+    // Answer correctly -> Score becomes 1 / 1 and Refresh Assessment appears
+    fireEvent.click(screen.getByRole('button', { name: /Heart/i }));
+    expect(screen.getByText(/Score:\s*1\s*\/\s*1/i)).toBeTruthy();
+
+    // Click Refresh Assessment -> Score resets to 0 / 1 cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Refresh Assessment/i }));
+    expect(screen.getByText(/Score:\s*0\s*\/\s*1/i)).toBeTruthy();
+
+    // Answer again and advance to Summary -> Retake Mastery Assessment resets & returns to Mastery Check
+    fireEvent.click(screen.getByRole('button', { name: /Heart/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(screen.getByText(/Well Done! Lesson Completed\./i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Retake Mastery Assessment/i }));
+    expect(screen.getByText(/Score:\s*0\s*\/\s*1/i)).toBeTruthy();
   });
 });
