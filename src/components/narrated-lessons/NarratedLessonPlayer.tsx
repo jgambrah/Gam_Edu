@@ -1768,6 +1768,8 @@ export function NarratedLessonPlayer({
                 key={item.id}
                 index={idx + 1}
                 item={item}
+                lessonId={lesson.lessonId}
+                schemaVersion={lesson.schemaVersion}
                 progress={itemProgress[item.id]}
                 sequenceOrder={sequenceOrders[item.id]}
                 slideById={slideById}
@@ -1816,6 +1818,8 @@ export function NarratedLessonPlayer({
                 key={item.id}
                 index={idx + 1}
                 item={item}
+                lessonId={lesson.lessonId}
+                schemaVersion={lesson.schemaVersion}
                 progress={itemProgress[item.id]}
                 sequenceOrder={sequenceOrders[item.id]}
                 slideById={slideById}
@@ -2372,6 +2376,8 @@ export function NarratedLessonPlayer({
 function AssessmentCard({
   index,
   item,
+  lessonId,
+  schemaVersion,
   progress,
   sequenceOrder,
   slideById,
@@ -2382,6 +2388,8 @@ function AssessmentCard({
 }: {
   index: number;
   item: AssessmentItem;
+  lessonId: string;
+  schemaVersion?: string;
   progress?: ItemProgress;
   sequenceOrder?: string[];
   slideById: Map<string, LessonSlide>;
@@ -2507,16 +2515,27 @@ function AssessmentCard({
               Tap directly on the matching part of the diagram below:
             </p>
             <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-sky-50">
-              {diagSlide?.visual.svgCode && (
+              {diagSlide?.visual.svgCode ? (
                 <div
                   className="pointer-events-none h-full w-full [&>svg]:h-full [&>svg]:w-full"
                   dangerouslySetInnerHTML={{ __html: sanitizeSvg(diagSlide.visual.svgCode) }}
                 />
-              )}
+              ) : diagSlide ? (
+                <img
+                  src={
+                    diagSlide.visual.imageUrl
+                      ? lessonMediaUrl(lessonId, diagSlide.visual.imageUrl)
+                      : lessonMediaUrl(lessonId, `images/${diagSlide.id}.webp`, schemaVersion)
+                  }
+                  alt={diagSlide.visual.altText || diagSlide.title || 'Diagram'}
+                  className="pointer-events-none h-full w-full object-cover"
+                  loading="eager"
+                />
+              ) : null}
               {item.hotspots.map((hs) => {
                 const isSelected = progress?.selectedHotspotId === hs.id;
                 const isCorrectHs = hs.id === item.correctHotspotId;
-                let ringClass = 'border-transparent hover:border-sky-500 hover:bg-sky-500/15';
+                let ringClass = 'border-dashed border-sky-500/45 hover:border-solid hover:border-sky-500 hover:bg-sky-500/15';
                 if (locked && isCorrectHs) {
                   ringClass = 'border-emerald-600 bg-emerald-500/20';
                 } else if (isSelected && progress?.lastWasCorrect === false) {

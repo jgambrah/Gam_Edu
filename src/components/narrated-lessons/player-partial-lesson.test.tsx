@@ -94,4 +94,47 @@ describe('player with partial lesson JSON', () => {
     fireEvent.click(screen.getByRole('button', { name: /Retake Mastery Assessment/i }));
     expect(screen.getByText(/Score:\s*0\s*\/\s*1/i)).toBeTruthy();
   });
+
+  it('renders illustration images inside tapDiagram assessments when svgCode is absent', () => {
+    const lesson = fixture('step5c-measurement-lab-pilot.json');
+    const slide = {
+      ...lesson.slides[0],
+      id: 'b03',
+      visual: {
+        type: 'illustration' as const,
+        description: 'Rainforest food web',
+        labels: ['Orangutan'],
+        altText: 'Rainforest food web 3D illustration',
+        imageUrl: 'images/b03.6cd72ee899b2.webp',
+      },
+    };
+    lesson.slides = [slide];
+    lesson.checkpoints = [];
+    lesson.masteryCheck = {
+      passMark: 1,
+      items: [
+        {
+          id: 't1',
+          type: 'tapDiagram',
+          indicatorId: 'I2',
+          cognitiveLevel: 'apply',
+          prompt: 'In the rainforest web, tap the omnivore.',
+          diagramSlideId: 'b03',
+          hotspots: [{ id: 'orangutan', label: 'Orangutan', x: 500, y: 300, width: 180, height: 120 }],
+          correctHotspotId: 'orangutan',
+          explanation: 'The orangutan eats both plants and animals.',
+        },
+      ],
+    };
+    window.history.replaceState({}, '', '/?slide=b03');
+    render(<NarratedLessonPlayer lesson={lesson} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    const img = screen.getByAltText('Rainforest food web 3D illustration') as HTMLImageElement;
+    expect(img).toBeTruthy();
+    expect(img.src).toContain('b03.6cd72ee899b2.webp');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Orangutan' }));
+    expect(screen.getByText(/Score:\s*1\s*\/\s*1/i)).toBeTruthy();
+  });
 });
