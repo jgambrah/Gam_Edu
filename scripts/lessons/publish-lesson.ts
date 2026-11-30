@@ -12,7 +12,9 @@
  * Usage:
  *   npm run lesson:publish -- path/to/lesson.json
  *   npm run lesson:publish -- path/to/lesson.json --images-dir <folder-with-slide-images>
+ *   npm run lesson:publish -- path/to/lesson.json --images-dir <folder-with-slide-images> --images-only
  *   npm run lesson:publish -- path/to/lesson.json --skip-media
+ *   Add --dry-run to validate and preview preserved audio/image hashes without uploading.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -393,10 +395,15 @@ async function main() {
   const argv = process.argv.slice(2);
   const jsonArg = argv.find((a) => !a.startsWith('--'));
   if (!jsonArg) {
-    console.error('Usage: npm run lesson:publish -- <path-to-lesson.json> [--images-dir <dir>] [--skip-media] [--slug <slug>]');
+    console.error('Usage: npm run lesson:publish -- <path-to-lesson.json> [--images-dir <dir>] [--images-only] [--skip-media] [--dry-run] [--slug <slug>]');
     process.exit(1);
   }
   const skipMedia = argv.includes('--skip-media');
+  const imagesOnly = argv.includes('--images-only');
+  const dryRun = argv.includes('--dry-run');
+  if (skipMedia && imagesOnly) {
+    throw new Error('Cannot combine --skip-media and --images-only.');
+  }
   const imgDirIdx = argv.indexOf('--images-dir');
   const imagesDirArg = imgDirIdx !== -1 ? argv[imgDirIdx + 1] : '';
   const slugIdx = argv.indexOf('--slug');
@@ -480,24 +487,33 @@ async function main() {
     catalogue = JSON.parse(exactCat.body.toString('utf8')) as LessonCatalogue;
   }
 
-  // 2. Media generation & upload (or preserve existing hashed URLs when --skip-media is passed)
-  if (skipMedia) {
+  // 2. Media generation & upload (or preserve existing hashed URLs when --skip-media / --images-only is passed)
+  if (skipMedia || imagesOnly) {
+    const modeFlag = imagesOnly ? '--images-only' : '--skip-media';
     const prevEntry = catalogue.entries.find((e) => e.lessonId === lesson.lessonId);
     if (!prevEntry) {
-      throw new Error('--skip-media cannot be used for a brand-new lesson not yet in catalogue.json.');
+      throw new Error(`${modeFlag} cannot be used for a brand-new lesson not yet in catalogue.json.`);
     }
     const prevPkgRes = await fetchPublicObject(`${NARRATED_LESSON_CDN_PREFIX}/${prevEntry.packagePath}`);
     if (prevPkgRes.statusCode !== 200) {
-      throw new Error(`--skip-media could not read prior package ${prevEntry.packagePath} (HTTP ${prevPkgRes.statusCode}).`);
+      throw new Error(`${modeFlag} could not read prior package ${prevEntry.packagePath} (HTTP ${prevPkgRes.statusCode}).`);
     }
     const prevPkg = JSON.parse(prevPkgRes.body.toString('utf8')) as NarratedLesson;
     if (prevPkg.summary?.recapAudioUrl) {
       lesson.summary.recapAudioUrl = prevPkg.summary.recapAudioUrl;
     }
+    let audioHashMismatches = 0;
     for (const slide of lesson.slides) {
       const prevSlide = prevPkg.slides.find((s) => s.id === slide.id);
+      if (prevSlide?.audioHash && slide.audioHash && prevSlide.audioHash !== slide.audioHash) {
+        audioHashMismatches++;
+        console.warn(`  [warn] slide ${slide.id}: narration audioHash changed (${prevSlide.audioHash.slice(0, 12)} -> ${slide.audioHash.slice(0, 12)}), still preserving live audioUrl.`);
+      }
       if (!slide.narration.audioUrl && prevSlide?.narration?.audioUrl) {
         slide.narration.audioUrl = prevSlide.narration.audioUrl;
+      }
+      if (!slide.timingMethod && prevSlide?.timingMethod) {
+        slide.timingMethod = prevSlide.timingMethod;
       }
       if (slide.visual.type === 'illustration' && !slide.visual.imageUrl && prevSlide?.visual?.imageUrl) {
         slide.visual.imageUrl = prevSlide.visual.imageUrl;
@@ -507,22 +523,67 @@ async function main() {
         slide.cues.length > 0 &&
         slide.cues.every((c) => c.startSec === 0 && c.endSec === 0) &&
         Array.isArray(prevSlide?.cues) &&
-        prevSlide.cues.length === slide.cues.length
+        prevSlide.cues.length > 0
       ) {
-        slide.cues = slide.cues.map((c, idx) => ({
-          ...c,
-          startSec: prevSlide.cues![idx].startSec,
-          endSec: prevSlide.cues![idx].endSec,
-        }));
+        slide.cues = slide.cues.map((c, idx) => {
+          const matchedPrev =
+            prevSlide.cues!.find((p) => p.id === c.id) ??
+            prevSlide.cues!.find((p) => p.sentenceIndex === c.sentenceIndex) ??
+            prevSlide.cues![idx];
+          return matchedPrev
+            ? { ...c, startSec: matchedPrev.startSec, endSec: matchedPrev.endSec }
+            : c;
+        });
       }
       if (!slide.narration.audioUrl) {
-        throw new Error(`--skip-media refused: slide ${slide.id} has no existing hashed audioUrl. Republish without --skip-media first.`);
-      }
-      if (slide.visual.type === 'illustration' && !slide.visual.imageUrl) {
-        throw new Error(`--skip-media refused: slide ${slide.id} has no existing hashed imageUrl. Republish without --skip-media first.`);
+        throw new Error(`${modeFlag} refused: slide ${slide.id} has no existing hashed audioUrl. Republish without ${modeFlag} first.`);
       }
     }
-    console.log('[lesson:publish] --skip-media preserved all existing hashed audioUrl and imageUrl fields.');
+
+    if (imagesOnly) {
+      if (imagesDirArg && fs.existsSync(imagesDirArg)) {
+        const sharp = createRequire(path.join(REPO_ROOT, 'package.json'))('sharp') as typeof import('sharp');
+        const files = fs.readdirSync(imagesDirArg);
+        for (const slide of lesson.slides) {
+          if (slide.visual.type !== 'illustration') continue;
+          const match = files.find((f) => new RegExp(`(^|_)${slide.id}(_|\\.)`, 'i').test(f) && /\.(jpg|jpeg|png|webp)$/i.test(f));
+          if (!match) continue;
+          const dest = path.join(imagesDir, `${slide.id}.webp`);
+          await sharp(path.join(imagesDirArg, match))
+            .resize(1280, 720, { fit: 'cover', position: 'centre' })
+            .webp({ quality: 84 })
+            .toFile(dest);
+        }
+      }
+
+      for (const slide of lesson.slides) {
+        if (slide.visual.type !== 'illustration') continue;
+        const localWebp = path.join(imagesDir, `${slide.id}.webp`);
+        if (fs.existsSync(localWebp)) {
+          const imgBuf = fs.readFileSync(localWebp);
+          const imgHash = createHash('sha256').update(imgBuf).digest('hex').slice(0, 12);
+          const relHashedImg = `images/${slide.id}.${imgHash}.webp`;
+          const remoteImg = `${NARRATED_LESSON_CDN_PREFIX}/${lesson.lessonId}/${relHashedImg}`;
+          if (dryRun) {
+            console.log(`  [dry-run image] ${slide.id} -> ${relHashedImg} (${imgBuf.length} bytes)`);
+          } else {
+            await uploadObject(token, remoteImg, imgBuf, 'image/webp', IMMUTABLE_CACHE);
+            console.log(`  [upload] ${remoteImg}`);
+          }
+          slide.visual.imageUrl = relHashedImg;
+        } else if (!slide.visual.imageUrl) {
+          throw new Error(`--images-only refused: missing illustration ${localWebp} (and no prior imageUrl) for slide ${slide.id}. Pass --images-dir <dir>.`);
+        }
+      }
+      console.log(`[lesson:publish] --images-only preserved ${lesson.slides.length} slide audioUrl(s) + recapAudioUrl (audioHash mismatches: ${audioHashMismatches}).`);
+    } else {
+      for (const slide of lesson.slides) {
+        if (slide.visual.type === 'illustration' && !slide.visual.imageUrl) {
+          throw new Error(`--skip-media refused: slide ${slide.id} has no existing hashed imageUrl. Republish without --skip-media first.`);
+        }
+      }
+      console.log(`[lesson:publish] --skip-media preserved all existing hashed audioUrl and imageUrl fields (audioHash mismatches: ${audioHashMismatches}).`);
+    }
   } else {
     const apiKeys = collectGeminiKeys();
     const ffmpeg = resolveFfmpeg();
@@ -647,6 +708,15 @@ async function main() {
   const pkgHash = createHash('sha256').update(pkgStr, 'utf8').digest('hex').slice(0, 12);
   const relPackagePath = `packages/${lesson.lessonId}.${pkgHash}.json`;
   const remotePkg = `${NARRATED_LESSON_CDN_PREFIX}/${relPackagePath}`;
+  if (dryRun) {
+    console.log(`[lesson:publish] --dry-run complete. Would upload package -> ${remotePkg}`);
+    console.log(`[lesson:publish] --dry-run recapAudioUrl: ${lesson.summary.recapAudioUrl || 'NONE'}`);
+    for (const s of lesson.slides) {
+      const cueSummary = (s.cues || []).map((c) => `${c.id}(${c.startSec}-${c.endSec}s)`).join(', ');
+      console.log(`  [dry-run slide] ${s.id} | visual=${s.visual.type}${s.visual.type === 'illustration' ? `:${s.visual.imageUrl}` : ''} | audio=${s.narration.audioUrl} | cues=[${cueSummary}]`);
+    }
+    return;
+  }
   await uploadObject(token, remotePkg, Buffer.from(pkgStr, 'utf8'), 'application/json; charset=utf-8', IMMUTABLE_CACHE);
   console.log(`[lesson:publish] Uploaded package -> ${remotePkg}`);
 
