@@ -1377,104 +1377,220 @@ export function NarratedLessonPlayer({
                 </button>
               </div>
 
-              {/* 16:9 Visual Stage */}
-              <div
-                onClick={() => {
-                  if (reviewerMode && selectedCueId) return;
-                  setVisualZoomScale(1);
-                  setVisualZoomOpen(true);
-                }}
-                className={`group relative aspect-video w-full overflow-hidden bg-slate-100 ${
-                  reviewerMode && selectedCueId ? '' : 'cursor-zoom-in'
-                }`}
-              >
-                {currentStep.slide.visual.type === 'svg' && currentStep.slide.visual.svgCode ? (
+              {/* Visual Stage — Balanced Left-Image / Right-Text split for full-bleed illustrations */}
+              {(() => {
+                const slide = currentStep.slide;
+                const slideTerms = (lesson.pronunciationGuide ?? []).filter(
+                  (p) => Array.isArray(p.slides) && p.slides.includes(slide.id),
+                );
+                const hasRegionCues = currentSlideCues.some((c) => c.target.type === 'region');
+                const rightPoints =
+                  slide.onScreenText.length > 0
+                    ? slide.onScreenText
+                    : (slide.keyIdeas ?? []);
+                const useBalancedSplit =
+                  slide.visual.type === 'illustration' &&
+                  !hasRegionCues &&
+                  (rightPoints.length > 0 || slideTerms.length > 0);
+                const slideCaption = (slide.visual as { caption?: string }).caption;
+
+                const visualStage = (
                   <div
-                    className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
-                    dangerouslySetInnerHTML={{ __html: sanitizeSvg(currentStep.slide.visual.svgCode) }}
-                  />
-                ) : (
-                  <img
-                    src={
-                      currentStep.slide.visual.imageUrl
-                        ? lessonMediaUrl(lesson.lessonId, currentStep.slide.visual.imageUrl)
-                        : lessonMediaUrl(lesson.lessonId, `images/${currentStep.slide.id}.webp`, lesson.schemaVersion)
-                    }
-                    alt={
-                      currentStep.slide.visual.altText ||
-                      (currentStep.slide.visual as { caption?: string }).caption ||
-                      currentStep.slide.title ||
-                      'Lesson visual illustration'
-                    }
-                    className="h-full w-full object-cover"
-                    loading="eager"
-                  />
-                )}
+                    onClick={() => {
+                      if (reviewerMode && selectedCueId) return;
+                      setVisualZoomScale(1);
+                      setVisualZoomOpen(true);
+                    }}
+                    className={`group relative aspect-video w-full overflow-hidden bg-slate-100 ${
+                      reviewerMode && selectedCueId ? '' : 'cursor-zoom-in'
+                    }`}
+                  >
+                    {slide.visual.type === 'svg' && slide.visual.svgCode ? (
+                      <div
+                        className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                        dangerouslySetInnerHTML={{ __html: sanitizeSvg(slide.visual.svgCode) }}
+                      />
+                    ) : (
+                      <img
+                        src={
+                          slide.visual.imageUrl
+                            ? lessonMediaUrl(lesson.lessonId, slide.visual.imageUrl)
+                            : lessonMediaUrl(lesson.lessonId, `images/${slide.id}.webp`, lesson.schemaVersion)
+                        }
+                        alt={
+                          slide.visual.altText ||
+                          slideCaption ||
+                          slide.title ||
+                          'Lesson visual illustration'
+                        }
+                        className="h-full w-full object-cover"
+                        loading="eager"
+                      />
+                    )}
 
-                {/* Pure HTML/CSS Teacher Pointer Overlay (never baked into SVGs or AI images) */}
-                <TeacherPointerOverlay
-                  cue={activeCue}
-                  editable={reviewerMode && Boolean(selectedCueId)}
-                  onUpdateRegion={handleDragCueRegion}
-                />
+                    {/* Pure HTML/CSS Teacher Pointer Overlay (never baked into SVGs or AI images) */}
+                    <TeacherPointerOverlay
+                      cue={activeCue}
+                      editable={reviewerMode && Boolean(selectedCueId)}
+                      onUpdateRegion={handleDragCueRegion}
+                    />
 
-                {/* Enlarge / Fullscreen Visual Button */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setVisualZoomScale(1);
-                    setVisualZoomOpen(true);
-                  }}
-                  aria-label="Enlarge visual"
-                  title="Enlarge for a clearer view"
-                  className="absolute right-2.5 top-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-slate-900/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-400"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Enlarge</span>
-                </button>
-
-                {/* Off-screen chip nudge (no auto-scroll on phones) */}
-                {activeCue?.target.type === 'chip' && !chipsInView && (
-                  <div className="pointer-events-none absolute bottom-2 right-2 rounded-full border-2 border-slate-950 bg-amber-400 px-3 py-1 text-xs font-extrabold text-slate-950 shadow-md">
-                    ↓ look below
-                  </div>
-                )}
-              </div>
-
-              {/* Compact portrait-screen zoom hint (non-intrusive; never auto-opens or forces rotation) */}
-              <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] text-slate-500 sm:hidden">
-                <span>Tap the visual or Enlarge to zoom up to 250% &amp; pan.</span>
-              </div>
-
-              {/* Minimal On-Screen Key Takeaways */}
-              <div
-                ref={chipsContainerRef}
-                className="grid gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:grid-cols-3"
-              >
-                {currentStep.slide.onScreenText.map((line, i) => {
-                  const isHighlightedChip =
-                    activeCue?.target.type === 'chip' && activeCue.target.index === i;
-                  return (
-                    <div
-                      key={i}
-                      data-chip-highlighted={isHighlightedChip ? 'true' : 'false'}
-                      className={`rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
-                        isHighlightedChip
-                          ? 'border-[4px] border-amber-400 bg-amber-50 text-slate-950 shadow-[0_0_0_2px_#0f172a]'
-                          : 'border border-slate-200/80 bg-white text-slate-800 shadow-2xs'
-                      }`}
+                    {/* Enlarge / Fullscreen Visual Button */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setVisualZoomScale(1);
+                        setVisualZoomOpen(true);
+                      }}
+                      aria-label="Enlarge visual"
+                      title="Enlarge for a clearer view"
+                      className="absolute right-2.5 top-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-slate-900/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-400"
                     >
-                      {isHighlightedChip && (
-                        <span className="mr-1.5 inline-block rounded bg-slate-950 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-300">
-                          Look
-                        </span>
-                      )}
-                      {line}
-                    </div>
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Enlarge</span>
+                    </button>
+
+                    {/* Off-screen chip nudge (no auto-scroll on phones) */}
+                    {activeCue?.target.type === 'chip' && !chipsInView && (
+                      <div className="pointer-events-none absolute bottom-2 right-2 rounded-full border-2 border-slate-950 bg-amber-400 px-3 py-1 text-xs font-extrabold text-slate-950 shadow-md">
+                        ↓ look below
+                      </div>
+                    )}
+                  </div>
+                );
+
+                if (useBalancedSplit) {
+                  return (
+                    <>
+                      <div
+                        data-balanced-illustration-split="true"
+                        className="grid grid-cols-1 items-stretch bg-slate-50/70 lg:grid-cols-12"
+                      >
+                        <div className="flex items-center bg-slate-100 lg:col-span-7">
+                          {visualStage}
+                        </div>
+
+                        <div
+                          ref={chipsContainerRef}
+                          className="flex flex-col justify-center gap-3 border-t border-slate-200 bg-white px-5 py-4 lg:col-span-5 lg:border-l lg:border-t-0"
+                        >
+                          {rightPoints.length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-800">
+                                Key Ideas to Read
+                              </p>
+                              <div className="space-y-2">
+                                {rightPoints.map((line, i) => {
+                                  const isHighlightedChip =
+                                    activeCue?.target.type === 'chip' && activeCue.target.index === i;
+                                  return (
+                                    <div
+                                      key={i}
+                                      data-chip-highlighted={isHighlightedChip ? 'true' : 'false'}
+                                      className={`flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold leading-snug transition ${
+                                        isHighlightedChip
+                                          ? 'border-[4px] border-amber-400 bg-amber-50 text-slate-950 shadow-[0_0_0_2px_#0f172a]'
+                                          : 'border border-slate-200/90 bg-slate-50/80 text-slate-800 shadow-2xs'
+                                      }`}
+                                    >
+                                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-700 text-[11px] font-extrabold text-white">
+                                        {i + 1}
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        {isHighlightedChip && (
+                                          <span className="mr-1.5 inline-block rounded bg-slate-950 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-300">
+                                            Look
+                                          </span>
+                                        )}
+                                        {line}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {slideTerms.length > 0 && (
+                            <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                                Key Words &amp; Pronunciation
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {slideTerms.slice(0, 6).map((entry) => (
+                                  <span
+                                    key={entry.term}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs text-emerald-950"
+                                  >
+                                    <strong className="font-extrabold">{entry.term}</strong>
+                                    {entry.respelling && (
+                                      <span className="font-mono text-[11px] text-emerald-800">
+                                        ({entry.respelling})
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {slideCaption && (
+                            <p className="border-t border-slate-100 pt-2 text-xs font-medium text-slate-600">
+                              {slideCaption}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Compact portrait-screen zoom hint (non-intrusive; never auto-opens or forces rotation) */}
+                      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] text-slate-500 sm:hidden">
+                        <span>Tap the visual or Enlarge to zoom up to 250% &amp; pan.</span>
+                      </div>
+                    </>
                   );
-                })}
-              </div>
+                }
+
+                return (
+                  <>
+                    {visualStage}
+
+                    {/* Compact portrait-screen zoom hint (non-intrusive; never auto-opens or forces rotation) */}
+                    <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] text-slate-500 sm:hidden">
+                      <span>Tap the visual or Enlarge to zoom up to 250% &amp; pan.</span>
+                    </div>
+
+                    {/* Minimal On-Screen Key Takeaways */}
+                    <div
+                      ref={chipsContainerRef}
+                      className="grid gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:grid-cols-3"
+                    >
+                      {slide.onScreenText.map((line, i) => {
+                        const isHighlightedChip =
+                          activeCue?.target.type === 'chip' && activeCue.target.index === i;
+                        return (
+                          <div
+                            key={i}
+                            data-chip-highlighted={isHighlightedChip ? 'true' : 'false'}
+                            className={`rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                              isHighlightedChip
+                                ? 'border-[4px] border-amber-400 bg-amber-50 text-slate-950 shadow-[0_0_0_2px_#0f172a]'
+                                : 'border border-slate-200/80 bg-white text-slate-800 shadow-2xs'
+                            }`}
+                          >
+                            {isHighlightedChip && (
+                              <span className="mr-1.5 inline-block rounded bg-slate-950 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-300">
+                                Look
+                              </span>
+                            )}
+                            {line}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Kore Audio Controls */}
               <div className="border-t border-slate-200 bg-white px-5 py-4">
