@@ -104,15 +104,20 @@ export interface OutstandingBreakdownLine {
  * Only bills that still carry an unpaid balance count; categories at zero are left out.
  */
 export function outstandingBreakdown(records: any[] | undefined, closingBalance?: number): OutstandingBreakdownLine[] {
-  const order = ['Tuition', 'Canteen', 'Transport', 'PTA Levy', 'Other'];
+  const order = ['Tuition', 'Canteen', 'Transport', 'PTA Levy', 'Other', 'Arrears (earlier terms)'];
   const owed: Record<string, number> = {};
   (records || []).forEach(r => {
     if (r?.isArchived === true || r?.status === 'Pending Reversal') return;
     const bal = (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
     if (bal <= 0.009) return;
-    const t = String(r.type || '').toLowerCase();
-    const cat = t.includes('tuition') ? 'Tuition' : t.includes('canteen') ? 'Canteen'
-      : t.includes('transport') ? 'Transport' : t.includes('pta') ? 'PTA Levy' : 'Other';
+    const t = `${r.type || ''} ${r.title || ''} ${r.description || ''}`.toLowerCase();
+    const isOpening = r.isOpeningBalance === true || r.isCarryForward === true
+      || /opening balance|brought forward|arrears/.test(t);
+    const cat = isOpening ? 'Arrears (earlier terms)'
+      : t.includes('tuition') || t.includes('school fee') ? 'Tuition'
+      : t.includes('canteen') || t.includes('feeding') ? 'Canteen'
+      : t.includes('transport') || t.includes('bus') ? 'Transport'
+      : t.includes('pta') ? 'PTA Levy' : 'Other';
     owed[cat] = (owed[cat] || 0) + bal;
   });
   const lines = order

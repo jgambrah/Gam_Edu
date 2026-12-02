@@ -695,6 +695,7 @@ function StudentBillView({ studentId }: { studentId: string }) {
                         <GenerateStatement 
                             student={student as any}
                             records={filteredRecords}
+                            allRecords={records}
                             dateRange={dateRange}
                             summary={overallSummary}
                         />

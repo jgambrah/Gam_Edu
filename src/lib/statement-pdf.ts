@@ -15,6 +15,8 @@ export interface StatementPdfInput {
   studentName: string;
   studentCode?: string;
   records: any[];
+  /** All bills of the student, used to split the outstanding balance by fee category. */
+  allRecords?: any[];
   payments: any[];
   dateRange?: DateRange;
   closingBalance: number;
@@ -299,7 +301,7 @@ export function buildStatementPdf(input: StatementPdfInput): jsPDF {
 
   // ---------- Totals + seal (kept together, always on the last page) ----------
   // totals (~37mm) + seal & signature (~44mm)
-  const breakdownLines = outstandingBreakdown(input.records, input.closingBalance);
+  const breakdownLines = outstandingBreakdown(input.allRecords ?? input.records, input.closingBalance);
   const closingBlockH = 82 + (breakdownLines.length > 0 ? 8 + breakdownLines.length * 5 : 0);
   if (y + 10 + closingBlockH > contentBottom) {
     pdf.addPage();

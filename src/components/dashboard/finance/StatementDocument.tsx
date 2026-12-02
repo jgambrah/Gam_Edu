@@ -12,6 +12,8 @@ import { buildStatementLedger, statementPeriodTotals, outstandingBreakdown } fro
 interface StatementDocumentProps {
   student?: Student;
   records: FinancialRecord[];
+  /** Every bill of the student (not just the selected period): the balance is made of all of them. */
+  allRecords?: FinancialRecord[];
   payments: any[];
   dateRange?: DateRange;
   summary: { 
@@ -22,7 +24,7 @@ interface StatementDocumentProps {
   schoolProfile: any;
 }
 
-export function StatementDocument({ student, records, payments, dateRange, summary, schoolProfile }: StatementDocumentProps) {
+export function StatementDocument({ student, records, allRecords, payments, dateRange, summary, schoolProfile }: StatementDocumentProps) {
   
   const primaryTheme = schoolProfile?.brandColor || '#1e293b';
   const secondaryTheme = schoolProfile?.secondaryColor || primaryTheme;
@@ -42,7 +44,7 @@ export function StatementDocument({ student, records, payments, dateRange, summa
   }, [ledgerEntries, summary.balance]);
 
 
-  const breakdownLines = useMemo(() => outstandingBreakdown(records, summary.balance), [records, summary.balance]);
+  const breakdownLines = useMemo(() => outstandingBreakdown(allRecords ?? records, summary.balance), [allRecords, records, summary.balance]);
 
   return (
     <div 

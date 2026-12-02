@@ -2688,7 +2688,7 @@ function StudentLedgerDetail({
                     Closed term · read-only
                   </Badge>
                 )}
-                {student && (<GenerateStatement student={student} records={filteredRecords} dateRange={dateRange} summary={overallSummary} />)}
+                {student && (<GenerateStatement student={student} records={filteredRecords} allRecords={effectiveRecords} dateRange={dateRange} summary={overallSummary} />)}
               </div>
           </div>
 

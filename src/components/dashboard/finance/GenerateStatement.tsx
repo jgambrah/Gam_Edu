@@ -40,6 +40,7 @@ async function getBase64ImageFromUrl(imageUrl: string): Promise<string> {
 interface GenerateStatementProps {
     student?: Student;
     records: FinancialRecord[];
+    allRecords?: FinancialRecord[];
     dateRange?: DateRange;
     summary: { // This is now the OVERALL summary
         totalBilled: number;
@@ -48,7 +49,7 @@ interface GenerateStatementProps {
     };
 }
 
-export function GenerateStatement({ student, records, dateRange, summary }: GenerateStatementProps) {
+export function GenerateStatement({ student, records, allRecords, dateRange, summary }: GenerateStatementProps) {
     const [loading, setLoading] = useState(false);
     const [logoBase64, setLogoBase64] = useState<string>('');
     const firestore = useFirestore();
@@ -128,6 +129,7 @@ export function GenerateStatement({ student, records, dateRange, summary }: Gene
             studentName: `${student.firstName || ''} ${student.lastName || ''}`.trim(),
             studentCode: formatStudentId(student),
             records,
+            allRecords,
             payments: payments || [],
             dateRange,
             closingBalance: summary.balance,
@@ -208,6 +210,7 @@ export function GenerateStatement({ student, records, dateRange, summary }: Gene
                             <StatementDocument 
                                 student={student}
                                 records={records}
+                                allRecords={allRecords}
                                 payments={payments || []}
                                 dateRange={dateRange}
                                 summary={summary}
