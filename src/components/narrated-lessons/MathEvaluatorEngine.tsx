@@ -6,6 +6,7 @@ import { Calculator, CheckCircle2, HelpCircle, RotateCcw, XCircle } from 'lucide
 import type { MathEvaluatorInteractiveConfig } from '@/lib/narrated-lessons/interactive-schema';
 import { evaluateMathSubmission, type MathEvalResult } from '@/lib/math-evaluator/math-eval-engine';
 import { MathPreview } from './MathPreview';
+import { NarratedLessonMathText } from './NarratedLessonMathText';
 
 const LazyMathWorkingWorkspace = dynamic(
   () => import('./MathWorkingWorkspace').then((m) => m.MathWorkingWorkspace),
@@ -160,8 +161,12 @@ function SingleAnswerMathEvaluator({
               Practice exploration (not graded mastery)
             </span>
           </div>
-          <h3 className="mt-1.5 text-sm font-extrabold text-slate-900 sm:text-base">{config.title}</h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{config.instructions}</p>
+          <h3 className="mt-1.5 text-sm font-extrabold text-slate-900 sm:text-base">
+            <NarratedLessonMathText text={config.title} />
+          </h3>
+          <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+            <NarratedLessonMathText text={config.instructions} />
+          </p>
         </div>
 
         <button
@@ -177,7 +182,7 @@ function SingleAnswerMathEvaluator({
 
       {config.promptMath && (
         <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-sm font-bold text-indigo-950">
-          {config.promptMath}
+          <NarratedLessonMathText text={config.promptMath} />
         </div>
       )}
 

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { NarratedLessonMathText } from './NarratedLessonMathText';
 import {
   BookOpen,
   CheckCircle2,
@@ -1583,7 +1584,7 @@ export function NarratedLessonPlayer({
                                 Look
                               </span>
                             )}
-                            {line}
+                            <NarratedLessonMathText text={line} />
                           </div>
                         );
                       })}
@@ -2530,7 +2531,9 @@ function AssessmentCard({
       {/* MCQ */}
       {item.type === 'mcq' && (
         <>
-          <p className="text-base font-bold text-slate-900">{item.question ?? item.prompt}</p>
+          <p className="text-base font-bold text-slate-900">
+            <NarratedLessonMathText text={item.question ?? item.prompt} />
+          </p>
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
             {item.options.map((opt) => {
               const isSelected = progress?.selectedOptionId === opt.id;
@@ -2552,7 +2555,9 @@ function AssessmentCard({
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold uppercase text-slate-700">
                     {opt.id}
                   </span>
-                  <span>{opt.text}</span>
+                  <span>
+                    <NarratedLessonMathText text={opt.text} />
+                  </span>
                 </button>
               );
             })}
@@ -2565,7 +2570,9 @@ function AssessmentCard({
         const seqList = item.steps ?? item.items ?? [];
         return (
           <>
-            <p className="text-base font-bold text-slate-900">{item.prompt ?? item.question}</p>
+            <p className="text-base font-bold text-slate-900">
+              <NarratedLessonMathText text={item.prompt ?? item.question} />
+            </p>
             <div className="mt-4 space-y-2">
               {(sequenceOrder ?? seqList.map((x) => x.id)).map((id, idx, arr) => {
                 const label = seqList.find((x) => x.id === id)?.text ?? id;
@@ -2580,7 +2587,9 @@ function AssessmentCard({
                       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
                         {idx + 1}
                       </span>
-                      <span className="text-sm font-bold text-slate-900">{label}</span>
+                      <span className="text-sm font-bold text-slate-900">
+                        <NarratedLessonMathText text={label} />
+                      </span>
                     </div>
                     {!locked && (
                       <div className="flex items-center gap-1">
@@ -2626,7 +2635,9 @@ function AssessmentCard({
         const diagSlide = slideById.get(item.diagramSlideId);
         return (
           <>
-            <p className="text-base font-bold text-slate-900">{item.question ?? item.prompt}</p>
+            <p className="text-base font-bold text-slate-900">
+              <NarratedLessonMathText text={item.question ?? item.prompt} />
+            </p>
             <p className="mt-1 text-xs text-slate-500">
               Tap directly on the matching part of the diagram below:
             </p>
@@ -2690,7 +2701,7 @@ function AssessmentCard({
                 : 'border-rose-200 bg-rose-50 text-rose-950'
           }`}
         >
-          {progress.lastFeedback}
+          <NarratedLessonMathText text={progress.lastFeedback} />
         </div>
       )}
     </div>
