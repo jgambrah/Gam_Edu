@@ -2896,6 +2896,7 @@ interface PrintDebtorsDialogProps {
   classDebtorsCount: number;
   totalSum: number;
   onPrint: () => void;
+  onDownload?: () => void;
   sourceNote?: string;
 }
 
@@ -2913,6 +2914,7 @@ function PrintDebtorsDialog({
   classDebtorsCount,
   totalSum,
   onPrint,
+  onDownload,
   sourceNote
 }: PrintDebtorsDialogProps) {
   useEffect(() => {
@@ -3003,6 +3005,12 @@ function PrintDebtorsDialog({
             className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold h-11 rounded-xl">
             <Printer className="mr-2 h-4 w-4" /> {debtorsCount === 0 ? 'No debtors to print' : 'Open Print Setup / Print'}
           </Button>
+          {onDownload && (
+            <Button variant="outline" onClick={onDownload} disabled={debtorsCount === 0 || (printMode === 'single-class' && classDebtorsCount === 0)}
+              className="w-full font-bold h-11 rounded-xl">
+              <Download className="mr-2 h-4 w-4" /> Download PDF
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -4495,6 +4503,28 @@ export default function AccountsPage() {
     (classes || []).forEach(c => map.set(c.id, c.name));
     return map;
   }, [classes]);
+
+  const handleDownloadDebtorsPdf = async () => {
+    try {
+      const { buildDebtorsPdf } = await import('@/lib/debtors-pdf');
+      const toRow = (d: any) => ({
+        studentId: String(d.student.studentId || d.student.admissionNo || d.student.admissionNumber || ''),
+        name: `${d.student.firstName || ''} ${d.student.lastName || ''}`.trim(),
+        breakdown: d.breakdown ? { tuition: d.breakdown.tuition, canteen: d.breakdown.canteen, transport: d.breakdown.transport, other: d.breakdown.other } : null,
+        className: classesMap.get(d.student.classId) || '',
+        oldestOverdueDays: d.oldestOverdueDays || null,
+        balance: d.balance,
+      });
+      const sections = (classesToPrint || []).filter(Boolean).map((c: any) => ({ className: c.name, rows: (classGroupedDebtors[c.id] || []).map(toRow) }));
+      const doc = buildDebtorsPdf({ schoolName: String(schoolName || 'School'), sections, hasBreakdown: debtorsHaveBreakdown, pagePerClass: printMode !== 'whole-school-grouped' });
+      const label = String(schoolName || 'School').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_');
+      doc.save(`${label}_Debtors_List_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+      toast({ title: 'PDF downloaded', description: `${sections.reduce((n: number, x: any) => n + x.rows.length, 0)} debtors.` });
+    } catch (e) {
+      console.error(e);
+      toast({ variant: 'destructive', title: 'Could not create PDF', description: 'Please try again or use Print.' });
+    }
+  };
 
   const handlePrintDebtorsList = () => {
     setActivePrintType('debtors-list');
@@ -7633,6 +7663,7 @@ export default function AccountsPage() {
             classDebtorsCount={(classGroupedDebtors[selectedClassId] || []).length}
             totalSum={debtors.reduce((sum, d) => sum + d.balance, 0)}
             onPrint={handlePrintDebtorsList}
+            onDownload={handleDownloadDebtorsPdf}
         />
 
 
@@ -7774,9 +7805,12 @@ export default function AccountsPage() {
                   margin-top: 10px !important;
                 }
 
+                thead { display: table-header-group !important; }
                 tr {
                   page-break-inside: avoid !important;
+                  break-inside: avoid !important;
                 }
+                h1, h2, h3 { break-after: avoid !important; }
 
                 th, td {
                   font-size: 12px !important;
