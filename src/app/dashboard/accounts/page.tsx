@@ -4504,7 +4504,9 @@ export default function AccountsPage() {
     return map;
   }, [classes]);
 
-  const handleDownloadDebtorsPdf = async () => {
+  const handleDownloadDebtorsPdf = async (openForPrint = false) => {
+    // Open the tab synchronously (inside the click) so pop-up blockers allow it.
+    const win = openForPrint ? window.open('', '_blank') : null;
     try {
       const { buildDebtorsPdf } = await import('@/lib/debtors-pdf');
       const toRow = (d: any) => ({
@@ -4518,20 +4520,23 @@ export default function AccountsPage() {
       const sections = (classesToPrint || []).filter(Boolean).map((c: any) => ({ className: c.name, rows: (classGroupedDebtors[c.id] || []).map(toRow) }));
       const doc = buildDebtorsPdf({ schoolName: String(schoolName || 'School'), sections, hasBreakdown: debtorsHaveBreakdown, pagePerClass: printMode !== 'whole-school-grouped' });
       const label = String(schoolName || 'School').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_');
-      doc.save(`${label}_Debtors_List_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
-      toast({ title: 'PDF downloaded', description: `${sections.reduce((n: number, x: any) => n + x.rows.length, 0)} debtors.` });
+      const fileName = `${label}_Debtors_List_${format(new Date(), 'yyyy-MM-dd')}.pdf`;
+      if (openForPrint && win) {
+        // Print from the PDF viewer: no browser header/footer, and nothing else from the app can leak onto the page.
+        win.location.href = URL.createObjectURL(doc.output('blob'));
+        toast({ title: 'Debtors list ready', description: 'Press Ctrl+P in the new tab to print.' });
+      } else {
+        doc.save(fileName);
+        toast({ title: 'PDF downloaded', description: `${sections.reduce((n: number, x: any) => n + x.rows.length, 0)} debtors.` });
+      }
     } catch (e) {
+      win?.close();
       console.error(e);
       toast({ variant: 'destructive', title: 'Could not create PDF', description: 'Please try again or use Print.' });
     }
   };
 
-  const handlePrintDebtorsList = () => {
-    setActivePrintType('debtors-list');
-    setTimeout(() => {
-      window.print();
-    }, 150);
-  };
+  const handlePrintDebtorsList = () => { void handleDownloadDebtorsPdf(true); };
 
   // Reads this family's open bills (a few reads) so the letter is right even when the school ledger is not
   // loaded (before, the letter showed GH₵0 and "no outstanding balance" unless the whole ledger was loaded).
@@ -7663,7 +7668,7 @@ export default function AccountsPage() {
             classDebtorsCount={(classGroupedDebtors[selectedClassId] || []).length}
             totalSum={debtors.reduce((sum, d) => sum + d.balance, 0)}
             onPrint={handlePrintDebtorsList}
-            onDownload={handleDownloadDebtorsPdf}
+            onDownload={() => { void handleDownloadDebtorsPdf(false); }}
         />
 
 
