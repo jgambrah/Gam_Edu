@@ -7,7 +7,7 @@ import { formatStudentId } from '@/lib/student-utils';
 import { DateRange } from 'react-day-picker';
 import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
-import { buildStatementLedger, statementPeriodTotals } from '@/lib/statement-ledger';
+import { buildStatementLedger, statementPeriodTotals, outstandingBreakdown } from '@/lib/statement-ledger';
 
 interface StatementDocumentProps {
   student?: Student;
@@ -42,7 +42,7 @@ export function StatementDocument({ student, records, payments, dateRange, summa
   }, [ledgerEntries, summary.balance]);
 
 
-  let runningBalance = balanceBroughtForward;
+  const breakdownLines = useMemo(() => outstandingBreakdown(records), [records]);
 
   return (
     <div 
@@ -190,6 +190,17 @@ export function StatementDocument({ student, records, payments, dateRange, summa
                     <span className="font-black uppercase tracking-wide text-xs">Statement Outstanding Balance</span>
                     <span className="font-black text-xl font-mono">GH₵ {summary.balance.toFixed(2)}</span>
                 </div>
+                {breakdownLines.length > 0 && (
+                    <div className="pt-1 space-y-1">
+                        <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 pl-2">Of which owed for</p>
+                        {breakdownLines.map(line => (
+                            <div key={line.label} className="flex justify-between border-b border-dashed py-1 pl-2 text-[11px]">
+                                <span className="text-slate-500 font-medium">{line.label}</span>
+                                <span className="font-mono font-bold text-slate-800">GH₵ {line.amount.toFixed(2)}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
                 <p className="text-[8px] text-slate-400 font-black tracking-widest text-right pt-2 uppercase">
                     * Authenticated Academic Ledger Transcript
                 </p>

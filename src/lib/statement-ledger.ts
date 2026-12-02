@@ -92,3 +92,30 @@ export function statementPeriodTotals(entries: StatementLedgerEntry[], closingBa
   const balanceBroughtForward = closingBalance - (totalBilled - totalPaid);
   return { totalBilled, totalPaid, balanceBroughtForward };
 }
+
+export interface OutstandingBreakdownLine {
+  label: string;
+  amount: number;
+}
+
+/**
+ * What the outstanding balance is made of, by fee category (Tuition, Canteen, Transport, PTA Levy, Other).
+ * Computed from the bills the statement already loaded, so it costs no extra database reads.
+ * Only bills that still carry an unpaid balance count; categories at zero are left out.
+ */
+export function outstandingBreakdown(records: any[] | undefined): OutstandingBreakdownLine[] {
+  const order = ['Tuition', 'Canteen', 'Transport', 'PTA Levy', 'Other'];
+  const owed: Record<string, number> = {};
+  (records || []).forEach(r => {
+    if (r?.isArchived === true || r?.status === 'Pending Reversal') return;
+    const bal = (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
+    if (bal <= 0.009) return;
+    const t = String(r.type || '').toLowerCase();
+    const cat = t.includes('tuition') ? 'Tuition' : t.includes('canteen') ? 'Canteen'
+      : t.includes('transport') ? 'Transport' : t.includes('pta') ? 'PTA Levy' : 'Other';
+    owed[cat] = (owed[cat] || 0) + bal;
+  });
+  return order
+    .filter(k => (owed[k] || 0) > 0.009)
+    .map(k => ({ label: k, amount: Math.round(owed[k] * 100) / 100 }));
+}

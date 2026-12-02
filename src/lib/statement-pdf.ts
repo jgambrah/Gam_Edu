@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { format } from 'date-fns';
 import type { DateRange } from 'react-day-picker';
-import { buildStatementLedger, statementPeriodTotals } from '@/lib/statement-ledger';
+import { buildStatementLedger, statementPeriodTotals, outstandingBreakdown } from '@/lib/statement-ledger';
 
 /**
  * Builds the student financial statement as a real (text-based) multi-page A4 PDF.
@@ -299,7 +299,8 @@ export function buildStatementPdf(input: StatementPdfInput): jsPDF {
 
   // ---------- Totals + seal (kept together, always on the last page) ----------
   // totals (~37mm) + seal & signature (~44mm)
-  const closingBlockH = 82;
+  const breakdownLines = outstandingBreakdown(input.records);
+  const closingBlockH = 82 + (breakdownLines.length > 0 ? 8 + breakdownLines.length * 5 : 0);
   if (y + 10 + closingBlockH > contentBottom) {
     pdf.addPage();
     y = 14;
@@ -340,6 +341,28 @@ export function buildStatementPdf(input: StatementPdfInput): jsPDF {
   pdf.setFontSize(12);
   pdf.text(money(input.closingBalance), W - M - 4, y + 9, { align: 'right' });
   y += 19;
+  if (breakdownLines.length > 0) {
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(6.5);
+    setText(slate400);
+    pdf.text('OF WHICH OWED FOR', boxX + 2, y);
+    y += 1.5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(boxX, y, W - M, y);
+    y += 4.5;
+    pdf.setFontSize(8);
+    breakdownLines.forEach(line => {
+      pdf.setFont('helvetica', 'normal');
+      setText(slate500);
+      pdf.text(safe(line.label), boxX + 2, y);
+      pdf.setFont('helvetica', 'bold');
+      setText(slate800);
+      pdf.text(money(line.amount), W - M, y, { align: 'right' });
+      y += 5;
+    });
+    y += 3;
+  }
+  pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(5.5);
   setText(slate400);
   pdf.text('* AUTHENTICATED ACADEMIC LEDGER TRANSCRIPT', W - M, y, { align: 'right' });
