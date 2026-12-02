@@ -299,7 +299,7 @@ export function buildStatementPdf(input: StatementPdfInput): jsPDF {
 
   // ---------- Totals + seal (kept together, always on the last page) ----------
   // totals (~37mm) + seal & signature (~44mm)
-  const breakdownLines = outstandingBreakdown(input.records);
+  const breakdownLines = outstandingBreakdown(input.records, input.closingBalance);
   const closingBlockH = 82 + (breakdownLines.length > 0 ? 8 + breakdownLines.length * 5 : 0);
   if (y + 10 + closingBlockH > contentBottom) {
     pdf.addPage();

@@ -42,7 +42,7 @@ export function StatementDocument({ student, records, payments, dateRange, summa
   }, [ledgerEntries, summary.balance]);
 
 
-  const breakdownLines = useMemo(() => outstandingBreakdown(records), [records]);
+  const breakdownLines = useMemo(() => outstandingBreakdown(records, summary.balance), [records, summary.balance]);
 
   return (
     <div 

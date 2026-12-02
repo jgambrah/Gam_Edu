@@ -103,7 +103,7 @@ export interface OutstandingBreakdownLine {
  * Computed from the bills the statement already loaded, so it costs no extra database reads.
  * Only bills that still carry an unpaid balance count; categories at zero are left out.
  */
-export function outstandingBreakdown(records: any[] | undefined): OutstandingBreakdownLine[] {
+export function outstandingBreakdown(records: any[] | undefined, closingBalance?: number): OutstandingBreakdownLine[] {
   const order = ['Tuition', 'Canteen', 'Transport', 'PTA Levy', 'Other'];
   const owed: Record<string, number> = {};
   (records || []).forEach(r => {
@@ -115,7 +115,14 @@ export function outstandingBreakdown(records: any[] | undefined): OutstandingBre
       : t.includes('transport') ? 'Transport' : t.includes('pta') ? 'PTA Levy' : 'Other';
     owed[cat] = (owed[cat] || 0) + bal;
   });
-  return order
+  const lines = order
     .filter(k => (owed[k] || 0) > 0.009)
     .map(k => ({ label: k, amount: Math.round(owed[k] * 100) / 100 }));
+  // Part of the balance may not come from the bills shown (earlier terms, carried-forward arrears): list it
+  // so the lines always add up to the balance printed above them.
+  if (typeof closingBalance === 'number') {
+    const rest = Math.round((closingBalance - lines.reduce((s, l) => s + l.amount, 0)) * 100) / 100;
+    if (rest > 0.009) lines.push({ label: 'Brought forward / other', amount: rest });
+  }
+  return lines;
 }
