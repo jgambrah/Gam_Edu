@@ -100,6 +100,80 @@ export interface LessonSection {
   resumable?: boolean;
 }
 
+export interface VisualRevealStep {
+  /** 1-based step index matching SVG class `reveal-step-<step>` */
+  step: number;
+  /** Audio timestamp (seconds) when this step reveals */
+  atSec: number;
+  /** Short student-facing label shown in the live step indicator pill */
+  label?: string;
+}
+
+export type WhiteboardEvent =
+  | {
+      id: string;
+      atSec: number;
+      type: 'plot';
+      x: number;
+      y: number;
+      label?: string;
+      color?: string;
+      marker?: 'dot' | 'cross';
+      traceAxes?: boolean;
+      note?: string;
+    }
+  | {
+      id: string;
+      atSec: number;
+      type: 'drawLine';
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      label?: string;
+      color?: string;
+      dashed?: boolean;
+      note?: string;
+    }
+  | {
+      id: string;
+      atSec: number;
+      type: 'estimate';
+      direction: 'xToY' | 'yToX';
+      x: number;
+      y: number;
+      label?: string;
+      note?: string;
+    }
+  | {
+      id: string;
+      atSec: number;
+      type: 'callout';
+      text: string;
+      tone?: 'info' | 'success' | 'warning' | 'danger';
+    };
+
+export interface LiveGraphWhiteboardConfig {
+  kind: 'scatter-plot';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  xLabel: string;
+  yLabel: string;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  xTicks: number[];
+  yTicks: number[];
+  /** Optional static background points already on the grid at t=0 (e.g. for line-of-best-fit slides) */
+  initialPoints?: Array<{ x: number; y: number; color?: string; marker?: 'dot' | 'cross' }>;
+  /** Optional static fitted line already on the grid at t=0 (e.g. for estimate slides) */
+  initialLine?: { x1: number; y1: number; x2: number; y2: number; color?: string };
+  events: WhiteboardEvent[];
+}
+
 export interface LessonSlide {
   id: string;
   order: number;
@@ -116,6 +190,10 @@ export interface LessonSlide {
   timingMethod?: TimingMethod;
   audioHash?: string;
   cues?: PointerCue[];
+  /** Optional progressive SVG reveal schedule synced to audio playback (class `reveal-step-<n>`). */
+  revealSteps?: VisualRevealStep[];
+  /** Optional live vector whiteboard animation config synced to audio playback (falls back to visual.svgCode). */
+  whiteboard?: LiveGraphWhiteboardConfig;
   /** Optional versioned interactive activity config(s) resolved via InteractiveEngineRegistry (Step 3). */
   interactive?: SlideInteractiveConfig | SlideInteractiveConfig[];
 }
@@ -251,6 +329,7 @@ export const NARRATED_LESSON_CDN_BUCKET = 'gamedu-69888475-f5783.firebasestorage
 export const NARRATED_LESSON_CDN_PREFIX = 'story-spark-preview/narrated-lessons';
 
 export function lessonMediaUrl(lessonId: string, relPath: string, versionHash?: string): string {
+  if (/^https?:\/\//i.test(relPath)) return relPath;
   const objectPath = `${NARRATED_LESSON_CDN_PREFIX}/${lessonId}/${relPath.replace(/^\/+/, '')}`;
   const vParam = versionHash ? `&v=${encodeURIComponent(versionHash)}` : '';
   return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(NARRATED_LESSON_CDN_BUCKET)}/o/${encodeURIComponent(objectPath)}?alt=media${vParam}`;

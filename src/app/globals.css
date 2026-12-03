@@ -189,3 +189,96 @@ div[data-nextjs-route-announcer],
   display: none !important;
 }
 
+/* Progressive SVG step-by-step reveal synced to NarratedLessonPlayer audio */
+.svg-reveal-stage[data-reveal-active="true"] [class*="reveal-step-"] {
+  transition: opacity 420ms ease-out, transform 420ms ease-out;
+}
+.svg-reveal-stage[data-reveal-active="true"] .reveal-draw {
+  stroke-dasharray: 1600;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 850ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms ease-out;
+}
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-2,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-3,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-4,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-5,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-6,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-3,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-4,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-5,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-6,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-4,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-5,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-6,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="4"] .reveal-step-5,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="4"] .reveal-step-6,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="5"] .reveal-step-6 {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-2 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-3 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-4 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-5 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-6 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-3 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-4 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-5 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-6 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-4 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-5 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-6 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="4"] .reveal-step-5 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="4"] .reveal-step-6 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="5"] .reveal-step-6 .reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-2.reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-3.reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="1"] .reveal-step-4.reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-3.reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="2"] .reveal-step-4.reveal-draw,
+.svg-reveal-stage[data-reveal-active="true"][data-reveal-max="3"] .reveal-step-4.reveal-draw {
+  stroke-dashoffset: 1600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .svg-reveal-stage[data-reveal-active="true"] [class*="reveal-step-"],
+  .svg-reveal-stage[data-reveal-active="true"] .reveal-draw,
+  .wb-fade-in,
+  .wb-pop-in,
+  .wb-line-draw,
+  .wb-line-draw-delayed {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Live Vector Whiteboard animations (pure CSS, zero runtime/AI cost) */
+@keyframes wb-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes wb-pop-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes wb-line-draw {
+  from { stroke-dashoffset: 1600; }
+  to { stroke-dashoffset: 0; }
+}
+.wb-fade-in {
+  animation: wb-fade-in 320ms ease-out both;
+}
+.wb-pop-in {
+  animation: wb-pop-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wb-line-draw {
+  stroke-dasharray: 1600;
+  stroke-dashoffset: 0;
+  animation: wb-line-draw 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wb-line-draw-delayed {
+  stroke-dasharray: 1600;
+  stroke-dashoffset: 1600;
+  animation: wb-line-draw 780ms cubic-bezier(0.22, 1, 0.36, 1) 420ms forwards;
+}
+

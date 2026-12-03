@@ -491,52 +491,61 @@ async function main() {
   if (skipMedia || imagesOnly) {
     const modeFlag = imagesOnly ? '--images-only' : '--skip-media';
     const prevEntry = catalogue.entries.find((e) => e.lessonId === lesson.lessonId);
-    if (!prevEntry) {
+    const hasAllPrelinkedHttpsAudio =
+      skipMedia &&
+      !imagesOnly &&
+      lesson.slides.length > 0 &&
+      lesson.slides.every((s) => /^https?:\/\//i.test(s.narration?.audioUrl ?? ''));
+    if (!prevEntry && !hasAllPrelinkedHttpsAudio) {
       throw new Error(`${modeFlag} cannot be used for a brand-new lesson not yet in catalogue.json.`);
     }
-    const prevPkgRes = await fetchPublicObject(`${NARRATED_LESSON_CDN_PREFIX}/${prevEntry.packagePath}`);
-    if (prevPkgRes.statusCode !== 200) {
-      throw new Error(`${modeFlag} could not read prior package ${prevEntry.packagePath} (HTTP ${prevPkgRes.statusCode}).`);
-    }
-    const prevPkg = JSON.parse(prevPkgRes.body.toString('utf8')) as NarratedLesson;
-    if (prevPkg.summary?.recapAudioUrl) {
-      lesson.summary.recapAudioUrl = prevPkg.summary.recapAudioUrl;
-    }
     let audioHashMismatches = 0;
-    for (const slide of lesson.slides) {
-      const prevSlide = prevPkg.slides.find((s) => s.id === slide.id);
-      if (prevSlide?.audioHash && slide.audioHash && prevSlide.audioHash !== slide.audioHash) {
-        audioHashMismatches++;
-        console.warn(`  [warn] slide ${slide.id}: narration audioHash changed (${prevSlide.audioHash.slice(0, 12)} -> ${slide.audioHash.slice(0, 12)}), still preserving live audioUrl.`);
+    if (!prevEntry && hasAllPrelinkedHttpsAudio) {
+      console.log(`[lesson:publish] ${modeFlag} accepted new lesson with pre-linked HTTPS audio URLs (${lesson.slides.length} slides).`);
+    } else if (prevEntry) {
+      const prevPkgRes = await fetchPublicObject(`${NARRATED_LESSON_CDN_PREFIX}/${prevEntry.packagePath}`);
+      if (prevPkgRes.statusCode !== 200) {
+        throw new Error(`${modeFlag} could not read prior package ${prevEntry.packagePath} (HTTP ${prevPkgRes.statusCode}).`);
       }
-      if (!slide.narration.audioUrl && prevSlide?.narration?.audioUrl) {
-        slide.narration.audioUrl = prevSlide.narration.audioUrl;
+      const prevPkg = JSON.parse(prevPkgRes.body.toString('utf8')) as NarratedLesson;
+      if (prevPkg.summary?.recapAudioUrl) {
+        lesson.summary.recapAudioUrl = prevPkg.summary.recapAudioUrl;
       }
-      if (!slide.timingMethod && prevSlide?.timingMethod) {
-        slide.timingMethod = prevSlide.timingMethod;
-      }
-      if (slide.visual.type === 'illustration' && !slide.visual.imageUrl && prevSlide?.visual?.imageUrl) {
-        slide.visual.imageUrl = prevSlide.visual.imageUrl;
-      }
-      if (
-        Array.isArray(slide.cues) &&
-        slide.cues.length > 0 &&
-        slide.cues.every((c) => c.startSec === 0 && c.endSec === 0) &&
-        Array.isArray(prevSlide?.cues) &&
-        prevSlide.cues.length > 0
-      ) {
-        slide.cues = slide.cues.map((c, idx) => {
-          const matchedPrev =
-            prevSlide.cues!.find((p) => p.id === c.id) ??
-            prevSlide.cues!.find((p) => p.sentenceIndex === c.sentenceIndex) ??
-            prevSlide.cues![idx];
-          return matchedPrev
-            ? { ...c, startSec: matchedPrev.startSec, endSec: matchedPrev.endSec }
-            : c;
-        });
-      }
-      if (!slide.narration.audioUrl) {
-        throw new Error(`${modeFlag} refused: slide ${slide.id} has no existing hashed audioUrl. Republish without ${modeFlag} first.`);
+      for (const slide of lesson.slides) {
+        const prevSlide = prevPkg.slides.find((s) => s.id === slide.id);
+        if (prevSlide?.audioHash && slide.audioHash && prevSlide.audioHash !== slide.audioHash) {
+          audioHashMismatches++;
+          console.warn(`  [warn] slide ${slide.id}: narration audioHash changed (${prevSlide.audioHash.slice(0, 12)} -> ${slide.audioHash.slice(0, 12)}), still preserving live audioUrl.`);
+        }
+        if (!slide.narration.audioUrl && prevSlide?.narration?.audioUrl) {
+          slide.narration.audioUrl = prevSlide.narration.audioUrl;
+        }
+        if (!slide.timingMethod && prevSlide?.timingMethod) {
+          slide.timingMethod = prevSlide.timingMethod;
+        }
+        if (slide.visual.type === 'illustration' && !slide.visual.imageUrl && prevSlide?.visual?.imageUrl) {
+          slide.visual.imageUrl = prevSlide.visual.imageUrl;
+        }
+        if (
+          Array.isArray(slide.cues) &&
+          slide.cues.length > 0 &&
+          slide.cues.every((c) => c.startSec === 0 && c.endSec === 0) &&
+          Array.isArray(prevSlide?.cues) &&
+          prevSlide.cues.length > 0
+        ) {
+          slide.cues = slide.cues.map((c, idx) => {
+            const matchedPrev =
+              prevSlide.cues!.find((p) => p.id === c.id) ??
+              prevSlide.cues!.find((p) => p.sentenceIndex === c.sentenceIndex) ??
+              prevSlide.cues![idx];
+            return matchedPrev
+              ? { ...c, startSec: matchedPrev.startSec, endSec: matchedPrev.endSec }
+              : c;
+          });
+        }
+        if (!slide.narration.audioUrl) {
+          throw new Error(`${modeFlag} refused: slide ${slide.id} has no existing hashed audioUrl. Republish without ${modeFlag} first.`);
+        }
       }
     }
 

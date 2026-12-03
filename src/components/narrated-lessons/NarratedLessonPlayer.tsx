@@ -49,6 +49,7 @@ import type {
 import { lessonMediaUrl } from '@/lib/narrated-lessons/types';
 import type { LessonNotesPackage, LessonStage } from '@/lib/narrated-lessons/notes-types';
 import { TeacherPointerOverlay } from './TeacherPointerOverlay';
+import { LiveGraphWhiteboard, WhiteboardErrorBoundary } from './LiveGraphWhiteboard';
 import { LessonNotesAndQuestions } from './LessonNotesAndQuestions';
 import { InteractiveEngineRegistry } from './InteractiveEngineRegistry';
 import { normalizeSlideInteractives } from '@/lib/narrated-lessons/interactive-schema';
@@ -307,6 +308,10 @@ export function NarratedLessonPlayer({
   // Enlarged visual lightbox state (works for both GES / NaCCA and Cambridge slides)
   const [visualZoomOpen, setVisualZoomOpen] = useState(false);
   const [visualZoomScale, setVisualZoomScale] = useState(1);
+  // Progressive SVG step-by-step reveal override ("Show all" vs synced to audio)
+  const [showAllRevealSteps, setShowAllRevealSteps] = useState(false);
+  // Optional fallback switch from Live Vector Whiteboard back to static sanitized SVG
+  const [useStaticFallback, setUseStaticFallback] = useState(false);
 
   useEffect(() => {
     setVisualZoomOpen(false);
@@ -522,6 +527,8 @@ export function NarratedLessonPlayer({
     setAudioDuration(0);
     setAudioError(false);
     setSelectedCueId(null);
+    setShowAllRevealSteps(false);
+    setUseStaticFallback(false);
     if (el) {
       el.pause();
       el.currentTime = 0;
@@ -582,6 +589,32 @@ export function NarratedLessonPlayer({
     if (!pointerEnabled) return null;
     return currentSlideCues.find((c) => audioCurrent >= c.startSec && audioCurrent < c.endSec) ?? null;
   }, [audioCurrent, currentSlideCues, currentStep.kind, pointerEnabled, reviewerMode, selectedCueId]);
+
+  // Progressive SVG step reveal locked deterministically to audioCurrent
+  const slideRevealSteps = useMemo(() => {
+    if (currentStep.kind !== 'slide') return [];
+    const list = currentStep.slide.revealSteps;
+    if (!list || list.length === 0) return [];
+    return [...list].sort((a, b) => a.atSec - b.atSec || a.step - b.step);
+  }, [currentStep]);
+
+  const activeRevealState = useMemo(() => {
+    if (slideRevealSteps.length === 0) {
+      return { active: false, maxStep: 99, total: 0, label: '' };
+    }
+    const active = !showAllRevealSteps && !audioError;
+    let current = slideRevealSteps[0];
+    for (const s of slideRevealSteps) {
+      if (audioCurrent >= s.atSec) current = s;
+    }
+    const maxStep = active ? current.step : 99;
+    return {
+      active,
+      maxStep,
+      total: slideRevealSteps.length,
+      label: current.label ?? '',
+    };
+  }, [slideRevealSteps, showAllRevealSteps, audioError, audioCurrent]);
 
   const persistCustomCues = (nextBySlide: Record<string, PointerCue[]>, slideId: string, slideHash?: string) => {
     const nextHashes = slideHash
@@ -1406,9 +1439,31 @@ export function NarratedLessonPlayer({
                       reviewerMode && selectedCueId ? '' : 'cursor-zoom-in'
                     }`}
                   >
-                    {slide.visual.type === 'svg' && slide.visual.svgCode ? (
+                    {slide.whiteboard && !useStaticFallback ? (
+                      <WhiteboardErrorBoundary
+                        fallback={
+                          slide.visual.svgCode ? (
+                            <div
+                              className="svg-reveal-stage h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                              data-reveal-active={activeRevealState.active ? 'true' : 'false'}
+                              data-reveal-max={activeRevealState.maxStep}
+                              dangerouslySetInnerHTML={{ __html: sanitizeSvg(slide.visual.svgCode) }}
+                            />
+                          ) : null
+                        }
+                      >
+                        <LiveGraphWhiteboard
+                          config={slide.whiteboard}
+                          audioCurrent={audioCurrent}
+                          isPlaying={isPlaying}
+                          showAll={showAllRevealSteps || audioError}
+                        />
+                      </WhiteboardErrorBoundary>
+                    ) : slide.visual.type === 'svg' && slide.visual.svgCode ? (
                       <div
-                        className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                        className="svg-reveal-stage h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                        data-reveal-active={activeRevealState.active ? 'true' : 'false'}
+                        data-reveal-max={activeRevealState.maxStep}
                         dangerouslySetInnerHTML={{ __html: sanitizeSvg(slide.visual.svgCode) }}
                       />
                     ) : (
@@ -1451,6 +1506,56 @@ export function NarratedLessonPlayer({
                       <Maximize2 className="h-3.5 w-3.5" />
                       <span className="hidden sm:inline">Enlarge</span>
                     </button>
+
+                    {/* Live Whiteboard / Step-by-Step Reveal Pill + Safe Fallback Toggle */}
+                    {(slide.whiteboard || activeRevealState.total > 0) && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute bottom-2.5 left-2.5 z-20 flex flex-wrap items-center gap-1.5 rounded-full bg-slate-900/80 px-3 py-1 text-[11px] font-semibold text-white shadow-md backdrop-blur-xs"
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            !showAllRevealSteps && !useStaticFallback && isPlaying
+                              ? 'animate-pulse bg-emerald-400'
+                              : !showAllRevealSteps && !useStaticFallback
+                              ? 'bg-sky-400'
+                              : 'bg-slate-400'
+                          }`}
+                        />
+                        {slide.whiteboard && !useStaticFallback ? (
+                          <span>{showAllRevealSteps ? 'Whiteboard · Full' : 'Live Whiteboard'}</span>
+                        ) : activeRevealState.active ? (
+                          <span>
+                            Step {Math.min(activeRevealState.maxStep, activeRevealState.total)}/{activeRevealState.total}
+                            {activeRevealState.label ? ` · ${activeRevealState.label}` : ''}
+                          </span>
+                        ) : (
+                          <span>Full diagram</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowAllRevealSteps((prev) => !prev);
+                          }}
+                          className="ml-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-sky-200 transition hover:bg-white/25"
+                        >
+                          {showAllRevealSteps ? 'Live steps' : 'Show all'}
+                        </button>
+                        {slide.whiteboard && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setUseStaticFallback((prev) => !prev);
+                            }}
+                            className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-amber-200 transition hover:bg-white/25"
+                          >
+                            {useStaticFallback ? 'Live board' : 'Static fallback'}
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {/* Off-screen chip nudge (no auto-scroll on phones) */}
                     {activeCue?.target.type === 'chip' && !chipsInView && (
@@ -2340,9 +2445,31 @@ export function NarratedLessonPlayer({
                 style={{ width: `${visualZoomScale * 100}%` }}
                 className="relative aspect-video shrink-0 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-white/20 transition-[width] duration-150"
               >
-                {currentStep.slide.visual.type === 'svg' && currentStep.slide.visual.svgCode ? (
+                {currentStep.slide.whiteboard && !useStaticFallback ? (
+                  <WhiteboardErrorBoundary
+                    fallback={
+                      currentStep.slide.visual.svgCode ? (
+                        <div
+                          className="svg-reveal-stage h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                          data-reveal-active={activeRevealState.active ? 'true' : 'false'}
+                          data-reveal-max={activeRevealState.maxStep}
+                          dangerouslySetInnerHTML={{ __html: sanitizeSvg(currentStep.slide.visual.svgCode) }}
+                        />
+                      ) : null
+                    }
+                  >
+                    <LiveGraphWhiteboard
+                      config={currentStep.slide.whiteboard}
+                      audioCurrent={audioCurrent}
+                      isPlaying={isPlaying}
+                      showAll={showAllRevealSteps || audioError}
+                    />
+                  </WhiteboardErrorBoundary>
+                ) : currentStep.slide.visual.type === 'svg' && currentStep.slide.visual.svgCode ? (
                   <div
-                    className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                    className="svg-reveal-stage h-full w-full [&>svg]:h-full [&>svg]:w-full"
+                    data-reveal-active={activeRevealState.active ? 'true' : 'false'}
+                    data-reveal-max={activeRevealState.maxStep}
                     dangerouslySetInnerHTML={{ __html: sanitizeSvg(currentStep.slide.visual.svgCode) }}
                   />
                 ) : (
