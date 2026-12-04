@@ -2,6 +2,7 @@
 
 import React, { Component, useMemo } from 'react';
 import type {
+  AlgebraStepsWhiteboardConfig,
   BarWhiteboardConfig,
   LiveGraphWhiteboardConfig,
   PieWhiteboardConfig,
@@ -694,6 +695,141 @@ function VennWhiteboard({
 }
 
 /* ============================================================================
+ * 6. ALGEBRA & WORKED-STEPS WHITEBOARD (equation lines appear one by one!)
+ * ============================================================================ */
+function AlgebraStepsWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: {
+  config: AlgebraStepsWhiteboardConfig;
+  audioCurrent: number;
+  isPlaying: boolean;
+  showAll: boolean;
+}) {
+  const sortedSteps = useMemo(() => [...config.steps].sort((a, b) => a.atSec - b.atSec), [config.steps]);
+  const visibleSteps = useMemo(
+    () => (showAll ? sortedSteps : sortedSteps.filter((s) => audioCurrent >= s.atSec)),
+    [sortedSteps, audioCurrent, showAll],
+  );
+  const latestStep = !showAll && visibleSteps.length > 0 ? visibleSteps[visibleSteps.length - 1] : null;
+  const latestIdx = latestStep ? sortedSteps.findIndex((s) => s.id === latestStep.id) : -1;
+
+  const rowH = sortedSteps.length > 5 ? 64 : 74;
+  const startY = 236;
+
+  const notepadItems: NotepadItem[] = useMemo(() => {
+    return sortedSteps
+      .filter((s) => Boolean(s.note))
+      .map((s) => ({
+        id: s.id,
+        text: s.note!,
+        tone: s.tone ?? 'info',
+        active: latestStep?.id === s.id,
+        done: showAll || audioCurrent >= s.atSec,
+      }));
+  }, [sortedSteps, showAll, audioCurrent, latestStep]);
+
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label={config.title} className="h-full w-full select-none">
+      <title>{config.title}</title>
+      <rect x="0" y="0" width="1280" height="720" fill="#FFFDF7" />
+      <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
+
+      {/* Main Worked-Steps Chalkboard */}
+      <rect x="44" y="148" width="702" height="520" rx="20" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="2.5" />
+
+      {/* Pinned Problem Banner (always visible from t=0) */}
+      <rect x="64" y="166" width="662" height="54" rx="14" fill="#1E3A8A" />
+      <text x="86" y="200" fontSize="22" fontFamily={FONT} fontWeight="bold" fill="#FFFFFF">
+        {config.problem}
+      </text>
+
+      {/* Step-by-step equation lines */}
+      {sortedSteps.map((step, idx) => {
+        const visible = showAll || audioCurrent >= step.atSec;
+        if (!visible) return null;
+        const y = startY + idx * rowH;
+        const colors = toneColors(step.tone);
+        const isCurrent = latestStep?.id === step.id;
+        const tagW = step.opTag ? Math.min(165, Math.max(78, step.opTag.length * 10.5 + 26)) : 0;
+
+        return (
+          <g key={step.id} className="wb-pop-in">
+            <rect
+              x="64"
+              y={y}
+              width="662"
+              height={rowH - 12}
+              rx="14"
+              fill={step.tone === 'success' ? '#DCFCE7' : isCurrent ? '#EFF6FF' : '#F8FAFC'}
+              stroke={isCurrent ? '#1D4ED8' : step.tone === 'success' ? '#16A34A' : '#CBD5E1'}
+              strokeWidth={isCurrent || step.tone === 'success' ? '3' : '2'}
+            />
+            {/* Step number badge */}
+            <circle cx="94" cy={y + (rowH - 12) / 2} r="16" fill={step.tone === 'success' ? '#16A34A' : '#1D4ED8'} />
+            <text x="94" y={y + (rowH - 12) / 2 + 6} fontSize="16" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+              {idx + 1}
+            </text>
+
+            {/* Main math expression */}
+            <text
+              x="124"
+              y={y + (rowH - 12) / 2 + 8}
+              fontSize={sortedSteps.length > 5 ? '21' : '24'}
+              fontFamily={FONT}
+              fontWeight="bold"
+              fill={step.tone === 'success' ? '#166534' : '#0F172A'}
+            >
+              {step.expr}
+            </text>
+
+            {/* Optional right-hand operation tag */}
+            {step.opTag && (
+              <g>
+                <rect
+                  x={710 - tagW}
+                  y={y + (rowH - 12) / 2 - 17}
+                  width={tagW}
+                  height="34"
+                  rx="17"
+                  fill={colors.bg}
+                  stroke={colors.stroke}
+                  strokeWidth="2"
+                />
+                <text
+                  x={710 - tagW / 2}
+                  y={y + (rowH - 12) / 2 + 6}
+                  fontSize="16"
+                  fontFamily={FONT}
+                  fontWeight="bold"
+                  textAnchor="middle"
+                  fill={colors.text}
+                >
+                  {step.opTag}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Gliding Teacher Pen pointing to the active equation line */}
+      {latestStep && latestIdx >= 0 && (
+        <TeacherPen x={726} y={startY + latestIdx * rowH + (rowH - 12) / 2} color="#1D4ED8" isPlaying={isPlaying} />
+      )}
+
+      <TeacherNotepad
+        title={config.notepadTitle ?? 'WHY EACH STEP WORKS'}
+        items={notepadItems}
+        showPlayHint={visibleSteps.length === 0 && !showAll}
+      />
+    </svg>
+  );
+}
+
+/* ============================================================================
  * PUBLIC DISPATCHER
  * ============================================================================ */
 export function LiveGraphWhiteboard(props: Props) {
@@ -708,6 +844,8 @@ export function LiveGraphWhiteboard(props: Props) {
       return <BarWhiteboard {...props} config={props.config} />;
     case 'venn-diagram':
       return <VennWhiteboard {...props} config={props.config} />;
+    case 'algebra-steps':
+      return <AlgebraStepsWhiteboard {...props} config={props.config} />;
     default:
       return null;
   }

@@ -263,12 +263,37 @@ export interface VennWhiteboardConfig {
   callouts?: Array<{ id: string; atSec: number; text: string; tone?: 'info' | 'success' | 'warning' | 'danger' }>;
 }
 
+export interface AlgebraStepEvent {
+  id: string;
+  atSec: number;
+  /** Math expression shown on the chalkboard line, e.g. "3x + 5 = 20" or "10% = 21 ÷ 3 = 7" */
+  expr: string;
+  /** Optional short operation pill shown on the right of the line, e.g. "÷ 3", "− 5", "Check ✓" */
+  opTag?: string;
+  /** Visual emphasis for the step line */
+  tone?: 'info' | 'success' | 'warning' | 'danger';
+  /** Optional student-friendly explanation ticked off in the right-hand Teacher Notepad */
+  note?: string;
+}
+
+export interface AlgebraStepsWhiteboardConfig {
+  kind: 'algebra-steps';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  /** Pinned problem statement shown at the top of the chalkboard from t=0 */
+  problem: string;
+  steps: AlgebraStepEvent[];
+}
+
 export type LiveGraphWhiteboardConfig =
   | ScatterWhiteboardConfig
   | PieWhiteboardConfig
   | WaffleWhiteboardConfig
   | BarWhiteboardConfig
-  | VennWhiteboardConfig;
+  | VennWhiteboardConfig
+  | AlgebraStepsWhiteboardConfig;
 
 export interface LessonSlide {
   id: string;
