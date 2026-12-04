@@ -153,7 +153,7 @@ export type WhiteboardEvent =
       tone?: 'info' | 'success' | 'warning' | 'danger';
     };
 
-export interface LiveGraphWhiteboardConfig {
+export interface ScatterWhiteboardConfig {
   kind: 'scatter-plot';
   title: string;
   subtitle?: string;
@@ -173,6 +173,102 @@ export interface LiveGraphWhiteboardConfig {
   initialLine?: { x1: number; y1: number; x2: number; y2: number; color?: string };
   events: WhiteboardEvent[];
 }
+
+export interface PieSliceEvent {
+  id: string;
+  atSec: number;
+  label: string;
+  value: number;
+  color: string;
+  displayValue?: string;
+  note?: string;
+}
+
+export interface PieWhiteboardConfig {
+  kind: 'pie-chart';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  total: number;
+  slices: PieSliceEvent[];
+  callouts?: Array<{ id: string; atSec: number; text: string; tone?: 'info' | 'success' | 'warning' | 'danger' }>;
+}
+
+export interface WaffleBlockEvent {
+  id: string;
+  atSec: number;
+  label: string;
+  cells: number;
+  color: string;
+  note?: string;
+}
+
+export interface WaffleWhiteboardConfig {
+  kind: 'waffle-grid';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  /** Optional second comparison waffle grid (e.g. Group A vs Group B) */
+  compareLabel?: string;
+  gridLabel?: string;
+  blocks: WaffleBlockEvent[];
+  compareBlocks?: WaffleBlockEvent[];
+  callouts?: Array<{ id: string; atSec: number; text: string; tone?: 'info' | 'success' | 'warning' | 'danger' }>;
+}
+
+export interface BarEvent {
+  id: string;
+  atSec: number;
+  label: string;
+  value: number;
+  color: string;
+  note?: string;
+}
+
+export interface BarWhiteboardConfig {
+  kind: 'bar-chart';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  xLabel: string;
+  yLabel: string;
+  yMax: number;
+  yTicks: number[];
+  bars: BarEvent[];
+  callouts?: Array<{ id: string; atSec: number; text: string; tone?: 'info' | 'success' | 'warning' | 'danger' }>;
+}
+
+export interface VennRegionEvent {
+  id: string;
+  atSec: number;
+  region: 'left' | 'both' | 'right' | 'outside';
+  value: number;
+  label?: string;
+  note?: string;
+}
+
+export interface VennWhiteboardConfig {
+  kind: 'venn-diagram';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  leftTitle: string;
+  rightTitle: string;
+  outsideTitle?: string;
+  regions: VennRegionEvent[];
+  callouts?: Array<{ id: string; atSec: number; text: string; tone?: 'info' | 'success' | 'warning' | 'danger' }>;
+}
+
+export type LiveGraphWhiteboardConfig =
+  | ScatterWhiteboardConfig
+  | PieWhiteboardConfig
+  | WaffleWhiteboardConfig
+  | BarWhiteboardConfig
+  | VennWhiteboardConfig;
 
 export interface LessonSlide {
   id: string;

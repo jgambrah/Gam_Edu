@@ -1,7 +1,15 @@
 'use client';
 
 import React, { Component, useMemo } from 'react';
-import type { LiveGraphWhiteboardConfig, WhiteboardEvent } from '@/lib/narrated-lessons/types';
+import type {
+  BarWhiteboardConfig,
+  LiveGraphWhiteboardConfig,
+  PieWhiteboardConfig,
+  ScatterWhiteboardConfig,
+  VennWhiteboardConfig,
+  WaffleWhiteboardConfig,
+  WhiteboardEvent,
+} from '@/lib/narrated-lessons/types';
 
 interface Props {
   config: LiveGraphWhiteboardConfig;
@@ -39,7 +47,16 @@ export class WhiteboardErrorBoundary extends Component<BoundaryProps, BoundarySt
 const FONT = 'Arial, Helvetica, sans-serif';
 const PLOT = { x0: 112, y0: 162, w: 625, h: 448 };
 
-function toneColors(tone?: 'info' | 'success' | 'warning' | 'danger') {
+type Tone = 'info' | 'success' | 'warning' | 'danger';
+interface NotepadItem {
+  id: string;
+  text: string;
+  tone: Tone;
+  active: boolean;
+  done: boolean;
+}
+
+function toneColors(tone?: Tone) {
   switch (tone) {
     case 'success':
       return { bg: '#DCFCE7', stroke: '#16A34A', text: '#166534' };
@@ -52,151 +69,152 @@ function toneColors(tone?: 'info' | 'success' | 'warning' | 'danger') {
   }
 }
 
-export function LiveGraphWhiteboard({ config, audioCurrent, isPlaying, showAll }: Props) {
+function WhiteboardHeader({ title, subtitle, pillText }: { title: string; subtitle?: string; pillText?: string }) {
+  const pillW = Math.min(470, Math.max(260, (pillText?.length ?? 0) * 10 + 44));
+  return (
+    <g>
+      <rect x="0" y="0" width="1280" height="114" fill="#EFF6FF" />
+      <line x1="0" y1="114" x2="1280" y2="114" stroke="#BFDBFE" strokeWidth="3" />
+      <text x="44" y="52" fontSize="34" fontFamily={FONT} fontWeight="bold" fill="#0F172A">
+        {title}
+      </text>
+      {subtitle && (
+        <text x="44" y="90" fontSize="19" fontFamily={FONT} fill="#475569">
+          {subtitle}
+        </text>
+      )}
+      {pillText && (
+        <g>
+          <rect x={1236 - pillW} y="28" width={pillW} height="56" rx="28" fill="#DBEAFE" stroke="#1D4ED8" strokeWidth="2.5" />
+          <text x={1236 - pillW / 2} y="62" fontSize="18" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#1E3A8A">
+            {pillText}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
+function TeacherNotepad({
+  title,
+  items,
+  showPlayHint,
+}: {
+  title?: string;
+  items: NotepadItem[];
+  showPlayHint: boolean;
+}) {
+  return (
+    <g>
+      <rect x="775" y="162" width="460" height="448" rx="18" fill="#F8FAFC" stroke="#93C5FD" strokeWidth="2.5" />
+      <rect x="791" y="147" width="265" height="30" rx="15" fill="#1D4ED8" />
+      <text x="923" y="168" fontSize="15" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+        {title ?? 'LIVE TEACHER STEPS'}
+      </text>
+      {items.slice(0, 6).map((item, idx) => {
+        const y = 198 + idx * 64;
+        const colors = toneColors(item.tone);
+        return (
+          <g key={item.id} style={{ opacity: item.done ? 1 : 0.28, transition: 'opacity 320ms ease-out' }}>
+            <rect
+              x="797"
+              y={y}
+              width="416"
+              height="52"
+              rx="13"
+              fill={item.done ? colors.bg : '#FFFFFF'}
+              stroke={item.active ? '#0F172A' : item.done ? colors.stroke : '#CBD5E1'}
+              strokeWidth={item.active ? '3' : '2'}
+            />
+            <text x="816" y={y + 32} fontSize="17" fontFamily={FONT} fontWeight="bold" fill={item.done ? colors.text : '#64748B'}>
+              {item.done ? '✓ ' : '○ '}
+              {item.text}
+            </text>
+          </g>
+        );
+      })}
+      {showPlayHint && (
+        <text x="1005" y="592" fontSize="16" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#1D4ED8">
+          Press Play to watch Teacher Kore live ▶
+        </text>
+      )}
+    </g>
+  );
+}
+
+function TeacherPen({ x, y, color, isPlaying }: { x: number; y: number; color: string; isPlaying: boolean }) {
+  return (
+    <g
+      style={{
+        transform: `translate(${x}px, ${y}px)`,
+        transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
+      <circle cx="0" cy="0" r={isPlaying ? 14 : 11} fill={color} opacity="0.18" />
+      <path d="M 2 -2 L 24 -24 L 31 -17 L 9 5 L 1 7 Z" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2" />
+      <circle cx="0" cy="0" r="3.5" fill="#F59E0B" />
+    </g>
+  );
+}
+
+/* ============================================================================
+ * 1. SCATTER PLOT WHITEBOARD
+ * ============================================================================ */
+function ScatterWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: {
+  config: ScatterWhiteboardConfig;
+  audioCurrent: number;
+  isPlaying: boolean;
+  showAll: boolean;
+}) {
   const px = (x: number) => PLOT.x0 + ((x - config.xMin) / (config.xMax - config.xMin)) * PLOT.w;
   const py = (y: number) => PLOT.y0 + PLOT.h - ((y - config.yMin) / (config.yMax - config.yMin)) * PLOT.h;
 
-  const sortedEvents = useMemo(
-    () => [...config.events].sort((a, b) => a.atSec - b.atSec),
-    [config.events],
+  const sortedEvents = useMemo(() => [...config.events].sort((a, b) => a.atSec - b.atSec), [config.events]);
+  const visibleEvents = useMemo(
+    () => (showAll ? sortedEvents : sortedEvents.filter((ev) => audioCurrent >= ev.atSec)),
+    [sortedEvents, audioCurrent, showAll],
   );
+  const latestEvent: WhiteboardEvent | null = !showAll && visibleEvents.length > 0 ? visibleEvents[visibleEvents.length - 1] : null;
 
-  // Events that have already triggered at audioCurrent (or all events if showAll)
-  const visibleEvents = useMemo(() => {
-    if (showAll) return sortedEvents;
-    return sortedEvents.filter((ev) => audioCurrent >= ev.atSec);
-  }, [sortedEvents, audioCurrent, showAll]);
-
-  // The single most recent event (for the live animated teacher pen + active axis trace!)
-  const latestEvent: WhiteboardEvent | null =
-    !showAll && visibleEvents.length > 0 ? visibleEvents[visibleEvents.length - 1] : null;
-
-  // Compute where the glowing Teacher Pen / Pointer should rest right now
   const penPos = useMemo(() => {
     if (!latestEvent) return null;
-    if (latestEvent.type === 'plot') {
-      return { x: px(latestEvent.x), y: py(latestEvent.y), color: latestEvent.color ?? '#2563EB' };
-    }
-    if (latestEvent.type === 'drawLine') {
-      return { x: px(latestEvent.x2), y: py(latestEvent.y2), color: latestEvent.color ?? '#16A34A' };
-    }
-    if (latestEvent.type === 'estimate') {
-      return { x: px(latestEvent.x), y: py(latestEvent.y), color: '#16A34A' };
-    }
+    if (latestEvent.type === 'plot') return { x: px(latestEvent.x), y: py(latestEvent.y), color: latestEvent.color ?? '#2563EB' };
+    if (latestEvent.type === 'drawLine') return { x: px(latestEvent.x2), y: py(latestEvent.y2), color: latestEvent.color ?? '#16A34A' };
+    if (latestEvent.type === 'estimate') return { x: px(latestEvent.x), y: py(latestEvent.y), color: '#16A34A' };
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latestEvent, config.xMin, config.xMax, config.yMin, config.yMax]);
 
-  // Build concise live notepad entries from events that have a note or callout text
-  const notepadItems = useMemo(() => {
-    const items: Array<{
-      id: string;
-      text: string;
-      tone: 'info' | 'success' | 'warning' | 'danger';
-      active: boolean;
-      done: boolean;
-    }> = [];
+  const notepadItems: NotepadItem[] = useMemo(() => {
+    const items: NotepadItem[] = [];
     for (const ev of sortedEvents) {
-      const triggered = showAll || audioCurrent >= ev.atSec;
-      const isLatest = latestEvent?.id === ev.id;
-      if (ev.type === 'callout') {
-        items.push({
-          id: ev.id,
-          text: ev.text,
-          tone: ev.tone ?? 'info',
-          active: isLatest,
-          done: triggered,
-        });
-      } else if (ev.note) {
-        items.push({
-          id: ev.id,
-          text: ev.note,
-          tone: ev.type === 'estimate' ? 'success' : 'info',
-          active: isLatest,
-          done: triggered,
-        });
-      }
+      const done = showAll || audioCurrent >= ev.atSec;
+      const active = latestEvent?.id === ev.id;
+      if (ev.type === 'callout') items.push({ id: ev.id, text: ev.text, tone: ev.tone ?? 'info', active, done });
+      else if (ev.note) items.push({ id: ev.id, text: ev.note, tone: ev.type === 'estimate' ? 'success' : 'info', active, done });
     }
-    return items.slice(0, 6);
+    return items;
   }, [sortedEvents, showAll, audioCurrent, latestEvent]);
 
-  const pillW = Math.min(470, Math.max(260, (config.pillText?.length ?? 0) * 10 + 44));
-
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 1280 720"
-      role="img"
-      aria-label={config.title}
-      className="h-full w-full select-none"
-    >
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label={config.title} className="h-full w-full select-none">
       <title>{config.title}</title>
       <rect x="0" y="0" width="1280" height="720" fill="#FFFDF7" />
+      <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
 
-      {/* Header bar */}
-      <rect x="0" y="0" width="1280" height="114" fill="#EFF6FF" />
-      <line x1="0" y1="114" x2="1280" y2="114" stroke="#BFDBFE" strokeWidth="3" />
-      <text x="44" y="52" fontSize="34" fontFamily={FONT} fontWeight="bold" fill="#0F172A">
-        {config.title}
-      </text>
-      {config.subtitle && (
-        <text x="44" y="90" fontSize="19" fontFamily={FONT} fill="#475569">
-          {config.subtitle}
-        </text>
-      )}
-      {config.pillText && (
-        <g>
-          <rect
-            x={1236 - pillW}
-            y="28"
-            width={pillW}
-            height="56"
-            rx="28"
-            fill="#DBEAFE"
-            stroke="#1D4ED8"
-            strokeWidth="2.5"
-          />
-          <text
-            x={1236 - pillW / 2}
-            y="62"
-            fontSize="18"
-            fontFamily={FONT}
-            fontWeight="bold"
-            textAnchor="middle"
-            fill="#1E3A8A"
-          >
-            {config.pillText}
-          </text>
-        </g>
-      )}
-
-      {/* Coordinate Grid */}
-      <rect
-        x={PLOT.x0}
-        y={PLOT.y0}
-        width={PLOT.w}
-        height={PLOT.h}
-        fill="#FFFFFF"
-        stroke="#CBD5E1"
-        strokeWidth="2"
-      />
+      <rect x={PLOT.x0} y={PLOT.y0} width={PLOT.w} height={PLOT.h} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2" />
       {config.xTicks.map((xv) => {
         const x = px(xv);
         return (
           <g key={`xt-${xv}`}>
             <line x1={x} y1={PLOT.y0} x2={x} y2={PLOT.y0 + PLOT.h} stroke="#E2E8F0" strokeWidth="1.5" />
             <line x1={x} y1={PLOT.y0 + PLOT.h} x2={x} y2={PLOT.y0 + PLOT.h + 7} stroke="#334155" strokeWidth="2.5" />
-            <text
-              x={x}
-              y={PLOT.y0 + PLOT.h + 28}
-              fontSize="17"
-              fontFamily={FONT}
-              fontWeight="bold"
-              textAnchor="middle"
-              fill="#334155"
-            >
-              {xv}
-            </text>
+            <text x={x} y={PLOT.y0 + PLOT.h + 28} fontSize="17" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#334155">{xv}</text>
           </g>
         );
       })}
@@ -206,59 +224,17 @@ export function LiveGraphWhiteboard({ config, audioCurrent, isPlaying, showAll }
           <g key={`yt-${yv}`}>
             <line x1={PLOT.x0} y1={y} x2={PLOT.x0 + PLOT.w} y2={y} stroke="#E2E8F0" strokeWidth="1.5" />
             <line x1={PLOT.x0 - 7} y1={y} x2={PLOT.x0} y2={y} stroke="#334155" strokeWidth="2.5" />
-            <text
-              x={PLOT.x0 - 14}
-              y={y + 6}
-              fontSize="17"
-              fontFamily={FONT}
-              fontWeight="bold"
-              textAnchor="end"
-              fill="#334155"
-            >
-              {yv}
-            </text>
+            <text x={PLOT.x0 - 14} y={y + 6} fontSize="17" fontFamily={FONT} fontWeight="bold" textAnchor="end" fill="#334155">{yv}</text>
           </g>
         );
       })}
-      {/* Bold axes */}
       <line x1={PLOT.x0} y1={PLOT.y0} x2={PLOT.x0} y2={PLOT.y0 + PLOT.h} stroke="#0F172A" strokeWidth="3.5" />
-      <line
-        x1={PLOT.x0}
-        y1={PLOT.y0 + PLOT.h}
-        x2={PLOT.x0 + PLOT.w}
-        y2={PLOT.y0 + PLOT.h}
-        stroke="#0F172A"
-        strokeWidth="3.5"
-      />
-      <text
-        x={PLOT.x0 + PLOT.w / 2}
-        y={PLOT.y0 + PLOT.h + 58}
-        fontSize="20"
-        fontFamily={FONT}
-        fontWeight="bold"
-        textAnchor="middle"
-        fill="#0F172A"
-      >
-        {config.xLabel}
-      </text>
-      <text
-        x={PLOT.x0 - 58}
-        y={PLOT.y0 + PLOT.h / 2}
-        fontSize="20"
-        fontFamily={FONT}
-        fontWeight="bold"
-        textAnchor="middle"
-        fill="#0F172A"
-        transform={`rotate(-90 ${PLOT.x0 - 58} ${PLOT.y0 + PLOT.h / 2})`}
-      >
-        {config.yLabel}
-      </text>
+      <line x1={PLOT.x0} y1={PLOT.y0 + PLOT.h} x2={PLOT.x0 + PLOT.w} y2={PLOT.y0 + PLOT.h} stroke="#0F172A" strokeWidth="3.5" />
+      <text x={PLOT.x0 + PLOT.w / 2} y={PLOT.y0 + PLOT.h + 58} fontSize="20" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#0F172A">{config.xLabel}</text>
+      <text x={PLOT.x0 - 58} y={PLOT.y0 + PLOT.h / 2} fontSize="20" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#0F172A" transform={`rotate(-90 ${PLOT.x0 - 58} ${PLOT.y0 + PLOT.h / 2})`}>{config.yLabel}</text>
 
-      {/* Optional initial static points (t=0) */}
       {config.initialPoints?.map((pt, i) => {
-        const cx = px(pt.x);
-        const cy = py(pt.y);
-        const col = pt.color ?? '#475569';
+        const cx = px(pt.x), cy = py(pt.y), col = pt.color ?? '#475569';
         return pt.marker === 'cross' ? (
           <g key={`init-pt-${i}`}>
             <line x1={cx - 7} y1={cy - 7} x2={cx + 7} y2={cy + 7} stroke={col} strokeWidth="3" strokeLinecap="round" />
@@ -268,163 +244,59 @@ export function LiveGraphWhiteboard({ config, audioCurrent, isPlaying, showAll }
           <circle key={`init-pt-${i}`} cx={cx} cy={cy} r="7.5" fill={col} stroke="#FFFFFF" strokeWidth="2" />
         );
       })}
-
-      {/* Optional initial fitted line (t=0) */}
       {config.initialLine && (
-        <line
-          x1={px(config.initialLine.x1)}
-          y1={py(config.initialLine.y1)}
-          x2={px(config.initialLine.x2)}
-          y2={py(config.initialLine.y2)}
-          stroke={config.initialLine.color ?? '#1E3A8A'}
-          strokeWidth="4.5"
-          strokeLinecap="round"
-        />
+        <line x1={px(config.initialLine.x1)} y1={py(config.initialLine.y1)} x2={px(config.initialLine.x2)} y2={py(config.initialLine.y2)} stroke={config.initialLine.color ?? '#1E3A8A'} strokeWidth="4.5" strokeLinecap="round" />
       )}
 
-      {/* Live animated lines & estimates */}
       {visibleEvents.map((ev) => {
         if (ev.type === 'drawLine') {
-          const x1 = px(ev.x1);
-          const y1 = py(ev.y1);
-          const x2 = px(ev.x2);
-          const y2 = py(ev.y2);
-          const col = ev.color ?? '#16A34A';
+          const x1 = px(ev.x1), y1 = py(ev.y1), x2 = px(ev.x2), y2 = py(ev.y2), col = ev.color ?? '#16A34A';
           return (
             <g key={ev.id} className="wb-fade-in">
-              <line
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={col}
-                strokeWidth="4.8"
-                strokeLinecap="round"
-                strokeDasharray={ev.dashed ? '10 7' : undefined}
-                className={ev.dashed ? undefined : 'wb-line-draw'}
-              />
-              {ev.label && (
-                <text
-                  x={(x1 + x2) / 2 + 12}
-                  y={(y1 + y2) / 2 - 14}
-                  fontSize="18"
-                  fontFamily={FONT}
-                  fontWeight="bold"
-                  fill={col}
-                >
-                  {ev.label}
-                </text>
-              )}
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={col} strokeWidth="4.8" strokeLinecap="round" strokeDasharray={ev.dashed ? '10 7' : undefined} className={ev.dashed ? undefined : 'wb-line-draw'} />
+              {ev.label && <text x={(x1 + x2) / 2 + 12} y={(y1 + y2) / 2 - 14} fontSize="18" fontFamily={FONT} fontWeight="bold" fill={col}>{ev.label}</text>}
             </g>
           );
         }
-
         if (ev.type === 'estimate') {
-          const cx = px(ev.x);
-          const cy = py(ev.y);
-          const by = PLOT.y0 + PLOT.h;
-          const lx = PLOT.x0;
+          const cx = px(ev.x), cy = py(ev.y), by = PLOT.y0 + PLOT.h, lx = PLOT.x0;
           return (
             <g key={ev.id} className="wb-fade-in">
               {ev.direction === 'xToY' ? (
                 <>
-                  <path
-                    d={`M ${cx} ${by} L ${cx} ${cy}`}
-                    fill="none"
-                    stroke="#2563EB"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    className="wb-line-draw"
-                  />
-                  <path
-                    d={`M ${cx} ${cy} L ${lx} ${cy}`}
-                    fill="none"
-                    stroke="#16A34A"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    className="wb-line-draw-delayed"
-                  />
+                  <path d={`M ${cx} ${by} L ${cx} ${cy}`} fill="none" stroke="#2563EB" strokeWidth="3.5" strokeLinecap="round" className="wb-line-draw" />
+                  <path d={`M ${cx} ${cy} L ${lx} ${cy}`} fill="none" stroke="#16A34A" strokeWidth="3.5" strokeLinecap="round" className="wb-line-draw-delayed" />
                   <circle cx={cx} cy={by} r="6.5" fill="#2563EB" />
                   <circle cx={lx} cy={cy} r="6.5" fill="#16A34A" />
                 </>
               ) : (
                 <>
-                  <path
-                    d={`M ${lx} ${cy} L ${cx} ${cy}`}
-                    fill="none"
-                    stroke="#2563EB"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    className="wb-line-draw"
-                  />
-                  <path
-                    d={`M ${cx} ${cy} L ${cx} ${by}`}
-                    fill="none"
-                    stroke="#16A34A"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    className="wb-line-draw-delayed"
-                  />
+                  <path d={`M ${lx} ${cy} L ${cx} ${cy}`} fill="none" stroke="#2563EB" strokeWidth="3.5" strokeLinecap="round" className="wb-line-draw" />
+                  <path d={`M ${cx} ${cy} L ${cx} ${by}`} fill="none" stroke="#16A34A" strokeWidth="3.5" strokeLinecap="round" className="wb-line-draw-delayed" />
                   <circle cx={lx} cy={cy} r="6.5" fill="#2563EB" />
                   <circle cx={cx} cy={by} r="6.5" fill="#16A34A" />
                 </>
               )}
               <circle cx={cx} cy={cy} r="10.5" fill="#16A34A" stroke="#FFFFFF" strokeWidth="3" />
-              {ev.label && (
-                <text x={cx + 14} y={cy - 12} fontSize="19" fontFamily={FONT} fontWeight="bold" fill="#15803D">
-                  {ev.label}
-                </text>
-              )}
+              {ev.label && <text x={cx + 14} y={cy - 12} fontSize="19" fontFamily={FONT} fontWeight="bold" fill="#15803D">{ev.label}</text>}
             </g>
           );
         }
-
         if (ev.type === 'plot') {
-          const cx = px(ev.x);
-          const cy = py(ev.y);
-          const col = ev.color ?? '#2563EB';
-          const isCurrent = latestEvent?.id === ev.id;
+          const cx = px(ev.x), cy = py(ev.y), col = ev.color ?? '#2563EB', isCurrent = latestEvent?.id === ev.id;
           const labelX = cx > PLOT.x0 + PLOT.w - 90 ? cx - 64 : cx + 14;
           const labelY = cy < PLOT.y0 + 35 ? cy + 22 : cy - 10;
           return (
             <g key={ev.id} className="wb-pop-in">
-              {/* Live axis-to-point trace guides while teacher is plotting THIS coordinate */}
               {ev.traceAxes && isCurrent && (
                 <g opacity="0.85">
-                  <line
-                    x1={cx}
-                    y1={PLOT.y0 + PLOT.h}
-                    x2={cx}
-                    y2={cy}
-                    stroke={col}
-                    strokeWidth="2.8"
-                    strokeDasharray="7 5"
-                  />
-                  <line
-                    x1={PLOT.x0}
-                    y1={cy}
-                    x2={cx}
-                    y2={cy}
-                    stroke={col}
-                    strokeWidth="2.8"
-                    strokeDasharray="7 5"
-                  />
+                  <line x1={cx} y1={PLOT.y0 + PLOT.h} x2={cx} y2={cy} stroke={col} strokeWidth="2.8" strokeDasharray="7 5" />
+                  <line x1={PLOT.x0} y1={cy} x2={cx} y2={cy} stroke={col} strokeWidth="2.8" strokeDasharray="7 5" />
                   <circle cx={cx} cy={PLOT.y0 + PLOT.h} r="5.5" fill={col} />
                   <circle cx={PLOT.x0} cy={cy} r="5.5" fill={col} />
                 </g>
               )}
-              {/* Highlight ring on the currently spoken point */}
-              {isCurrent && (
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r="17"
-                  fill="none"
-                  stroke={col}
-                  strokeWidth="3"
-                  opacity="0.45"
-                />
-              )}
+              {isCurrent && <circle cx={cx} cy={cy} r="17" fill="none" stroke={col} strokeWidth="3" opacity="0.45" />}
               {ev.marker === 'cross' ? (
                 <g>
                   <line x1={cx - 8} y1={cy - 8} x2={cx + 8} y2={cy + 8} stroke={col} strokeWidth="3.8" strokeLinecap="round" />
@@ -433,119 +305,410 @@ export function LiveGraphWhiteboard({ config, audioCurrent, isPlaying, showAll }
               ) : (
                 <circle cx={cx} cy={cy} r="9.5" fill={col} stroke="#FFFFFF" strokeWidth="2.5" />
               )}
-              {ev.label && (
-                <text x={labelX} y={labelY} fontSize="18" fontFamily={FONT} fontWeight="bold" fill={col}>
-                  {ev.label}
-                </text>
-              )}
+              {ev.label && <text x={labelX} y={labelY} fontSize="18" fontFamily={FONT} fontWeight="bold" fill={col}>{ev.label}</text>}
             </g>
           );
         }
-
         return null;
       })}
 
-      {/* Animated Teacher Pen / Live Pointer gliding smoothly to each coordinate */}
-      {penPos && (
-        <g
-          style={{
-            transform: `translate(${penPos.x}px, ${penPos.y}px)`,
-            transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
-        >
-          <circle
-            cx="0"
-            cy="0"
-            r={isPlaying ? 14 : 11}
-            fill={penPos.color}
-            opacity="0.18"
-          />
-          {/* Minimal crisp pen nib pointing at (0,0) */}
-          <path
-            d="M 2 -2 L 24 -24 L 31 -17 L 9 5 L 1 7 Z"
-            fill="#0F172A"
-            stroke="#FFFFFF"
-            strokeWidth="2"
-          />
-          <circle cx="0" cy="0" r="3.5" fill="#F59E0B" />
-        </g>
-      )}
-
-      {/* Right-hand Live Teacher Notepad */}
-      <g>
-        <rect
-          x="775"
-          y="162"
-          width="460"
-          height="448"
-          rx="18"
-          fill="#F8FAFC"
-          stroke="#93C5FD"
-          strokeWidth="2.5"
-        />
-        <rect x="791" y="147" width="265" height="30" rx="15" fill="#1D4ED8" />
-        <text
-          x="923"
-          y="168"
-          fontSize="15"
-          fontFamily={FONT}
-          fontWeight="bold"
-          textAnchor="middle"
-          fill="#FFFFFF"
-        >
-          {config.notepadTitle ?? 'LIVE TEACHER STEPS'}
-        </text>
-
-        {notepadItems.map((item, idx) => {
-          const y = 198 + idx * 64;
-          const colors = toneColors(item.tone);
-          return (
-            <g
-              key={item.id}
-              style={{
-                opacity: item.done ? 1 : 0.28,
-                transition: 'opacity 320ms ease-out',
-              }}
-            >
-              <rect
-                x="797"
-                y={y}
-                width="416"
-                height="52"
-                rx="13"
-                fill={item.done ? colors.bg : '#FFFFFF'}
-                stroke={item.active ? '#0F172A' : item.done ? colors.stroke : '#CBD5E1'}
-                strokeWidth={item.active ? '3' : '2'}
-              />
-              <text
-                x="816"
-                y={y + 32}
-                fontSize="17"
-                fontFamily={FONT}
-                fontWeight="bold"
-                fill={item.done ? colors.text : '#64748B'}
-              >
-                {item.done ? '✓ ' : '○ '}
-                {item.text}
-              </text>
-            </g>
-          );
-        })}
-
-        {visibleEvents.length === 0 && !showAll && (
-          <text
-            x="1005"
-            y="592"
-            fontSize="16"
-            fontFamily={FONT}
-            fontWeight="bold"
-            textAnchor="middle"
-            fill="#1D4ED8"
-          >
-            Press Play to watch Teacher Kore plot live ▶
-          </text>
-        )}
-      </g>
+      {penPos && <TeacherPen x={penPos.x} y={penPos.y} color={penPos.color} isPlaying={isPlaying} />}
+      <TeacherNotepad title={config.notepadTitle} items={notepadItems} showPlayHint={visibleEvents.length === 0 && !showAll} />
     </svg>
   );
+}
+
+/* ============================================================================
+ * 2. PIE CHART WHITEBOARD (sectors fill in live around the circle)
+ * ============================================================================ */
+function pieSectorPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const rad = (d: number) => ((d - 90) * Math.PI) / 180;
+  const x1 = cx + r * Math.cos(rad(startDeg));
+  const y1 = cy + r * Math.sin(rad(startDeg));
+  const x2 = cx + r * Math.cos(rad(endDeg));
+  const y2 = cy + r * Math.sin(rad(endDeg));
+  const large = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
+}
+
+function PieWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: {
+  config: PieWhiteboardConfig;
+  audioCurrent: number;
+  isPlaying: boolean;
+  showAll: boolean;
+}) {
+  const cx = 395, cy = 395, r = 205;
+  const sectors = useMemo(() => {
+    let acc = 0;
+    return config.slices.map((s) => {
+      const startDeg = (acc / config.total) * 360;
+      acc += s.value;
+      const endDeg = (acc / config.total) * 360;
+      const midRad = (((startDeg + endDeg) / 2 - 90) * Math.PI) / 180;
+      return {
+        ...s,
+        startDeg,
+        endDeg,
+        lx: cx + r * 0.62 * Math.cos(midRad),
+        ly: cy + r * 0.62 * Math.sin(midRad),
+        penX: cx + r * 0.78 * Math.cos(midRad),
+        penY: cy + r * 0.78 * Math.sin(midRad),
+      };
+    });
+  }, [config.slices, config.total]);
+
+  const visibleSlices = showAll ? sectors : sectors.filter((s) => audioCurrent >= s.atSec);
+  const latestSlice = !showAll && visibleSlices.length > 0 ? visibleSlices[visibleSlices.length - 1] : null;
+
+  const notepadItems: NotepadItem[] = useMemo(() => {
+    const all: Array<{ atSec: number; item: NotepadItem }> = [];
+    for (const s of sectors) {
+      const done = showAll || audioCurrent >= s.atSec;
+      all.push({
+        atSec: s.atSec,
+        item: { id: s.id, text: s.note ?? `${s.label}: ${s.displayValue ?? s.value}`, tone: 'info', active: latestSlice?.id === s.id, done },
+      });
+    }
+    for (const c of config.callouts ?? []) {
+      const done = showAll || audioCurrent >= c.atSec;
+      all.push({ atSec: c.atSec, item: { id: c.id, text: c.text, tone: c.tone ?? 'success', active: false, done } });
+    }
+    return all.sort((a, b) => a.atSec - b.atSec).map((x) => x.item);
+  }, [sectors, config.callouts, showAll, audioCurrent, latestSlice]);
+
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label={config.title} className="h-full w-full select-none">
+      <title>{config.title}</title>
+      <rect x="0" y="0" width="1280" height="720" fill="#FFFDF7" />
+      <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
+
+      {/* Base empty circle with quarter guides */}
+      <circle cx={cx} cy={cy} r={r} fill="#FFFFFF" stroke="#94A3B8" strokeWidth="3.5" />
+      <line x1={cx} y1={cy - r} x2={cx} y2={cy + r} stroke="#E2E8F0" strokeWidth="2" strokeDasharray="6 6" />
+      <line x1={cx - r} y1={cy} x2={cx + r} y2={cy} stroke="#E2E8F0" strokeWidth="2" strokeDasharray="6 6" />
+
+      {visibleSlices.map((s) => (
+        <g key={s.id} className="wb-pop-in">
+          <path d={pieSectorPath(cx, cy, r, s.startDeg, s.endDeg)} fill={s.color} stroke="#FFFFFF" strokeWidth="4" />
+          <text x={s.lx} y={s.ly - 6} fontSize="21" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+            {s.label}
+          </text>
+          {s.displayValue && (
+            <text x={s.lx} y={s.ly + 20} fontSize="18" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+              {s.displayValue}
+            </text>
+          )}
+        </g>
+      ))}
+      <circle cx={cx} cy={cy} r="6" fill="#0F172A" />
+
+      {latestSlice && <TeacherPen x={latestSlice.penX} y={latestSlice.penY} color={latestSlice.color} isPlaying={isPlaying} />}
+      <TeacherNotepad title={config.notepadTitle ?? 'LIVE PIE SECTORS'} items={notepadItems} showPlayHint={visibleSlices.length === 0 && !showAll} />
+    </svg>
+  );
+}
+
+/* ============================================================================
+ * 3. WAFFLE DIAGRAM WHITEBOARD (10x10 = 100-square grid fills live!)
+ * ============================================================================ */
+function WaffleWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: {
+  config: WaffleWhiteboardConfig;
+  audioCurrent: number;
+  isPlaying: boolean;
+  showAll: boolean;
+}) {
+  const isCompare = Boolean(config.compareBlocks && config.compareBlocks.length > 0);
+
+  const renderGrid = (
+    blocks: WaffleWhiteboardConfig['blocks'],
+    originX: number,
+    originY: number,
+    cellSize: number,
+    gap: number,
+    label?: string,
+  ) => {
+    // Assign each of the 100 cells (0..99) to its block
+    const cellColors: Array<{ color: string; visible: boolean }> = [];
+    for (const b of blocks) {
+      const visible = showAll || audioCurrent >= b.atSec;
+      for (let k = 0; k < b.cells && cellColors.length < 100; k++) {
+        cellColors.push({ color: b.color, visible });
+      }
+    }
+    while (cellColors.length < 100) cellColors.push({ color: '#F1F5F9', visible: false });
+    const gridW = 10 * cellSize + 9 * gap;
+
+    return (
+      <g>
+        {label && (
+          <text x={originX + gridW / 2} y={originY - 14} fontSize="19" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#0F172A">
+            {label}
+          </text>
+        )}
+        <rect x={originX - 10} y={originY - 10} width={gridW + 20} height={gridW + 20} rx="14" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2.5" />
+        {cellColors.map((cell, idx) => {
+          const row = Math.floor(idx / 10);
+          const col = idx % 10;
+          const x = originX + col * (cellSize + gap);
+          const y = originY + row * (cellSize + gap);
+          return (
+            <rect
+              key={idx}
+              x={x}
+              y={y}
+              width={cellSize}
+              height={cellSize}
+              rx="4"
+              fill={cell.visible ? cell.color : '#F1F5F9'}
+              stroke={cell.visible ? '#FFFFFF' : '#CBD5E1'}
+              strokeWidth="1.2"
+              style={{ transition: 'fill 320ms ease-out' }}
+            />
+          );
+        })}
+      </g>
+    );
+  };
+
+  const allBlocks = [...config.blocks, ...(config.compareBlocks ?? [])];
+  const visibleBlocks = showAll ? allBlocks : allBlocks.filter((b) => audioCurrent >= b.atSec);
+  const latestBlock = !showAll && visibleBlocks.length > 0 ? visibleBlocks[visibleBlocks.length - 1] : null;
+
+  const notepadItems: NotepadItem[] = useMemo(() => {
+    const all: Array<{ atSec: number; item: NotepadItem }> = [];
+    for (const b of allBlocks) {
+      const done = showAll || audioCurrent >= b.atSec;
+      all.push({
+        atSec: b.atSec,
+        item: { id: b.id, text: b.note ?? `${b.label}: ${b.cells}% (${b.cells} cells)`, tone: 'info', active: latestBlock?.id === b.id, done },
+      });
+    }
+    for (const c of config.callouts ?? []) {
+      const done = showAll || audioCurrent >= c.atSec;
+      all.push({ atSec: c.atSec, item: { id: c.id, text: c.text, tone: c.tone ?? 'success', active: false, done } });
+    }
+    return all.sort((a, b) => a.atSec - b.atSec).map((x) => x.item);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, showAll, audioCurrent, latestBlock]);
+
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label={config.title} className="h-full w-full select-none">
+      <title>{config.title}</title>
+      <rect x="0" y="0" width="1280" height="720" fill="#FFFDF7" />
+      <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
+
+      {isCompare ? (
+        <>
+          {renderGrid(config.blocks, 68, 240, 26, 4, config.gridLabel ?? 'Group A')}
+          {renderGrid(config.compareBlocks!, 420, 240, 26, 4, config.compareLabel ?? 'Group B')}
+        </>
+      ) : (
+        renderGrid(config.blocks, 175, 192, 38, 5, config.gridLabel ?? '10 × 10 Waffle Grid (1 cell = 1%)')
+      )}
+
+      {latestBlock && (
+        <TeacherPen x={isCompare ? 360 : 580} y={395} color={latestBlock.color} isPlaying={isPlaying} />
+      )}
+      <TeacherNotepad title={config.notepadTitle ?? 'LIVE WAFFLE CELLS'} items={notepadItems} showPlayHint={visibleBlocks.length === 0 && !showAll} />
+    </svg>
+  );
+}
+
+/* ============================================================================
+ * 4. BAR CHART WHITEBOARD (bars rise live from 0 baseline)
+ * ============================================================================ */
+function BarWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: {
+  config: BarWhiteboardConfig;
+  audioCurrent: number;
+  isPlaying: boolean;
+  showAll: boolean;
+}) {
+  const py = (v: number) => PLOT.y0 + PLOT.h - (v / config.yMax) * PLOT.h;
+  const n = config.bars.length;
+  const slotW = PLOT.w / Math.max(1, n);
+  const barW = Math.min(72, slotW * 0.58);
+
+  const visibleBars = showAll ? config.bars : config.bars.filter((b) => audioCurrent >= b.atSec);
+  const latestBar = !showAll && visibleBars.length > 0 ? visibleBars[visibleBars.length - 1] : null;
+  const latestIdx = latestBar ? config.bars.findIndex((b) => b.id === latestBar.id) : -1;
+
+  const notepadItems: NotepadItem[] = useMemo(() => {
+    const all: Array<{ atSec: number; item: NotepadItem }> = [];
+    for (const b of config.bars) {
+      if (!b.note) continue;
+      const done = showAll || audioCurrent >= b.atSec;
+      all.push({ atSec: b.atSec, item: { id: b.id, text: b.note, tone: 'info', active: latestBar?.id === b.id, done } });
+    }
+    for (const c of config.callouts ?? []) {
+      const done = showAll || audioCurrent >= c.atSec;
+      all.push({ atSec: c.atSec, item: { id: c.id, text: c.text, tone: c.tone ?? 'success', active: false, done } });
+    }
+    return all.sort((a, b) => a.atSec - b.atSec).map((x) => x.item);
+  }, [config.bars, config.callouts, showAll, audioCurrent, latestBar]);
+
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label={config.title} className="h-full w-full select-none">
+      <title>{config.title}</title>
+      <rect x="0" y="0" width="1280" height="720" fill="#FFFDF7" />
+      <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
+
+      <rect x={PLOT.x0} y={PLOT.y0} width={PLOT.w} height={PLOT.h} fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="2" />
+      {config.yTicks.map((yv) => {
+        const y = py(yv);
+        return (
+          <g key={`byt-${yv}`}>
+            <line x1={PLOT.x0} y1={y} x2={PLOT.x0 + PLOT.w} y2={y} stroke="#E2E8F0" strokeWidth="1.5" />
+            <text x={PLOT.x0 - 14} y={y + 6} fontSize="17" fontFamily={FONT} fontWeight="bold" textAnchor="end" fill="#334155">{yv}</text>
+          </g>
+        );
+      })}
+      <line x1={PLOT.x0} y1={PLOT.y0} x2={PLOT.x0} y2={PLOT.y0 + PLOT.h} stroke="#0F172A" strokeWidth="3.5" />
+      <line x1={PLOT.x0} y1={PLOT.y0 + PLOT.h} x2={PLOT.x0 + PLOT.w} y2={PLOT.y0 + PLOT.h} stroke="#0F172A" strokeWidth="3.5" />
+      <text x={PLOT.x0 + PLOT.w / 2} y={PLOT.y0 + PLOT.h + 58} fontSize="20" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#0F172A">{config.xLabel}</text>
+      <text x={PLOT.x0 - 58} y={PLOT.y0 + PLOT.h / 2} fontSize="20" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#0F172A" transform={`rotate(-90 ${PLOT.x0 - 58} ${PLOT.y0 + PLOT.h / 2})`}>{config.yLabel}</text>
+
+      {config.bars.map((b, i) => {
+        const cx = PLOT.x0 + slotW * (i + 0.5);
+        const visible = showAll || audioCurrent >= b.atSec;
+        const topY = py(b.value);
+        const h = Math.max(0, PLOT.y0 + PLOT.h - topY);
+        return (
+          <g key={b.id}>
+            <text x={cx} y={PLOT.y0 + PLOT.h + 28} fontSize="17" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#334155">
+              {b.label}
+            </text>
+            {visible && (
+              <g className="wb-pop-in">
+                <rect x={cx - barW / 2} y={topY} width={barW} height={h} rx="8" fill={b.color} />
+                <text x={cx} y={topY - 10} fontSize="20" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill={b.color}>
+                  {b.value}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {latestBar && latestIdx >= 0 && (
+        <TeacherPen x={PLOT.x0 + slotW * (latestIdx + 0.5)} y={py(latestBar.value)} color={latestBar.color} isPlaying={isPlaying} />
+      )}
+      <TeacherNotepad title={config.notepadTitle ?? 'LIVE FREQUENCY BARS'} items={notepadItems} showPlayHint={visibleBars.length === 0 && !showAll} />
+    </svg>
+  );
+}
+
+/* ============================================================================
+ * 5. VENN DIAGRAM WHITEBOARD (overlapping regions illuminate live)
+ * ============================================================================ */
+function VennWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: {
+  config: VennWhiteboardConfig;
+  audioCurrent: number;
+  isPlaying: boolean;
+  showAll: boolean;
+}) {
+  const visibleRegions = showAll ? config.regions : config.regions.filter((r) => audioCurrent >= r.atSec);
+  const latestRegion = !showAll && visibleRegions.length > 0 ? visibleRegions[visibleRegions.length - 1] : null;
+
+  const coords: Record<'left' | 'both' | 'right' | 'outside', { x: number; y: number; color: string }> = {
+    left: { x: 225, y: 395, color: '#2563EB' },
+    both: { x: 375, y: 395, color: '#DC2626' },
+    right: { x: 525, y: 395, color: '#16A34A' },
+    outside: { x: 665, y: 245, color: '#D97706' },
+  };
+
+  const notepadItems: NotepadItem[] = useMemo(() => {
+    const all: Array<{ atSec: number; item: NotepadItem }> = [];
+    for (const r of config.regions) {
+      const done = showAll || audioCurrent >= r.atSec;
+      all.push({
+        atSec: r.atSec,
+        item: { id: r.id, text: r.note ?? `${r.label ?? r.region}: ${r.value}`, tone: r.region === 'both' ? 'danger' : 'info', active: latestRegion?.id === r.id, done },
+      });
+    }
+    for (const c of config.callouts ?? []) {
+      const done = showAll || audioCurrent >= c.atSec;
+      all.push({ atSec: c.atSec, item: { id: c.id, text: c.text, tone: c.tone ?? 'success', active: false, done } });
+    }
+    return all.sort((a, b) => a.atSec - b.atSec).map((x) => x.item);
+  }, [config.regions, config.callouts, showAll, audioCurrent, latestRegion]);
+
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label={config.title} className="h-full w-full select-none">
+      <title>{config.title}</title>
+      <rect x="0" y="0" width="1280" height="720" fill="#FFFDF7" />
+      <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
+
+      {/* Universal rectangle */}
+      <rect x="52" y="162" width="690" height="448" rx="18" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2.5" />
+      {/* Two overlapping circles */}
+      <circle cx="295" cy="395" r="155" fill="#DBEAFE" fillOpacity="0.55" stroke="#2563EB" strokeWidth="4" />
+      <circle cx="455" cy="395" r="155" fill="#DCFCE7" fillOpacity="0.55" stroke="#16A34A" strokeWidth="4" />
+      <text x="235" y="218" fontSize="21" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#1D4ED8">{config.leftTitle}</text>
+      <text x="515" y="218" fontSize="21" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#15803D">{config.rightTitle}</text>
+
+      {visibleRegions.map((r) => {
+        const pos = coords[r.region];
+        return (
+          <g key={r.id} className="wb-pop-in">
+            {r.region === 'outside' && (
+              <rect x={pos.x - 56} y={pos.y - 44} width="112" height="92" rx="14" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.5" />
+            )}
+            <text x={pos.x} y={pos.y + 12} fontSize="48" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill={pos.color}>
+              {r.value}
+            </text>
+            {r.label && (
+              <text x={pos.x} y={pos.y + 38} fontSize="16" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill={pos.color}>
+                {r.label}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {latestRegion && (
+        <TeacherPen x={coords[latestRegion.region].x} y={coords[latestRegion.region].y} color={coords[latestRegion.region].color} isPlaying={isPlaying} />
+      )}
+      <TeacherNotepad title={config.notepadTitle ?? 'LIVE VENN REGIONS'} items={notepadItems} showPlayHint={visibleRegions.length === 0 && !showAll} />
+    </svg>
+  );
+}
+
+/* ============================================================================
+ * PUBLIC DISPATCHER
+ * ============================================================================ */
+export function LiveGraphWhiteboard(props: Props) {
+  switch (props.config.kind) {
+    case 'scatter-plot':
+      return <ScatterWhiteboard {...props} config={props.config} />;
+    case 'pie-chart':
+      return <PieWhiteboard {...props} config={props.config} />;
+    case 'waffle-grid':
+      return <WaffleWhiteboard {...props} config={props.config} />;
+    case 'bar-chart':
+      return <BarWhiteboard {...props} config={props.config} />;
+    case 'venn-diagram':
+      return <VennWhiteboard {...props} config={props.config} />;
+    default:
+      return null;
+  }
 }

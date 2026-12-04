@@ -508,7 +508,7 @@ async function main() {
         throw new Error(`${modeFlag} could not read prior package ${prevEntry.packagePath} (HTTP ${prevPkgRes.statusCode}).`);
       }
       const prevPkg = JSON.parse(prevPkgRes.body.toString('utf8')) as NarratedLesson;
-      if (prevPkg.summary?.recapAudioUrl) {
+      if (!lesson.summary.recapAudioUrl && prevPkg.summary?.recapAudioUrl) {
         lesson.summary.recapAudioUrl = prevPkg.summary.recapAudioUrl;
       }
       for (const slide of lesson.slides) {
