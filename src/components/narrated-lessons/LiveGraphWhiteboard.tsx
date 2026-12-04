@@ -696,7 +696,143 @@ function VennWhiteboard({
 
 /* ============================================================================
  * 6. ALGEBRA & WORKED-STEPS WHITEBOARD (equation lines appear one by one!)
+ *    Automatically renders fractions (e.g. 3/4, (3 × 3)/(4 × 3), 1 7/12) as
+ *    true stacked textbook/KaTeX-style fractions in pure scalable SVG!
  * ============================================================================ */
+type MathToken =
+  | { kind: 'text'; text: string }
+  | { kind: 'frac'; num: string; den: string };
+
+const FRAC_TOKEN_RE = /(\([^()]+\)|[0-9?]+)\s*\/\s*(\([^()]+\)|[0-9?]+)/g;
+
+function tokenizeMathExpr(expr: string): MathToken[] {
+  const tokens: MathToken[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  FRAC_TOKEN_RE.lastIndex = 0;
+  while ((m = FRAC_TOKEN_RE.exec(expr)) !== null) {
+    if (m.index > last) {
+      tokens.push({ kind: 'text', text: expr.slice(last, m.index) });
+    }
+    const stripParens = (s: string) =>
+      s.startsWith('(') && s.endsWith(')') ? s.slice(1, -1).trim() : s.trim();
+    tokens.push({ kind: 'frac', num: stripParens(m[1]), den: stripParens(m[2]) });
+    last = m.index + m[0].length;
+  }
+  if (last < expr.length) {
+    tokens.push({ kind: 'text', text: expr.slice(last) });
+  }
+  return tokens;
+}
+
+function estimateTextWidth(text: string, fontSize: number): number {
+  let w = 0;
+  for (const ch of text) {
+    if (ch === ' ') w += fontSize * 0.28;
+    else if ('·.,:;!|()'.includes(ch)) w += fontSize * 0.34;
+    else if ('1ilI'.includes(ch)) w += fontSize * 0.42;
+    else if ('MW%'.includes(ch)) w += fontSize * 0.85;
+    else w += fontSize * 0.58;
+  }
+  return w;
+}
+
+function SvgMathLine({
+  expr,
+  x,
+  cy,
+  fontSize,
+  color,
+  maxWidth,
+}: {
+  expr: string;
+  x: number;
+  cy: number;
+  fontSize: number;
+  color: string;
+  maxWidth: number;
+}) {
+  const tokens = useMemo(() => tokenizeMathExpr(expr), [expr]);
+  const hasFrac = tokens.some((t) => t.kind === 'frac');
+
+  if (!hasFrac) {
+    return (
+      <text x={x} y={cy + fontSize * 0.34} fontSize={fontSize} fontFamily={FONT} fontWeight="bold" fill={color}>
+        {expr}
+      </text>
+    );
+  }
+
+  const fracFont = Math.max(13, Math.round(fontSize * 0.68));
+  let cursor = 0;
+  const positioned = tokens.map((tok, i) => {
+    if (tok.kind === 'text') {
+      const w = estimateTextWidth(tok.text, fontSize);
+      const start = cursor;
+      cursor += w;
+      return { tok, start, w, key: `t-${i}` };
+    }
+    const numW = estimateTextWidth(tok.num, fracFont);
+    const denW = estimateTextWidth(tok.den, fracFont);
+    const w = Math.max(numW, denW) + 12;
+    const start = cursor + 4;
+    cursor += w + 8;
+    return { tok, start, w, key: `f-${i}` };
+  });
+
+  const scale = cursor > maxWidth && cursor > 0 ? maxWidth / cursor : 1;
+
+  return (
+    <g transform={`translate(${x}, ${cy}) scale(${scale.toFixed(3)})`}>
+      {positioned.map(({ tok, start, w, key }) => {
+        if (tok.kind === 'text') {
+          return (
+            <text
+              key={key}
+              x={start}
+              y={fontSize * 0.34}
+              fontSize={fontSize}
+              fontFamily={FONT}
+              fontWeight="bold"
+              fill={color}
+            >
+              {tok.text}
+            </text>
+          );
+        }
+        const midX = start + w / 2;
+        return (
+          <g key={key}>
+            <text
+              x={midX}
+              y={-5}
+              fontSize={fracFont}
+              fontFamily="Georgia, 'Times New Roman', serif"
+              fontWeight="bold"
+              textAnchor="middle"
+              fill={color}
+            >
+              {tok.num}
+            </text>
+            <line x1={start + 2} y1={0} x2={start + w - 2} y2={0} stroke={color} strokeWidth="2.2" strokeLinecap="round" />
+            <text
+              x={midX}
+              y={fracFont + 3}
+              fontSize={fracFont}
+              fontFamily="Georgia, 'Times New Roman', serif"
+              fontWeight="bold"
+              textAnchor="middle"
+              fill={color}
+            >
+              {tok.den}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 function AlgebraStepsWhiteboard({
   config,
   audioCurrent,
@@ -716,8 +852,8 @@ function AlgebraStepsWhiteboard({
   const latestStep = !showAll && visibleSteps.length > 0 ? visibleSteps[visibleSteps.length - 1] : null;
   const latestIdx = latestStep ? sortedSteps.findIndex((s) => s.id === latestStep.id) : -1;
 
-  const rowH = sortedSteps.length > 5 ? 64 : 74;
-  const startY = 236;
+  const rowH = sortedSteps.length > 5 ? 68 : 78;
+  const startY = 240;
 
   const notepadItems: NotepadItem[] = useMemo(() => {
     return sortedSteps
@@ -738,22 +874,23 @@ function AlgebraStepsWhiteboard({
       <WhiteboardHeader title={config.title} subtitle={config.subtitle} pillText={config.pillText} />
 
       {/* Main Worked-Steps Chalkboard */}
-      <rect x="44" y="148" width="702" height="520" rx="20" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="2.5" />
+      <rect x="44" y="144" width="702" height="532" rx="20" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="2.5" />
 
-      {/* Pinned Problem Banner (always visible from t=0) */}
-      <rect x="64" y="166" width="662" height="54" rx="14" fill="#1E3A8A" />
-      <text x="86" y="200" fontSize="22" fontFamily={FONT} fontWeight="bold" fill="#FFFFFF">
-        {config.problem}
-      </text>
+      {/* Pinned Problem Banner (always visible from t=0, supports stacked fractions!) */}
+      <rect x="64" y="162" width="662" height="62" rx="14" fill="#1E3A8A" />
+      <SvgMathLine expr={config.problem} x={86} cy={193} fontSize={21} color="#FFFFFF" maxWidth={618} />
 
       {/* Step-by-step equation lines */}
       {sortedSteps.map((step, idx) => {
         const visible = showAll || audioCurrent >= step.atSec;
         if (!visible) return null;
         const y = startY + idx * rowH;
+        const boxH = rowH - 10;
+        const midY = y + boxH / 2;
         const colors = toneColors(step.tone);
         const isCurrent = latestStep?.id === step.id;
         const tagW = step.opTag ? Math.min(165, Math.max(78, step.opTag.length * 10.5 + 26)) : 0;
+        const exprMaxW = step.opTag ? 574 - tagW : 584;
 
         return (
           <g key={step.id} className="wb-pop-in">
@@ -761,36 +898,34 @@ function AlgebraStepsWhiteboard({
               x="64"
               y={y}
               width="662"
-              height={rowH - 12}
+              height={boxH}
               rx="14"
               fill={step.tone === 'success' ? '#DCFCE7' : isCurrent ? '#EFF6FF' : '#F8FAFC'}
               stroke={isCurrent ? '#1D4ED8' : step.tone === 'success' ? '#16A34A' : '#CBD5E1'}
               strokeWidth={isCurrent || step.tone === 'success' ? '3' : '2'}
             />
             {/* Step number badge */}
-            <circle cx="94" cy={y + (rowH - 12) / 2} r="16" fill={step.tone === 'success' ? '#16A34A' : '#1D4ED8'} />
-            <text x="94" y={y + (rowH - 12) / 2 + 6} fontSize="16" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+            <circle cx="94" cy={midY} r="16" fill={step.tone === 'success' ? '#16A34A' : '#1D4ED8'} />
+            <text x="94" y={midY + 6} fontSize="16" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
               {idx + 1}
             </text>
 
-            {/* Main math expression */}
-            <text
-              x="124"
-              y={y + (rowH - 12) / 2 + 8}
-              fontSize={sortedSteps.length > 5 ? '21' : '24'}
-              fontFamily={FONT}
-              fontWeight="bold"
-              fill={step.tone === 'success' ? '#166534' : '#0F172A'}
-            >
-              {step.expr}
-            </text>
+            {/* Main math expression with automatic stacked KaTeX-style fractions */}
+            <SvgMathLine
+              expr={step.expr}
+              x={124}
+              cy={midY}
+              fontSize={sortedSteps.length > 5 ? 20 : 23}
+              color={step.tone === 'success' ? '#166534' : '#0F172A'}
+              maxWidth={exprMaxW}
+            />
 
             {/* Optional right-hand operation tag */}
             {step.opTag && (
               <g>
                 <rect
                   x={710 - tagW}
-                  y={y + (rowH - 12) / 2 - 17}
+                  y={midY - 17}
                   width={tagW}
                   height="34"
                   rx="17"
@@ -800,7 +935,7 @@ function AlgebraStepsWhiteboard({
                 />
                 <text
                   x={710 - tagW / 2}
-                  y={y + (rowH - 12) / 2 + 6}
+                  y={midY + 6}
                   fontSize="16"
                   fontFamily={FONT}
                   fontWeight="bold"
@@ -817,7 +952,7 @@ function AlgebraStepsWhiteboard({
 
       {/* Gliding Teacher Pen pointing to the active equation line */}
       {latestStep && latestIdx >= 0 && (
-        <TeacherPen x={726} y={startY + latestIdx * rowH + (rowH - 12) / 2} color="#1D4ED8" isPlaying={isPlaying} />
+        <TeacherPen x={726} y={startY + latestIdx * rowH + (rowH - 10) / 2} color="#1D4ED8" isPlaying={isPlaying} />
       )}
 
       <TeacherNotepad
