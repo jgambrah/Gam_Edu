@@ -287,13 +287,77 @@ export interface AlgebraStepsWhiteboardConfig {
   steps: AlgebraStepEvent[];
 }
 
+export type NumberLineEvent =
+  | {
+      id: string;
+      atSec: number;
+      type: 'point';
+      value: number;
+      label?: string;
+      color?: string;
+      tone?: 'info' | 'success' | 'warning' | 'danger';
+      note?: string;
+    }
+  | {
+      id: string;
+      atSec: number;
+      type: 'jump';
+      from: number;
+      to: number;
+      label?: string;
+      color?: string;
+      arcDir?: 'up' | 'down';
+      tone?: 'info' | 'success' | 'warning' | 'danger';
+      note?: string;
+    }
+  | {
+      id: string;
+      atSec: number;
+      type: 'gap';
+      from: number;
+      to: number;
+      label?: string;
+      color?: string;
+      tone?: 'info' | 'success' | 'warning' | 'danger';
+      note?: string;
+    }
+  | {
+      id: string;
+      atSec: number;
+      type: 'range';
+      from: number;
+      to: number;
+      label?: string;
+      color?: string;
+      tone?: 'info' | 'success' | 'warning' | 'danger';
+      note?: string;
+    };
+
+export interface NumberLineWhiteboardConfig {
+  kind: 'number-line';
+  title: string;
+  subtitle?: string;
+  pillText?: string;
+  notepadTitle?: string;
+  problem?: string;
+  min: number;
+  max: number;
+  step: number;
+  tickLabels?: Record<string, string>;
+  leftCue?: string;
+  rightCue?: string;
+  unit?: string;
+  events: NumberLineEvent[];
+}
+
 export type LiveGraphWhiteboardConfig =
   | ScatterWhiteboardConfig
   | PieWhiteboardConfig
   | WaffleWhiteboardConfig
   | BarWhiteboardConfig
   | VennWhiteboardConfig
-  | AlgebraStepsWhiteboardConfig;
+  | AlgebraStepsWhiteboardConfig
+  | NumberLineWhiteboardConfig;
 
 export interface LessonSlide {
   id: string;

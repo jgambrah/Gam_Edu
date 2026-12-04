@@ -5,6 +5,7 @@ import type {
   AlgebraStepsWhiteboardConfig,
   BarWhiteboardConfig,
   LiveGraphWhiteboardConfig,
+  NumberLineWhiteboardConfig,
   PieWhiteboardConfig,
   ScatterWhiteboardConfig,
   VennWhiteboardConfig,
@@ -965,6 +966,356 @@ function AlgebraStepsWhiteboard({
 }
 
 /* ============================================================================
+ * 7. NUMBER LINE ENGINE (animated points, curved jump arcs, distance brackets)
+ * ============================================================================ */
+function formatNumberLineTick(v: number, tickLabels?: Record<string, string>): string {
+  const clean = Math.abs(v) < 1e-9 ? 0 : Math.round(v * 10000) / 10000;
+  const key = String(clean);
+  if (tickLabels && tickLabels[key] !== undefined) return tickLabels[key];
+  return clean < 0 ? `−${Math.abs(clean)}` : String(clean);
+}
+
+function NumberLineWhiteboard({
+  config,
+  audioCurrent,
+  isPlaying,
+  showAll,
+}: Props & { config: NumberLineWhiteboardConfig }) {
+  const visibleEvents = useMemo(
+    () => config.events.filter((ev) => showAll || audioCurrent >= ev.atSec),
+    [config.events, audioCurrent, showAll],
+  );
+  const latest = visibleEvents[visibleEvents.length - 1];
+
+  const xStart = 76;
+  const xEnd = 708;
+  const axisY = 418;
+  const span = Math.max(config.max - config.min, 1e-6);
+  const valToX = (v: number) => {
+    const clamped = Math.max(config.min, Math.min(config.max, v));
+    return xStart + ((clamped - config.min) / span) * (xEnd - xStart);
+  };
+
+  const ticks = useMemo(() => {
+    const out: number[] = [];
+    const step = config.step > 0 ? config.step : 1;
+    const count = Math.min(40, Math.floor((config.max - config.min) / step + 1e-6) + 1);
+    for (let i = 0; i < count; i++) {
+      const val = Math.round((config.min + i * step) * 10000) / 10000;
+      if (val <= config.max + 1e-6) out.push(Math.abs(val) < 1e-9 ? 0 : val);
+    }
+    return out;
+  }, [config.min, config.max, config.step]);
+
+  const hasZero = config.min <= 0 && config.max >= 0;
+  const zeroX = hasZero ? valToX(0) : null;
+  const leftCue = config.leftCue ?? (config.min < 0 ? '← Smaller (move left −)' : '← Smaller');
+  const rightCue = config.rightCue ?? (config.min < 0 ? 'Bigger (move right +) →' : 'Bigger →');
+
+  const notepadItems: NotepadItem[] = visibleEvents
+    .filter((ev) => ev.note)
+    .map((ev) => ({
+      id: ev.id,
+      text: ev.note!,
+      tone: ev.tone ?? (ev.type === 'jump' ? 'warning' : ev.type === 'gap' ? 'success' : 'info'),
+      active: latest?.id === ev.id,
+      done: latest?.id !== ev.id,
+    }));
+
+  const jumps = visibleEvents.filter((e) => e.type === 'jump');
+  const gaps = visibleEvents.filter((e) => e.type === 'gap');
+  const points = visibleEvents.filter((e) => e.type === 'point');
+  const ranges = visibleEvents.filter((e) => e.type === 'range');
+
+  // Track latest pen target
+  let penX = (xStart + xEnd) / 2;
+  let penY = axisY;
+  if (latest) {
+    if (latest.type === 'point') {
+      penX = valToX(latest.value);
+      penY = axisY - 12;
+    } else if (latest.type === 'jump') {
+      penX = valToX(latest.to);
+      penY = axisY - 12;
+    } else {
+      penX = (valToX(latest.from) + valToX(latest.to)) / 2;
+      penY = axisY + 52;
+    }
+  }
+
+  return (
+    <svg viewBox="0 0 1280 720" width="100%" height="100%" role="img" aria-label={config.title}>
+      <rect x="0" y="0" width="1280" height="720" fill="#FFFFFF" />
+      <WhiteboardHeader
+        title={config.title}
+        subtitle={config.subtitle}
+        pillText={config.pillText ?? 'Live Number Line'}
+      />
+
+      {/* Main Number Line Canvas */}
+      <rect x="34" y="132" width="716" height="548" rx="18" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2.5" />
+
+      {/* Optional pinned problem banner */}
+      {config.problem && (
+        <g>
+          <rect x="52" y="148" width="680" height="58" rx="12" fill="#0F172A" />
+          <text x="72" y="170" fontSize="13" fontFamily={FONT} fontWeight="bold" fill="#93C5FD" letterSpacing="1">
+            PROBLEM
+          </text>
+          <SvgMathLine x={72} y={195} text={config.problem} fontSize={21} fill="#FFFFFF" fontWeight="bold" />
+        </g>
+      )}
+
+      {/* Direction cue pills */}
+      <g>
+        <rect x="52" y={config.problem ? 222 : 154} width="268" height="34" rx="17" fill="#FEE2E2" stroke="#FCA5A5" strokeWidth="1.5" />
+        <text x="186" y={config.problem ? 244 : 176} fontSize="15" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#991B1B">
+          {leftCue}
+        </text>
+        <rect x="464" y={config.problem ? 222 : 154} width="268" height="34" rx="17" fill="#DCFCE7" stroke="#86EFAC" strokeWidth="1.5" />
+        <text x="598" y={config.problem ? 244 : 176} fontSize="15" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#166534">
+          {rightCue}
+        </text>
+      </g>
+
+      {/* Shaded range bands on the line */}
+      {ranges.map((r) => {
+        const x1 = valToX(Math.min(r.from, r.to));
+        const x2 = valToX(Math.max(r.from, r.to));
+        const col = r.color ?? toneColors(r.tone ?? 'success').stroke;
+        const fill = toneColors(r.tone ?? 'success').bg;
+        const midX = (x1 + x2) / 2;
+        const lblW = Math.max(110, (r.label?.length ?? 0) * 10 + 28);
+        return (
+          <g key={r.id} className="wb-pop">
+            <rect x={x1} y={axisY - 22} width={Math.max(8, x2 - x1)} height="44" rx="10" fill={fill} stroke={col} strokeWidth="2.5" opacity="0.88" />
+            {r.label && (
+              <g>
+                <rect x={midX - lblW / 2} y={axisY - 76} width={lblW} height="32" rx="16" fill={col} />
+                <text x={midX} y={axisY - 55} fontSize="15" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+                  {r.label}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Highlighted Zero vertical reference guide */}
+      {zeroX !== null && (
+        <g>
+          <line x1={zeroX} y1={axisY - 125} x2={zeroX} y2={axisY + 64} stroke="#94A3B8" strokeWidth="2" strokeDasharray="6 5" />
+          <rect x={zeroX - 18} y={axisY + 26} width="36" height="28" rx="8" fill="#0F172A" />
+          <text x={zeroX} y={axisY + 45} fontSize="16" fontFamily={FONT} fontWeight="bold" textAnchor="middle" fill="#FFFFFF">
+            0
+          </text>
+        </g>
+      )}
+
+      {/* Main Number Line Axis with double arrowheads */}
+      <line x1={xStart - 22} y1={axisY} x2={xEnd + 22} y2={axisY} stroke="#1E293B" strokeWidth="4" strokeLinecap="round" />
+      <polygon points={`${xStart - 28},${axisY} ${xStart - 12},${axisY - 9} ${xStart - 12},${axisY + 9}`} fill="#1E293B" />
+      <polygon points={`${xEnd + 28},${axisY} ${xEnd + 12},${axisY - 9} ${xEnd + 12},${axisY + 9}`} fill="#1E293B" />
+
+      {/* Ticks and Tick Labels */}
+      {ticks.map((v, i) => {
+        const x = valToX(v);
+        const isZero = Math.abs(v) < 1e-9;
+        const label = formatNumberLineTick(v, config.tickLabels);
+        const crowded = ticks.length > 14 && i % 2 === 1 && !isZero && i !== ticks.length - 1;
+        return (
+          <g key={`tick-${i}`}>
+            <line
+              x1={x}
+              y1={axisY - (isZero ? 14 : 9)}
+              x2={x}
+              y2={axisY + (isZero ? 14 : 9)}
+              stroke={isZero ? '#0F172A' : '#475569'}
+              strokeWidth={isZero ? 3.5 : 2.2}
+            />
+            {!isZero && !crowded && (
+              <text
+                x={x}
+                y={axisY + 34}
+                fontSize={ticks.length > 12 ? 14 : 16}
+                fontFamily={FONT}
+                fontWeight="bold"
+                textAnchor="middle"
+                fill={v < 0 ? '#991B1B' : '#1E293B'}
+              >
+                {label}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Animated Curved Jump Arcs with Arrowheads */}
+      {jumps.map((j, idx) => {
+        const x1 = valToX(j.from);
+        const x2 = valToX(j.to);
+        const dirRight = x2 >= x1;
+        const isDown = j.arcDir === 'down';
+        const dist = Math.abs(x2 - x1);
+        const arcH = Math.min(132, Math.max(54, dist * 0.34)) + (idx % 2) * 18;
+        const cx = (x1 + x2) / 2;
+        const cy = isDown ? axisY + arcH * 1.45 : axisY - arcH * 1.45;
+        const peakY = isDown ? axisY + arcH * 0.72 : axisY - arcH * 0.72;
+        const startY = isDown ? axisY + 8 : axisY - 8;
+        const endY = isDown ? axisY + 12 : axisY - 12;
+        const col = j.color ?? (dirRight ? '#2563EB' : '#DC2626');
+        const lblW = Math.max(66, (j.label?.length ?? 0) * 10 + 24);
+        // Arrowhead angled smoothly onto the number line
+        const ax = x2;
+        const ay = endY;
+        const tipShift = dirRight ? -12 : 12;
+        const arrowPts = isDown
+          ? `${ax},${ay} ${ax + tipShift},${ay + 13} ${ax + tipShift * 0.2},${ay + 16}`
+          : `${ax},${ay} ${ax + tipShift},${ay - 13} ${ax + tipShift * 0.2},${ay - 16}`;
+        return (
+          <g key={j.id}>
+            <path
+              d={`M ${x1} ${startY} Q ${cx} ${cy} ${x2} ${endY}`}
+              fill="none"
+              stroke={col}
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              pathLength={1}
+              className="wb-draw-line"
+            />
+            <polygon points={arrowPts} fill={col} className="wb-pop" />
+            {j.label && (
+              <g className="wb-pop">
+                <rect
+                  x={Math.max(46, Math.min(738 - lblW, cx - lblW / 2))}
+                  y={peakY - 18}
+                  width={lblW}
+                  height="32"
+                  rx="16"
+                  fill={col}
+                />
+                <text
+                  x={Math.max(46 + lblW / 2, Math.min(738 - lblW / 2, cx))}
+                  y={peakY + 4}
+                  fontSize="16"
+                  fontFamily={FONT}
+                  fontWeight="bold"
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                >
+                  {j.label}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Animated Distance / Gap Brackets below the axis */}
+      {gaps.map((g, idx) => {
+        const x1 = valToX(Math.min(g.from, g.to));
+        const x2 = valToX(Math.max(g.from, g.to));
+        const by = axisY + 86 + idx * 64;
+        const col = g.color ?? '#0D9488';
+        const midX = (x1 + x2) / 2;
+        const lblW = Math.max(108, (g.label?.length ?? 0) * 10 + 28);
+        return (
+          <g key={g.id} className="wb-pop">
+            <line x1={x1} y1={axisY + 44} x2={x1} y2={by} stroke={col} strokeWidth="2.5" strokeDasharray="4 4" />
+            <line x1={x2} y1={axisY + 44} x2={x2} y2={by} stroke={col} strokeWidth="2.5" strokeDasharray="4 4" />
+            <line x1={x1} y1={by} x2={x2} y2={by} stroke={col} strokeWidth="4" pathLength={1} className="wb-draw-line" />
+            <polygon points={`${x1},${by} ${x1 + 11},${by - 7} ${x1 + 11},${by + 7}`} fill={col} />
+            <polygon points={`${x2},${by} ${x2 - 11},${by - 7} ${x2 - 11},${by + 7}`} fill={col} />
+            {g.label && (
+              <g>
+                <rect
+                  x={Math.max(46, Math.min(738 - lblW, midX - lblW / 2))}
+                  y={by + 10}
+                  width={lblW}
+                  height="32"
+                  rx="16"
+                  fill="#CCFBF1"
+                  stroke={col}
+                  strokeWidth="2"
+                />
+                <text
+                  x={Math.max(46 + lblW / 2, Math.min(738 - lblW / 2, midX))}
+                  y={by + 31}
+                  fontSize="16"
+                  fontFamily={FONT}
+                  fontWeight="bold"
+                  textAnchor="middle"
+                  fill="#115E59"
+                >
+                  {g.label}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Animated Points / Markers on the axis */}
+      {points.map((pt, idx) => {
+        const x = valToX(pt.value);
+        const col = pt.color ?? toneColors(pt.tone ?? 'info').stroke;
+        const isLatest = latest?.id === pt.id;
+        const lbl = pt.label ?? formatNumberLineTick(pt.value, config.tickLabels);
+        const lblW = Math.max(54, lbl.length * 10 + 22);
+        const placeBelow = jumps.length > 0 && gaps.length === 0;
+        const badgeY = placeBelow
+          ? axisY + (idx % 2 === 0 ? 54 : 90)
+          : axisY - (idx % 2 === 0 ? 54 : 92);
+        return (
+          <g key={pt.id} className="wb-pop">
+            {isLatest && <circle cx={x} cy={axisY} r="17" fill={col} opacity="0.22" />}
+            <line
+              x1={x}
+              y1={placeBelow ? axisY + 10 : axisY - 10}
+              x2={x}
+              y2={placeBelow ? badgeY : badgeY + 26}
+              stroke={col}
+              strokeWidth="2.5"
+            />
+            <circle cx={x} cy={axisY} r="9" fill={col} stroke="#FFFFFF" strokeWidth="3" />
+            <rect
+              x={Math.max(44, Math.min(740 - lblW, x - lblW / 2))}
+              y={badgeY}
+              width={lblW}
+              height="28"
+              rx="14"
+              fill={col}
+            />
+            <text
+              x={Math.max(44 + lblW / 2, Math.min(740 - lblW / 2, x))}
+              y={badgeY + 19}
+              fontSize="15"
+              fontFamily={FONT}
+              fontWeight="bold"
+              textAnchor="middle"
+              fill="#FFFFFF"
+            >
+              {lbl}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Gliding Teacher Pen */}
+      {visibleEvents.length > 0 && (
+        <TeacherPen x={penX} y={penY} color="#1D4ED8" isPlaying={isPlaying} />
+      )}
+
+      <TeacherNotepad
+        title={config.notepadTitle ?? 'LIVE NUMBER LINE NOTES'}
+        items={notepadItems}
+        showPlayHint={visibleEvents.length === 0 && !showAll}
+      />
+    </svg>
+  );
+}
+
+/* ============================================================================
  * PUBLIC DISPATCHER
  * ============================================================================ */
 export function LiveGraphWhiteboard(props: Props) {
@@ -981,6 +1332,8 @@ export function LiveGraphWhiteboard(props: Props) {
       return <VennWhiteboard {...props} config={props.config} />;
     case 'algebra-steps':
       return <AlgebraStepsWhiteboard {...props} config={props.config} />;
+    case 'number-line':
+      return <NumberLineWhiteboard {...props} config={props.config} />;
     default:
       return null;
   }
