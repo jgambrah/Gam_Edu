@@ -1,0 +1,8 @@
+﻿PASS DIV function form {"expected":"3","got":"3"}
+PASS MOD function form {"expected":"1","got":"1"}
+PASS SUBSTRING("Happy Days",1,5) (official example) {"expected":"Happy","got":"Happy"}
+PASS LENGTH("Happy Days") (official example) {"expected":"10","got":"10"}
+PASS UCASE("Happy") (official example) {"expected":"HAPPY","got":"HAPPY"}
+PASS ROUND(3.14159,2) {"expected":"3.14","got":"3.14"}
+PASS ROUND(RANDOM()*6,0) always an integer 0..6 (official example) {"expected":"done","got":"done"}
+DIFF LEFT is NOT in 0478 guide: accepted by runner? {"expected":"(info)","got":"Com"}

@@ -1,0 +1,2 @@
+﻿chromium {"rejectedImmediately":[21,22,23,24],"countRejected":4,"totalSettled":25,"stopMsgs":["Program stopped by user.","Python could not start. Check your internet connection and reload the page."]}
+webkit {"rejectedImmediately":[21,22,23,24],"countRejected":4,"totalSettled":25,"stopMsgs":["Program stopped by user.","Python could not start. Check your internet connection and reload the page."]}

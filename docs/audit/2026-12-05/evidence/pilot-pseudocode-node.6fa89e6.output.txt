@@ -1,0 +1,4 @@
+﻿code-primary-canteen-receipt solution PPP starter FFF arrow-glyph-in-solution= true
+code-jhs-grade-classifier solution PPPPPP starter PFPPPP arrow-glyph-in-solution= false
+code-advanced-bounded-accumulator solution PPPP starter FPFP arrow-glyph-in-solution= true
+

@@ -1,0 +1,14 @@
+﻿browser: webkit 27.2
+N1 drawing then Color Lab -> Freestyle: non-white pixels before/after: {"before":1596,"after":0,"artworkLost":true}
+N2 canvas internal width vs CSS width after resize: {"canvasW":888,"cssW":754,"scale":1.178}
+N2 stamp lands at intended (scaled) point vs unscaled point: {"stampAtIntendedPoint":true,"stampAtUnscaledPoint":false,"scaledX":710,"rawX":603}
+N2 bucket fill of (nearly) empty canvas: synchronous UI-thread ms: 611
+N3 button label / download happened / toast: {"label":"Export PNG Artwork","downloaded":true,"png":{"file":"sunnyside-art-studio-1796453761295.png","bytes":7379,"w":888,"h":500},"toasts":["Artwork Exported (PNG)"]}
+N3 exported PNG contains the drawing (non-white px): 1596
+N3 Clear All: confirm dialog? / canvas emptied immediately?: {"dialog":false,"nonWhiteAfter":0}
+N3 undo/redo control present: 0
+N4 axe desktop: [{"id":"button-name","impact":"critical","nodes":8},{"id":"color-contrast","impact":"serious","nodes":5},{"id":"label","impact":"critical","nodes":1}]
+N4 canvas keyboard/name/overflow desktop: {"canvasFocusable":false,"canvasName":null,"overflow":false}
+N4 axe mobile-360: [{"id":"button-name","impact":"critical","nodes":8},{"id":"color-contrast","impact":"serious","nodes":5},{"id":"label","impact":"critical","nodes":1}]
+N4 canvas keyboard/name/overflow mobile-360: {"canvasFocusable":false,"canvasName":null,"overflow":false}
+

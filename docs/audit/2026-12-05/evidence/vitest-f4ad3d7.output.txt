@@ -1,0 +1,18 @@
+﻿
+ RUN  v3.2.7 C:/Users/DELL/AppData/Local/Temp/claude/s/143577198977/scratchpad/r3/x
+
+ ✓ src/lib/python-runner.sandbox.test.ts (6 tests) 82ms
+ ✓ src/lib/coding-platform/pseudocode-oracle.test.ts (3 tests) 26ms
+ ✓ src/lib/art-studio/turtle-engine.test.ts (7 tests) 35ms
+ ✓ src/lib/narrated-lessons/svg-sanitizer.test.ts (4 tests) 122ms
+ ✓ src/lib/coding-platform/python-lifecycle.test.ts (6 tests) 406ms
+ ✓ src/lib/narrated-lessons/architecture-boundaries.test.ts (3 tests) 522ms
+   ✓ GAM EDU Modular-Monolith Transitive Dependency Boundaries > ensures core school management routes and dashboard layout have ZERO direct or transitive imports of student-enrichment engines  507ms
+ ✓ src/lib/coding-platform/execution-contract.test.ts (2 tests) 16ms
+
+ Test Files  7 passed (7)
+      Tests  31 passed (31)
+   Start at  12:00:06
+   Duration  5.11s (transform 1.60s, setup 4.73s, collect 2.61s, tests 1.21s, environment 16.06s, prepare 2.03s)
+
+

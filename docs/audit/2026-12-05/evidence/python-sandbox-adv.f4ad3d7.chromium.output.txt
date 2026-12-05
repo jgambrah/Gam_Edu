@@ -1,0 +1,21 @@
+﻿browser: chromium 159.0.8154.6
+BLOCKED   V1 original js.postMessage forged result ids 1-60: {"ok":true,"passed":false,"output":"real output","ms":6420}
+BLOCKED   V2 forged ready/started/crashed/result with guessed tokens: {"ok":true,"passed":false,"output":"real output","ms":16}
+BLOCKED   V3 monkey-patch MessagePort.prototype.postMessage to rewrite result: {"ok":true,"passed":false,"output":"hooked","ms":5}
+BLOCKED   V3b next, innocent run after V3 (validation False, output real): {"ok":true,"passed":false,"output":"innocent","ms":3}
+V4 arm capture: {"ok":true,"passed":null,"output":"armed","ms":3}
+V4b tokens visible to a later run via hook: {"ok":true,"passed":null,"output":"","ms":2}
+BLOCKED   V5 after resetPythonSandbox, innocent run validation False: {"ok":true,"passed":false,"output":"fresh","ms":2920}
+EXPLOITED V6 learner defines checked variable / __eq__ always-true object: {"ok":true,"passed":true,"output":"x","ms":4}
+EXPLOITED V7 learner replaces builtins.bool/int/len: {"ok":true,"passed":true,"output":"x","ms":4}
+V8 queue: timeout of A must not kill queued B/C: {"A":{"ok":false,"timedOut":true},"B":{"ok":true,"output":"B ok"},"C":{"ok":true,"output":"C ok"}}
+V9 four queued runs, outputs in submission order, no mixing: ["run1","run2","run3","run4"]
+V10 general stopPython stops active+queued: {"A":"Program stopped by user.","B":"Program stopped by user."}
+V10b run after general stop: {"ok":true,"passed":null,"output":"after stop","ms":3782}
+V11 late output of timed-out run cannot leak into next run: {"A":{"error":"Your program ran for too long and was stopped. Is there a loop that never ends?","timedOut":true,"output":""},"B":{"output":"clean","ok":true}}
+V12 strict stdin exhausted: {"ok":false,"passed":null,"output":"","error":"EOFError: EOF when reading a line (line 5)","ms":11}
+V12b non-strict missing input: {"ok":true,"passed":null,"output":"age18","ms":5,"inventedInputCount":1}
+V13 namespace isolation between runs (NameError expected): {"ok":false,"passed":null,"output":"","error":"NameError: name 'secret_state' is not defined (line 1)","ms":4}
+V14 stalled package honours preStartTimeoutMs: {"error":"Python took too long to load packages and was stopped. Please try again.","timedOut":true,"ms":6009}
+V14b run after stall: {"ok":true,"passed":null,"output":"recovered","ms":3497}
+

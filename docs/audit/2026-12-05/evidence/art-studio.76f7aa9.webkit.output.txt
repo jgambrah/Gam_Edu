@@ -1,0 +1,34 @@
+﻿browser: webkit 27.2
+D1 projects: 6
+D1 badge-on-load: {"title":"Square Garden Path","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Two-Colour Triangle Pennant","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Hexagon Kente Tile","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Four-Quadrant Coordinate Diamond","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Nested-Loop Geometric Rosette","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Five-Pointed Star Polygon","badgeOnLoad":"In Progress"}
+D1 console errors: []
+D2 typed "-50" into goto X -> value shown: -50
+D2 after clearing field (Backspace) -> value: 
+D2 forward input value after typing 500: 500
+D2 forward=500 -> drawn segments / status / checks: {"segs":3,"status":"Loaded project: Square Garden Path. Predict the result, then click Run or Step.","checks":"Not yetDraws at least 4 lines: Drew 3 lines. | PassedUses at most 4 lines: Drew 3 lines. | PassedUses a Repeat loop: Repeat loop detected. | Not yetForms a connected closed 2D shape: Ended 50 px away from start (must be ≤ 2.25 px). | Not yetTotal turning angle is 360°: Turned 270° total (expected 360°). | Not yetShape width ≥ 90 px: Width is 50 px. | Not yetShape height ≥ 90 px: Height is 50 px."}
+D3 after Reset: segments on canvas / badge: {"segsAfterReset":0,"badge":"Reset — click Run to check"}
+D3 export after Reset: {"downloaded":true,"png":{"file":"gam-edu-art-art-primary-colourful-triangle.png","bytes":14789,"sig":"PNG","width":1200,"height":840},"uiMessage":"PNG download started (gam-edu-art-art-primary-colourful-triangle.png)."}
+D3 exported PNG non-white pixels after Reset (0 => blank image reported as success): 6320
+D3 Clear blocks: confirm dialog shown?: false
+D3 Clear blocks: blocks left: PROGRAM BLOCKS (0)
+D3 undo control present?: 1
+D4 palette buttons: ["All Levels","Primary","JHS","Advanced","Forward","Backward","Turn Left","Turn Right","Repeat Loop","Colour","Width","Pen Up","Pen Down","Go To (x,y)","Face","Clear","Run","Step","Stop","Reset"]
+D4 any "add inside repeat" control? (strict: buttons whose name starts with Add/+ and mentions inside/into): 0
+D5 reducedMotion=no-preference status 150ms after Run: Running drawing commands...
+D5 reducedMotion=reduce status 150ms after Run: Completed 8 steps (3 lines drawn).
+D6 edit during animation -> final status / drawn segments (rosette solution=48): {"status":"Running drawing commands...","segs":24,"errors":[]}
+A1 axe desktop-1280: {"violations":[{"id":"color-contrast","impact":"serious","nodes":["<button type=\"button\" class=\"text-xs font-semibold text-rose-600 hover:underline\">Clear blocks</button> :: Element has insufficient color contrast of 4.48 (foreground color: #e11d48, background color: #f8fafc, font si","<span class=\"text-amber-700\">Turn Left</span> :: Element has insufficient color contrast of 4.49 (foreground color: #b45309, background color: #eff2ff, font si"]},{"id":"scrollable-region-focusable","impact":"serious","nodes":["<pre class=\"max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emeral :: Element should have focusable content"]}],"incomplete":["color-contrast"]}
+A2 target size/overflow desktop-1280: {"controls":59,"under24":6,"under44":53,"textUnder12px":25,"horizontalOverflow":false,"scrollW":1280,"innerW":1280}
+A1 axe mobile-360: {"violations":[{"id":"color-contrast","impact":"serious","nodes":["<button type=\"button\" class=\"text-xs font-semibold text-rose-600 hover:underline\">Clear blocks</button> :: Element has insufficient color contrast of 4.48 (foreground color: #e11d48, background color: #f8fafc, font si"]},{"id":"scrollable-region-focusable","impact":"serious","nodes":["<pre class=\"max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emeral :: Element should have focusable content"]}],"incomplete":["color-contrast"]}
+A2 target size/overflow mobile-360: {"controls":59,"under24":6,"under44":53,"textUnder12px":25,"horizontalOverflow":false,"scrollW":360,"innerW":360}
+A1 axe tablet-768: {"violations":[{"id":"color-contrast","impact":"serious","nodes":["<button type=\"button\" class=\"text-xs font-semibold text-rose-600 hover:underline\">Clear blocks</button> :: Element has insufficient color contrast of 4.48 (foreground color: #e11d48, background color: #f8fafc, font si"]},{"id":"scrollable-region-focusable","impact":"serious","nodes":["<pre class=\"max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emeral :: Element should have focusable content"]}],"incomplete":["color-contrast"]}
+A2 target size/overflow tablet-768: {"controls":59,"under24":6,"under44":53,"textUnder12px":25,"horizontalOverflow":false,"scrollW":768,"innerW":768}
+K1 Tab presses to reach Run / controls without visible focus indicator: {"tabs":46,"reachedRun":true,"focusless":0}
+K1 status after keyboard Run: Running drawing commands...
+P1 rosette Run click -> first paint task ms: 11
+

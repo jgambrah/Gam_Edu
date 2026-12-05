@@ -1,0 +1,28 @@
+﻿browser: chromium 159.0.8154.6
+canRunPythonSafely: true
+T1 basic: {"ok":true,"output":"42","ms":19491}
+T2 sandbox globals: origin=null
+document => absent
+localStorage => absent
+indexedDB => PRESENT
+caches => absent
+parent => absent
+T3 fetch attempts: http://harness.test/secret -> blocked (JsException)
+https://example.com/ -> blocked (JsException)
+https://cdn.jsdelivr.net/npm/lodash/package.json -> blocked (JsException)
+https://cdn.jsdelivr.net/pyodide/v0.25.1/full/repodata.json -> status 404
+T4 forgery result: {"ok":true,"output":"FORGED","passed":true}
+T4b validation uses learner namespace (expected by design): {"passed":true}
+T5 infinite loop: {"ok":false,"timedOut":true,"ms":3008,"error":"Your program ran for too long and was stopped. Is there a loop that never ends?"}
+T5b next run after timeout: {"ok":true,"output":"recovered","ms":23743}
+T6 stopPython exported: true
+T6 stop result: {"error":"Program stopped by user.","timedOut":false,"msAfterStop":3,"totalMs":2536}
+T6b run after stop: {"ok":true,"output":"after stop"}
+T6c stop during load: {"error":"Program stopped by user."}
+T6d run after early stop: {"ok":true,"output":"after early stop"}
+T7 concurrent runs: {"A":{"ok":false,"timedOut":true},"B":{"ok":false,"output":"","error":"Stopped."}}
+T8 output flood: {"ok":true,"outputChars":200055,"tail":"xxxxxx\n[output truncated: too much text]","ms":12249}
+T9 stalled package download (timeoutMs=5000): {"resolved":true,"error":"Python took too long to load packages and was stopped. Please try again.","ms":30006}
+T10 memory exhaustion: {"ok":false,"error":"MemoryError (line 3)","ms":4684,"pageCrashed":false}
+T10b run afterwards: {"ok":true,"output":"alive"}
+

@@ -1,0 +1,52 @@
+# Phase II Step 5H — Independent Audit, Iteration 7 (R5 candidate 8e9cc670) — PARTIAL
+
+**Audited implementation SHA:** `8e9cc670b11fad3c456e01fce7acca36c07060b7` (parent `c8ebf18a`, the auditor's P2A-020/021 commit). **Evidence SHA:** reported in the delivery message (the commit that contains this file). No approval of merge, seeding, deployment or promotion. Student Enrichment remains Under Construction. No percentage scores.
+
+## 1. CI evidence — the green adversarial job is not evidence (P2A-033)
+Run 47532192017 (head_sha confirmed `8e9cc670`): all 5 jobs `success` per the GitHub API. But (a) `python-sandbox-adv.mjs` was **not tracked** at that SHA (`git ls-tree`), so the job took the `else` branch and ran Gemini's smaller `scripts/audit/python-isolation-ci.mjs`; (b) the step has no `pipefail`, so `node … | tee` hides any Node failure; (c) the first-branch grep gates cannot see my suite's results. Step time (33 s for two browsers) and artifact size (1,086 bytes) fit the fallback. Logs and artifacts need authentication (403), so I could not read them; someone with repo access must open the job log. Correction, with exact YAML, in `CI_ADVERSARIAL_JOB_FIX_FOR_GEMINI.md`.
+
+## 2. Independent Python suite (v3) — built, not yet run on real Pyodide
+`evidence/python-sandbox-adv.mjs`: 32 cases (29 mandatory), result classes PASS/FAIL/INCONCLUSIVE/NOT_RUN/EXPECTED_LIMITATION, boot gate, positive controls P0–P2, nonce-based recycle proof (a nonce planted on `sys` must be GONE after an attack that requires a recycle; success of the next run alone is not accepted), clean-next-run probe, token scan, JSON output with harness/runner SHA-256 and repo HEAD, exit codes 0/1/2. New variants: V22 (`pyodide_js` Function-constructor escape), V23 (`sys.modules['pyodide_js']`), V24 (neutralise the audit hook via `builtins.str` and the host check via `builtins.__import__`, then tamper an unlisted intrinsic), REC1/REC2 (recycle frequency, informational). EXPECTED_LIMITATION is confined to V6/V7 and requires the run to have executed with exactly the marker output and no FORGED text, so it cannot hide a forged result; builtins persistence across runs is a separate mandatory case (CTX2). Self-tests run locally (Chromium): CDN blocked → 32 NOT_RUN, exit 2; fully forged stub → FAIL, exit 1; boot-then-"could not start" stub → INCONCLUSIVE, exit 2 (`selftest-v2.output.txt`). **No product result for V15–V24 exists**; the network here cannot load Pyodide. Static review of R5 `python-runner.ts`: the `sys.addaudithook` flags only uncached `import` events named `js`/`pyodide*` — modules already in `sys.modules` (e.g. `pyodide_js`) raise no event; the hook resolves `str`/`startswith` through shared builtins at call time; the host's Python taint check also uses `__import__`. These are hypotheses for V22–V24 to confirm or refute in CI; I do not claim a break. Gemini's own fallback checks V15–V17 only assert the next output is correct.
+
+## 3. V6/V7 and P2A-038
+Formative in-namespace validation, not worker-message forgery. Consumers of `passed`: python-academy and logic-lab write `pythonAcademyCompleted`/`logicLabCompleted`/`codingActivity` to `student_progress`; only those pages read them back. No marks, XP, certificate, unlock or teacher consumer in `src`. Low accepted provisionally; re-audit if any consumer is added.
+
+## 4. Credits (P2A-036) — see `CREDIT_TRANSACTION_INTEGRITY_WORKSTREAM.md`
+Executed: `src/lib/credits-integrity.independent.test.ts`, 24 tests passing (optimistic-concurrency Firestore mock; a sanity test asserts conflicts occur). Covers duplicate requests, requestId reuse after success/refund, cross-step and cross-user keys, concurrent overspend, ten concurrent refunds, completion-vs-refund races (100 trials), wrong-school and signed-out callers, 4/1·3/2·0/5·0/0 invalid AI outputs, null/throw/malformed AI output, interrupted charge and stale recovery. Results: ledger and the Game Zone migration behave correctly. Residual: `refundStaleCharges` has no caller; double-click protection depends on the UI's `isGenerating` (tested as a documented limitation); lost-result retries are refused. New **P2A-039 (Medium)**: analytics charges 10 on the client and 10 again in `generateLearningInsights`. Inventory: 63 legacy charge sites in 28 files, 2 blind refunds, 7 client-orchestrated sites, 1 caller-chosen-amount API route.
+
+## 5. P2A-007 / P2A-037
+R5 replaces the unfiltered query with two filtered queries (central-published, own school), merged and de-duplicated by id; CI `rules` job passed with one added list-query test. `firestore.rules` is unchanged in R5, so the empty-string `schoolId` hazard (a user with no school has `getUserSchoolId() == ""`) and invisibility of legacy documents remain; my broader list-query tests (no-school user, empty/numeric/string-flag malformed records, creator access, legacy shared documents) are in `evidence/firestore.junior-art-quests.list.rules.test.ts`, not yet in `tests/rules/` and never executed. No migration/backfill recommended beyond a dry-run count of documents lacking `isCentralPublished` and `schoolId`.
+
+## 6. Art Studio, accessibility, geometry (R5, Chromium 159 and WebKit 27.2)
+Geometry oracles 47/47; extended 33 grader rows + 10 engine rows, 0 false accepts/rejects (90 checks). Pseudocode pilots pass, starters fail, 29-row mutation harness BAD 0. Axe violations 0 at 1280/768/360 in both browsers (color-contrast and aria-prohibited-attr still "incomplete" = manual review). Controls under 44 px: 31 → 5 (in-block inputs 26–28 px high; none under 24 px; Undo now 44 px). Keyboard: Run reached in 46 Tabs, no control without a visible focus indicator. Repeat objective: hexagon/star now show a non-blocking "technique tip"; it is coaching, not a recorded or scored objective. D6 (edit during playback) still shows "Running…" at 7 s with 24 of 48 segments, identical since f4ad3d7 (pacing of the animation versus the harness window; not a regression). Not done: Nursery contrast verification, screen reader, authenticated app, physical device, real Safari.
+
+## 7. Cambridge 9618 — see `CAMBRIDGE_9618_VERIFICATION.md`
+Official 2026 guide read. The matrix is wrong that 9618 uses TO_UPPER/TO_LOWER (it uses UCASE/LCASE on CHAR); 9618 has `RAND(x)`, which the runner lacks; `RANDOM()`, `ROUND`, `SUBSTRING` are not 9618. LEFT, the assignment arrow and `&` could not be confirmed from my extraction. P2A-040 opened.
+
+## 8. P2A-020 / P2A-021
+R5 changes to `game-zone/page.tsx` are only the `requestId`; my trivia helper and wiring (`c8ebf18a`) are the parent and intact; helper tests 5/5 and trivia oracles are preserved. Dependency/lockfile cleanup not done (Gemini coordination required; `package.json` unchanged in R5). Gemini's own verification of c8ebf18a is not seen.
+
+## 9. Registers
+40 P2A rows, 40 unique: **8 High / 18 Medium / 13 Low / 1 Withdrawn** (P2A-034 withdrawn; history kept). Consolidated file: 98 rows = 58 original + 40. Differences from the coordinator's expectation (17/12/38) are the two new findings P2A-039 (Medium) and P2A-040 (Low). Status vocabulary used: verified closure (P2A-035 pseudocode path; P2A-028 regression), developer remediation pending verification (P2A-033, 036, 037, 030), accepted limitation (V6/V7 formative; P2A-038 provisional), no approved deferrals. Nothing is marked verified on 8e9cc670 on the strength of an earlier candidate.
+
+## 10. TypeScript ratchet and tests
+`tsc` reports 351 errors excluding a stale local `.next/types` file (= baseline 351; the ratchet's 352 locally is that artefact). My new test file adds none.
+
+## 11. Remaining blockers (no approval implied)
+1. Independent suite not yet executed on real Pyodide in Chromium and WebKit, and the workflow gap (fallback, no pipefail) uncorrected: P2A-033 unverified.
+2. P2A-036: stale-charge recovery has no caller; 63 legacy sites; P2A-039 double charge.
+3. P2A-037/007: broader list-query and malformed-record tests not run; `""` schoolId hazard.
+4. P2A-040 / matrix correction; 9618 items not confirmed (LEFT, arrow, `&`); 2027-2029 guide unread.
+5. Accessibility manual work (contrast, screen reader, authenticated app, devices, real Safari).
+6. Content audit of Logic Lab (43) and Python Academy (73) not progressed; python-path pilot verification needs Pyodide.
+7. Dependency cleanup for P2A-021; Gemini verification of c8ebf18a.
+
+## 12. 10-criterion assessment
+Not re-scored: criteria that depend on unexecuted evidence (runtime isolation, Python-path correctness, accessibility with assistive technology, content quality of the 116 lessons) remain unassessed; mathematical/geometry and credit-ledger correctness are evidenced as above.
+
+## 13. Update: the remote advanced to `9fbcf801` ("R5-final") while this audit was written
+Audited implementation SHA for sections 1–12 remains `8e9cc670`. `9fbcf801` (parent `8e9cc670`) was read for the CI/rules items only, not audited in full:
+* Workflow: `shell: bash` + `set -euo pipefail`; the independent harness is now **mandatory** (job fails if `python-sandbox-adv.mjs` is not tracked, no fallback), the developer suite is a separate step, artifact upload is `if-no-files-found: error`. Remaining gaps: the grep gates are redundant with my exit codes (a flaky first boot attempt prints "Python could not start" and would fail the job even if a later attempt succeeded: fail-closed, acceptable); `ADV_JSON` is not set so the machine-readable results are written to the repo root and not uploaded; my self-test step and the 29-mandatory-case count assertion are not wired in; the step title still says "V1-V21" (the suite now has V1-V24). Without my harness committed, that job fails by design; it is committed in the evidence commit that carries this file.
+* `firestore.rules`: the own-school clause now requires `getUserSchoolId() != ''`, which closes the empty-string `schoolId` hazard I described; one rules test added (empty-string school, get and list). Not executed by me (no emulator); needs the CI `rules` job result for `9fbcf801`.
+* P2A-038 documented; Nursery contrast, `techniqueHints` rendering and 44 px controls changed in `ArtCodingStudio.tsx`/`nursery-bloom/page.tsx` — my browser measurements in section 6 were taken at `8e9cc670` and **must be re-run on `9fbcf801`**; they must not be carried forward as verified on the final SHA.
+* A dry-run backfill script `scripts/.../backfill-junior-art-quests-central.mjs` was added; not reviewed yet.
