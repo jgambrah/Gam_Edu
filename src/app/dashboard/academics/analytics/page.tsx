@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { generateLearningInsights } from '@/ai/flows/learning-analytics';
 import { useCurrentSchool } from '@/hooks/use-current-school';
-import { checkAndSpendCredits } from '@/app/actions/credits';
 import { useRole } from '@/context/role-context';
 import { useRouter } from 'next/navigation';
 
@@ -363,13 +362,12 @@ export default function LearningAnalyticsPage() {
       if (studentStats.length === 0 || !schoolId) return;
       setIsAnalyzing(true);
       try {
-          const creditResult = await checkAndSpendCredits(schoolId, 10);
-          if (!creditResult.success) {
-              toast({ variant: 'destructive', title: "Insufficient Credits", description: creditResult.error });
-              setIsAnalyzing(false);
-              return;
-          }
-          const result = await generateLearningInsights({ classData: studentStats, schoolId });
+          // P2A-039: Single authoritative server-side ledger charge (10 credits) inside generateLearningInsights
+          const requestId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `analytics-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+          const result = await generateLearningInsights({ classData: studentStats, schoolId, requestId });
           if (result.success) {
               setAiReport(result.data);
               toast({ title: "Analysis Complete! 📊", description: "Successfully updated learning diagnostic report." });

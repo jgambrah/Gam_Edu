@@ -5368,14 +5368,14 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                     <Save className="mr-2 h-4 w-4"/>Export PNG Artwork
                                 </Button>
                                 {!confirmClear ? (
-                                    <Button variant="destructive" onClick={() => setConfirmClear(true)} className="w-full font-black rounded-xl h-11 shadow-sm">
+                                    <Button variant="destructive" onClick={() => setConfirmClear(true)} className="w-full font-black rounded-xl h-11 shadow-sm bg-red-700 hover:bg-red-800 text-white">
                                         <Eraser className="mr-2 h-4 w-4" /> Clear All
                                     </Button>
                                 ) : (
                                     <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-2.5 text-center space-y-2">
                                         <p className="text-xs font-bold text-rose-800">Erase the whole drawing?</p>
                                         <div className="flex gap-2">
-                                            <Button size="sm" variant="destructive" onClick={clearCanvas} className="flex-1 font-bold">Yes, Clear</Button>
+                                            <Button size="sm" variant="destructive" onClick={clearCanvas} className="flex-1 font-bold bg-red-700 hover:bg-red-800 text-white">Yes, Clear</Button>
                                             <Button size="sm" variant="outline" onClick={() => setConfirmClear(false)} className="flex-1 font-bold">Cancel</Button>
                                         </div>
                                     </div>

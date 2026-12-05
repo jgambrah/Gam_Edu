@@ -508,6 +508,15 @@ class Runtime {
       }
       case 'RANDOM':
         return Math.random();
+      case 'RAND': {
+        // Cambridge AS & A Level 9618 (2026 guide, p.18): RAND(x) returns a real in [0, x)
+        if (args.length < 1) throw new Error('RAND requires one numeric argument: RAND(x).');
+        const upper = Number(args[0]);
+        if (!Number.isFinite(upper) || upper < 0) {
+          throw new Error('RAND(x) requires a non-negative finite number.');
+        }
+        return Math.random() * upper;
+      }
       case 'DIV': {
         if (args.length < 2) throw new Error('DIV requires two arguments: DIV(A, B).');
         const divisor = Number(args[1]);

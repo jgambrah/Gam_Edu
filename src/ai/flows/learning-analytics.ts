@@ -1,43 +1,43 @@
 'use server';
+import crypto from 'node:crypto';
 import { requireSignedInAction } from '@/lib/session-guard';
-
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { checkAndSpendCredits } from '@/app/actions/credits';
-
-// Input: Array of anonymous student stats
-const AnalysisInputSchema = z.object({
-  schoolId: z.string(),
-  classData: z.array(z.object({
-    studentName: z.string(), // We send names so the AI can identify them in the report
-    attendanceRate: z.number(),
-    averageGrade: z.number(),
-    missedAssessments: z.number(),
-  }))
-});
+import { chargeCreditsIdempotent } from '@/app/actions/credits';
+import { markChargeCompleted, refundChargeOnce } from '@/lib/credits-server';
 
 // Output: Structured Report
 const AnalysisOutputSchema = z.object({
-  atRiskStudents: z.array(z.object({
-    studentName: z.string(),
-    riskLevel: z.enum(['High', 'Medium']),
-    reason: z.string(),
-    intervention: z.string(),
-  })),
-  classTrends: z.string().describe("Summary of the correlation between attendance and grades"),
-  teachingStrategy: z.string().describe("Specific advice for the teacher to improve results"),
+  atRiskStudents: z.array(
+    z.object({
+      studentName: z.string(),
+      riskLevel: z.enum(['High', 'Medium']),
+      reason: z.string(),
+      intervention: z.string(),
+    }),
+  ),
+  classTrends: z.string().describe('Summary of the correlation between attendance and grades'),
+  teachingStrategy: z.string().describe('Specific advice for the teacher to improve results'),
 });
 
-export async function generateLearningInsights(input: { classData: any[], schoolId: string }) {
+/**
+ * Authoritative server-side Learning Analytics diagnostic generator (P2A-039):
+ * Charges exactly 10 credits ONCE via the atomic, idempotent credit ledger (`chargeCreditsIdempotent`),
+ * marks the ledger entry completed on success, and refunds the exact ledger entry once on any AI failure.
+ */
+export async function generateLearningInsights(input: {
+  classData: any[];
+  schoolId: string;
+  requestId?: string;
+}) {
   await requireSignedInAction();
-  try {
-    // Note: The credit check is now done on the client-side *before* calling this.
-    // However, keeping a server-side check is a good security practice.
-    const creditResult = await checkAndSpendCredits(input.schoolId, 10);
-    if (!creditResult.success) {
-      return { success: false, error: creditResult.error };
-    }
+  const opId = (input.requestId && input.requestId.trim()) || crypto.randomUUID();
+  const charge = await chargeCreditsIdempotent(input.schoolId, 10, opId, 'learning-analytics-insights');
+  if (!charge.success || !charge.key) {
+    return { success: false, error: charge.error || 'Insufficient AI credits.' };
+  }
 
+  try {
     const prompt = `
       Act as an Expert Educational Data Scientist.
       Analyze the following performance data for a class of students in Ghana.
@@ -59,16 +59,18 @@ export async function generateLearningInsights(input: { classData: any[], school
 
     const { output } = await ai.generate({
       model: 'googleai/gemini-3-flash-preview',
-      prompt: prompt,
+      prompt,
       output: { schema: AnalysisOutputSchema },
     });
 
-    const data = output;
-    if (!data) throw new Error("No insight generated");
-
-    return { success: true, data };
+    if (!output) throw new Error('No insight generated');
+    await markChargeCompleted(input.schoolId, charge.key);
+    return { success: true, data: output };
   } catch (error: any) {
-    console.error("Analytics Error:", error);
-    return { success: false, error: error.message };
+    await refundChargeOnce(input.schoolId, charge.key).catch((refundErr) => {
+      console.error('ANALYTICS_LEDGER_REFUND_FAILED:', refundErr);
+    });
+    console.error('Analytics Error:', error);
+    return { success: false, error: error.message || 'Failed to generate learning insights.' };
   }
 }

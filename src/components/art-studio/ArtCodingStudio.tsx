@@ -70,7 +70,7 @@ function NumericField({
   ariaLabel,
   onCommit,
   onInvalid,
-  className = 'w-16 rounded-md border border-slate-300 px-1.5 py-1 text-xs font-mono text-slate-900',
+  className = 'w-16 min-h-[44px] rounded-md border border-slate-300 px-2 py-2 text-xs font-mono text-slate-900',
 }: {
   value: number;
   min: number;
@@ -569,7 +569,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       ),
                     );
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-900"
+                  className="min-h-[44px] rounded-md border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900"
                 >
                   {ART_PALETTE.map((c) => (
                     <option key={c.hex} value={c.hex}>
@@ -658,7 +658,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       ),
                     )
                   }
-                  className="w-14 rounded-md border border-violet-300 bg-violet-50 px-1.5 py-1 text-xs font-mono text-violet-900"
+                  className="w-16 min-h-[44px] rounded-md border border-violet-300 bg-violet-50 px-2 py-2 text-xs font-mono text-violet-900"
                 />
                 <span className="text-violet-700">times</span>
               </div>
@@ -733,6 +733,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       aria-label="Art and Turtle Creative Coding Studio"
       className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6"
     >
+      <a
+        href="#art-studio-run-controls"
+        className="sr-only focus:not-sr-only focus:inline-block focus:rounded-lg focus:bg-indigo-700 focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+      >
+        Skip to Run controls
+      </a>
       {/* Header & Project Picker */}
       <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
@@ -909,7 +915,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
         {/* Right: Responsive Drawing Canvas + Controls + Correspondence + Grading */}
         <div className="space-y-3 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+          <div id="art-studio-run-controls" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"

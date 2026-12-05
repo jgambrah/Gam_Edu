@@ -18,23 +18,26 @@
 
 ---
 
-## 2. Prescribed Cambridge IGCSE 0478 Constructs & Library Routines (Verified Against 2023–25 & 2026–28 Syllabi)
+## 2. Syllabus-Specific Routine Compatibility (Official 0478 & 9618-2026 Verified)
 
-| Routine / Construct | Verified Syllabus | Signature & Semantics | Runner Status |
+- **0478 Sources:** Cambridge IGCSE Computer Science 0478 Syllabi (2023–25 & 2026–28).
+- **9618 Source:** Cambridge International AS & A Level Computer Science 9618 *Pseudocode Guide for Teachers, exams in 2026, Version 1* (September 2023). *(Note: the 2027–2029 guide has not been audited yet and is `VERIFICATION_REQUIRED`.)*
+
+| Routine / Construct | 0478 Status | 9618 (2026 Guide) Status | Runner Support |
 |---|---|---|---|
-| `LENGTH(s)` | **0478 (Verified)** | Returns integer character count of `s` | **Prescribed — Supported** |
-| `LCASE(s)` | **0478 (Verified)** | Returns lowercase string *(9618 uses `TO_LOWER` — VERIFICATION_REQUIRED)* | **Prescribed — Supported** |
-| `UCASE(s)` | **0478 (Verified)** | Returns uppercase string *(9618 uses `TO_UPPER` — VERIFICATION_REQUIRED)* | **Prescribed — Supported** |
-| `SUBSTRING(s, start, length)` | **0478 (Verified)** | 1-based `start`, returns `length` chars | **Prescribed — Supported** |
-| `ROUND(x, places)` | **0478 (Verified)** | Rounds `x` to `places` decimal places | **Prescribed — Supported** |
-| `RANDOM()` | **0478 (Verified)** | Real number in `[0, 1)` *(9618 `RAND(x)` — VERIFICATION_REQUIRED)* | **Prescribed — Supported** |
-| `DIV` / `MOD` | **0478 (Verified)** | Integer quotient & remainder (infix & function form) | **Prescribed — Supported** |
-| `INT(x)` | Extension (`VERIFICATION_REQUIRED` for 9618) | Truncates real `x` toward zero | **Supported** |
-| `DECLARE`, `CONSTANT`, `INPUT`, `OUTPUT` | **0478 (Verified)** | Variable/constant declaration & console I/O | **Prescribed — Supported** |
-| `IF / THEN / ELSE / ENDIF`, `CASE OF / OTHERWISE / ENDCASE` | **0478 (Verified)** | Selection structures | **Prescribed — Supported** |
-| `FOR / TO / STEP / NEXT`, `WHILE / DO / ENDWHILE`, `REPEAT / UNTIL` | **0478 (Verified)** | Iteration structures (10,000-step safety cap) | **Prescribed — Supported** |
-| `PROCEDURE / CALL / ENDPROCEDURE`, `FUNCTION / RETURNS / ENDFUNCTION` | **0478 (Verified)** | Subroutines & return values | **Prescribed — Supported** |
-| `EOF(filename)` | **0478 (Verified)** | End-of-file predicate for virtual file handles | **Prescribed — Supported** |
+| `LENGTH(s)` | **Prescribed** | **Prescribed (p.17)** | Supported |
+| `LCASE(x)` / `UCASE(x)` | **Prescribed (STRING)** | **Prescribed (p.18, CHAR)** | Supported (string & char) |
+| `SUBSTRING(s, start, len)` | **Prescribed (0478-only)** | Not in 9618 guide | Supported (0478) |
+| `ROUND(x, places)` | **Prescribed (0478-only)** | Not in 9618 guide | Supported (0478) |
+| `RANDOM()` | **Prescribed (0478-only)** | Not a function in 9618 (`RANDOM` is a file mode) | Supported (0478) |
+| `RAND(x)` | Not in 0478 | **Prescribed (p.18, real in `[0, x)`)** | **Supported (`P2A-040`)** |
+| `RIGHT(s, x)` | Extension | **Prescribed (p.17)** | Supported |
+| `MID(s, x, y)` | Extension | **Prescribed (p.18)** | Supported |
+| `INT(x)` | Extension | **Prescribed (p.18)** | Supported |
+| `LEFT(s, x)` | Extension | `NOT CONFIRMED` (absent from 2026 index) | Supported (extension) |
+| `DIV` / `MOD` | **Prescribed (infix & function)** | **Prescribed (operators)** | Supported |
+| `EOF(filename)` | **Prescribed** | **Prescribed** | Supported |
+| `DECLARE`, `CONSTANT`, `INPUT`, `OUTPUT`, `IF/CASE/FOR/WHILE/REPEAT`, `PROCEDURE/FUNCTION` | **Prescribed** | **Prescribed (p.9–19)** | Supported |
 
 ---
 

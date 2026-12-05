@@ -1050,10 +1050,11 @@ function startSandbox() {
         const cur = activeRun;
         activeRun = null;
         if (cur.timer) clearTimeout(cur.timer);
-        if (m.recycleWorker === true) {
-          // Recycle sandbox immediately when learner touched JS realm / globals so the next run is 100% clean (P2A-033).
-          destroySandbox();
-        }
+        // P2A-033 Architectural Fix: Unconditionally recycle the sandboxed iframe/worker after EVERY completed
+        // run so NO Python builtins tampering (CTX2), cached pyodide_js escape (V22/V23), audit-hook bypass (V24),
+        // or JS prototype mutation can EVER persist into a subsequent run. Immutable Pyodide CDN assets remain
+        // cached in the browser HTTP cache for fast warm re-initialization.
+        destroySandbox();
         cur.resolve(cleanResult(m));
         void drainQueue();
       }

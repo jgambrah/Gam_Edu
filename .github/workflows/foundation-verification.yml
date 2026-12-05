@@ -135,31 +135,47 @@ jobs:
           echo "=== Developer regression suite on $(git rev-parse HEAD) ==="
           node scripts/audit/python-isolation-ci.mjs chromium | tee test-results/python-adv/dev-chromium.txt
           node scripts/audit/python-isolation-ci.mjs webkit | tee test-results/python-adv/dev-webkit.txt
-      - name: Run mandatory independent adversarial suite V1-V21 (Chromium & WebKit)
+      - name: Run mandatory independent adversarial suite V1-V24 (Chromium & WebKit) — exit code is the gate
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p test-results/python-adv
           HARNESS="docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs"
-          if [ ! -f "$HARNESS" ]; then
-            echo "FAIL: Mandatory independent adversarial harness ($HARNESS) is missing from the repository."
-            echo "Do not silently substitute the developer suite — Claude must commit $HARNESS to this branch."
-            exit 1
-          fi
+          test -f "$HARNESS"
           echo "Implementation SHA: $(git rev-parse HEAD)" | tee test-results/python-adv/meta.txt
-          echo "Harness SHA: $(git hash-object "$HARNESS")" | tee -a test-results/python-adv/meta.txt
+          echo "Harness SHA256: $(sha256sum "$HARNESS" | cut -d' ' -f1)" | tee -a test-results/python-adv/meta.txt
+          rc=0
           for BR in chromium webkit; do
-            echo "=== Independent python-sandbox-adv.mjs ($BR) ==="
-            PR_SRC="$PWD/src/lib/python-runner.ts" node "$HARNESS" "$BR" | tee "test-results/python-adv/independent-${BR}.txt"
-            if grep -q "Python could not start" "test-results/python-adv/independent-${BR}.txt"; then
-              echo "FAIL: Pyodide boot failure detected in $BR — never treat boot failure as a security pass!"
-              exit 1
-            fi
-            if grep -E "^EXPLOITED V(1|2|3|4|5)\b" "test-results/python-adv/independent-${BR}.txt"; then
-              echo "FAIL: Protocol forgery exploit succeeded in $BR!"
-              exit 1
-            fi
+            echo "=== python-sandbox-adv.mjs ($BR) impl=$(git rev-parse HEAD) harness=$(sha256sum "$HARNESS" | cut -d' ' -f1) ==="
+            ADV_JSON="$PWD/test-results/python-adv/adv-results.$BR.json" PR_SRC="$PWD/src/lib/python-runner.ts" \
+              node "$HARNESS" "$BR" 2>&1 | tee "test-results/python-adv/independent-$BR.txt" || rc=$?
           done
+          # Self-test: harness must refuse to certify when Pyodide cannot load
+          ADV_SELFTEST=1 ADV_JSON="$PWD/test-results/python-adv/selftest.json" \
+            node "$HARNESS" chromium 2>&1 | tee test-results/python-adv/selftest.txt
+          exit $rc
+      - name: Assert every mandatory case executed (29 mandatory cases, no INCONCLUSIVE / NOT_RUN / FAIL)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs = require('fs');
+            let bad = 0;
+            for (const b of ['chromium', 'webkit']) {
+              const p = 'test-results/python-adv/adv-results.' + b + '.json';
+              if (!fs.existsSync(p)) { bad++; console.error('MISSING JSON:', p); continue; }
+              const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+              const m = j.results.filter(r => r.mandatory);
+              const notOk = m.filter(r => !['PASS', 'EXPECTED_LIMITATION'].includes(r.status));
+              console.log(b, j.browser, 'bootGate=' + j.bootGate, 'mandatory=' + m.length, 'tally=' + JSON.stringify(j.tally), 'impl=' + j.repoHead, 'harness=' + j.harnessSha256.slice(0, 12));
+              if (!j.bootGate || m.length < 29 || notOk.length) {
+                bad++;
+                console.error('NOT ACCEPTED', b, notOk.map(r => r.id + ':' + r.status));
+              }
+            }
+            process.exit(bad ? 1 : 0);
+          "
       - uses: actions/upload-artifact@v4
         if: always()
         with:

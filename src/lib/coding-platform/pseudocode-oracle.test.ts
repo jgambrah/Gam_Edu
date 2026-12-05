@@ -65,6 +65,19 @@ describe('Cambridge 0478 / 9618 pseudocode library & boundary conditions (P2A-02
     }
   });
 
+  it('P2A-040: supports Cambridge 9618 RAND(x) returning a real in [0, x)', () => {
+    const res = runPseudocode('X <- RAND(87)\nOUTPUT X');
+    expect(res.ok).toBe(true);
+    const val = Number(res.output[0]);
+    expect(Number.isFinite(val)).toBe(true);
+    expect(val).toBeGreaterThanOrEqual(0);
+    expect(val).toBeLessThan(87);
+
+    const bad = runPseudocode('OUTPUT RAND(-5)');
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toMatch(/non-negative/i);
+  });
+
   it('P2A-035: JHS classifier publicTests reject shifted-threshold and wrong-operator mutants', () => {
     const jhs = CODING_PLATFORM_PILOT_CHALLENGES.find((c) => c.id === 'code-jhs-grade-classifier')!;
     const mutants = [
