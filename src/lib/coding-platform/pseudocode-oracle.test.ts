@@ -64,4 +64,34 @@ describe('Cambridge 0478 / 9618 pseudocode library & boundary conditions (P2A-02
       expect(starterAllPassed, `${pilot.id} pseudocode starter must FAIL at least one test`).toBe(false);
     }
   });
+
+  it('P2A-035: JHS classifier publicTests reject shifted-threshold and wrong-operator mutants', () => {
+    const jhs = CODING_PLATFORM_PILOT_CHALLENGES.find((c) => c.id === 'code-jhs-grade-classifier')!;
+    const mutants = [
+      {
+        name: 'score > 50 (misses exact 50)',
+        src: 'DECLARE Score : INTEGER\nINPUT Score\nIF Score >= 80 THEN\n  OUTPUT "Distinction"\nELSE\n  IF Score > 50 THEN\n    OUTPUT "Pass"\n  ELSE\n    OUTPUT "Retry"\n  ENDIF\nENDIF\n',
+      },
+      {
+        name: 'score >= 79 (misclassifies 79)',
+        src: 'DECLARE Score : INTEGER\nINPUT Score\nIF Score >= 79 THEN\n  OUTPUT "Distinction"\nELSE\n  IF Score >= 50 THEN\n    OUTPUT "Pass"\n  ELSE\n    OUTPUT "Retry"\n  ENDIF\nENDIF\n',
+      },
+      {
+        name: 'score > 80 (misses exact 80)',
+        src: 'DECLARE Score : INTEGER\nINPUT Score\nIF Score > 80 THEN\n  OUTPUT "Distinction"\nELSE\n  IF Score >= 50 THEN\n    OUTPUT "Pass"\n  ELSE\n    OUTPUT "Retry"\n  ENDIF\nENDIF\n',
+      },
+      {
+        name: 'score >= 49 (misclassifies 49)',
+        src: 'DECLARE Score : INTEGER\nINPUT Score\nIF Score >= 80 THEN\n  OUTPUT "Distinction"\nELSE\n  IF Score >= 49 THEN\n    OUTPUT "Pass"\n  ELSE\n    OUTPUT "Retry"\n  ENDIF\nENDIF\n',
+      },
+    ];
+
+    for (const m of mutants) {
+      const allPass = jhs.publicTests.every((tc) => {
+        const r = runPseudocode(m.src, tc.stdin);
+        return r.ok && outputMatches(r.output.join('\n'), tc.expectedStdout);
+      });
+      expect(allPass, `Mutant "${m.name}" must be REJECTED by JHS publicTests`).toBe(false);
+    }
+  });
 });

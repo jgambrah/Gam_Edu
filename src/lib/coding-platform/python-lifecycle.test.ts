@@ -255,4 +255,68 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     expect(resB.ok).toBe(true);
     expect(resB.output).toBe('B finished');
   });
+
+  it('P2A-033: worker uses null-prototype sendPriv & captured Array.prototype.join, and host recycles sandbox on recycleWorker=true', async () => {
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('const _objCreate = Object.create');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('const _defProp = Object.defineProperty');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('const _arrJoin = Array.prototype.join');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('isJsRealmTainted');
+
+    ensureJsdomSandboxSupport();
+    const seenTokens: string[] = [];
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        seenTokens.push(sessionToken);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string; code?: string };
+          if (m?.type === 'run') {
+            setTimeout(() => {
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: {
+                    type: 'result',
+                    sessionToken,
+                    id: m.id,
+                    runToken: m.runToken,
+                    ok: true,
+                    output: m.code?.includes('js') ? 'tainted_run' : 'clean_next_run',
+                    passed: null,
+                    image: null,
+                    recycleWorker: Boolean(m.code?.includes('js')),
+                  },
+                  source: win,
+                }),
+              );
+            }, 5);
+          }
+        });
+        setTimeout(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
+        }, 5);
+      }
+      return res;
+    });
+
+    const r1 = await runPython('import js\nprint("tainted_run")', { timeoutMs: 2000 });
+    expect(r1.ok).toBe(true);
+    expect(r1.output).toBe('tainted_run');
+    const r2 = await runPython('print("clean_next_run")', { timeoutMs: 2000 });
+    expect(r2.ok).toBe(true);
+    expect(r2.output).toBe('clean_next_run');
+    // Host MUST have spun up a fresh sandbox iframe with a brand-new sessionToken for r2!
+    expect(seenTokens.length).toBe(2);
+    expect(seenTokens[0]).not.toBe(seenTokens[1]);
+  });
 });

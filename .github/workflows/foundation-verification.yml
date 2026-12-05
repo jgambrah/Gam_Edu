@@ -4,7 +4,7 @@ name: Foundation verification
 # TypeScript ratchet. No Firebase, no secrets, no deployment; it never touches Vercel (promotion stays manual).
 on:
   push:
-    branches: ['fixed-version']
+    branches: ['fixed-version', 'student-enrichment-step5h-art-coding-foundation']
   pull_request:
     branches: ['fixed-version']
   workflow_dispatch:

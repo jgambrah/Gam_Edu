@@ -1758,7 +1758,14 @@ service cloud.firestore {
     }
 
     match /junior_art_quests/{questId} {
-      allow read: if isSignedIn();
+      // P2A-007: Only approved central published quests OR own-school quests (never another school's private quests;
+      // null/missing schoolId alone does NOT grant cross-school access).
+      allow read: if isSignedIn() && (
+        resource.data.get('isCentralPublished', false) == true
+        || resource.data.get('schoolId', null) == getUserSchoolId()
+        || resource.data.get('createdBy', '') == request.auth.uid
+        || isSuperAdmin()
+      );
       allow create: if juniorCanCreate();
       allow update, delete: if juniorCanChange();
     }

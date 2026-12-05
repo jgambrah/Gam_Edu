@@ -238,3 +238,40 @@ describe('schools/{id}/credit_ledger — server-only', () => {
     for (const who of ['teacherA', 'pupilA', 'parentA', 'adminB', 'anon'] as const) await assertFails(getDoc(doc(db(who), E)));
   });
 });
+
+describe('junior_art_quests — tenant isolation & explicit central publication (P2A-007)', () => {
+  const OWN_QUEST = 'junior_art_quests/quest-school-a';
+  const CENTRAL_QUEST = 'junior_art_quests/quest-central-published';
+  const UNAPPROVED_ORPHAN = 'junior_art_quests/quest-null-unapproved';
+
+  beforeEach(async () => {
+    await seedDoc(OWN_QUEST, { title: 'School A Mural', schoolId: SCHOOL_A, createdBy: 'teacherA' });
+    await seedDoc(CENTRAL_QUEST, { title: 'Central Kente Art', isCentralPublished: true, schoolId: null });
+    await seedDoc(UNAPPROVED_ORPHAN, { title: 'Unclassified Draft', schoolId: null });
+  });
+
+  it('allows own-school members and super admin to read their school art quests', async () => {
+    await assertSucceeds(getDoc(doc(db('teacherA'), OWN_QUEST)));
+    await assertSucceeds(getDoc(doc(db('pupilA'), OWN_QUEST)));
+    await assertSucceeds(getDoc(doc(db('superAdmin'), OWN_QUEST)));
+  });
+
+  it('denies cross-school users from reading another school art quest', async () => {
+    await assertFails(getDoc(doc(db('teacherB'), OWN_QUEST)));
+    await assertFails(getDoc(doc(db('pupilB'), OWN_QUEST)));
+    await assertFails(getDoc(doc(db('adminB'), OWN_QUEST)));
+    await assertFails(getDoc(doc(db('anon'), OWN_QUEST)));
+  });
+
+  it('allows signed-in users to read explicitly approved central art quests (isCentralPublished: true)', async () => {
+    await assertSucceeds(getDoc(doc(db('pupilA'), CENTRAL_QUEST)));
+    await assertSucceeds(getDoc(doc(db('pupilB'), CENTRAL_QUEST)));
+    await assertFails(getDoc(doc(db('anon'), CENTRAL_QUEST)));
+  });
+
+  it('denies reading unapproved null-schoolId quests unless superAdmin', async () => {
+    await assertFails(getDoc(doc(db('pupilA'), UNAPPROVED_ORPHAN)));
+    await assertFails(getDoc(doc(db('teacherB'), UNAPPROVED_ORPHAN)));
+    await assertSucceeds(getDoc(doc(db('superAdmin'), UNAPPROVED_ORPHAN)));
+  });
+});

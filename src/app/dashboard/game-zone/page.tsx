@@ -331,12 +331,13 @@ export default function GameZonePage() {
     fetchProgress();
   }, [user, firestore]);
 
-  // 3. Score callback (P2A-027: bounded arcadeCompleted + concurrent dedupe + truthful toast only after persistence succeeds)
+  // 3. Score callback (P2A-031 & P2A-032):
+  // Persistent arcade XP awards are disabled until a server-verified arcade grading action exists.
+  // Client-side arcade solves are strictly local formative practice (zero unverified Firestore XP writes, zero false XP toasts).
   const MAX_TRACKED_SOLVES = 200;
   const savingSolveIdsRef = useRef<Set<string>>(new Set());
   const handleSolve = async (points: number, gameId: string) => {
-    if (!user || !firestore) return;
-    if (solvedGames.includes(gameId) || savingSolveIdsRef.current.has(gameId)) return; // No duplicate or concurrent scoring
+    if (solvedGames.includes(gameId) || savingSolveIdsRef.current.has(gameId)) return;
     savingSolveIdsRef.current.add(gameId);
 
     const nextSolved = [...solvedGames, gameId].slice(-MAX_TRACKED_SOLVES);
@@ -345,36 +346,11 @@ export default function GameZonePage() {
     setSolvedGames(nextSolved);
     setArcadeScore(nextScore);
 
-    try {
-        const progressRef = doc(firestore, 'student_progress', user.uid);
-        await setDoc(progressRef, {
-            arcadeCompleted: nextSolved,
-            arcadeScore: nextScore
-        }, { merge: true });
-
-        // Resolve student document ID (support custom ID or UID)
-        const targetStudentId = studentData && studentData[0]?.id ? studentData[0].id : user.uid;
-
-        // Save XP directly to student profile (totalPoints)
-        await awardActivityXP(firestore, targetStudentId, points, 'Cyber Logic Arcade');
-
-        // Trigger STEM Pioneer badge unlock evaluation
-        await triggerStudentBadgeEvent(firestore, targetStudentId, { type: 'STEM_CHALLENGE_COMPLETED' });
-
-        toast({
-          title: `+${points} XP saved!`,
-          description: 'Your arcade progress has been saved to your profile.',
-        });
-        confetti({ particleCount: 120, spread: 60, colors: ['#10b981', '#3b82f6', '#ec4899'] });
-    } catch (e) {
-        savingSolveIdsRef.current.delete(gameId);
-        console.error("Failed to save progress:", e);
-        toast({
-          variant: 'destructive',
-          title: 'Could not save XP',
-          description: 'Please check your connection and try again.',
-        });
-    }
+    toast({
+      title: `Practice Challenge Solved! (+${points} session points)`,
+      description: 'Formative practice score updated locally. Official XP is awarded only through verified class activities.',
+    });
+    confetti({ particleCount: 90, spread: 55, colors: ['#10b981', '#3b82f6', '#ec4899'] });
   };
 
   // --- TRIVIA CORE ACTIONS ---

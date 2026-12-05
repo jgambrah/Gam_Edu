@@ -609,7 +609,7 @@ class Runtime {
       // CONSTANT
       if (upper.startsWith('CONSTANT ')) {
         const rest = line.slice(9).trim();
-        const m = rest.match(/^([A-Za-z_]\w*)\s*(?:=|←|<-)\s*(.+)$/);
+        const m = rest.match(/^([A-Za-z_]\w*)\s*(?:=|\u2190|<-)\s*(.+)$/);
         if (!m) throw new Error(`Invalid CONSTANT syntax: "${line}".`);
         const key = m[1].toLowerCase();
         env.vars.set(key, this.evalExpr(m[2], env));
@@ -836,7 +836,7 @@ class Runtime {
 
       // FOR var ← start TO end [STEP step] ... NEXT var
       if (upper.startsWith('FOR ')) {
-        const m = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:←|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
+        const m = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:\u2190|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
         if (!m) throw new Error(`Invalid FOR loop header: "${line}".`);
         const loopVar = m[1];
         const startVal = Number(this.evalExpr(m[2], env));
@@ -921,7 +921,7 @@ class Runtime {
       }
 
       // Assignment: Var ← expr  OR  Arr[i] ← expr  OR  Grid[r, c] ← expr
-      const assignM = line.match(/^([A-Za-z_]\w*)(?:\s*\[(.+?)\])?\s*(?:←|<-)\s*(.+)$/);
+      const assignM = line.match(/^([A-Za-z_]\w*)(?:\s*\[(.+?)\])?\s*(?:\u2190|<-)\s*(.+)$/);
       if (assignM) {
         const name = assignM[1];
         const idxExpr = assignM[2];
@@ -948,7 +948,7 @@ class Runtime {
         continue;
       }
 
-      throw new Error(`Unrecognised pseudocode statement: "${line}". Use ← (or <-) for assignment.`);
+      throw new Error(`Unrecognised pseudocode statement: "${line}". Use \u2190 (or <-) for assignment.`);
     }
     return {};
   }

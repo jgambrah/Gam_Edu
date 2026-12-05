@@ -632,9 +632,16 @@ if (self.origin !== 'null') {
   throw new Error('sandbox isolation check failed');
 }
 (function () {
-  // Capture pristine channel intrinsics inside a private closure BEFORE Pyodide or learner code executes (P2A-009).
-  // Learner code (import js) can only inspect properties of self/globalThis; it cannot reach _port, _postPort, or _sessionToken.
+  // Capture pristine channel & object intrinsics inside a private closure BEFORE Pyodide or learner code executes (P2A-009, P2A-033).
+  // Learner code (import js) can only inspect properties of self/globalThis; it cannot reach _port, _portPost, or _sessionToken.
+  // Using _objCreate(null) + _defProp prevents Object.prototype.sessionToken setters from ever being invoked (P2A-033 E7).
   const _portPost = MessagePort.prototype.postMessage;
+  const _objCreate = Object.create;
+  const _objKeys = Object.keys;
+  const _defProp = Object.defineProperty;
+  const _getOwnDesc = Object.getOwnPropertyDescriptor;
+  const _arrJoin = Array.prototype.join;
+  const _arrPush = Array.prototype.push;
   let _port = null;
   let _sessionToken = null;
   let py = null;
@@ -643,8 +650,25 @@ if (self.origin !== 'null') {
 
   function sendPriv(payload) {
     if (!_port) return;
-    payload.sessionToken = _sessionToken;
-    _portPost.call(_port, payload);
+    const clean = _objCreate(null);
+    const keys = _objKeys(payload);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      _defProp(clean, k, { value: payload[k], enumerable: true, writable: true, configurable: true });
+    }
+    _defProp(clean, 'sessionToken', { value: _sessionToken, enumerable: true, writable: true, configurable: true });
+    _portPost.call(_port, clean);
+  }
+
+  function isJsRealmTainted() {
+    try {
+      if (Array.prototype.join !== _arrJoin || Array.prototype.push !== _arrPush || Object.keys !== _objKeys) return true;
+      if (_getOwnDesc(Object.prototype, 'sessionToken') !== undefined) return true;
+      if (py && py.runPython("'js' in __import__('sys').modules")) return true;
+    } catch (_) {
+      return true;
+    }
+    return false;
   }
 
   importScripts('${PYODIDE_BASE}pyodide.js');
@@ -681,8 +705,8 @@ if (self.origin !== 'null') {
     const keep = s => {
       if (outLen >= MAX_OUT) return;
       const t = String(s);
-      out.push(t); outLen += t.length + 1;
-      if (outLen >= MAX_OUT) out.push('[output truncated: too much text]');
+      _arrPush.call(out, t); outLen += t.length + 1;
+      if (outLen >= MAX_OUT) _arrPush.call(out, '[output truncated: too much text]');
     };
     py.setStdout({ batched: keep });
     py.setStderr({ batched: keep });
@@ -739,9 +763,11 @@ if (self.origin !== 'null') {
       if (usesPlot) {
         image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
       }
-      sendPriv({ type: 'result', id, runToken, ok: true, output: out.join('\\n'), passed, image, inventedInputCount });
+      const recycleWorker = isJsRealmTainted();
+      sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, '\\n'), passed, image, inventedInputCount, recycleWorker });
     } catch (err) {
-      sendPriv({ type: 'result', id, runToken, ok: false, output: out.join('\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount });
+      const recycleWorker = isJsRealmTainted();
+      sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, '\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker });
     } finally {
       try { if (ns) ns.destroy(); } catch (_) {}
     }
@@ -997,6 +1023,10 @@ function startSandbox() {
         const cur = activeRun;
         activeRun = null;
         if (cur.timer) clearTimeout(cur.timer);
+        if (m.recycleWorker === true) {
+          // Recycle sandbox immediately when learner touched JS realm / globals so the next run is 100% clean (P2A-033).
+          destroySandbox();
+        }
         cur.resolve(cleanResult(m));
         void drainQueue();
       }

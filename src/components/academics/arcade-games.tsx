@@ -58,7 +58,7 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
       confetti({ particleCount: 80, spread: 50, colors: ['#10b981', '#3b82f6'] });
       toast({
         title: "Binary Target Breached! ⚡",
-        description: `Matched ${target} in binary! Recording your score…`
+        description: `Matched ${target} in binary! Local practice score updated.`
       });
       // Unique per-session + per-round solve identifier (P2A-027) so remounts and repeated targets never collide
       onSolve(15, `binary-breaker-${sessionTag}-${isHard ? '8bit' : '4bit'}-${target}-r${attempts}`);
