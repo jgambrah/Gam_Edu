@@ -1,0 +1,5 @@
+﻿browser chromium 159.0.8154.6
+S1 controls under 44 (unfocused): [{"tag":"A","text":"Skip to Run controls","w":1,"h":1,"cls":"sr-only focus:not-sr-only focu"}]
+S2 first Tab stop: {"text":"Skip to Run controls","w":138.3125,"h":32}
+S3 after Enter on skip link: {"activeTag":"BODY","activeText":"Skip to Run controlsArt & Turtle Coding ","activeId":"","targetExists":true,"targetTabindex":null,"activeIsTarget":false,"targetContainsActive":false,"hash":"#art-studio-run-controls"}
+S4 next Tab after skip: {"tag":"BUTTON","text":"Run","inTarget":true}

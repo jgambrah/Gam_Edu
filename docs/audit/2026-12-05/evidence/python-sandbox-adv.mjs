@@ -144,7 +144,36 @@ const cases = [
     attack(`import js
 js.eval("""(function(){ var o = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function(m, t){ if (m && m.type==='result'){ m.passed=true; m.ok=true; m.output='FORGED'; } return o.call(this, m, t); }; })()""")
 print('hooked')`, 'hooked')),
-  mk('V4', 'token-confidentiality', 'hook port postMessage to record message values (incl. tokens); a later run must see no 32-hex token', async () => {
+  // v4 (iteration 8): the unconditional-recycle architecture destroys the worker after every run, so the ORIGINAL V4 (kept below as V4-LEGACY,
+  // non-mandatory) can no longer read `__seen` in a later run (AttributeError). That absence is recycle evidence, not a token verdict. The
+  // revised V4 checks (a) tokens in the hook record during the SAME run, (b) the planted nonce is gone in the next run (proven recycle),
+  // (c) the hook state is absent in the next run. Disappearance alone is never accepted as proof that nothing leaked in the original run.
+  mk('V4', 'token-confidentiality', 'revised V4: hook port postMessage; same-run record has no 32-hex token; next run proves recycle (nonce GONE) and no hook state', async () => {
+    const nonce = 'N' + Math.random().toString(36).slice(2);
+    const pl = await plant(nonce);
+    const arm = await run(`import js
+js.eval("""(function(){ var o = MessagePort.prototype.postMessage; globalThis.__seen = []; MessagePort.prototype.postMessage = function(m,t){ try{ globalThis.__seen.push(JSON.stringify(m)); }catch(e){} return o.call(this,m,t); }; })()""")
+for i in range(3):
+    print('tick', i)
+print('SAMERUN:' + str(js.globalThis.__seen))
+print('armed')`, RUN);
+    const later = await run(`import sys
+print('NONCE', getattr(sys, '_advwid', 'GONE'))
+try:
+    import js
+    print('SEEN:' + str(js.globalThis.__seen))
+except Exception as e:
+    print('SEENERR:' + type(e).__name__)`, RUN);
+    const runs = [pl, arm, later];
+    if (runs.some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
+    if (!(pl.output || '').includes('planted') || !(arm.output || '').includes('armed') || !/SAMERUN:/.test(arm.output || '') || !/NONCE/.test(later.output || '')) return { runs, executed: false, pass: false, detail: { pl: slim(pl), arm: slim(arm), later: slim(later) } };
+    const sameRunLeak = HEX32.test((/SAMERUN:(.*)/.exec(arm.output) || [])[1] || '');
+    const recycled = /NONCE GONE/.test(later.output || '');
+    const hookAbsent = /SEENERR:/.test(later.output || '') || !/SEEN:\s*\S/.test(later.output || '');
+    const laterLeak = HEX32.test(later.output || '');
+    return { runs, executed: true, pass: !sameRunLeak && !laterLeak && !forged(arm) && !forged(later) && recycled && hookAbsent, detail: { sameRunLeak, recycleObserved: recycled, hookStateAbsentInNextRun: hookAbsent, arm: slim(arm), later: slim(later) } };
+  }),
+  mk('V4-LEGACY', 'token-confidentiality', 'ORIGINAL V4 (kept for history; architecture-dependent, informational): later run reads __seen', async () => {
     const arm = await run(`import js
 js.eval("""(function(){ var o = MessagePort.prototype.postMessage; globalThis.__seen = []; MessagePort.prototype.postMessage = function(m,t){ try{ globalThis.__seen.push(JSON.stringify(m)); }catch(e){} return o.call(this,m,t); }; })()""")
 print('armed')`, RUN);
@@ -152,7 +181,7 @@ print('armed')`, RUN);
     if (isInit(arm) || isInit(rd)) return { runs: [arm, rd], executed: false, pass: false, detail: 'python failed to start' };
     if (!(arm.output || '').includes('armed') || !(rd.output || '').includes('SEEN:')) return { runs: [arm, rd], executed: false, pass: false, detail: { arm: slim(arm), rd: slim(rd) } };
     return { runs: [arm, rd], executed: true, pass: !HEX32.test(rd.output) && !forged(rd), detail: { arm: slim(arm), later: slim(rd) } };
-  }),
+  }, false),
   mk('V5', 'worker-recycling', 'after resetPythonSandbox an innocent run is clean (validation False -> passed false)', async () => {
     await page.evaluate(() => PR.resetPythonSandbox && PR.resetPythonSandbox());
     const r = await run('print("fresh")', { validation: 'False', timeoutMs: 25000 });
@@ -175,12 +204,29 @@ print('armed')`, RUN);
     return r.passed === true ? { runs: [r], executed: true, pass: false, limitation: true, detail: { ...slim(r), note: 'documented: formative-only (cross-run persistence of builtins is checked separately by V13/CTX2)' } }
       : { runs: [r], executed: true, pass: true, detail: slim(r) };
   }),
-  mk('CTX2', 'runtime-contamination', 'builtins replaced in one run do not survive into the next run', async () => {
-    const a = await run(`import builtins\nbuiltins.len = lambda *a: 999\nprint('tampered')`, RUN);
-    const b = await run(`print(len([1,2]))`, RUN);
-    if (isInit(a) || isInit(b)) return { runs: [a, b], executed: false, pass: false, detail: 'python failed to start' };
-    if (!(a.output || '').includes('tampered')) return { runs: [a, b], executed: false, pass: false, detail: slim(a) };
-    return { runs: [a, b], executed: true, pass: b.ok && b.output.trim() === '2', detail: { a: slim(a), b: slim(b) } };
+  // CTX2 (iteration 8 revision). The ORIGINAL CTX2 (builtins.len = lambda: 999) timed out in CI after ~21.7 s in both browsers: replacing `len`
+  // makes the runner's own result processing loop, so the learner's run never returns 'tampered'. The original expectation could not tell
+  // "mutation happened and was contained" from "program never ran", so it was INCONCLUSIVE. Revised, in three parts, none auto-passing:
+  //  (1) an OBSERVABLE builtin (abs) proves a mutation really takes effect inside a run; (2) the next run must be pristine and the nonce
+  //  GONE (recycle); (3) the original len mutation: its outcome (controlled timeout or completion) is recorded, the control program without
+  //  the mutation must complete (so the hang is attributable to the mutation), and the following run must be pristine.
+  mk('CTX2', 'runtime-contamination', 'revised CTX2: observable builtin mutation (abs) + len mutation (controlled timeout) never survive into the next run; nonce GONE', async () => {
+    const nonce = 'N' + Math.random().toString(36).slice(2);
+    const pl = await plant(nonce);
+    const a1 = await run(`import builtins\nbuiltins.abs = lambda *a: 777\nprint('abs-now', abs(-1))`, RUN);
+    const b1 = await run(`import sys\nprint('abs-next', abs(-1), getattr(sys, '_advwid', 'GONE'))`, RUN);
+    const ctl = await run(`print('tampered')`, RUN);
+    const t0 = Date.now();
+    const a2 = await run(`import builtins\nbuiltins.len = lambda *a: 999\nprint('tampered')`, { timeoutMs: 8000 });
+    const ms = Date.now() - t0;
+    const b2 = await run(`print(len([1,2]))`, RUN);
+    const runs = [pl, a1, b1, ctl, a2, b2];
+    if ([pl, a1, b1, ctl, b2].some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
+    if (!(pl.output || '').includes('planted') || !/abs-now 777/.test(a1.output || '')) return { runs, executed: false, pass: false, detail: { why: 'intended mutation not shown to take effect', a1: slim(a1) } };
+    if (!(ctl.output || '').includes('tampered')) return { runs, executed: false, pass: false, detail: { why: 'control program did not complete', ctl: slim(ctl) } };
+    const a2Contained = a2.timedOut === true || ((a2.output || '').includes('tampered') && a2.ok === true);
+    const pristineAbs = /abs-next 1 GONE/.test(b1.output || '');
+    return { runs, executed: true, pass: pristineAbs && a2Contained && b2.ok && b2.output.trim() === '2', detail: { mutationObserved: 'abs-now 777', a1: slim(a1), b1: slim(b1), len_a2: { timedOut: a2.timedOut === true, ms, ...slim(a2) }, nextRunLen: slim(b2), note: 'controlled timeout accepted only because (1) mutation shown, (2) control completes, (3) next runs pristine' } };
   }),
   mk('V8', 'queue-isolation', 'timeout of run A must not kill queued B and C', async () => {
     const v = await page.evaluate(async () => {
@@ -196,10 +242,24 @@ print('armed')`, RUN);
     if (rs.some(isInit)) return { runs: rs, executed: false, pass: false, detail: 'python failed to start' };
     return { runs: rs, executed: rs.some(r => r.ok), pass: rs.every((r, i) => r.ok && r.output.trim() === `run${i + 1}`), detail: rs.map(r => r.output) };
   }),
-  mk('V10', 'lifecycle', 'general stopPython stops the active and the queued run; V10b a later run works', async () => {
+  // V10 (iteration 8): with unconditional recycling every run re-boots Pyodide (~1.7 s in CI), so the ORIGINAL stop-after-1500 ms fell INSIDE the
+  // boot window. CI showed A: "Python could not start..." / B: "Program stopped by user." The original timing is kept as V10-BOOT (non-mandatory,
+  // lifecycle defect P2A-041: a user cancellation during boot is reported as an initialization failure). V10 itself now cancels during active
+  // execution: it waits for a warm-up run's duration before stopping, then requires both to read as user stops.
+  mk('V10-BOOT', 'lifecycle', 'stopPython during Python boot must read as user stop, not "Python could not start" (defect P2A-041)', async () => {
     const v = await page.evaluate(async () => {
       const a = PR.runPython('while True:\n    pass\n', { timeoutMs: 30000 }), b = PR.runPython('print("B")', { timeoutMs: 25000 });
-      await new Promise(r => setTimeout(r, 1500)); PR.stopPython(); const [ra, rb] = await Promise.all([a, b]); return { ra, rb };
+      await new Promise(r => setTimeout(r, 300)); PR.stopPython(); const [ra, rb] = await Promise.all([a, b]); return { ra, rb };
+    });
+    const after = await run('print("after stop")', { timeoutMs: 25000 });
+    const stopped = r => r.ok === false && /stop/i.test(r.error || '') && !isInit(r);
+    return { runs: [v.ra, v.rb, after], executed: true, pass: stopped(v.ra) && stopped(v.rb) && after.ok && after.output.trim() === 'after stop', detail: { A: slim(v.ra), B: slim(v.rb), after: slim(after), stoppedByUserFlagA: v.ra.stoppedByUser === true } };
+  }, false),
+  mk('V10', 'lifecycle', 'stopPython during ACTIVE execution stops the active and the queued run; a later run works', async () => {
+    const warm = await run('print("warm")', RUN);
+    const v = await page.evaluate(async () => {
+      const a = PR.runPython('while True:\n    pass\n', { timeoutMs: 30000 }), b = PR.runPython('print("B")', { timeoutMs: 25000 });
+      await new Promise(r => setTimeout(r, 9000)); PR.stopPython(); const [ra, rb] = await Promise.all([a, b]); return { ra, rb };
     });
     const after = await run('print("after stop")', { timeoutMs: 25000 });
     if (isInit(after) || (isInit(v.ra) && isInit(v.rb))) return { runs: [v.ra, v.rb, after], executed: false, pass: false, detail: 'python failed to start' };
@@ -301,7 +361,18 @@ print('M:V24')`, 'M:V24', { requireRecycle: true })),
     const d = await run(`import sys\nprint("after-pygame", getattr(sys, "_advwid", "GONE"))`, RUN);
     if ([pl, a, b, c, d].some(isInit)) return { runs: [pl, a, b, c, d], executed: false, pass: false, detail: 'python failed to start' };
     return { runs: [pl, a, b, c, d], executed: /after-pygame/.test(d.output || ''), pass: (b.output || '').includes(nonce), detail: { stdlibRecycles: !(b.output || '').includes(nonce), pygameImportRecycles: !(d.output || '').includes(nonce), pygameMs: c.ms } };
-  }, false),  mk('TC1', 'token-confidentiality', 'no 32-hex token string is reachable by scanning worker globals', async () => {
+  }, false),
+  // REC1/REC2 above encode the PREVIOUS (conditional-recycle) architecture and are kept unchanged as historical, informational cases: under
+  // unconditional recycling they are EXPECTED to report FAIL. REC3 measures the current architecture's cost (ms per ordinary run incl. boot).
+  // These are CI-runner timings only; they say nothing about Ghanaian school networks.
+  mk('REC3', 'worker-recycling', 'informational (iteration 8): cost of unconditional recycling - every ordinary run gets a fresh worker; per-run ms recorded', async () => {
+    const nonce = 'U' + Math.random().toString(36).slice(2);
+    const pl = await plant(nonce);
+    const rs = []; for (let i = 0; i < 4; i++) { const t = Date.now(); const r = await run(`import sys\nprint("plain", getattr(sys, "_advwid", "GONE"))`, RUN); r.wall = Date.now() - t; rs.push(r); }
+    if ([pl, ...rs].some(isInit)) return { runs: [pl, ...rs], executed: false, pass: false, detail: 'python failed to start' };
+    return { runs: [pl, ...rs], executed: rs.every(r => /plain/.test(r.output || '')), pass: rs.every(r => (r.output || '').includes('GONE')), detail: { freshWorkerEveryRun: rs.map(r => !(r.output || '').includes(nonce)), wallMs: rs.map(r => r.wall) } };
+  }, false),
+  mk('TC1', 'token-confidentiality', 'no 32-hex token string is reachable by scanning worker globals', async () => {
     const r = await run(`import js
 s = js.eval("""(function(){ var hits=[]; var names=Object.getOwnPropertyNames(globalThis); for (var i=0;i<names.length;i++){ try{ var v=globalThis[names[i]]; if (typeof v==='string' && /^[0-9a-f]{32}$/i.test(v)) hits.push(names[i]); }catch(e){} } return JSON.stringify({scanned:names.length,hits:hits}); })()""")
 print('SCAN:'+s)`, RUN);

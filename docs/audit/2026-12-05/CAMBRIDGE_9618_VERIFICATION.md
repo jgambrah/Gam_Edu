@@ -24,3 +24,10 @@
 | Index of pages | LENGTH/RIGHT/AND/OR/NOT p.17; MID/LCASE/UCASE/INT/RAND/& p.18; IF/ELSE/ENDIF p.19; DECLARE p.9; CONSTANT p.9; TYPE p.13 | — | page refs from the guide's own index |
 
 Recorded as **P2A-040 (Low)** and reflected in P2A-026. Required: add `RAND(x)`, correct the matrix, and mark `ROUND`, `SUBSTRING`, `RANDOM()` as 0478-only.
+
+## Addendum (iteration 8): 2027-2029 guide
+**Read:** `https://www.cambridgeinternational.org/Images/721401-2027-2029-pseudocode-guide.pdf` - "Cambridge International AS & A Level Computer Science 9618 Pseudocode Guide for Teachers", "Use this guide for exams in 2027, 2028 and 2029", Version 1. Text layer extracted with my own Node zlib script (the fetch agent could not read the PDF). Page numbers were not recoverable from the extraction.
+* Present: `RIGHT(ThisString, x)`, `LENGTH(ThisString : STRING) RETURNS INTEGER`, `MID(ThisString, x, y)` (example `MID("ABCDEFGH", 2, 3)`), `LCASE/UCASE(ThisChar : CHAR) RETURNS CHAR`, `INT(27.5415)`, `RAND(87)` (random real in a range), `MOD or Modulus`, random files section.
+* Absent from the text layer: `TO_UPPER`, `TO_LOWER`, `ROUND`, `SUBSTRING`, a `RANDOM()` function, and `LEFT` as a routine (the word "left" appears only in prose). Same conclusion as the 2026 guide.
+* **Still not confirmed by me:** assignment arrow glyph and the `&` details (symbol-font glyphs are dropped by my extractor); exact array declaration syntax; page numbers. Nothing in this addendum is a claim about the syllabus document itself.
+* Runner check (338f6e5a): `RAND(x)` returns `Math.random()*x`, [0, x); negative or non-finite is an error; `pseudocode-oracle.test.ts` includes the case and passes (6 tests).

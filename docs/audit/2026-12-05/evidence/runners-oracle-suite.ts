@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Independent checks for (1) Cambridge pseudocode runner, (2) Game Zone generateBooleanPuzzle.
  * Run: npx tsx docs/audit/2026-12-05/evidence/runners-oracle-suite.ts
  */
@@ -23,7 +23,7 @@ const cases: { name: string; src: string; stdin?: string; out: string }[] = [
   { name: 'LEFT(S,3) (Cambridge library routine)', src: 'OUTPUT LEFT("Computer", 3)', out: 'Com' },
   { name: 'RIGHT(S,3) (Cambridge library routine)', src: 'OUTPUT RIGHT("Computer", 3)', out: 'ter' },
   { name: 'MID(S,2,3) (Cambridge library routine)', src: 'OUTPUT MID("Computer", 2, 3)', out: 'omp' },
-  { name: 'partial output kept before a runtime error', src: 'OUTPUT "before"\nOUTPUT 1 / 0', out: 'before' },
+  { name: 'partial output kept before a runtime error', src: 'OUTPUT "before"\nOUTPUT 1 / 0', out: 'before', expectError: true },
   { name: 'concat &', src: 'OUTPUT "ab" & "cd"', out: 'abcd' },
   { name: 'array 1-based', src: 'DECLARE A : ARRAY[1:3] OF INTEGER\nA[1] <- 5\nA[2] <- 6\nA[3] <- A[1] + A[2]\nOUTPUT A[3]', out: '11' },
   { name: 'function', src: 'FUNCTION Sq(N : INTEGER) RETURNS INTEGER\n RETURN N * N\nENDFUNCTION\nOUTPUT Sq(7)', out: '49' },
@@ -37,7 +37,7 @@ const cases: { name: string; src: string; stdin?: string; out: string }[] = [
 for (const c of cases) {
   const r: any = runPseudocode(c.src, c.stdin ?? '');
   const got = (Array.isArray(r.output) ? r.output.join('\n') : String(r.output ?? '')).replace(/\r/g, '').trimEnd();
-  rec('PS1', `pseudocode ${c.name}`, r.ok !== false && got === c.out, `expected=${JSON.stringify(c.out)} got=${JSON.stringify(got)} err=${r.error ?? ''}`);
+  rec('PS1', `pseudocode ${c.name}`, ((c as any).expectError ? r.ok === false : r.ok !== false) && got === c.out, `expected=${JSON.stringify(c.out)} got=${JSON.stringify(got)} err=${r.error ?? ''}`);
 }
 
 // ---- adversarial resource behaviour ----
