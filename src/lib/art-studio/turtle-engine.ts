@@ -1,28 +1,36 @@
 /**
- * Deterministic, Bounded Turtle Graphics & Art Studio AST Interpreter (Step 5H Foundation).
+ * Deterministic, Bounded Turtle Graphics & Art Studio AST Interpreter (Step 5H-R1).
  *
- * Security & Architecture:
+ * Security & Mathematical Guarantees:
  * - Pure TypeScript JSON AST interpreter: ZERO eval(), ZERO new Function(), ZERO DOM/network access.
- * - Strict schema validation with explicit numeric bounds, colour allowlist, and nesting/step caps.
- * - Emits structured per-step execution trace snapshots for Play / Step / Stop / Reset and future tracing.
- * - Generates semantically accurate read-only Python (turtle) and Cambridge 0478 Pseudocode previews.
- * - Includes deterministic educational grading with zero paid AI and zero Firestore writes.
+ * - Strict schema validation with explicit numeric bounds, hex colour allowlist, and nesting/node caps.
+ * - Explicit loop-iteration budget (`maxLoopIterations`) charged on EVERY repeat iteration including empty
+ *   bodies (P2A-001) + executed-step cap (`maxExecutedSteps`) + segment cap (`maxSegments`).
+ * - Exact logical floating-point geometry (P2A-003): NO silent coordinate clamping; viewport clipping is
+ *   purely visual at render time, while extreme coordinates (> maxLogicalCoord) terminate with ok=false.
+ * - Connected closed-shape & total-turning grading (P2A-002 / P2A-013): rejects out-and-back lines,
+ *   pen-up gaps, and wrong-winding polygons (e.g. 360° pentagon fails 720° pentagram).
+ * - Semantically matching Python/Pseudocode preambles (P2A-016) & single command-type source (P2A-024).
  */
 
-import type {
-  DrawingCommandInterface,
-  DrawingPoint,
-  DrawingSegment,
-  ExecutionTraceEvent,
+import {
+  DRAWING_COMMAND_TYPES,
+  type DrawingCommandInterface,
+  type DrawingCommandType,
+  type DrawingPoint,
+  type DrawingSegment,
+  type ExecutionTraceEvent,
 } from '@/lib/coding-platform/execution-contract';
 
 export const ART_STUDIO_LIMITS = {
   canvasWidth: 600,
   canvasHeight: 420,
-  minCoordX: -300,
-  maxCoordX: 300,
-  minCoordY: -210,
-  maxCoordY: 210,
+  viewportMinX: -300,
+  viewportMaxX: 300,
+  viewportMinY: -210,
+  viewportMaxY: 210,
+  /** Hard computational coordinate ceiling; exceeding it terminates cleanly with ok=false (no silent clamp). */
+  maxLogicalCoord: 10_000,
   maxMoveSteps: 400,
   maxTurnDegrees: 720,
   minPenWidth: 1,
@@ -30,8 +38,10 @@ export const ART_STUDIO_LIMITS = {
   maxCommands: 120,
   maxRepeatCount: 360,
   maxRepeatNesting: 4,
-  maxExecutedSteps: 2000,
-  maxSegments: 2000,
+  maxLoopIterations: 20_000,
+  maxExecutedSteps: 2_000,
+  maxSegments: 2_000,
+  maxTraceEvents: 2_000,
 } as const;
 
 export const ART_PALETTE = [
@@ -87,6 +97,13 @@ export interface ArtExecutionResult {
   distinctColors: string[];
   usedRepeat: boolean;
   executedSteps: number;
+  loopIterations: number;
+  /** Net signed turning while drawing (degrees). Positive = net left, negative = net right. */
+  netTurnDegrees: number;
+  /** Total absolute turning magnitude while drawing (degrees). */
+  totalTurnDegrees: number;
+  /** Count of drawn segments that extend beyond the visible +-300 / +-210 viewport (rendered clipped, never distorted). */
+  offViewportSegments: number;
 }
 
 export interface ArtValidationResult {
@@ -102,6 +119,9 @@ export interface ArtChallengeGoal {
   minDistinctColors?: number;
   requireClosedShape?: boolean;
   closedTolerancePx?: number;
+  /** Expected absolute net turning in degrees (e.g. 360 for simple polygon, 720 for 5-pointed star {5/2}). */
+  expectedNetTurnDegrees?: number;
+  turnToleranceDegrees?: number;
   minBoundingWidth?: number;
   minBoundingHeight?: number;
   targetPoints?: Array<{ x: number; y: number; tolerance?: number }>;
@@ -112,27 +132,10 @@ export interface ArtGradeResult {
   checks: Array<{ label: string; passed: boolean; detail: string }>;
 }
 
-const VALID_TYPES = new Set<ArtCommandNode['type']>([
-  'forward',
-  'backward',
-  'turnRight',
-  'turnLeft',
-  'penUp',
-  'penDown',
-  'setColor',
-  'setWidth',
-  'goto',
-  'setHeading',
-  'clear',
-  'repeat',
-]);
+const VALID_TYPES = new Set<DrawingCommandType>(DRAWING_COMMAND_TYPES);
 
 function isFiniteNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
 }
 
 function round2(v: number): number {
@@ -142,7 +145,8 @@ function round2(v: number): number {
 
 function normalizeHeading(deg: number): number {
   const m = ((deg % 360) + 360) % 360;
-  return round2(m === 360 ? 0 : m);
+  const r = round2(m === 360 ? 0 : m);
+  return r === 360 ? 0 : r;
 }
 
 export function createInitialTurtleState(): TurtleState {
@@ -184,7 +188,7 @@ export function validateArtProgram(program: unknown): ArtValidationResult {
       if (typeof node.id !== 'string' || !node.id.trim()) {
         errors.push(`Command #${totalNodes} is missing a valid string id.`);
       }
-      if (typeof node.type !== 'string' || !VALID_TYPES.has(node.type as ArtCommandNode['type'])) {
+      if (typeof node.type !== 'string' || !VALID_TYPES.has(node.type as DrawingCommandType)) {
         errors.push(`Command #${totalNodes} has unsupported type "${String(node.type)}".`);
         continue;
       }
@@ -217,12 +221,10 @@ export function validateArtProgram(program: unknown): ArtValidationResult {
           if (
             !isFiniteNum(node.x) ||
             !isFiniteNum(node.y) ||
-            node.x < ART_STUDIO_LIMITS.minCoordX ||
-            node.x > ART_STUDIO_LIMITS.maxCoordX ||
-            node.y < ART_STUDIO_LIMITS.minCoordY ||
-            node.y > ART_STUDIO_LIMITS.maxCoordY
+            Math.abs(node.x) > ART_STUDIO_LIMITS.maxLogicalCoord ||
+            Math.abs(node.y) > ART_STUDIO_LIMITS.maxLogicalCoord
           ) {
-            errors.push(`goto(x, y) must stay within x:[${ART_STUDIO_LIMITS.minCoordX},${ART_STUDIO_LIMITS.maxCoordX}], y:[${ART_STUDIO_LIMITS.minCoordY},${ART_STUDIO_LIMITS.maxCoordY}].`);
+            errors.push(`goto(x, y) must stay within ±${ART_STUDIO_LIMITS.maxLogicalCoord}.`);
           }
           break;
         case 'repeat':
@@ -251,8 +253,18 @@ export function validateArtProgram(program: unknown): ArtValidationResult {
   return { ok: errors.length === 0, errors, totalNodes };
 }
 
+function isOutsideViewport(pt: DrawingPoint): boolean {
+  return (
+    pt.x < ART_STUDIO_LIMITS.viewportMinX ||
+    pt.x > ART_STUDIO_LIMITS.viewportMaxX ||
+    pt.y < ART_STUDIO_LIMITS.viewportMinY ||
+    pt.y > ART_STUDIO_LIMITS.viewportMaxY
+  );
+}
+
 /**
  * Deterministically executes a validated Art Studio AST program within strict resource caps.
+ * Uses exact IEEE-754 floating-point logical coordinates internally (no silent clamping!).
  */
 export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult {
   const validation = validateArtProgram(program);
@@ -268,55 +280,98 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
       distinctColors: [],
       usedRepeat: false,
       executedSteps: 0,
+      loopIterations: 0,
+      netTurnDegrees: 0,
+      totalTurnDegrees: 0,
+      offViewportSegments: 0,
     };
   }
 
-  const state: TurtleState = { ...initialState };
+  // Keep high-precision logical coordinates during execution; round only for display/snapshots.
+  let logicalX = 0;
+  let logicalY = 0;
+  let logicalHeading = 0;
+  let penDown = true;
+  let color = '#4F46E5';
+  let width = 3;
+
   const segments: DrawingSegment[] = [];
   const trace: ArtTraceStep[] = [];
   const visitedPoints: DrawingPoint[] = [{ x: 0, y: 0 }];
   const colorSet = new Set<string>();
   let usedRepeat = false;
   let executedSteps = 0;
+  let loopIterations = 0;
+  let netTurnDegrees = 0;
+  let totalTurnDegrees = 0;
+  let offViewportSegments = 0;
   let limitHit = false;
   let limitMessage: string | undefined;
 
+  function snapshotState(): TurtleState {
+    return {
+      x: round2(logicalX),
+      y: round2(logicalY),
+      heading: normalizeHeading(logicalHeading),
+      penDown,
+      color,
+      width,
+    };
+  }
+
   function recordTrace(commandId: string, label: string, detail?: string) {
+    if (trace.length >= ART_STUDIO_LIMITS.maxTraceEvents) return;
     trace.push({
       stepIndex: executedSteps,
       commandId,
       label,
       detail,
-      stateAfter: { ...state },
+      stateAfter: snapshotState(),
       segmentCountAfter: segments.length,
     });
   }
 
   function moveBy(commandId: string, distance: number, label: string) {
-    const rad = (state.heading * Math.PI) / 180;
-    const from = { x: state.x, y: state.y };
-    const nextX = round2(clamp(state.x + Math.cos(rad) * distance, ART_STUDIO_LIMITS.minCoordX, ART_STUDIO_LIMITS.maxCoordX));
-    const nextY = round2(clamp(state.y + Math.sin(rad) * distance, ART_STUDIO_LIMITS.minCoordY, ART_STUDIO_LIMITS.maxCoordY));
-    state.x = nextX;
-    state.y = nextY;
-    visitedPoints.push({ x: nextX, y: nextY });
+    const rad = (logicalHeading * Math.PI) / 180;
+    const fromDisplay = { x: round2(logicalX), y: round2(logicalY) };
+    const nextX = logicalX + Math.cos(rad) * distance;
+    const nextY = logicalY + Math.sin(rad) * distance;
 
-    if (state.penDown && (from.x !== nextX || from.y !== nextY)) {
+    if (
+      !Number.isFinite(nextX) ||
+      !Number.isFinite(nextY) ||
+      Math.abs(nextX) > ART_STUDIO_LIMITS.maxLogicalCoord ||
+      Math.abs(nextY) > ART_STUDIO_LIMITS.maxLogicalCoord
+    ) {
+      limitHit = true;
+      limitMessage = `Turtle moved beyond the maximum logical boundary (±${ART_STUDIO_LIMITS.maxLogicalCoord}).`;
+      return;
+    }
+
+    logicalX = nextX;
+    logicalY = nextY;
+    const toDisplay = { x: round2(logicalX), y: round2(logicalY) };
+    visitedPoints.push(toDisplay);
+
+    if (penDown && (fromDisplay.x !== toDisplay.x || fromDisplay.y !== toDisplay.y)) {
       if (segments.length >= ART_STUDIO_LIMITS.maxSegments) {
         limitHit = true;
         limitMessage = `Reached the safe limit of ${ART_STUDIO_LIMITS.maxSegments} drawn lines.`;
         return;
       }
+      if (isOutsideViewport(fromDisplay) || isOutsideViewport(toDisplay)) {
+        offViewportSegments++;
+      }
       segments.push({
-        from,
-        to: { x: nextX, y: nextY },
-        color: state.color,
-        width: state.width,
+        from: fromDisplay,
+        to: toDisplay,
+        color,
+        width,
         stepIndex: executedSteps,
       });
-      colorSet.add(state.color.toUpperCase());
+      colorSet.add(color.toUpperCase());
     }
-    recordTrace(commandId, label, `Position (${state.x}, ${state.y})`);
+    recordTrace(commandId, label, `Position (${toDisplay.x}, ${toDisplay.y})`);
   }
 
   function runList(nodes: ArtCommandNode[]) {
@@ -326,8 +381,14 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
       if (node.type === 'repeat') {
         usedRepeat = true;
         for (let iter = 0; iter < node.times; iter++) {
-          if (limitHit) return;
+          loopIterations++;
+          if (loopIterations > ART_STUDIO_LIMITS.maxLoopIterations) {
+            limitHit = true;
+            limitMessage = `Stopped after ${ART_STUDIO_LIMITS.maxLoopIterations} loop iterations to keep the browser responsive.`;
+            return;
+          }
           runList(node.body);
+          if (limitHit) return;
         }
         continue;
       }
@@ -347,59 +408,74 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
           moveBy(node.id, -node.steps, `Backward ${node.steps}`);
           break;
         case 'turnRight':
-          state.heading = normalizeHeading(state.heading - node.degrees);
-          recordTrace(node.id, `Turn Right ${node.degrees}°`, `Heading ${state.heading}°`);
+          logicalHeading -= node.degrees;
+          if (penDown) {
+            netTurnDegrees -= node.degrees;
+            totalTurnDegrees += Math.abs(node.degrees);
+          }
+          recordTrace(node.id, `Turn Right ${node.degrees}°`, `Heading ${normalizeHeading(logicalHeading)}°`);
           break;
         case 'turnLeft':
-          state.heading = normalizeHeading(state.heading + node.degrees);
-          recordTrace(node.id, `Turn Left ${node.degrees}°`, `Heading ${state.heading}°`);
+          logicalHeading += node.degrees;
+          if (penDown) {
+            netTurnDegrees += node.degrees;
+            totalTurnDegrees += Math.abs(node.degrees);
+          }
+          recordTrace(node.id, `Turn Left ${node.degrees}°`, `Heading ${normalizeHeading(logicalHeading)}°`);
           break;
         case 'setHeading':
-          state.heading = normalizeHeading(node.degrees);
-          recordTrace(node.id, `Face ${node.degrees}°`, `Heading ${state.heading}°`);
+          logicalHeading = node.degrees;
+          recordTrace(node.id, `Face ${node.degrees}°`, `Heading ${normalizeHeading(logicalHeading)}°`);
           break;
         case 'penUp':
-          state.penDown = false;
+          penDown = false;
           recordTrace(node.id, 'Pen Up', 'Moving without drawing');
           break;
         case 'penDown':
-          state.penDown = true;
+          penDown = true;
           recordTrace(node.id, 'Pen Down', 'Ready to draw');
           break;
         case 'setColor':
-          state.color = node.color.toUpperCase();
-          recordTrace(node.id, `Colour ${state.color}`);
+          color = node.color.toUpperCase();
+          recordTrace(node.id, `Colour ${color}`);
           break;
         case 'setWidth':
-          state.width = node.width;
-          recordTrace(node.id, `Pen Width ${node.width}px`);
+          width = node.width;
+          recordTrace(node.id, `Pen Width ${width}px`);
           break;
         case 'goto': {
-          const from = { x: state.x, y: state.y };
-          state.x = round2(node.x);
-          state.y = round2(node.y);
-          visitedPoints.push({ x: state.x, y: state.y });
-          if (state.penDown && (from.x !== state.x || from.y !== state.y)) {
+          const fromDisplay = { x: round2(logicalX), y: round2(logicalY) };
+          logicalX = node.x;
+          logicalY = node.y;
+          const toDisplay = { x: round2(logicalX), y: round2(logicalY) };
+          visitedPoints.push(toDisplay);
+          if (penDown && (fromDisplay.x !== toDisplay.x || fromDisplay.y !== toDisplay.y)) {
             if (segments.length >= ART_STUDIO_LIMITS.maxSegments) {
               limitHit = true;
               limitMessage = `Reached the safe limit of ${ART_STUDIO_LIMITS.maxSegments} drawn lines.`;
               return;
             }
+            if (isOutsideViewport(fromDisplay) || isOutsideViewport(toDisplay)) {
+              offViewportSegments++;
+            }
             segments.push({
-              from,
-              to: { x: state.x, y: state.y },
-              color: state.color,
-              width: state.width,
+              from: fromDisplay,
+              to: toDisplay,
+              color,
+              width,
               stepIndex: executedSteps,
             });
-            colorSet.add(state.color.toUpperCase());
+            colorSet.add(color.toUpperCase());
           }
-          recordTrace(node.id, `Go to (${state.x}, ${state.y})`);
+          recordTrace(node.id, `Go to (${toDisplay.x}, ${toDisplay.y})`);
           break;
         }
         case 'clear':
           segments.length = 0;
           colorSet.clear();
+          offViewportSegments = 0;
+          netTurnDegrees = 0;
+          totalTurnDegrees = 0;
           recordTrace(node.id, 'Clear Canvas');
           break;
       }
@@ -413,23 +489,31 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
     error: limitMessage,
     limitHit,
     segments,
-    finalState: { ...state },
+    finalState: snapshotState(),
     trace,
     visitedPoints,
     distinctColors: Array.from(colorSet),
     usedRepeat,
     executedSteps,
+    loopIterations,
+    netTurnDegrees: round2(netTurnDegrees),
+    totalTurnDegrees: round2(totalTurnDegrees),
+    offViewportSegments,
   };
 }
 
 /**
  * Generates semantically accurate, read-only Python `turtle` code corresponding to the visual blocks.
+ * Includes the initial indigo colour & width 3 preamble so Python matches the studio's initial state (P2A-016).
  */
 export function emitPythonTurtleCode(program: ArtCommandNode[]): string {
+  const init = createInitialTurtleState();
   const lines: string[] = [
     '# Read-only Python correspondence (Art Studio)',
     'import turtle',
     't = turtle.Turtle()',
+    `t.pencolor("${init.color}")`,
+    `t.pensize(${init.width})`,
   ];
 
   function emit(nodes: ArtCommandNode[], indent: string) {
@@ -485,10 +569,15 @@ export function emitPythonTurtleCode(program: ArtCommandNode[]): string {
 }
 
 /**
- * Generates semantically accurate, read-only Cambridge 0478-style pseudocode from the visual blocks.
+ * Generates semantically accurate, read-only Cambridge 0478-style pseudocode using helper procedures (P2A-016).
  */
 export function emitPseudocodeTurtle(program: ArtCommandNode[]): string {
-  const lines: string[] = ['// Read-only Cambridge 0478 Pseudocode correspondence'];
+  const init = createInitialTurtleState();
+  const lines: string[] = [
+    '// Read-only Cambridge 0478 Pseudocode (using Art Studio helper procedures)',
+    `CALL SetColour("${init.color}")`,
+    `CALL SetPenWidth(${init.width})`,
+  ];
   let loopCounter = 0;
 
   function emit(nodes: ArtCommandNode[], indent: string) {
@@ -544,6 +633,53 @@ export function emitPseudocodeTurtle(program: ArtCommandNode[]): string {
 }
 
 /**
+ * Verifies whether segments form a connected closed polygon with non-zero enclosed area (P2A-013).
+ * Rejects out-and-back collinear lines (area ~ 0) and disconnected pen-up gaps.
+ */
+function checkConnectedClosedPolygon(segments: DrawingSegment[], tolPx?: number): { passed: boolean; detail: string } {
+  if (segments.length < 3) {
+    return { passed: false, detail: 'Need at least 3 connected lines to form a closed shape.' };
+  }
+
+  let perimeter = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    perimeter += Math.hypot(seg.to.x - seg.from.x, seg.to.y - seg.from.y);
+    if (i > 0) {
+      const prev = segments[i - 1];
+      const linkGap = Math.hypot(seg.from.x - prev.to.x, seg.from.y - prev.to.y);
+      if (linkGap > 1.5) {
+        return {
+          passed: false,
+          detail: `Path has a pen-up break (${round2(linkGap)} px) between line ${i} and line ${i + 1}.`,
+        };
+      }
+    }
+  }
+
+  const start = segments[0].from;
+  const end = segments[segments.length - 1].to;
+  const closingGap = Math.hypot(end.x - start.x, end.y - start.y);
+  const scaledTol = tolPx ?? Math.max(1.5, Math.min(4, perimeter * 0.015));
+
+  if (closingGap > scaledTol) {
+    return { passed: false, detail: `Ended ${round2(closingGap)} px away from start (must be ≤ ${round2(scaledTol)} px).` };
+  }
+
+  // Shoelace signed area check: collinear out-and-back paths have area ≈ 0 and MUST fail!
+  let doubleArea = 0;
+  for (const s of segments) {
+    doubleArea += s.from.x * s.to.y - s.to.x * s.from.y;
+  }
+  const area = Math.abs(doubleArea) / 2;
+  if (area < 50) {
+    return { passed: false, detail: 'Path encloses zero area (looks like a flat out-and-back line, not a 2D shape).' };
+  }
+
+  return { passed: true, detail: `Closed connected shape (area ≈ ${Math.round(area)} px²).` };
+}
+
+/**
  * Deterministic educational grader for Art Studio challenges (zero paid AI, zero Firestore writes).
  */
 export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGoal): ArtGradeResult {
@@ -588,23 +724,24 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
     });
   }
   if (goal.requireClosedShape) {
-    const tol = goal.closedTolerancePx ?? 4;
-    if (segCount < 3) {
-      checks.push({
-        label: 'Forms a closed shape',
-        passed: false,
-        detail: 'Need at least 3 drawn sides to close a polygon.',
-      });
-    } else {
-      const start = result.segments[0].from;
-      const end = result.segments[segCount - 1].to;
-      const dist = Math.hypot(end.x - start.x, end.y - start.y);
-      checks.push({
-        label: 'Returns to start (closed shape)',
-        passed: dist <= tol,
-        detail: dist <= tol ? 'Shape closed cleanly.' : `Ended ${round2(dist)} px away from start.`,
-      });
-    }
+    const closure = checkConnectedClosedPolygon(result.segments, goal.closedTolerancePx);
+    checks.push({
+      label: 'Forms a connected closed 2D shape',
+      passed: closure.passed,
+      detail: closure.detail,
+    });
+  }
+  if (goal.expectedNetTurnDegrees !== undefined) {
+    const tol = goal.turnToleranceDegrees ?? 5;
+    const actualAbsTurn = Math.abs(result.netTurnDegrees);
+    const ok = Math.abs(actualAbsTurn - goal.expectedNetTurnDegrees) <= tol;
+    checks.push({
+      label: `Total turning angle is ${goal.expectedNetTurnDegrees}°`,
+      passed: ok,
+      detail: ok
+        ? `Turned ${actualAbsTurn}° total.`
+        : `Turned ${actualAbsTurn}° total (expected ${goal.expectedNetTurnDegrees}°).`,
+    });
   }
   if (goal.minBoundingWidth !== undefined || goal.minBoundingHeight !== undefined) {
     let minX = Infinity;
@@ -636,7 +773,7 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
   }
   if (goal.targetPoints && goal.targetPoints.length > 0) {
     for (const target of goal.targetPoints) {
-      const tol = target.tolerance ?? 6;
+      const tol = target.tolerance ?? 4;
       const hit = result.visitedPoints.some((pt) => Math.hypot(pt.x - target.x, pt.y - target.y) <= tol);
       checks.push({
         label: `Visits coordinate (${target.x}, ${target.y})`,

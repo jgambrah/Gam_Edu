@@ -11,11 +11,13 @@ import {
   Palette,
   Play,
   Plus,
+  Redo2,
   RotateCcw,
   Sparkles,
   Square,
   StepForward,
   Trash2,
+  Undo2,
   XCircle,
 } from 'lucide-react';
 import {
@@ -48,13 +50,88 @@ function nextId(prefix = 'cmd'): string {
   return `${prefix}-${uidCounter}`;
 }
 
-/** Converts turtle coordinates (origin at center, +y up) to SVG coordinates (origin top-left, +y down). */
 function toSvgX(x: number): number {
   return ART_STUDIO_LIMITS.canvasWidth / 2 + x;
 }
 function toSvgY(y: number): number {
   return ART_STUDIO_LIMITS.canvasHeight / 2 - y;
 }
+
+/**
+ * Accessible string-draft numeric input (P2A-014):
+ * Allows typing '-' and multi-digit negative numbers cleanly without resetting to 0,
+ * validates against min/max on commit/blur, and reports inline errors cleanly.
+ */
+function NumericField({
+  value,
+  min,
+  max,
+  integerOnly = false,
+  ariaLabel,
+  onCommit,
+  onInvalid,
+  className = 'w-16 rounded-md border border-slate-300 px-1.5 py-1 text-xs font-mono text-slate-900',
+}: {
+  value: number;
+  min: number;
+  max: number;
+  integerOnly?: boolean;
+  ariaLabel: string;
+  onCommit: (next: number) => void;
+  onInvalid: (msg: string | null) => void;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const tryCommit = (raw: string, isBlur: boolean) => {
+    const trimmed = raw.trim();
+    if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') {
+      if (isBlur) {
+        setDraft(String(value));
+        onInvalid(null);
+      }
+      return;
+    }
+    const parsed = integerOnly ? Number.parseInt(trimmed, 10) : Number(trimmed);
+    if (!Number.isFinite(parsed) || (integerOnly && String(parsed) !== trimmed && !/^-?\d+$/.test(trimmed))) {
+      onInvalid(`${ariaLabel}: please enter a valid number.`);
+      return;
+    }
+    if (parsed < min || parsed > max) {
+      onInvalid(`${ariaLabel}: must be between ${min} and ${max}.`);
+      if (isBlur) {
+        const clamped = Math.max(min, Math.min(max, parsed));
+        onCommit(clamped);
+        setDraft(String(clamped));
+      }
+      return;
+    }
+    onInvalid(null);
+    onCommit(parsed);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      value={draft}
+      onChange={(e) => {
+        const next = e.target.value;
+        setDraft(next);
+        tryCommit(next, false);
+      }}
+      onBlur={() => tryCommit(draft, true)}
+      className={className}
+    />
+  );
+}
+
+const MAX_UNDO_HISTORY = 25;
 
 export interface ArtCodingStudioProps {
   initialProjectId?: string;
@@ -70,16 +147,19 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const [program, setProgram] = useState<ArtCommandNode[]>(() =>
     cloneProgram(initialProject.starterProgram),
   );
+  const [undoStack, setUndoStack] = useState<ArtCommandNode[][]>([]);
+  const [redoStack, setRedoStack] = useState<ArtCommandNode[][]>([]);
+  const [inputError, setInputError] = useState<string | null>(null);
   const [showGrid, setShowGrid] = useState(true);
   const [codeTab, setCodeTab] = useState<'python' | 'pseudocode'>('python');
   const [statusMessage, setStatusMessage] = useState<string>('Ready. Click Run or Step to draw.');
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
 
-  // Playback / stepping state
   const [execResult, setExecResult] = useState<ArtExecutionResult>(() =>
     executeArtProgram(initialProject.starterProgram),
   );
   const [visibleSteps, setVisibleSteps] = useState<number>(0);
+  const [hasExecuted, setHasExecuted] = useState<boolean>(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const playTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -93,19 +173,55 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
   useEffect(() => stopPlayback, [stopPlayback]);
 
-  // Re-evaluate deterministic AST whenever program changes
+  // Stop active playback and re-evaluate deterministic AST whenever program changes (P2A-018)
   useEffect(() => {
+    stopPlayback();
     const res = executeArtProgram(program);
     setExecResult(res);
     setVisibleSteps(res.trace.length);
-  }, [program]);
+    setHasExecuted(res.trace.length > 0);
+    if (!res.ok && res.error) {
+      setStatusMessage(res.error);
+    }
+  }, [program, stopPlayback]);
+
+  const commitProgram = (updater: (prev: ArtCommandNode[]) => ArtCommandNode[]) => {
+    setProgram((prev) => {
+      const next = updater(prev);
+      setUndoStack((u) => [...u.slice(-(MAX_UNDO_HISTORY - 1)), cloneProgram(prev)]);
+      setRedoStack([]);
+      return next;
+    });
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prevSnap = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r.slice(-(MAX_UNDO_HISTORY - 1)), cloneProgram(program)]);
+    setUndoStack((u) => u.slice(0, -1));
+    setProgram(cloneProgram(prevSnap));
+    setInputError(null);
+    setStatusMessage('Undid last block change.');
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const nextSnap = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u.slice(-(MAX_UNDO_HISTORY - 1)), cloneProgram(program)]);
+    setRedoStack((r) => r.slice(0, -1));
+    setProgram(cloneProgram(nextSnap));
+    setInputError(null);
+    setStatusMessage('Redid block change.');
+  };
 
   const loadProject = (proj: ArtPilotProject) => {
     stopPlayback();
     setSelectedProject(proj);
-    const next = cloneProgram(proj.starterProgram);
-    setProgram(next);
+    setUndoStack([]);
+    setRedoStack([]);
+    setInputError(null);
     setExportFeedback(null);
+    setProgram(cloneProgram(proj.starterProgram));
     setStatusMessage(`Loaded project: ${proj.title}. Predict the result, then click Run or Step.`);
   };
 
@@ -113,6 +229,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     stopPlayback();
     const res = executeArtProgram(program);
     setExecResult(res);
+    setHasExecuted(true);
     if (!res.ok) {
       setStatusMessage(res.error ?? 'Program hit a safe resource limit.');
       setVisibleSteps(res.trace.length);
@@ -123,7 +240,6 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       setStatusMessage('Add at least one drawing command, then click Run.');
       return;
     }
-    // Respect reduced-motion preference by rendering immediately
     const prefersReduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -151,6 +267,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const handleStep = () => {
     stopPlayback();
     if (execResult.trace.length === 0) return;
+    setHasExecuted(true);
     const next = visibleSteps >= execResult.trace.length ? 1 : visibleSteps + 1;
     setVisibleSteps(next);
     const step = execResult.trace[next - 1];
@@ -167,16 +284,24 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const handleReset = () => {
     stopPlayback();
     setVisibleSteps(0);
+    setHasExecuted(false);
     setStatusMessage('Canvas reset to origin (0, 0). Click Run or Step to draw.');
   };
 
   const handleRestoreStarter = () => {
     stopPlayback();
-    setProgram(cloneProgram(selectedProject.starterProgram));
+    setInputError(null);
+    commitProgram(() => cloneProgram(selectedProject.starterProgram));
     setStatusMessage(`Restored starter blocks for ${selectedProject.title}.`);
   };
 
   const handleExportPng = () => {
+    // Export from full executed result so a freshly reset canvas still exports the program's drawing (P2A-018)
+    const exportSegs = execResult.segments;
+    if (exportSegs.length === 0) {
+      setExportFeedback('Nothing to export yet — add drawing blocks that draw at least one line.');
+      return;
+    }
     try {
       const canvas = document.createElement('canvas');
       canvas.width = ART_STUDIO_LIMITS.canvasWidth * 2;
@@ -191,7 +316,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       ctx.fillRect(0, 0, ART_STUDIO_LIMITS.canvasWidth, ART_STUDIO_LIMITS.canvasHeight);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      for (const seg of visibleSegments) {
+      for (const seg of exportSegs) {
         ctx.strokeStyle = seg.color;
         ctx.lineWidth = seg.width;
         ctx.beginPath();
@@ -204,51 +329,38 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       link.download = `gam-edu-art-${selectedProject.id}.png`;
       link.href = url;
       link.click();
-      setExportFeedback('Exported PNG image cleanly to your device.');
+      setExportFeedback(`PNG download started (gam-edu-art-${selectedProject.id}.png).`);
     } catch {
       setExportFeedback('PNG export failed in this browser environment.');
     }
   };
 
-  // Block editor mutations (top-level and inside repeat loops)
-  const addCommand = (type: ArtCommandNode['type']) => {
-    let node: ArtCommandNode;
+  const createCommandNode = (type: ArtCommandNode['type']): ArtCommandNode => {
     switch (type) {
       case 'forward':
-        node = { id: nextId('fwd'), type: 'forward', steps: 80 };
-        break;
+        return { id: nextId('fwd'), type: 'forward', steps: 80 };
       case 'backward':
-        node = { id: nextId('bwd'), type: 'backward', steps: 60 };
-        break;
+        return { id: nextId('bwd'), type: 'backward', steps: 60 };
       case 'turnRight':
-        node = { id: nextId('tr'), type: 'turnRight', degrees: 90 };
-        break;
+        return { id: nextId('tr'), type: 'turnRight', degrees: 90 };
       case 'turnLeft':
-        node = { id: nextId('tl'), type: 'turnLeft', degrees: 90 };
-        break;
+        return { id: nextId('tl'), type: 'turnLeft', degrees: 90 };
       case 'penUp':
-        node = { id: nextId('pu'), type: 'penUp' };
-        break;
+        return { id: nextId('pu'), type: 'penUp' };
       case 'penDown':
-        node = { id: nextId('pd'), type: 'penDown' };
-        break;
+        return { id: nextId('pd'), type: 'penDown' };
       case 'setColor':
-        node = { id: nextId('col'), type: 'setColor', color: '#16A34A' };
-        break;
+        return { id: nextId('col'), type: 'setColor', color: '#16A34A' };
       case 'setWidth':
-        node = { id: nextId('w'), type: 'setWidth', width: 4 };
-        break;
+        return { id: nextId('w'), type: 'setWidth', width: 4 };
       case 'goto':
-        node = { id: nextId('gt'), type: 'goto', x: 0, y: 0 };
-        break;
+        return { id: nextId('gt'), type: 'goto', x: 0, y: 0 };
       case 'setHeading':
-        node = { id: nextId('hd'), type: 'setHeading', degrees: 0 };
-        break;
+        return { id: nextId('hd'), type: 'setHeading', degrees: 0 };
       case 'clear':
-        node = { id: nextId('clr'), type: 'clear' };
-        break;
+        return { id: nextId('clr'), type: 'clear' };
       case 'repeat':
-        node = {
+        return {
           id: nextId('rep'),
           type: 'repeat',
           times: 4,
@@ -257,9 +369,24 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             { id: nextId('tl'), type: 'turnLeft', degrees: 90 },
           ],
         };
-        break;
     }
-    setProgram((prev) => [...prev, node]);
+  };
+
+  const addCommand = (type: ArtCommandNode['type']) => {
+    commitProgram((prev) => [...prev, createCommandNode(type)]);
+  };
+
+  const addInsideRepeat = (repeatId: string, type: ArtCommandNode['type']) => {
+    const child = createCommandNode(type);
+    const appendToRepeat = (nodes: ArtCommandNode[]): ArtCommandNode[] =>
+      nodes.map((n) => {
+        if (n.type === 'repeat') {
+          if (n.id === repeatId) return { ...n, body: [...n.body, child] };
+          return { ...n, body: appendToRepeat(n.body) };
+        }
+        return n;
+      });
+    commitProgram(appendToRepeat);
   };
 
   const updateNodeById = (
@@ -278,14 +405,28 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       .filter((n) => n.id !== id)
       .map((n) => (n.type === 'repeat' ? { ...n, body: removeNodeById(n.body, id) } : n));
 
-  const moveTopLevel = (index: number, delta: -1 | 1) => {
-    setProgram((prev) => {
+  const moveNodeInList = (
+    nodes: ArtCommandNode[],
+    parentRepeatId: string | null,
+    index: number,
+    delta: -1 | 1,
+  ): ArtCommandNode[] => {
+    if (parentRepeatId === null) {
       const target = index + delta;
-      if (target < 0 || target >= prev.length) return prev;
-      const copy = [...prev];
+      if (target < 0 || target >= nodes.length) return nodes;
+      const copy = [...nodes];
       const [item] = copy.splice(index, 1);
       copy.splice(target, 0, item);
       return copy;
+    }
+    return nodes.map((n) => {
+      if (n.type === 'repeat') {
+        if (n.id === parentRepeatId) {
+          return { ...n, body: moveNodeInList(n.body, null, index, delta) };
+        }
+        return { ...n, body: moveNodeInList(n.body, parentRepeatId, index, delta) };
+      }
+      return n;
     });
   };
 
@@ -310,6 +451,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     () => gradeArtProgram(execResult, selectedProject.goal),
     [execResult, selectedProject.goal],
   );
+  const showMastered = hasExecuted && visibleSteps > 0 && grade.passed;
 
   const pythonPreview = useMemo(() => emitPythonTurtleCode(program), [program]);
   const pseudocodePreview = useMemo(() => emitPseudocodeTurtle(program), [program]);
@@ -322,12 +464,18 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     [tierFilter],
   );
 
-  const renderCommandRow = (node: ArtCommandNode, idx: number, depth: number, total: number) => {
+  const renderCommandRow = (
+    node: ArtCommandNode,
+    idx: number,
+    depth: number,
+    total: number,
+    parentRepeatId: string | null,
+  ) => {
     const isActive = activeCommandId === node.id;
     return (
       <div
         key={node.id}
-        style={{ marginLeft: depth * 14 }}
+        style={{ marginLeft: depth * 12 }}
         className={`rounded-xl border px-2.5 py-2 text-xs transition-colors ${
           isActive
             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-300'
@@ -336,55 +484,51 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold text-slate-600">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-[11px] font-bold text-slate-600">
               {idx + 1}
             </span>
             {node.type === 'forward' && (
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-indigo-700">Forward</span>
-                <input
-                  type="number"
-                  aria-label={`Forward steps for block ${idx + 1}`}
-                  min={-400}
-                  max={400}
+                <NumericField
+                  ariaLabel={`Forward steps for block ${idx + 1}`}
+                  min={-ART_STUDIO_LIMITS.maxMoveSteps}
+                  max={ART_STUDIO_LIMITS.maxMoveSteps}
                   value={node.steps}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'forward' ? { ...n, steps: val } : n,
                       ),
-                    );
-                  }}
-                  className="w-16 rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-mono text-slate-900"
+                    )
+                  }
                 />
                 <span className="text-slate-500">px</span>
-              </label>
+              </div>
             )}
             {node.type === 'backward' && (
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-indigo-700">Backward</span>
-                <input
-                  type="number"
-                  aria-label={`Backward steps for block ${idx + 1}`}
-                  min={-400}
-                  max={400}
+                <NumericField
+                  ariaLabel={`Backward steps for block ${idx + 1}`}
+                  min={-ART_STUDIO_LIMITS.maxMoveSteps}
+                  max={ART_STUDIO_LIMITS.maxMoveSteps}
                   value={node.steps}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'backward' ? { ...n, steps: val } : n,
                       ),
-                    );
-                  }}
-                  className="w-16 rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-mono text-slate-900"
+                    )
+                  }
                 />
                 <span className="text-slate-500">px</span>
-              </label>
+              </div>
             )}
             {(node.type === 'turnLeft' || node.type === 'turnRight' || node.type === 'setHeading') && (
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-amber-700">
                   {node.type === 'turnLeft'
                     ? 'Turn Left'
@@ -392,26 +536,24 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       ? 'Turn Right'
                       : 'Face'}
                 </span>
-                <input
-                  type="number"
-                  aria-label={`Degrees for block ${idx + 1}`}
-                  min={-720}
-                  max={720}
+                <NumericField
+                  ariaLabel={`Degrees for block ${idx + 1}`}
+                  min={-ART_STUDIO_LIMITS.maxTurnDegrees}
+                  max={ART_STUDIO_LIMITS.maxTurnDegrees}
                   value={node.degrees}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'turnLeft' || n.type === 'turnRight' || n.type === 'setHeading'
                           ? { ...n, degrees: val }
                           : n,
                       ),
-                    );
-                  }}
-                  className="w-16 rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-mono text-slate-900"
+                    )
+                  }
                 />
                 <span className="text-slate-500">°</span>
-              </label>
+              </div>
             )}
             {node.type === 'setColor' && (
               <label className="flex items-center gap-1.5">
@@ -421,13 +563,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   value={node.color.toUpperCase()}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setProgram((prev) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'setColor' ? { ...n, color: val } : n,
                       ),
                     );
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-900"
+                  className="rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-900"
                 >
                   {ART_PALETTE.map((c) => (
                     <option key={c.hex} value={c.hex}>
@@ -442,62 +584,57 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               </label>
             )}
             {node.type === 'setWidth' && (
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-emerald-700">Pen Width</span>
-                <input
-                  type="number"
-                  aria-label={`Pen width for block ${idx + 1}`}
-                  min={1}
-                  max={16}
+                <NumericField
+                  ariaLabel={`Pen width for block ${idx + 1}`}
+                  min={ART_STUDIO_LIMITS.minPenWidth}
+                  max={ART_STUDIO_LIMITS.maxPenWidth}
+                  integerOnly
                   value={node.width}
-                  onChange={(e) => {
-                    const val = Math.max(1, Math.min(16, Number(e.target.value) || 1));
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'setWidth' ? { ...n, width: val } : n,
                       ),
-                    );
-                  }}
-                  className="w-14 rounded-md border border-slate-300 px-1.5 py-0.5 text-xs font-mono text-slate-900"
+                    )
+                  }
                 />
                 <span className="text-slate-500">px</span>
-              </label>
+              </div>
             )}
             {node.type === 'goto' && (
               <div className="flex items-center gap-1">
                 <span className="text-sky-700">Go To</span>
-                <input
-                  type="number"
-                  aria-label={`X coordinate for block ${idx + 1}`}
-                  min={-300}
-                  max={300}
+                <NumericField
+                  ariaLabel={`X coordinate for block ${idx + 1}`}
+                  min={-ART_STUDIO_LIMITS.maxLogicalCoord}
+                  max={ART_STUDIO_LIMITS.maxLogicalCoord}
                   value={node.x}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'goto' ? { ...n, x: val } : n,
                       ),
-                    );
-                  }}
-                  className="w-14 rounded-md border border-slate-300 px-1 py-0.5 text-xs font-mono text-slate-900"
+                    )
+                  }
                 />
                 <span>,</span>
-                <input
-                  type="number"
-                  aria-label={`Y coordinate for block ${idx + 1}`}
-                  min={-210}
-                  max={210}
+                <NumericField
+                  ariaLabel={`Y coordinate for block ${idx + 1}`}
+                  min={-ART_STUDIO_LIMITS.maxLogicalCoord}
+                  max={ART_STUDIO_LIMITS.maxLogicalCoord}
                   value={node.y}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'goto' ? { ...n, y: val } : n,
                       ),
-                    );
-                  }}
-                  className="w-14 rounded-md border border-slate-300 px-1 py-0.5 text-xs font-mono text-slate-900"
+                    )
+                  }
                 />
               </div>
             )}
@@ -505,57 +642,53 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             {node.type === 'penDown' && <span className="text-slate-700">Pen Down (draw lines)</span>}
             {node.type === 'clear' && <span className="text-rose-700">Clear Canvas</span>}
             {node.type === 'repeat' && (
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-violet-700">Repeat</span>
-                <input
-                  type="number"
-                  aria-label={`Repeat count for block ${idx + 1}`}
+                <NumericField
+                  ariaLabel={`Repeat count for block ${idx + 1}`}
                   min={1}
-                  max={360}
+                  max={ART_STUDIO_LIMITS.maxRepeatCount}
+                  integerOnly
                   value={node.times}
-                  onChange={(e) => {
-                    const val = Math.max(1, Math.min(360, Math.floor(Number(e.target.value) || 1)));
-                    setProgram((prev) =>
+                  onInvalid={setInputError}
+                  onCommit={(val) =>
+                    commitProgram((prev) =>
                       updateNodeById(prev, node.id, (n) =>
                         n.type === 'repeat' ? { ...n, times: val } : n,
                       ),
-                    );
-                  }}
-                  className="w-14 rounded-md border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-xs font-mono text-violet-900"
+                    )
+                  }
+                  className="w-14 rounded-md border border-violet-300 bg-violet-50 px-1.5 py-1 text-xs font-mono text-violet-900"
                 />
                 <span className="text-violet-700">times</span>
-              </label>
+              </div>
             )}
           </div>
 
           <div className="flex items-center gap-1">
-            {depth === 0 && (
-              <>
-                <button
-                  type="button"
-                  aria-label={`Move block ${idx + 1} up`}
-                  disabled={idx === 0}
-                  onClick={() => moveTopLevel(idx, -1)}
-                  className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move block ${idx + 1} down`}
-                  disabled={idx === total - 1}
-                  onClick={() => moveTopLevel(idx, 1)}
-                  className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                >
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              aria-label={`Move block ${idx + 1} up`}
+              disabled={idx === 0}
+              onClick={() => commitProgram((prev) => moveNodeInList(prev, parentRepeatId, idx, -1))}
+              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Move block ${idx + 1} down`}
+              disabled={idx === total - 1}
+              onClick={() => commitProgram((prev) => moveNodeInList(prev, parentRepeatId, idx, 1))}
+              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               aria-label={`Delete block ${idx + 1}`}
-              onClick={() => setProgram((prev) => removeNodeById(prev, node.id))}
-              className="rounded p-1 text-rose-600 hover:bg-rose-50"
+              onClick={() => commitProgram((prev) => removeNodeById(prev, node.id))}
+              className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -565,8 +698,29 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
         {node.type === 'repeat' && (
           <div className="mt-2 space-y-1.5 border-l-2 border-violet-300 pl-2">
             {node.body.map((child, cIdx) =>
-              renderCommandRow(child, cIdx, depth + 1, node.body.length),
+              renderCommandRow(child, cIdx, depth + 1, node.body.length, node.id),
             )}
+            <div className="flex flex-wrap items-center gap-1 pt-1">
+              <span className="text-[11px] font-bold text-violet-700">Add inside:</span>
+              {(
+                [
+                  ['forward', 'Forward'],
+                  ['turnLeft', 'Turn Left'],
+                  ['turnRight', 'Turn Right'],
+                  ['setColor', 'Colour'],
+                  ...(depth + 1 < ART_STUDIO_LIMITS.maxRepeatNesting ? ([['repeat', 'Repeat']] as const) : []),
+                ] as Array<[ArtCommandNode['type'], string]>
+              ).map(([t, lbl]) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => addInsideRepeat(node.id, t)}
+                  className="rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800 hover:bg-violet-100"
+                >
+                  + {lbl}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -600,7 +754,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               key={tier}
               type="button"
               onClick={() => setTierFilter(tier)}
-              className={`rounded-full px-3 py-1 text-xs font-bold capitalize transition-colors ${
+              className={`rounded-full px-3 py-1.5 text-xs font-bold capitalize transition-colors ${
                 tierFilter === tier
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -627,11 +781,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'
               }`}
             >
-              <span className="inline-block rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700 border border-indigo-100">
+              <span className="inline-block rounded-full border border-indigo-100 bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
                 {proj.tierLabel}
               </span>
               <p className="mt-1 text-sm font-bold text-slate-900">{proj.title}</p>
-              <p className="mt-0.5 text-[11px] text-slate-600">{proj.conceptFocus}</p>
+              <p className="mt-0.5 text-xs text-slate-600">{proj.conceptFocus}</p>
             </button>
           );
         })}
@@ -640,14 +794,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       {/* Guided Learning Cycle Banner */}
       <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+          <p className="flex items-center gap-1.5 font-extrabold text-indigo-950">
             <Sparkles className="h-4 w-4 text-indigo-600" />
             {selectedProject.title} — Guided Discovery Cycle
           </p>
           <button
             type="button"
             onClick={handleRestoreStarter}
-            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
           >
             Restore Starter
           </button>
@@ -665,67 +819,95 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
         </div>
       </div>
 
-      {/* Main Workspace: Left Block Editor + Right Canvas & Correspondence */}
+      {/* Main Workspace */}
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left: Command Palette & Structured Block List */}
         <div className="space-y-3 lg:col-span-5">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-            <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+            <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-600">
               Add Drawing Command
             </p>
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  ['forward', '+ Forward'],
-                  ['turnLeft', '+ Turn Left'],
-                  ['turnRight', '+ Turn Right'],
-                  ['repeat', '+ Repeat Loop'],
-                  ['setColor', '+ Colour'],
-                  ['setWidth', '+ Width'],
-                  ['penUp', '+ Pen Up'],
-                  ['penDown', '+ Pen Down'],
-                  ['goto', '+ Go To (x,y)'],
+                  ['forward', 'Forward'],
+                  ['backward', 'Backward'],
+                  ['turnLeft', 'Turn Left'],
+                  ['turnRight', 'Turn Right'],
+                  ['repeat', 'Repeat Loop'],
+                  ['setColor', 'Colour'],
+                  ['setWidth', 'Width'],
+                  ['penUp', 'Pen Up'],
+                  ['penDown', 'Pen Down'],
+                  ['goto', 'Go To (x,y)'],
+                  ['setHeading', 'Face'],
+                  ['clear', 'Clear'],
                 ] as const
               ).map(([type, label]) => (
                 <button
                   key={type}
                   type="button"
                   onClick={() => addCommand(type)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
                 >
                   <Plus className="h-3 w-3 text-indigo-600" />
-                  {label.replace(/^\+\s*/, '')}
+                  {label}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="max-h-[420px] space-y-2 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+          {inputError && (
+            <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+              {inputError}
+            </div>
+          )}
+
+          <div className="max-h-[440px] space-y-2 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
                 Program Blocks ({program.length})
               </span>
-              <button
-                type="button"
-                onClick={() => setProgram([])}
-                className="text-[11px] font-semibold text-rose-600 hover:underline"
-              >
-                Clear blocks
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Undo block edit"
+                  disabled={undoStack.length === 0}
+                  onClick={handleUndo}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  <Undo2 className="h-3 w-3" /> Undo
+                </button>
+                <button
+                  type="button"
+                  aria-label="Redo block edit"
+                  disabled={redoStack.length === 0}
+                  onClick={handleRedo}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  <Redo2 className="h-3 w-3" /> Redo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => commitProgram(() => [])}
+                  className="text-xs font-semibold text-rose-600 hover:underline"
+                >
+                  Clear blocks
+                </button>
+              </div>
             </div>
             {program.length === 0 ? (
               <p className="py-8 text-center text-xs text-slate-500">
                 No blocks yet. Add a drawing command above to begin.
               </p>
             ) : (
-              program.map((node, idx) => renderCommandRow(node, idx, 0, program.length))
+              program.map((node, idx) => renderCommandRow(node, idx, 0, program.length, null))
             )}
           </div>
         </div>
 
         {/* Right: Responsive Drawing Canvas + Controls + Correspondence + Grading */}
         <div className="space-y-3 lg:col-span-7">
-          {/* Accessible Execution Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -777,13 +959,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             </div>
           </div>
 
-          {/* Responsive SVG Drawing Stage */}
           <div className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-inner">
             <svg
               viewBox={`0 0 ${ART_STUDIO_LIMITS.canvasWidth} ${ART_STUDIO_LIMITS.canvasHeight}`}
-              className="h-auto w-full block"
+              className="block h-auto w-full overflow-hidden"
               role="img"
-              aria-label={`Art Studio canvas showing ${visibleSegments.length} drawn segments`}
+              aria-label={`Art Studio canvas: ${visibleSegments.length} lines drawn, turtle at (${currentTurtle.x}, ${currentTurtle.y}), heading ${currentTurtle.heading} degrees`}
             >
               <rect
                 x={0}
@@ -800,14 +981,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   {Array.from({ length: 9 }, (_, i) => i * 50 + 10).map((gy) => (
                     <line key={`gy-${gy}`} x1={0} y1={gy} x2={ART_STUDIO_LIMITS.canvasWidth} y2={gy} />
                   ))}
-                  {/* Origin Axes */}
                   <line x1={300} y1={0} x2={300} y2={420} stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 4" />
                   <line x1={0} y1={210} x2={600} y2={210} stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 4" />
-                  <text x={306} y={224} fontSize="10" fill="#64748B" fontFamily="monospace">(0,0)</text>
+                  <text x={306} y={224} fontSize="11" fill="#64748B" fontFamily="monospace">(0,0)</text>
                 </g>
               )}
 
-              {/* Drawn Turtle Segments */}
               {visibleSegments.map((seg, idx) => (
                 <line
                   key={`seg-${idx}`}
@@ -821,7 +1000,6 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 />
               ))}
 
-              {/* Live Turtle Cursor */}
               <g
                 transform={`translate(${toSvgX(currentTurtle.x)}, ${toSvgY(currentTurtle.y)}) rotate(${-currentTurtle.heading})`}
               >
@@ -835,18 +1013,23 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             </svg>
           </div>
 
-          {/* Live Accessible Status & Telemetry */}
           <div
             role="status"
             aria-live="polite"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           >
             <span className="font-medium text-slate-700">{statusMessage}</span>
-            <span className="font-mono text-[11px] text-slate-600">
+            <span className="font-mono text-xs text-slate-600">
               Pos: ({currentTurtle.x}, {currentTurtle.y}) • Heading: {currentTurtle.heading}° • Pen:{' '}
               {currentTurtle.penDown ? 'Down' : 'Up'}
             </span>
           </div>
+
+          {execResult.offViewportSegments > 0 && (
+            <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-900">
+              Note: {execResult.offViewportSegments} line{execResult.offViewportSegments === 1 ? '' : 's'} extended past the visible viewport edge (clipped visually; logical coordinates remain exact).
+            </p>
+          )}
 
           {exportFeedback && (
             <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
@@ -854,36 +1037,51 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             </p>
           )}
 
-          {/* Deterministic Challenge Feedback */}
+          {/* Deterministic Challenge Feedback with explicit text status (P2A-017) */}
           <div className="rounded-2xl border border-slate-200 bg-white p-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
                 Challenge Check (Deterministic)
               </p>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                  grade.passed
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-amber-100 text-amber-800'
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  !hasExecuted || visibleSteps === 0
+                    ? 'bg-slate-100 text-slate-700'
+                    : showMastered
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
                 }`}
               >
-                {grade.passed ? 'Challenge Mastered!' : 'In Progress'}
+                {!hasExecuted || visibleSteps === 0
+                  ? 'Reset — click Run to check'
+                  : showMastered
+                    ? 'Challenge Mastered!'
+                    : 'In Progress'}
               </span>
             </div>
-            <ul className="mt-2 space-y-1 text-xs">
+            <ul className="mt-2 space-y-1.5 text-xs">
               {grade.checks.map((chk, idx) => (
-                <li key={idx} className="flex items-center gap-1.5">
+                <li key={idx} className="flex items-start gap-1.5">
                   {chk.passed ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   ) : (
-                    <XCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <XCircle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                   )}
-                  <span className="font-semibold text-slate-800">{chk.label}:</span>
-                  <span className="text-slate-600">{chk.detail}</span>
+                  <span>
+                    <span
+                      className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                        chk.passed ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'
+                      }`}
+                    >
+                      {chk.passed ? 'Passed' : 'Not yet'}
+                    </span>
+                    <strong className="text-slate-800">{chk.label}:</strong>{' '}
+                    <span className="text-slate-600">{chk.detail}</span>
+                  </span>
                 </li>
               ))}
             </ul>
-            <div className="mt-2.5 border-t border-slate-100 pt-2 text-[11px] text-slate-600 space-y-1">
+            <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
               <p><strong>Explain:</strong> {selectedProject.explainPrompt}</p>
               <p><strong>Master Extension:</strong> {selectedProject.masterExtension}</p>
             </div>
@@ -899,7 +1097,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   type="button"
                   onClick={() => setCodeTab('python')}
-                  className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-bold ${
                     codeTab === 'python' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'
                   }`}
                 >
@@ -908,7 +1106,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   type="button"
                   onClick={() => setCodeTab('pseudocode')}
-                  className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-bold ${
                     codeTab === 'pseudocode' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'
                   }`}
                 >
@@ -916,7 +1114,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </button>
               </div>
             </div>
-            <pre className="max-h-40 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-[11px] leading-relaxed text-emerald-300">
+            <pre className="max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emerald-300">
               {codeTab === 'python' ? pythonPreview : pseudocodePreview}
             </pre>
           </div>

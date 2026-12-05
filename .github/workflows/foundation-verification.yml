@@ -33,6 +33,9 @@ jobs:
           src/lib/construction-lab
           src/lib/math-evaluator
           src/lib/sort-classify
+          src/lib/art-studio
+          src/lib/coding-platform
+          src/components/art-studio
           src/lib/python-runner.sandbox.test.ts
           src/lib/execution-adversarial.test.ts
           src/lib/ask-teacher-guard.test.ts

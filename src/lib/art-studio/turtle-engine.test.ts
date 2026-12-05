@@ -10,159 +10,179 @@ import {
 } from './turtle-engine';
 import { ART_STUDIO_PILOT_PROJECTS } from './pilot-projects';
 
-describe('Art Studio deterministic turtle engine (Step 5H)', () => {
-  it('draws a closed 100px square and returns to origin (0, 0)', () => {
-    const program: ArtCommandNode[] = [
+describe('Art Studio deterministic turtle engine (Step 5H-R1)', () => {
+  it('P2A-001: stops Claude empty-nested-repeat 360^4 repro in < 100ms via loop-iteration budget', () => {
+    const empty360x4: ArtCommandNode[] = [
       {
-        id: 'r1',
+        id: 'a',
         type: 'repeat',
-        times: 4,
-        body: [
-          { id: 'f1', type: 'forward', steps: 100 },
-          { id: 't1', type: 'turnLeft', degrees: 90 },
-        ],
-      },
-    ];
-    const res = executeArtProgram(program);
-    expect(res.ok).toBe(true);
-    expect(res.segments).toHaveLength(4);
-    expect(res.usedRepeat).toBe(true);
-    expect(res.finalState.x).toBe(0);
-    expect(res.finalState.y).toBe(0);
-    expect(res.finalState.heading).toBe(0);
-    expect(res.trace).toHaveLength(8);
-  });
-
-  it('respects penUp / penDown and goto coordinates', () => {
-    const program: ArtCommandNode[] = [
-      { id: 'p1', type: 'penUp' },
-      { id: 'g1', type: 'goto', x: 50, y: 50 },
-      { id: 'p2', type: 'penDown' },
-      { id: 'g2', type: 'goto', x: 100, y: 50 },
-    ];
-    const res = executeArtProgram(program);
-    expect(res.ok).toBe(true);
-    expect(res.segments).toHaveLength(1);
-    expect(res.segments[0].from).toEqual({ x: 50, y: 50 });
-    expect(res.segments[0].to).toEqual({ x: 100, y: 50 });
-  });
-
-  it('rejects malformed or out-of-bounds AST commands before execution', () => {
-    expect(validateArtProgram('not-an-array').ok).toBe(false);
-    expect(
-      validateArtProgram([{ id: 'bad', type: 'eval', code: 'alert(1)' }]).ok,
-    ).toBe(false);
-    expect(
-      validateArtProgram([{ id: 'c1', type: 'setColor', color: 'javascript:alert(1)' }]).ok,
-    ).toBe(false);
-    expect(
-      validateArtProgram([{ id: 'f1', type: 'forward', steps: Number.NaN }]).ok,
-    ).toBe(false);
-    expect(
-      validateArtProgram([{ id: 'g1', type: 'goto', x: 9999, y: 0 }]).ok,
-    ).toBe(false);
-  });
-
-  it('enforces repeat nesting depth and executed step caps safely', () => {
-    // 5 levels of nesting exceeds maxRepeatNesting (4)
-    const tooDeep: ArtCommandNode[] = [
-      {
-        id: 'n1',
-        type: 'repeat',
-        times: 2,
+        times: 360,
         body: [
           {
-            id: 'n2',
+            id: 'b',
             type: 'repeat',
-            times: 2,
+            times: 360,
             body: [
               {
-                id: 'n3',
+                id: 'c',
                 type: 'repeat',
-                times: 2,
-                body: [
-                  {
-                    id: 'n4',
-                    type: 'repeat',
-                    times: 2,
-                    body: [
-                      {
-                        id: 'n5',
-                        type: 'repeat',
-                        times: 2,
-                        body: [{ id: 'f', type: 'forward', steps: 10 }],
-                      },
-                    ],
-                  },
-                ],
+                times: 360,
+                body: [{ id: 'd', type: 'repeat', times: 360, body: [] }],
               },
             ],
           },
         ],
       },
     ];
-    expect(validateArtProgram(tooDeep).ok).toBe(false);
+    const t0 = Date.now();
+    const res = executeArtProgram(empty360x4);
+    const elapsed = Date.now() - t0;
 
-    // Valid nesting that exceeds maxExecutedSteps (2000) stops cleanly
-    const huge: ArtCommandNode[] = [
-      {
-        id: 'o1',
-        type: 'repeat',
-        times: 100,
-        body: [
-          {
-            id: 'i1',
-            type: 'repeat',
-            times: 50,
-            body: [{ id: 'f', type: 'forward', steps: 1 }],
-          },
-        ],
-      },
-    ];
-    const res = executeArtProgram(huge);
     expect(res.ok).toBe(false);
     expect(res.limitHit).toBe(true);
-    expect(res.executedSteps).toBeLessThanOrEqual(ART_STUDIO_LIMITS.maxExecutedSteps + 1);
+    expect(res.error).toMatch(/loop iterations/i);
+    expect(res.loopIterations).toBeLessThanOrEqual(ART_STUDIO_LIMITS.maxLoopIterations + 1);
+    expect(elapsed).toBeLessThan(100);
   });
 
-  it('emits semantically accurate read-only Python and Cambridge 0478 pseudocode', () => {
-    const program: ArtCommandNode[] = [
-      { id: 'c1', type: 'setColor', color: '#DC2626' },
+  it('P2A-003: preserves exact logical coordinates (no silent clamping) and closes regular n-gons n=3..12 + heptagon', () => {
+    // 1. Off-viewport move does NOT silently clamp to 300
+    const offView = executeArtProgram([
+      { id: 'f1', type: 'forward', steps: 400 },
+      { id: 'f2', type: 'forward', steps: 400 },
+    ]);
+    expect(offView.ok).toBe(true);
+    expect(offView.finalState.x).toBe(800);
+    expect(offView.finalState.y).toBe(0);
+    expect(offView.segments).toHaveLength(2);
+    expect(offView.offViewportSegments).toBe(2);
+
+    // 2. Independent trigonometric oracle for regular n-gons (n = 3..12, including side-100 heptagon!)
+    for (let n = 3; n <= 12; n++) {
+      const turn = 360 / n;
+      const side = 100;
+      const res = executeArtProgram([
+        {
+          id: `r-${n}`,
+          type: 'repeat',
+          times: n,
+          body: [
+            { id: `f-${n}`, type: 'forward', steps: side },
+            { id: `t-${n}`, type: 'turnLeft', degrees: turn },
+          ],
+        },
+      ]);
+      expect(res.ok, `n=${n} should succeed`).toBe(true);
+      expect(Math.hypot(res.finalState.x, res.finalState.y)).toBeLessThan(0.05);
+      const grade = gradeArtProgram(res, {
+        minSegments: n,
+        maxSegments: n,
+        requireClosedShape: true,
+        expectedNetTurnDegrees: 360,
+      });
+      expect(grade.passed, `n=${n} closure failed: ${JSON.stringify(grade.checks)}`).toBe(true);
+    }
+
+    // 3. Star polygons {5/2} (720 deg) and {7/3} (1080 deg)
+    const star52 = executeArtProgram([
       {
-        id: 'r1',
+        id: 's5',
         type: 'repeat',
-        times: 3,
+        times: 5,
         body: [
-          { id: 'f1', type: 'forward', steps: 80 },
-          { id: 't1', type: 'turnLeft', degrees: 120 },
+          { id: 'f', type: 'forward', steps: 150 },
+          { id: 't', type: 'turnRight', degrees: 144 },
         ],
       },
-    ];
-    const py = emitPythonTurtleCode(program);
-    expect(py).toContain('t.pencolor("#DC2626")');
-    expect(py).toContain('for _ in range(3):');
-    expect(py).toContain('    t.forward(80)');
-    expect(py).toContain('    t.left(120)');
+    ]);
+    expect(star52.ok).toBe(true);
+    expect(Math.hypot(star52.finalState.x, star52.finalState.y)).toBeLessThan(0.05);
+    expect(Math.abs(star52.netTurnDegrees)).toBe(720);
 
-    const pseudo = emitPseudocodeTurtle(program);
-    expect(pseudo).toContain('CALL SetColour("#DC2626")');
-    expect(pseudo).toContain('FOR Count ← 1 TO 3');
-    expect(pseudo).toContain('  CALL Forward(80)');
-    expect(pseudo).toContain('NEXT Count');
+    // 4. Exceeding maxLogicalCoord terminates explicitly with ok=false
+    const extreme = executeArtProgram([
+      { id: 'r', type: 'repeat', times: 30, body: [{ id: 'f', type: 'forward', steps: 400 }] },
+    ]);
+    expect(extreme.ok).toBe(false);
+    expect(extreme.limitHit).toBe(true);
+    expect(extreme.error).toMatch(/logical boundary/i);
   });
 
-  it('verifies all 6 original pilot projects pass deterministic grading on their solution programs', () => {
-    expect(ART_STUDIO_PILOT_PROJECTS.length).toBeGreaterThanOrEqual(6);
-    const tiers = new Set(ART_STUDIO_PILOT_PROJECTS.map((p) => p.tier));
-    expect(tiers.has('primary')).toBe(true);
-    expect(tiers.has('jhs')).toBe(true);
-    expect(tiers.has('advanced')).toBe(true);
+  it('P2A-013: rejects out-and-back lines and pen-up disconnected gaps as closed shapes', () => {
+    const outAndBack = executeArtProgram([
+      { id: '1', type: 'forward', steps: 100 },
+      { id: '2', type: 'backward', steps: 50 },
+      { id: '3', type: 'backward', steps: 50 },
+    ]);
+    const g1 = gradeArtProgram(outAndBack, { requireClosedShape: true, minSegments: 3 });
+    expect(g1.passed).toBe(false);
+
+    const penUpGap = executeArtProgram([
+      { id: '1', type: 'forward', steps: 100 },
+      { id: '2', type: 'penUp' },
+      { id: '3', type: 'goto', x: 100, y: 100 },
+      { id: '4', type: 'penDown' },
+      { id: '5', type: 'goto', x: 0, y: 100 },
+      { id: '6', type: 'goto', x: 0, y: 0 },
+    ]);
+    const g2 = gradeArtProgram(penUpGap, { requireClosedShape: true, minSegments: 3 });
+    expect(g2.passed).toBe(false);
+  });
+
+  it('P2A-002: every pilot starter FAILS, every solution PASSES, pentagon FAILS star, and valid alternatives PASS', () => {
+    expect(ART_STUDIO_PILOT_PROJECTS).toHaveLength(6);
 
     for (const proj of ART_STUDIO_PILOT_PROJECTS) {
+      expect(JSON.stringify(proj.starterProgram)).not.toBe(JSON.stringify(proj.solutionProgram));
+
+      const starterRes = executeArtProgram(proj.starterProgram);
+      const starterGrade = gradeArtProgram(starterRes, proj.goal);
+      expect(starterGrade.passed, `Starter MUST FAIL for ${proj.id}`).toBe(false);
+
       const solRes = executeArtProgram(proj.solutionProgram);
       expect(solRes.ok).toBe(true);
-      const grade = gradeArtProgram(solRes, proj.goal);
-      expect(grade.passed, `Solution failed for ${proj.id}: ${JSON.stringify(grade.checks)}`).toBe(true);
+      const solGrade = gradeArtProgram(solRes, proj.goal);
+      expect(solGrade.passed, `Solution MUST PASS for ${proj.id}: ${JSON.stringify(solGrade.checks)}`).toBe(true);
     }
+
+    // Pentagon (72 deg x 5 = 360 deg) explicitly fails the 5-pointed star challenge (720 deg)
+    const starProj = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-advanced-star-polygon')!;
+    const pentagonGrade = gradeArtProgram(executeArtProgram(starProj.starterProgram), starProj.goal);
+    expect(pentagonGrade.passed).toBe(false);
+
+    // Mathematically equivalent alternative: Square turning RIGHT 90 deg instead of LEFT 90 deg
+    const sqProj = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-primary-square-garden')!;
+    const rightSquare = executeArtProgram([
+      {
+        id: 'r',
+        type: 'repeat',
+        times: 4,
+        body: [
+          { id: 'f', type: 'forward', steps: 110 },
+          { id: 't', type: 'turnRight', degrees: 90 },
+        ],
+      },
+    ]);
+    expect(gradeArtProgram(rightSquare, sqProj.goal).passed).toBe(true);
+  });
+
+  it('P2A-016: Python & Pseudocode previews emit matching initial colour/width preamble', () => {
+    const py = emitPythonTurtleCode([{ id: '1', type: 'forward', steps: 50 }]);
+    expect(py).toContain('t.pencolor("#4F46E5")');
+    expect(py).toContain('t.pensize(3)');
+    expect(py).toContain('t.forward(50)');
+
+    const pseudo = emitPseudocodeTurtle([{ id: '1', type: 'forward', steps: 50 }]);
+    expect(pseudo).toContain('helper procedures');
+    expect(pseudo).toContain('CALL SetColour("#4F46E5")');
+    expect(pseudo).toContain('CALL SetPenWidth(3)');
+    expect(pseudo).toContain('CALL Forward(50)');
+  });
+
+  it('rejects malformed or unsafe AST nodes before execution', () => {
+    expect(validateArtProgram('not-an-array').ok).toBe(false);
+    expect(validateArtProgram([{ id: 'bad', type: 'eval' }]).ok).toBe(false);
+    expect(validateArtProgram([{ id: 'c', type: 'setColor', color: 'javascript:alert(1)' }]).ok).toBe(false);
+    expect(validateArtProgram([{ id: 'f', type: 'forward', steps: Number.NaN }]).ok).toBe(false);
   });
 });

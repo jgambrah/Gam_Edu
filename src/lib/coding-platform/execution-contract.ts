@@ -77,21 +77,26 @@ export interface DrawingSegment {
   stepIndex: number;
 }
 
+export const DRAWING_COMMAND_TYPES = [
+  'forward',
+  'backward',
+  'turnRight',
+  'turnLeft',
+  'penUp',
+  'penDown',
+  'setColor',
+  'setWidth',
+  'goto',
+  'setHeading',
+  'clear',
+  'repeat',
+] as const;
+
+export type DrawingCommandType = (typeof DRAWING_COMMAND_TYPES)[number];
+
 export interface DrawingCommandInterface {
   id: string;
-  type:
-    | 'forward'
-    | 'backward'
-    | 'turnRight'
-    | 'turnLeft'
-    | 'penUp'
-    | 'penDown'
-    | 'setColor'
-    | 'setWidth'
-    | 'goto'
-    | 'setHeading'
-    | 'clear'
-    | 'repeat';
+  type: DrawingCommandType;
 }
 
 /**
@@ -116,7 +121,7 @@ export function formatFriendlyCodingError(rawError: string | undefined | null): 
     };
   }
 
-  if (/ran for too long|timed?\s*out|loop that never ends|step limit|too many steps/i.test(raw)) {
+  if (/took too long|ran for too long|timed?\s*out|loop that never ends|step limit|too many steps/i.test(raw)) {
     return {
       category: 'timeout',
       rawError: raw,

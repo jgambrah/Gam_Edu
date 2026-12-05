@@ -3,34 +3,48 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ArtCodingStudio } from './ArtCodingStudio';
 
-describe('ArtCodingStudio component (Step 5H)', () => {
-  it('renders accessible controls, steps through commands, and switches visual-to-text tabs', () => {
+describe('ArtCodingStudio component (Step 5H-R1)', () => {
+  it('P2A-002 & P2A-017: opens unmastered with explicit text check badges and resets cleanly', () => {
     render(<ArtCodingStudio />);
 
     expect(screen.getByRole('region', { name: /Art and Turtle Creative Coding Studio/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Run/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Step/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Reset/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Export PNG/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Challenge Mastered!/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/In Progress/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Not yet|Passed/i).length).toBeGreaterThan(0);
+
+    // Reset shows explicit reset status (never "Challenge Mastered!")
+    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+    expect(screen.getByText(/Reset — click Run to check/i)).toBeInTheDocument();
 
     // Step button updates accessible live status region
-    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
     fireEvent.click(screen.getByRole('button', { name: /Step/i }));
     expect(screen.getByRole('status').textContent).toMatch(/Step 1\//i);
 
-    // Visual-to-text correspondence toggles cleanly between Python and Pseudocode
-    expect(screen.getByText(/import turtle/i)).toBeInTheDocument();
+    // Visual-to-text correspondence includes matching preamble
+    expect(screen.getByText(/t\.pencolor\("#4F46E5"\)/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Pseudocode$/i }));
-    expect(screen.getByText(/Cambridge 0478 Pseudocode/i)).toBeInTheDocument();
+    expect(screen.getByText(/helper procedures/i)).toBeInTheDocument();
   });
 
-  it('allows adding a command block and filtering pilot projects by tier', () => {
+  it('P2A-014 & P2A-015: supports typing negative numbers, adding inside Repeat, and Undo/Redo', () => {
     render(<ArtCodingStudio />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^JHS$/i }));
-    expect(screen.getByText(/Hexagon Kente Tile/i)).toBeInTheDocument();
+    // Add a Go To block and type a negative X coordinate
+    fireEvent.click(screen.getByRole('button', { name: /^Go To \(x,y\)$/i }));
+    const xInput = screen.getByLabelText(/X coordinate for block 4/i) as HTMLInputElement;
+    fireEvent.change(xInput, { target: { value: '-' } });
+    expect(xInput.value).toBe('-');
+    fireEvent.change(xInput, { target: { value: '-120' } });
+    expect(xInput.value).toBe('-120');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Forward$/i }));
-    expect(screen.getByText(/Program Blocks \(4\)/i)).toBeInTheDocument();
+    // Undo restores previous block count (3 blocks)
+    fireEvent.click(screen.getByRole('button', { name: /Undo block edit/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Undo block edit/i }));
+    expect(screen.getByText(/Program Blocks \(3\)/i)).toBeInTheDocument();
+
+    // Add inside Repeat works cleanly
+    const addInsideBtns = screen.getAllByRole('button', { name: /^\+ Forward$/i });
+    fireEvent.click(addInsideBtns[0]);
+    expect(screen.getByLabelText(/Forward steps for block 3/i)).toBeInTheDocument();
   });
 });

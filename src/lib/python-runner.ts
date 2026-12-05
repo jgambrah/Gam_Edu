@@ -26,6 +26,8 @@ export type PythonRunOptions = {
   cwd?: string;
   /** Stop the program after this long (milliseconds), not counting package downloads. */
   timeoutMs?: number;
+  /** Maximum time (milliseconds) to wait for package loading / 'started' before aborting (P2A-008). */
+  preStartTimeoutMs?: number;
 };
 
 /**
@@ -69,6 +71,7 @@ export type PythonRunResult = {
   /** PNG (base64) of the current Matplotlib figure, if the program drew one. */
   image: string | null;
   timedOut?: boolean;
+  stoppedByUser?: boolean;
 };
 
 const PYODIDE_BOOTSTRAP = `
@@ -845,7 +848,8 @@ function startSandbox() {
       const p = pending.get(id);
       if (!p) return;
       if (m.type === 'started') {
-        // The clock starts once packages are downloaded.
+        // Clear pre-start package-loading watchdog and start the execution timer (P2A-008).
+        if (p.timer) clearTimeout(p.timer);
         p.timer = setTimeout(() => stopRun(id), p.timeoutMs);
         return;
       }
@@ -911,7 +915,23 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
   }
   const id = ++runSeq;
   return new Promise<PythonRunResult>((resolve) => {
-    pending.set(id, { resolve, timeoutMs: opts.timeoutMs ?? 8000, timer: null });
+    const preStartMs = opts.preStartTimeoutMs ?? 30000;
+    const preStartTimer = setTimeout(() => {
+      const p = pending.get(id);
+      if (!p) return;
+      pending.delete(id);
+      destroySandbox();
+      p.resolve({
+        ok: false,
+        output: '',
+        passed: null,
+        image: null,
+        timedOut: true,
+        error: 'Python took too long to load packages and was stopped. Please try again.',
+      });
+      failAllPending('Stopped.');
+    }, preStartMs);
+    pending.set(id, { resolve, timeoutMs: opts.timeoutMs ?? 8000, timer: preStartTimer });
     frame!.contentWindow!.postMessage(
       { type: 'run', id, code, stdin: opts.strictInput ? opts.stdin : (opts.stdin ?? ''), strictInput: Boolean(opts.strictInput), validation: opts.validation, cwd: opts.cwd },
       '*',
@@ -933,6 +953,7 @@ export function stopPython(): void {
       passed: null,
       image: null,
       timedOut: false,
+      stoppedByUser: true,
       error: 'Program stopped by user.',
     });
   }

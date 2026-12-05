@@ -4,22 +4,31 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import LogicLabPage from './logic-lab/page';
-import PythonAcademyPage from './python-academy/page';
-import SqlLabPage from './sql-lab/page';
 import { Code, Bot, Puzzle, ExternalLink, Play, Maximize2, Sparkles, Terminal, Database, Palette } from 'lucide-react';
 
+const LabLoading = ({ label }: { label: string }) => (
+  <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-300">
+    Loading {label}...
+  </div>
+);
+
+// Lazy-load all Coding Club labs so inactive tabs never download JS or boot Pyodide unseen (P2A-025)
 const LazyArtCodingStudio = dynamic(
   () => import('@/components/art-studio/ArtCodingStudio').then((m) => m.ArtCodingStudio),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-300">
-        Loading Art &amp; Turtle Coding Studio...
-      </div>
-    ),
-  },
+  { ssr: false, loading: () => <LabLoading label="Art & Turtle Coding Studio" /> },
 );
+const LazyLogicLabPage = dynamic(() => import('./logic-lab/page'), {
+  ssr: false,
+  loading: () => <LabLoading label="Logic Lab" />,
+});
+const LazyPythonAcademyPage = dynamic(() => import('./python-academy/page'), {
+  ssr: false,
+  loading: () => <LabLoading label="Python Academy" />,
+});
+const LazySqlLabPage = dynamic(() => import('./sql-lab/page'), {
+  ssr: false,
+  loading: () => <LabLoading label="SQL Lab" />,
+});
 import CreditBalance from '@/components/CreditBalance';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -247,7 +256,7 @@ export default function CodingClubPage() {
             value="logic_lab"
             className="mt-6 data-[state=inactive]:hidden flex-grow"
           >
-            <LogicLabPage />
+            <LazyLogicLabPage />
           </TabsContent>
 
           {/* ===== PYTHON ACADEMY TAB ===== */}
@@ -255,7 +264,7 @@ export default function CodingClubPage() {
             value="python_academy"
             className="mt-6 data-[state=inactive]:hidden flex-grow"
           >
-            <PythonAcademyPage />
+            <LazyPythonAcademyPage />
           </TabsContent>
 
           {/* ===== SQL LAB TAB ===== */}
@@ -263,7 +272,7 @@ export default function CodingClubPage() {
             value="sql_lab"
             className="mt-6 data-[state=inactive]:hidden flex-grow"
           >
-            <SqlLabPage />
+            <LazySqlLabPage />
           </TabsContent>
         </Tabs>
       </div>
