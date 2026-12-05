@@ -1,0 +1,67 @@
+﻿{
+ "Python Programming|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Python Programming|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Boolean Logic Gates|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Boolean Logic Gates|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Math Riddles|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Math Riddles|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Deductive Logic|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Deductive Logic|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ }
+}
+position counts of "def" (uniform would be ~20000 each): [ 19856, 19831, 20169, 20144 ]

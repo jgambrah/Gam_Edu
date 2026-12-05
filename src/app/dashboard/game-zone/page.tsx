@@ -22,6 +22,7 @@ import type { Student } from '@/lib/types';
 import { generateTriviaQuiz } from '@/ai/flows/think-tank';
 import { BinaryCodeBreaker, BooleanGates, generateBooleanPuzzle } from '@/components/academics/arcade-games';
 import { awardActivityXP, triggerStudentBadgeEvent } from '@/lib/achievement-utils';
+import { fisherYatesShuffle, buildDistinctOptions } from '@/lib/game-zone/offline-trivia-helpers';
 
 const CATEGORIES = ['Python Programming', 'Boolean Logic Gates', 'Math Riddles', 'Deductive Logic'];
 const TARGET_GROUPS = ['Novice (Basic 1-3)', 'Apprentice (Basic 4-6)', 'Scholar (JHS)', 'Master (SHS)'];
@@ -30,10 +31,8 @@ function generateOfflineTriviaQuiz(category: string, targetGroup: string): any[]
   const questions: any[] = [];
   const isHard = targetGroup.includes('Scholar') || targetGroup.includes('Master');
 
-  // Shuffle array helper
-  const shuffle = <T,>(array: T[]): T[] => {
-    return [...array].sort(() => Math.random() - 0.5);
-  };
+  // Unbiased Fisher-Yates shuffle (P2A-020: the old sort-comparator shuffle favoured the first and last slots)
+  const shuffle = <T,>(array: T[]): T[] => fisherYatesShuffle(array);
 
   if (category === 'Python Programming') {
     // 1. String index slicing
@@ -42,8 +41,8 @@ function generateOfflineTriviaQuiz(category: string, targetGroup: string): any[]
     const correctChar = strWord[index];
     const incorrect1 = strWord[(index + 1) % strWord.length];
     const incorrect2 = strWord[(index + 2) % strWord.length];
-    const options1 = Array.from(new Set([correctChar, incorrect1, incorrect2, "Error"])).slice(0, 4);
-    if (options1.indexOf(correctChar) === -1) options1[0] = correctChar;
+    // P2A-020: always exactly 4 distinct options, correct answer exactly once (repeated letters used to collapse the list)
+    const options1 = buildDistinctOptions(correctChar, [incorrect1, incorrect2, "Error"], ["None", "0", "1", "True"]);
     questions.push({
       question: `What is the output of print('${strWord}'[${index}]) in Python?`,
       options: shuffle(options1),
@@ -59,7 +58,7 @@ function generateOfflineTriviaQuiz(category: string, targetGroup: string): any[]
       const ans = Math.floor(xVal / yVal);
       const floatAns = (xVal / yVal).toFixed(3);
       const modAns = xVal % yVal;
-      const options2 = Array.from(new Set([ans.toString(), floatAns, modAns.toString(), (xVal + yVal).toString()])).slice(0, 4);
+      const options2 = buildDistinctOptions(ans.toString(), [floatAns, modAns.toString(), (xVal + yVal).toString()], ["0", "1", "2", "3", "4", "5"]);
       questions.push({
         question: `What is the output of print(${xVal} // ${yVal}) in Python?`,
         options: shuffle(options2),
@@ -70,7 +69,7 @@ function generateOfflineTriviaQuiz(category: string, targetGroup: string): any[]
       const ans = xVal % yVal;
       const floorAns = Math.floor(xVal / yVal);
       const floatAns = (xVal / yVal).toFixed(3);
-      const options2 = Array.from(new Set([ans.toString(), floorAns.toString(), floatAns, (xVal - yVal).toString()])).slice(0, 4);
+      const options2 = buildDistinctOptions(ans.toString(), [floorAns.toString(), floatAns, (xVal - yVal).toString()], ["0", "1", "2", "3", "4", "5"]);
       questions.push({
         question: `What is the output of print(${xVal} % ${yVal}) in Python?`,
         options: shuffle(options2),
@@ -93,8 +92,7 @@ function generateOfflineTriviaQuiz(category: string, targetGroup: string): any[]
     const isMult = Math.random() > 0.5;
     const ans4 = isMult ? varA * varB : varA + varB;
     const incorrectOps = [varA - varB, varA * varB + 1, varA + varB + 2, varA * varB * 2];
-    const options4 = Array.from(new Set([ans4.toString(), ...incorrectOps.map(v => v.toString())])).slice(0, 4);
-    if (options4.indexOf(ans4.toString()) === -1) options4[0] = ans4.toString();
+    const options4 = buildDistinctOptions(ans4.toString(), incorrectOps.map(v => v.toString()), ["1", "2", "3", "4"]);
     questions.push({
       question: `Consider the code:\nx = ${varA}\ny = ${varB}\nprint(x ${isMult ? '*' : '+'} y)\nWhat is the output?`,
       options: shuffle(options4),
@@ -133,13 +131,17 @@ function generateOfflineTriviaQuiz(category: string, targetGroup: string): any[]
     const discount = [10, 20, 25, 50][Math.floor(Math.random() * 4)];
     const priceAns = basePrice - (basePrice * discount) / 100;
     const incorrectPrices = [basePrice - discount, priceAns + 5, priceAns - 5, basePrice * (discount / 100)];
-    const options1 = Array.from(new Set([`$${priceAns}`, ...incorrectPrices.map(p => `$${Math.abs(p)}`)])).slice(0, 4);
-    if (options1.indexOf(`$${priceAns}`) === -1) options1[0] = `$${priceAns}`;
+    // P2A-020: 4 distinct options (e.g. 50% off GH₵100 made GH₵50 appear twice); cedis for a Ghanaian school
+    const options1 = buildDistinctOptions(
+      `GH₵${priceAns}`,
+      incorrectPrices.map(p => `GH₵${Math.abs(p)}`),
+      [`GH₵${priceAns + 10}`, `GH₵${priceAns + 15}`, `GH₵${priceAns + 20}`],
+    );
     questions.push({
-      question: `A coding book is originally priced at $${basePrice}. If it is on a ${discount}% sale, what is the final price?`,
+      question: `A coding book is originally priced at GH₵${basePrice}. If it is on a ${discount}% sale, what is the final price?`,
       options: shuffle(options1),
-      correctAnswer: `$${priceAns}`,
-      explanation: `Discount amount is $${basePrice} * ${discount}% = $${(basePrice * discount) / 100}. Subtracting this from the original price gives $${priceAns}.`
+      correctAnswer: `GH₵${priceAns}`,
+      explanation: `Discount amount is GH₵${basePrice} * ${discount}% = GH₵${(basePrice * discount) / 100}. Subtracting this from the original price gives GH₵${priceAns}.`
     });
 
     // 2. Logic sequence
