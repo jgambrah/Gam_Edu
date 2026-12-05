@@ -642,8 +642,14 @@ if (self.origin !== 'null') {
   const _getOwnDesc = Object.getOwnPropertyDescriptor;
   const _arrJoin = Array.prototype.join;
   const _arrPush = Array.prototype.push;
+  const _strSplit = String.prototype.split;
+  const _strTrimEnd = String.prototype.trimEnd;
+  const _strMatch = String.prototype.match;
+  const _regTest = RegExp.prototype.test;
+  const _jsonStringify = JSON.stringify;
   let _port = null;
   let _sessionToken = null;
+  let _jsAccessed = false;
   let py = null;
   let bootState = 'waiting'; // 'waiting' | 'ready' | 'failed'
   let bootErr = '';
@@ -661,8 +667,16 @@ if (self.origin !== 'null') {
   }
 
   function isJsRealmTainted() {
+    if (_jsAccessed) return true;
     try {
-      if (Array.prototype.join !== _arrJoin || Array.prototype.push !== _arrPush || Object.keys !== _objKeys) return true;
+      if (
+        Array.prototype.join !== _arrJoin ||
+        Array.prototype.push !== _arrPush ||
+        String.prototype.split !== _strSplit ||
+        RegExp.prototype.test !== _regTest ||
+        Object.keys !== _objKeys ||
+        JSON.stringify !== _jsonStringify
+      ) return true;
       if (_getOwnDesc(Object.prototype, 'sessionToken') !== undefined) return true;
       if (py && py.runPython("'js' in __import__('sys').modules")) return true;
     } catch (_) {
@@ -675,6 +689,11 @@ if (self.origin !== 'null') {
   const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
     py = p;
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
+    // Install an irremovable CPython sys.addaudithook so ANY import of js/pyodide flips _jsAccessed=true
+    // even if learner code deletes sys.modules['js'] or restores mutated prototypes (P2A-033 V15-V19).
+    py.globals.set('_gam_mark_js', () => { _jsAccessed = true; });
+    py.runPython("import sys as _gs\\n_gc = _gam_mark_js\\ndel _gam_mark_js\\ndef _gh(ev, args):\\n    if ev == 'import' and args:\\n        m = str(args[0])\\n        if m == 'js' or m.startswith('js.') or m == 'pyodide' or m.startswith('pyodide.'):\\n            _gc()\\n_gs.addaudithook(_gh)\\ndel _gh, _gs, _gc\\n");
+    _jsAccessed = false;
     bootState = 'ready';
     sendPriv({ type: 'ready' });
   }).catch(e => {
@@ -685,9 +704,17 @@ if (self.origin !== 'null') {
 
   function friendlyError(msg) {
     const text = String(msg || '');
-    const lines = text.split('\\n').map(l => l.trimEnd()).filter(Boolean);
+    const rawLines = _strSplit.call(text, '\\n');
+    const lines = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      const trimmed = _strTrimEnd.call(rawLines[i]);
+      if (trimmed) _arrPush.call(lines, trimmed);
+    }
     let lineNo = null;
-    for (const l of lines) { const m = l.match(/File "<exec>", line (\\d+)/); if (m) lineNo = m[1]; }
+    for (let i = 0; i < lines.length; i++) {
+      const m = _strMatch.call(lines[i], /File "<exec>", line (\\d+)/);
+      if (m) lineNo = m[1];
+    }
     const last = lines.length ? lines[lines.length - 1] : text;
     return lineNo ? last + ' (line ' + lineNo + ')' : last;
   }
@@ -731,13 +758,13 @@ if (self.origin !== 'null') {
     let ns = null;
     try {
       await py.loadPackagesFromImports(code);
-      const usesPlot = /matplotlib|pygal/.test(code);
+      const usesPlot = _regTest.call(/matplotlib|pygal/, code);
       if (usesPlot) await py.loadPackage('matplotlib');
       if (validation) await py.loadPackagesFromImports(validation);
       sendPriv({ type: 'started', id, runToken });
       ns = py.globals.get('dict')();
       if (usesPlot) await py.runPythonAsync("import matplotlib\\nmatplotlib.use('Agg')\\nimport matplotlib.pyplot as plt\\nplt.close('all')\\nplt.show = lambda *a, **k: None", { globals: ns });
-      py.runPython('import os, pygame\\npygame._event_calls = 0\\ntry:\\n    os.chdir(' + JSON.stringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
+      py.runPython('import os, pygame\\npygame._event_calls = 0\\ntry:\\n    os.chdir(' + _jsonStringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
       if (strictInput) {
         py.runPython('import sys\\ndef input(prompt=""):\\n    line = sys.stdin.readline()\\n    if line == "":\\n        raise EOFError("EOF when reading a line")\\n    return line.rstrip("\\\\r\\\\n")\\n', { globals: ns });
       }

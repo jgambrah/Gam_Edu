@@ -4930,12 +4930,26 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     // Challenges State
     const [challenge, setChallenge] = useState("Can you draw a house using 1 Square and 1 Triangle?");
     
-    // Fetch Dynamic Quests
+    // Fetch Dynamic Quests using authorized filtered queries compatible with P2A-007/P2A-037 rules
     const firestore = useFirestore();
     const juniorSchoolId = useJuniorSchoolId();
-    const questsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'junior_art_quests')) : null, [firestore]);
-    const { data: dbQuestsAll } = useCollection<any>(questsQuery);
-    const dbQuests = useMemo(() => visibleForSchool(dbQuestsAll, juniorSchoolId), [dbQuestsAll, juniorSchoolId]);
+    const centralQuestsQuery = useMemoFirebase(
+      () => (firestore ? query(collection(firestore, 'junior_art_quests'), where('isCentralPublished', '==', true)) : null),
+      [firestore],
+    );
+    const schoolQuestsQuery = useMemoFirebase(
+      () => (firestore && juniorSchoolId ? query(collection(firestore, 'junior_art_quests'), where('schoolId', '==', juniorSchoolId)) : null),
+      [firestore, juniorSchoolId],
+    );
+    const { data: centralQuests } = useCollection<any>(centralQuestsQuery);
+    const { data: schoolQuests } = useCollection<any>(schoolQuestsQuery);
+    const dbQuests = useMemo(() => {
+      const merged = new Map<string, any>();
+      for (const item of [...(centralQuests ?? []), ...(schoolQuests ?? [])]) {
+        if (item?.id) merged.set(item.id, item);
+      }
+      return Array.from(merged.values());
+    }, [centralQuests, schoolQuests]);
     const [currentQuestIdx, setCurrentQuestIdx] = useState(0);
 
     const { toast } = useToast();

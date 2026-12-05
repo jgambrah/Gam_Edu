@@ -1,9 +1,10 @@
 'use server';
+import crypto from 'node:crypto';
 import { requireSignedInAction } from '@/lib/session-guard';
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { checkAndSpendCredits } from '@/app/actions/credits';
-import { refundSchoolCredits } from '@/lib/credits-server';
+import { chargeCreditsIdempotent } from '@/app/actions/credits';
+import { markChargeCompleted, refundChargeOnce } from '@/lib/credits-server';
 
 // --- VALIDATION HELPERS (P2A-019) ---
 function assertBoundedInput(label: string, value: string, maxLen: number): string {
@@ -14,6 +15,11 @@ function assertBoundedInput(label: string, value: string, maxLen: number): strin
   return clean;
 }
 
+/**
+ * Structural answer-integrity guard (P2A-019): ensures 4 distinct non-empty options and that
+ * correctAnswer matches one of the 4 options verbatim. (Note: structural validation does not
+ * guarantee factual accuracy of AI prose.)
+ */
 function normalizeValidatedChoiceItem<T extends { question: string; options: string[]; correctAnswer: string; explanation: string }>(
   item: T,
 ): T | null {
@@ -58,15 +64,42 @@ async function callAi(prompt: string, schema: any) {
   }
 }
 
+/**
+ * Wraps a paid Think-Tank AI generation with atomic, idempotent ledger-backed credit accounting (P2A-036):
+ * - Verifies school membership and available balance via `chargeCreditsIdempotent`.
+ * - Marks the ledger entry completed ONLY after AI generation and structural validation succeed.
+ * - Atomically refunds the exact ledger entry once via `refundChargeOnce` on any failure (never a blind increment).
+ */
+async function withLedgerCredits<T>(
+  schoolId: string,
+  cost: number,
+  step: string,
+  requestId: string | undefined,
+  work: () => Promise<T>,
+): Promise<T> {
+  const opId = (requestId && requestId.trim()) || crypto.randomUUID();
+  const charge = await chargeCreditsIdempotent(schoolId, cost, opId, step);
+  if (!charge.success || !charge.key) {
+    throw new Error(charge.error || 'Insufficient AI credits.');
+  }
+  try {
+    const result = await work();
+    await markChargeCompleted(schoolId, charge.key);
+    return result;
+  } catch (err) {
+    await refundChargeOnce(schoolId, charge.key).catch((refundErr) => {
+      console.error('LEDGER_REFUND_FAILED:', refundErr);
+    });
+    throw err;
+  }
+}
+
 // --- ACTIONS ---
 
-export async function generateDetectiveCase(input: { targetGroup: string; schoolId: string }) {
+export async function generateDetectiveCase(input: { targetGroup: string; schoolId: string; requestId?: string }) {
   await requireSignedInAction();
   const targetGroup = assertBoundedInput('Target group', input.targetGroup, 60);
-  const creditResult = await checkAndSpendCredits(input.schoolId, 2);
-  if (!creditResult.success) {
-    throw new Error(creditResult.error || 'Insufficient AI credits.');
-  }
+
   const schema = z.object({
     scenario: z.string(),
     question: z.string(),
@@ -84,7 +117,7 @@ export async function generateDetectiveCase(input: { targetGroup: string; school
       'Master (SHS)': "Activity: 'Fallacy Spotter'. Short arguments.",
     }[targetGroup] || 'General critical thinking exercise.';
 
-  try {
+  return withLedgerCredits(input.schoolId, 2, 'think-tank-detective', input.requestId, async () => {
     const output = await callAi(
       `Generate a Critical Thinking 'Detective Case'. ${instruction} Provide exactly 4 distinct options and ensure correctAnswer matches one of the 4 options verbatim. Output strictly JSON.`,
       schema,
@@ -94,21 +127,15 @@ export async function generateDetectiveCase(input: { targetGroup: string; school
       throw new Error('AI returned an invalid detective case (must have 4 distinct options including the correct answer).');
     }
     return { ...validated, targetGroup };
-  } catch (err) {
-    await refundSchoolCredits(input.schoolId, 2).catch(() => {});
-    throw err;
-  }
+  });
 }
 
-export async function generateDebateTopic(input: { targetGroup: string; schoolId: string; topic: string }) {
+export async function generateDebateTopic(input: { targetGroup: string; schoolId: string; topic: string; requestId?: string }) {
   await requireSignedInAction();
   const targetGroup = assertBoundedInput('Target group', input.targetGroup, 60);
   const topic = assertBoundedInput('Debate topic', input.topic, 160);
-  const creditResult = await checkAndSpendCredits(input.schoolId, 2);
-  if (!creditResult.success) {
-    throw new Error(creditResult.error || 'Insufficient AI credits.');
-  }
-  try {
+
+  return withLedgerCredits(input.schoolId, 2, 'think-tank-debate', input.requestId, async () => {
     const schema = z.object({ topic: z.string(), context: z.string() });
     const prompt = `The user-provided topic is: "${topic}". Generate a brief, neutral, one-paragraph context for a debate on this topic. The output JSON should include the original topic and the new context.`;
 
@@ -119,20 +146,14 @@ export async function generateDebateTopic(input: { targetGroup: string; schoolId
     }
 
     return { ...output, targetGroup };
-  } catch (e: any) {
-    await refundSchoolCredits(input.schoolId, 2).catch(() => {});
-    throw new Error(e.message || 'Failed to generate debate topic.');
-  }
+  });
 }
 
-export async function generateTriviaQuiz(input: { targetGroup: string; category: string; schoolId: string }) {
+export async function generateTriviaQuiz(input: { targetGroup: string; category: string; schoolId: string; requestId?: string }) {
   await requireSignedInAction();
   const targetGroup = assertBoundedInput('Target group', input.targetGroup, 60);
   const category = assertBoundedInput('Category', input.category, 80);
-  const creditResult = await checkAndSpendCredits(input.schoolId, 2);
-  if (!creditResult.success) {
-    throw new Error(creditResult.error || 'Insufficient AI credits.');
-  }
+
   const schema = z.object({
     questions: z.array(
       z.object({
@@ -144,7 +165,7 @@ export async function generateTriviaQuiz(input: { targetGroup: string; category:
     ),
   });
 
-  try {
+  return withLedgerCredits(input.schoolId, 2, 'think-tank-trivia', input.requestId, async () => {
     const output = await callAi(
       `Generate a 5-question multiple choice trivia quiz. Target level: ${targetGroup}. Category: ${category}. Each question MUST have exactly 4 distinct choices and correctAnswer MUST match one of those 4 choices verbatim. Return the list of questions. Output strictly JSON.`,
       schema,
@@ -153,12 +174,10 @@ export async function generateTriviaQuiz(input: { targetGroup: string; category:
       .map((q: any) => normalizeValidatedChoiceItem(q))
       .filter((q: any): q is NonNullable<typeof q> => q !== null);
 
-    if (validQuestions.length === 0) {
-      throw new Error('AI trivia output failed answer-integrity validation. Credits have been refunded.');
+    // Require the full 5 valid questions; otherwise fail & refund the entire charge atomically (P2A-036).
+    if (validQuestions.length < 5) {
+      throw new Error('AI trivia output did not contain 5 structurally valid questions. Credits have been refunded.');
     }
-    return { questions: validQuestions };
-  } catch (err) {
-    await refundSchoolCredits(input.schoolId, 2).catch(() => {});
-    throw err;
-  }
+    return { questions: validQuestions.slice(0, 5) };
+  });
 }

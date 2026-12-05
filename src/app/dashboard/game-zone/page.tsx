@@ -369,10 +369,15 @@ export default function GameZonePage() {
     toast({ title: "Connecting to Arena...", description: "AI is formulating trivia questions." });
 
     try {
+      const requestId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `trivia-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const res = await generateTriviaQuiz({
         targetGroup: activeGroup,
         category: selectedCategory,
-        schoolId: schoolId
+        schoolId: schoolId,
+        requestId,
       });
 
       if (res && res.questions && res.questions.length > 0) {

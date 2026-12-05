@@ -116,6 +116,8 @@ export interface ArtChallengeGoal {
   minSegments?: number;
   maxSegments?: number;
   requireRepeat?: boolean;
+  /** Non-blocking programming-technique objective: encourages Repeat loop without rejecting valid unrolled geometry (P2A-028). */
+  recommendedRepeat?: boolean;
   minDistinctColors?: number;
   requireClosedShape?: boolean;
   closedTolerancePx?: number;
@@ -140,6 +142,8 @@ export interface ArtChallengeGoal {
 export interface ArtGradeResult {
   passed: boolean;
   checks: Array<{ label: string; passed: boolean; detail: string }>;
+  /** Non-blocking programming-technique coaching hints evaluated separately from geometric correctness (P2A-028). */
+  techniqueHints?: string[];
 }
 
 const VALID_TYPES = new Set<DrawingCommandType>(DRAWING_COMMAND_TYPES);
@@ -1008,8 +1012,14 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
     }
   }
 
+  const techniqueHints: string[] = [];
+  if (goal.recommendedRepeat && !result.usedRepeat) {
+    techniqueHints.push('Programming technique tip: your shape geometry is evaluated independently, and you can make your code shorter and more elegant by using a Repeat loop!');
+  }
+
   return {
     passed: checks.length > 0 && checks.every((c) => c.passed),
     checks,
+    ...(techniqueHints.length > 0 ? { techniqueHints } : {}),
   };
 }

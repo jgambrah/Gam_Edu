@@ -8,7 +8,7 @@
  */
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, addDoc, query, where } from 'firebase/firestore';
 import { as, createEnv, readRules, seedProfiles, SCHOOL_A, SCHOOL_B, type ActorName } from './helpers';
 
 let env: RulesTestEnvironment;
@@ -273,5 +273,20 @@ describe('junior_art_quests — tenant isolation & explicit central publication 
     await assertFails(getDoc(doc(db('pupilA'), UNAPPROVED_ORPHAN)));
     await assertFails(getDoc(doc(db('teacherB'), UNAPPROVED_ORPHAN)));
     await assertSucceeds(getDoc(doc(db('superAdmin'), UNAPPROVED_ORPHAN)));
+  });
+
+  it('P2A-037: allows authorized filtered list queries and denies unfiltered or cross-school list queries', async () => {
+    // Filtered own-school list query succeeds for School A, denied for School B
+    await assertSucceeds(getDocs(query(collection(db('pupilA'), 'junior_art_quests'), where('schoolId', '==', SCHOOL_A))));
+    await assertFails(getDocs(query(collection(db('pupilB'), 'junior_art_quests'), where('schoolId', '==', SCHOOL_A))));
+
+    // Filtered approved central list query succeeds for signed-in users from any school, denied for anon
+    await assertSucceeds(getDocs(query(collection(db('pupilA'), 'junior_art_quests'), where('isCentralPublished', '==', true))));
+    await assertSucceeds(getDocs(query(collection(db('pupilB'), 'junior_art_quests'), where('isCentralPublished', '==', true))));
+    await assertFails(getDocs(query(collection(db('anon'), 'junior_art_quests'), where('isCentralPublished', '==', true))));
+
+    // Unfiltered collection list query is denied for non-super-admins
+    await assertFails(getDocs(collection(db('pupilA'), 'junior_art_quests')));
+    await assertFails(getDocs(collection(db('teacherB'), 'junior_art_quests')));
   });
 });

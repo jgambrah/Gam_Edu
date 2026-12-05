@@ -875,9 +875,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   aria-label="Undo block edit"
                   disabled={undoStack.length === 0}
                   onClick={handleUndo}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-40"
                 >
-                  <Undo2 className="h-3 w-3" /> Undo
+                  <Undo2 className="h-3.5 w-3.5" /> Undo
                 </button>
                 <button
                   type="button"
