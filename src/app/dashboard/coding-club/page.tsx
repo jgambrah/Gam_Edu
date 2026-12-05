@@ -1,12 +1,25 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import LogicLabPage from './logic-lab/page';
 import PythonAcademyPage from './python-academy/page';
 import SqlLabPage from './sql-lab/page';
-import { Code, Bot, Puzzle, ExternalLink, Play, Maximize2, Sparkles, Terminal, Database } from 'lucide-react';
+import { Code, Bot, Puzzle, ExternalLink, Play, Maximize2, Sparkles, Terminal, Database, Palette } from 'lucide-react';
+
+const LazyArtCodingStudio = dynamic(
+  () => import('@/components/art-studio/ArtCodingStudio').then((m) => m.ArtCodingStudio),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-300">
+        Loading Art &amp; Turtle Coding Studio...
+      </div>
+    ),
+  },
+);
 import CreditBalance from '@/components/CreditBalance';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -70,8 +83,11 @@ export default function CodingClubPage() {
           </div>
         </div>
 
-        <Tabs defaultValue="scratch" className="w-full flex-1 flex flex-col min-h-0">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 p-1 bg-slate-900 border border-slate-800/60 rounded-2xl shrink-0">
+        <Tabs defaultValue="art_studio" className="w-full flex-1 flex flex-col min-h-0">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 p-1 bg-slate-900 border border-slate-800/60 rounded-2xl shrink-0">
+            <TabsTrigger value="art_studio" className="rounded-xl font-bold py-2.5 text-xs sm:text-sm text-slate-400 hover:text-white transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-violet-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-indigo-500/20">
+              <Palette className="mr-2 h-4 w-4" /> Art &amp; Turtle Studio
+            </TabsTrigger>
             <TabsTrigger value="scratch" className="rounded-xl font-bold py-2.5 text-xs sm:text-sm text-slate-400 hover:text-white transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-fuchsia-600 data-[state=active]:to-violet-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-fuchsia-500/20">
               <Puzzle className="mr-2 h-4 w-4" /> Scratch Playground
             </TabsTrigger>
@@ -85,6 +101,14 @@ export default function CodingClubPage() {
               <Database className="mr-2 h-4 w-4" /> SQL Lab (Databases)
             </TabsTrigger>
           </TabsList>
+
+          {/* ===== ART & TURTLE STUDIO TAB (Step 5H) ===== */}
+          <TabsContent
+            value="art_studio"
+            className="mt-6 flex-1 flex flex-col data-[state=inactive]:hidden"
+          >
+            <LazyArtCodingStudio />
+          </TabsContent>
 
           {/* ===== SCRATCH TAB ===== */}
           <TabsContent

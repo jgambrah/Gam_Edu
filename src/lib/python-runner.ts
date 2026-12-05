@@ -919,6 +919,27 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
   });
 }
 
+/**
+ * Explicitly stops any currently executing Python run by terminating and recycling
+ * the sandboxed iframe/worker. Safe to call when idle (no-op).
+ */
+export function stopPython(): void {
+  if (pending.size === 0) return;
+  for (const [, p] of pending) {
+    if (p.timer) clearTimeout(p.timer);
+    p.resolve({
+      ok: false,
+      output: '',
+      passed: null,
+      image: null,
+      timedOut: false,
+      error: 'Program stopped by user.',
+    });
+  }
+  pending.clear();
+  destroySandbox();
+}
+
 /** Compare program output with the goal: same lines, ignoring trailing spaces and blank lines at the ends. */
 export function outputMatches(actual: string, expected: string): boolean {
   const norm = (s: string) => s.replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();

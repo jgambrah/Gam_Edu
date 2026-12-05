@@ -5093,12 +5093,32 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     };
 
     const handleCanvasClick = (e: any) => {
-        const rect = canvasRef.current!.getBoundingClientRect();
-        const x = Math.floor(e.clientX - rect.left);
-        const y = Math.floor(e.clientY - rect.top);
-        
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const { x: rawX, y: rawY } = getCanvasPos(e);
+        const x = Math.max(0, Math.min(canvas.width - 1, Math.floor(rawX)));
+        const y = Math.max(0, Math.min(canvas.height - 1, Math.floor(rawY)));
+
         if (tool === 'bucket') floodFill(x, y, color);
         if (tool === 'stamp') drawStamp(x, y);
+    };
+
+    const handleExportArtwork = () => {
+        const canvas = canvasRef.current;
+        if (!canvas) {
+            toast({ title: 'Export unavailable', description: 'Canvas is not ready yet.', variant: 'destructive' });
+            return;
+        }
+        try {
+            const dataUrl = canvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = `sunnyside-art-studio-${Date.now()}.png`;
+            link.href = dataUrl;
+            link.click();
+            toast({ title: 'Artwork Exported (PNG)', description: 'Your drawing was downloaded to your device.' });
+        } catch {
+            toast({ title: 'Export failed', description: 'Could not export your drawing on this browser.', variant: 'destructive' });
+        }
     };
 
     return (
@@ -5273,8 +5293,8 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                 <input type="range" min="1" max="25" value={brushSize} onChange={(e) => setBrushSize(parseInt(e.target.value))} className="w-full accent-indigo-500 bg-slate-100 h-2 rounded-full cursor-pointer mt-1" />
                             </div>
                              <div className="space-y-2 pt-4 border-t border-slate-100">
-                                <Button variant="outline" className="w-full font-black border-2 border-slate-200 hover:bg-slate-50 rounded-xl h-11" onClick={() => {toast({title:"Artwork Saved!"})}}>
-                                    <Save className="mr-2 h-4 w-4"/>Save Masterpiece
+                                <Button variant="outline" className="w-full font-black border-2 border-slate-200 hover:bg-slate-50 rounded-xl h-11" onClick={handleExportArtwork}>
+                                    <Save className="mr-2 h-4 w-4"/>Export PNG Artwork
                                 </Button>
                                 <Button variant="destructive" onClick={clearCanvas} className="w-full font-black rounded-xl h-11 shadow-sm">
                                     <Eraser className="mr-2 h-4 w-4" /> Clear All
