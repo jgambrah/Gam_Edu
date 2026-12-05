@@ -5383,7 +5383,40 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                 ref={canvasRef}
                                 role="img"
                                 tabIndex={0}
-                                aria-label="Nursery Art Studio drawing canvas"
+                                aria-label="Nursery Art Studio drawing canvas. Use Arrow keys to draw strokes with the keyboard, or Space to place a dot."
+                                onKeyDown={(e) => {
+                                    const canvas = canvasRef.current;
+                                    const ctx = canvas?.getContext('2d');
+                                    if (!canvas || !ctx) return;
+                                    const step = 20;
+                                    const cur = (canvas as unknown as { __kbPos?: { x: number; y: number } }).__kbPos ?? {
+                                        x: Math.round(canvas.width / 2),
+                                        y: Math.round(canvas.height / 2),
+                                    };
+                                    let nx = cur.x;
+                                    let ny = cur.y;
+                                    if (e.key === 'ArrowRight') nx = Math.min(canvas.width - 4, cur.x + step);
+                                    else if (e.key === 'ArrowLeft') nx = Math.max(4, cur.x - step);
+                                    else if (e.key === 'ArrowDown') ny = Math.min(canvas.height - 4, cur.y + step);
+                                    else if (e.key === 'ArrowUp') ny = Math.max(4, cur.y - step);
+                                    else if (e.key !== ' ' && e.key !== 'Enter') return;
+                                    e.preventDefault();
+                                    pushUndoSnapshot();
+                                    ctx.strokeStyle = color;
+                                    ctx.fillStyle = color;
+                                    ctx.lineWidth = Math.max(4, brushSize);
+                                    ctx.lineCap = 'round';
+                                    ctx.beginPath();
+                                    if (e.key === ' ' || e.key === 'Enter') {
+                                        ctx.arc(cur.x, cur.y, Math.max(4, brushSize / 2), 0, Math.PI * 2);
+                                        ctx.fill();
+                                    } else {
+                                        ctx.moveTo(cur.x, cur.y);
+                                        ctx.lineTo(nx, ny);
+                                        ctx.stroke();
+                                    }
+                                    (canvas as unknown as { __kbPos?: { x: number; y: number } }).__kbPos = { x: nx, y: ny };
+                                }}
                                 onClick={handleCanvasClick} 
                                 onMouseDown={startDrawing}
                                 onMouseMove={draw}
@@ -5392,12 +5425,12 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                 onTouchStart={startDrawing}
                                 onTouchMove={draw}
                                 onTouchEnd={stopDrawing}
-                                className="bg-white w-full h-[500px] cursor-crosshair touch-none"
+                                className="bg-white w-full h-[500px] cursor-crosshair touch-none focus:outline-none focus:ring-4 focus:ring-indigo-500"
                             />
                         </div>
                     </div>
-                    <p className="text-center text-xs text-slate-400 font-bold uppercase tracking-widest animate-pulse">
-                        ★ Practice makes perfect! ★
+                    <p className="text-center text-xs text-slate-600 font-bold uppercase tracking-widest">
+                        ★ Practice makes perfect! Use pointer or Arrow keys + Space to draw. ★
                     </p>
                 </div>
             </div>

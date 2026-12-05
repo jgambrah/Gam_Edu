@@ -25,6 +25,11 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
   const [bits, setBits] = useState<number[]>([]);
   const [isSolved, setIsSolved] = useState(false);
   const [attempts, setAttempts] = useState(0);
+  const [sessionTag] = useState(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10),
+  );
 
   const generateNewPuzzle = () => {
     const randomTarget = Math.floor(Math.random() * maxVal) + 1;
@@ -55,8 +60,8 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
         title: "Binary Target Breached! ⚡",
         description: `Matched ${target} in binary! Recording your score…`
       });
-      // Unique per-round solve identifier (P2A-027) so repeated targets in new rounds are tracked cleanly
-      onSolve(15, `binary-breaker-${isHard ? '8bit' : '4bit'}-${target}-r${attempts}`);
+      // Unique per-session + per-round solve identifier (P2A-027) so remounts and repeated targets never collide
+      onSolve(15, `binary-breaker-${sessionTag}-${isHard ? '8bit' : '4bit'}-${target}-r${attempts}`);
     }
   };
 

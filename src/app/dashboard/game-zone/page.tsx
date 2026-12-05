@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { collection, query, doc, getDoc, setDoc, where, limit, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -331,11 +331,13 @@ export default function GameZonePage() {
     fetchProgress();
   }, [user, firestore]);
 
-  // 3. Score callback (P2A-027: bounded arcadeCompleted + truthful toast only after persistence succeeds)
+  // 3. Score callback (P2A-027: bounded arcadeCompleted + concurrent dedupe + truthful toast only after persistence succeeds)
   const MAX_TRACKED_SOLVES = 200;
+  const savingSolveIdsRef = useRef<Set<string>>(new Set());
   const handleSolve = async (points: number, gameId: string) => {
     if (!user || !firestore) return;
-    if (solvedGames.includes(gameId)) return; // No duplicate scoring
+    if (solvedGames.includes(gameId) || savingSolveIdsRef.current.has(gameId)) return; // No duplicate or concurrent scoring
+    savingSolveIdsRef.current.add(gameId);
 
     const nextSolved = [...solvedGames, gameId].slice(-MAX_TRACKED_SOLVES);
     const nextScore = arcadeScore + points;
@@ -365,6 +367,7 @@ export default function GameZonePage() {
         });
         confetti({ particleCount: 120, spread: 60, colors: ['#10b981', '#3b82f6', '#ec4899'] });
     } catch (e) {
+        savingSolveIdsRef.current.delete(gameId);
         console.error("Failed to save progress:", e);
         toast({
           variant: 'destructive',

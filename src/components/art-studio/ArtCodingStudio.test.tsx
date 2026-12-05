@@ -43,7 +43,7 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.getByText(/Program Blocks \(3\)/i)).toBeInTheDocument();
 
     // Add inside Repeat works cleanly
-    const addInsideBtns = screen.getAllByRole('button', { name: /^\+ Forward$/i });
+    const addInsideBtns = screen.getAllByRole('button', { name: /Add Forward inside Repeat/i });
     fireEvent.click(addInsideBtns[0]);
     expect(screen.getByLabelText(/Forward steps for block 3/i)).toBeInTheDocument();
   });

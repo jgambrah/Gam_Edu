@@ -3,8 +3,8 @@ import { runPseudocode } from '@/lib/pseudocode-runner';
 import { CODING_PLATFORM_PILOT_CHALLENGES } from '@/lib/coding-platform/pilot-challenges';
 import { outputMatches } from '@/lib/python-runner';
 
-describe('Cambridge 0478/9618 pseudocode library & partial output preservation (P2A-026)', () => {
-  it('supports LEFT, RIGHT, and MID string library routines', () => {
+describe('Cambridge 0478 / 9618 pseudocode library & boundary conditions (P2A-026)', () => {
+  it('supports LEFT, RIGHT, and MID string library routines (Cambridge 9618 / 0478)', () => {
     const res = runPseudocode(
       [
         'S <- "Computer"',
@@ -17,11 +17,33 @@ describe('Cambridge 0478/9618 pseudocode library & partial output preservation (
     expect(res.output).toEqual(['Com', 'ter', 'omp']);
   });
 
-  it('preserves partial output emitted before a runtime error', () => {
-    const res = runPseudocode('OUTPUT "before"\nOUTPUT 1 / 0');
-    expect(res.ok).toBe(false);
-    expect(res.output).toEqual(['before']);
-    expect(res.error).toMatch(/division by zero/i);
+  it('handles boundary conditions for LEFT, RIGHT, and MID cleanly', () => {
+    const res = runPseudocode(
+      [
+        'S <- "Cat"',
+        'OUTPUT LEFT(S, 0)',
+        'OUTPUT RIGHT(S, 0)',
+        'OUTPUT LEFT(S, 99)',
+        'OUTPUT RIGHT(S, 99)',
+        'OUTPUT MID(S, 10, 3)',
+        'OUTPUT MID(S, 2, 0)',
+        'OUTPUT LENGTH("")',
+      ].join('\n'),
+    );
+    expect(res.ok).toBe(true);
+    expect(res.output).toEqual(['', '', 'Cat', 'Cat', '', '', '0']);
+  });
+
+  it('preserves partial output emitted before a runtime error or step limit', () => {
+    const divErr = runPseudocode('OUTPUT "before"\nOUTPUT 1 / 0');
+    expect(divErr.ok).toBe(false);
+    expect(divErr.output).toEqual(['before']);
+    expect(divErr.error).toMatch(/division by zero/i);
+
+    const loopErr = runPseudocode('OUTPUT "started"\nWHILE TRUE DO\n  X <- 1\nENDWHILE');
+    expect(loopErr.ok).toBe(false);
+    expect(loopErr.output).toEqual(['started']);
+    expect(loopErr.error).toMatch(/10,000 steps/i);
   });
 
   it('P2A-011: all 3 coding pilot pseudocode starters FAIL and reference solutions PASS all public tests', () => {

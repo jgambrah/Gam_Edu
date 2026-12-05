@@ -529,7 +529,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             )}
             {(node.type === 'turnLeft' || node.type === 'turnRight' || node.type === 'setHeading') && (
               <div className="flex items-center gap-1.5">
-                <span className="text-amber-700">
+                <span className="text-amber-800">
                   {node.type === 'turnLeft'
                     ? 'Turn Left'
                     : node.type === 'turnRight'
@@ -671,26 +671,26 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               aria-label={`Move block ${idx + 1} up`}
               disabled={idx === 0}
               onClick={() => commitProgram((prev) => moveNodeInList(prev, parentRepeatId, idx, -1))}
-              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30"
             >
-              <ArrowUp className="h-3.5 w-3.5" />
+              <ArrowUp className="h-4 w-4" />
             </button>
             <button
               type="button"
               aria-label={`Move block ${idx + 1} down`}
               disabled={idx === total - 1}
               onClick={() => commitProgram((prev) => moveNodeInList(prev, parentRepeatId, idx, 1))}
-              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30"
             >
-              <ArrowDown className="h-3.5 w-3.5" />
+              <ArrowDown className="h-4 w-4" />
             </button>
             <button
               type="button"
               aria-label={`Delete block ${idx + 1}`}
               onClick={() => commitProgram((prev) => removeNodeById(prev, node.id))}
-              className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -700,8 +700,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             {node.body.map((child, cIdx) =>
               renderCommandRow(child, cIdx, depth + 1, node.body.length, node.id),
             )}
-            <div className="flex flex-wrap items-center gap-1 pt-1">
-              <span className="text-[11px] font-bold text-violet-700">Add inside:</span>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-xs font-bold text-violet-800">Add inside Repeat:</span>
               {(
                 [
                   ['forward', 'Forward'],
@@ -714,8 +714,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   key={t}
                   type="button"
+                  aria-label={`Add ${lbl} inside Repeat`}
                   onClick={() => addInsideRepeat(node.id, t)}
-                  className="rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800 hover:bg-violet-100"
+                  className="min-h-[44px] rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-900 hover:bg-violet-100"
                 >
                   + {lbl}
                 </button>
@@ -883,14 +884,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   aria-label="Redo block edit"
                   disabled={redoStack.length === 0}
                   onClick={handleRedo}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-40"
                 >
-                  <Redo2 className="h-3 w-3" /> Redo
+                  <Redo2 className="h-3.5 w-3.5" /> Redo
                 </button>
                 <button
                   type="button"
                   onClick={() => commitProgram(() => [])}
-                  className="text-xs font-semibold text-rose-600 hover:underline"
+                  className="min-h-[44px] rounded-lg px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:underline"
                 >
                   Clear blocks
                 </button>
@@ -1114,7 +1115,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </button>
               </div>
             </div>
-            <pre className="max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emerald-300">
+            <pre
+              tabIndex={0}
+              aria-label="Generated code preview"
+              className="max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emerald-300 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            >
               {codeTab === 'python' ? pythonPreview : pseudocodePreview}
             </pre>
           </div>

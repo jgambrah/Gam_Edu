@@ -166,7 +166,6 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     goal: {
       minSegments: 6,
       maxSegments: 6,
-      requireRepeat: true,
       requireClosedShape: true,
       expectedNetTurnDegrees: 360,
       requireEqualSides: true,
@@ -278,6 +277,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     goal: {
       minSegments: 48,
       requireRepeat: true,
+      requireRosettePattern: true,
       minDistinctVertices: 24,
       minBoundingWidth: 140,
       minBoundingHeight: 140,
@@ -330,7 +330,6 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     goal: {
       minSegments: 5,
       maxSegments: 5,
-      requireRepeat: true,
       requireClosedShape: true,
       expectedNetTurnDegrees: 720,
       requireEqualSides: true,

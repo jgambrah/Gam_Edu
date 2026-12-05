@@ -1124,6 +1124,15 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
       error: 'Python is disabled on this browser because it cannot be run safely.',
     };
   }
+  if (runQueue.length >= 20) {
+    return {
+      ok: false,
+      output: '',
+      passed: null,
+      image: null,
+      error: 'Too many Python runs are already queued. Please wait for the current run to finish or click Stop.',
+    };
+  }
   const id = ++runSeq;
   return new Promise<PythonRunResult>((resolve) => {
     runQueue.push({ id, code, opts, resolve });

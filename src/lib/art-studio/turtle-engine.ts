@@ -128,6 +128,8 @@ export interface ArtChallengeGoal {
   requireEqualTurns?: boolean;
   /** Require proper interior intersections between non-adjacent segments (e.g. 5-pointed star {5/2}). */
   requireStarCrossing?: boolean;
+  /** Require a true rotated rosette pattern (many sharp >= 45° corners + crossing petals; rejects smooth n-gon circles). */
+  requireRosettePattern?: boolean;
   /** Minimum number of distinct vertices (1px grid) — rejects overlapping/re-traced shapes. */
   minDistinctVertices?: number;
   minBoundingWidth?: number;
@@ -791,6 +793,69 @@ function countDistinctVertices(segments: DrawingSegment[]): number {
 }
 
 /**
+ * Computes the geometric net exterior turning angle (degrees) directly from consecutive drawn segments
+ * (wrapping last -> first), invariant to turnLeft(216) vs turnRight(144) vs explicit goto vertices (P2A-028).
+ */
+function computeGeometricNetTurnDegrees(segments: DrawingSegment[]): number | null {
+  const n = segments.length;
+  if (n < 3) return null;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const a = segments[i];
+    const b = segments[(i + 1) % n];
+    const ax = a.to.x - a.from.x;
+    const ay = a.to.y - a.from.y;
+    const bx = b.to.x - b.from.x;
+    const by = b.to.y - b.from.y;
+    if (Math.hypot(ax, ay) < 1e-3 || Math.hypot(bx, by) < 1e-3) return null;
+    const cross = ax * by - ay * bx;
+    const dot = ax * bx + ay * by;
+    sum += (Math.atan2(cross, dot) * 180) / Math.PI;
+  }
+  return Math.abs(sum);
+}
+
+/**
+ * Verifies a rotated-polygon rosette pattern: rejects smooth n-gon circles (whose exterior turns are tiny
+ * and non-crossing) while accepting rotated squares, pentagons, or hexagons (P2A-028).
+ */
+function checkRosettePattern(segments: DrawingSegment[]): { passed: boolean; detail: string } {
+  const n = segments.length;
+  if (n < 12) {
+    return { passed: false, detail: 'Need at least 12 segments to form a geometric rosette.' };
+  }
+  let sharpCorners = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const a = segments[i];
+    const b = segments[i + 1];
+    const ax = a.to.x - a.from.x;
+    const ay = a.to.y - a.from.y;
+    const bx = b.to.x - b.from.x;
+    const by = b.to.y - b.from.y;
+    if (Math.hypot(ax, ay) < 1e-3 || Math.hypot(bx, by) < 1e-3) continue;
+    const deg = Math.abs((Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180) / Math.PI);
+    if (deg >= 45) sharpCorners++;
+  }
+  if (sharpCorners < 24) {
+    return {
+      passed: false,
+      detail: `Only ${sharpCorners} sharp polygon corners (≥ 45°) found — looks like a smooth circle rather than a rotated-polygon rosette.`,
+    };
+  }
+  const crossings = countStarCrossings(segments);
+  if (crossings < 6) {
+    return {
+      passed: false,
+      detail: `Only ${crossings} overlapping petal intersections detected — rotate your inner shape around the centre to form a rosette.`,
+    };
+  }
+  return {
+    passed: true,
+    detail: `Rosette pattern verified (${sharpCorners} sharp corners, ${crossings} petal crossings).`,
+  };
+}
+
+/**
  * Deterministic educational grader for Art Studio challenges (zero paid AI, zero Firestore writes).
  */
 export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGoal): ArtGradeResult {
@@ -844,7 +909,10 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
   }
   if (goal.expectedNetTurnDegrees !== undefined) {
     const tol = goal.turnToleranceDegrees ?? 5;
-    const actualAbsTurn = Math.abs(result.netTurnDegrees);
+    // Prefer winding-normalised geometric turn computed from segment vectors so equivalent turns
+    // (e.g. turnLeft 216° vs turnRight 144°, or explicit goto vertices) are accepted accurately (P2A-028).
+    const geomTurn = computeGeometricNetTurnDegrees(result.segments);
+    const actualAbsTurn = geomTurn !== null ? round2(geomTurn) : Math.abs(result.netTurnDegrees);
     const ok = Math.abs(actualAbsTurn - goal.expectedNetTurnDegrees) <= tol;
     checks.push({
       label: `Total turning angle is ${goal.expectedNetTurnDegrees}°`,
@@ -879,6 +947,14 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
       detail: ok
         ? `Detected ${crossings} interior star crossings.`
         : `Found ${crossings} edge crossings (a 5-pointed star requires 5 crossing edges).`,
+    });
+  }
+  if (goal.requireRosettePattern) {
+    const ros = checkRosettePattern(result.segments);
+    checks.push({
+      label: 'Forms a rotated-polygon rosette pattern',
+      passed: ros.passed,
+      detail: ros.detail,
     });
   }
   if (goal.minDistinctVertices !== undefined) {
