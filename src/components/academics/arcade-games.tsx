@@ -31,6 +31,7 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
     setTarget(randomTarget);
     setBits(new Array(numBits).fill(0));
     setIsSolved(false);
+    setAttempts((prev) => prev + 1);
   };
 
   useEffect(() => {
@@ -52,9 +53,10 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
       confetti({ particleCount: 80, spread: 50, colors: ['#10b981', '#3b82f6'] });
       toast({
         title: "Binary Target Breached! ⚡",
-        description: "+15 XP saved to your profile! STEM Pioneer badge evaluated."
+        description: `Matched ${target} in binary! Recording your score…`
       });
-      onSolve(15, `binary-breaker-${target}-${attempts}`);
+      // Unique per-round solve identifier (P2A-027) so repeated targets in new rounds are tracked cleanly
+      onSolve(15, `binary-breaker-${isHard ? '8bit' : '4bit'}-${target}-r${attempts}`);
     }
   };
 

@@ -66,12 +66,17 @@ export type PythonRunResult = {
   output: string;
   /** A short, pupil-friendly error ("NameError: name 'x' is not defined (line 2)"). */
   error?: string;
-  /** Result of `validation` (null when none was given or the program failed). */
+  /**
+   * Non-authoritative practice feedback from `validation` (null when none was given or the program failed).
+   * Must NEVER be used as authoritative consequential assessment without server-side grading (P2A-009).
+   */
   passed: boolean | null;
   /** PNG (base64) of the current Matplotlib figure, if the program drew one. */
   image: string | null;
   timedOut?: boolean;
   stoppedByUser?: boolean;
+  /** Count of fallback inputs invented in legacy non-strict stdin mode (P2A-023). */
+  inventedInputCount?: number;
 };
 
 const PYODIDE_BOOTSTRAP = `
@@ -626,129 +631,216 @@ if (self.origin !== 'null') {
   postMessage({ type: 'failed', error: 'Python is disabled because the safe sandbox could not be established.' });
   throw new Error('sandbox isolation check failed');
 }
-importScripts('${PYODIDE_BASE}pyodide.js');
-let py = null;
-const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
-  py = p;
-  await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
-  postMessage({ type: 'ready' });
-}).catch(e => { postMessage({ type: 'failed', error: String(e && e.message || e) }); });
+(function () {
+  // Capture pristine channel intrinsics inside a private closure BEFORE Pyodide or learner code executes (P2A-009).
+  // Learner code (import js) can only inspect properties of self/globalThis; it cannot reach _port, _postPort, or _sessionToken.
+  const _portPost = MessagePort.prototype.postMessage;
+  let _port = null;
+  let _sessionToken = null;
+  let py = null;
+  let bootState = 'waiting'; // 'waiting' | 'ready' | 'failed'
+  let bootErr = '';
 
-function friendlyError(msg) {
-  const text = String(msg || '');
-  const lines = text.split('\\n').map(l => l.trimEnd()).filter(Boolean);
-  let lineNo = null;
-  for (const l of lines) { const m = l.match(/File "<exec>", line (\\d+)/); if (m) lineNo = m[1]; }
-  const last = lines.length ? lines[lines.length - 1] : text;
-  return lineNo ? last + ' (line ' + lineNo + ')' : last;
-}
-
-onmessage = async (e) => {
-  const msg = e.data || {};
-  if (msg.type !== 'run') return;
-  const { id, code, stdin, strictInput, validation, cwd } = msg;
-  await ready;
-  if (!py) { postMessage({ type: 'result', id, ok: false, output: '', error: 'Python could not start. Check your internet connection and reload.', passed: null, image: null }); return; }
-  const out = [];
-  let outLen = 0;
-  const MAX_OUT = ${PYTHON_SANDBOX_LIMITS.maxOutputChars};
-  const keep = s => {
-    if (outLen >= MAX_OUT) return;
-    const t = String(s);
-    out.push(t); outLen += t.length + 1;
-    if (outLen >= MAX_OUT) out.push('[output truncated: too much text]');
-  };
-  py.setStdout({ batched: keep });
-  py.setStderr({ batched: keep });
-  if (strictInput) {
-    const lines = stdin === undefined ? [] : String(stdin).replace(/\\r\\n/g, '\\n').split('\\n');
-    let next = 0;
-    py.setStdin({ stdin: () => (next < lines.length ? lines[next++] : undefined) });
-  } else {
-    const rawStdin = (stdin || '').trim();
-    const inputs = rawStdin ? rawStdin.split('\\n') : [];
-    let next = 0;
-    py.setStdin({ stdin: () => {
-      if (next < inputs.length) return inputs[next++];
-      next++;
-      if (next > 2 && /'quit'|"quit"/.test(code)) return 'quit';
-      if (/int\\s*\\(\\s*input|float\\s*\\(\\s*input|old|age|number|tall|many/i.test(code)) return '18';
-      return 'blue';
-    } });
+  function sendPriv(payload) {
+    if (!_port) return;
+    payload.sessionToken = _sessionToken;
+    _portPost.call(_port, payload);
   }
-  let ns = null;
-  try {
-    await py.loadPackagesFromImports(code);
-    const usesPlot = /matplotlib|pygal/.test(code);
-    if (usesPlot) await py.loadPackage('matplotlib');
-    if (validation) await py.loadPackagesFromImports(validation);
-    postMessage({ type: 'started', id });
-    ns = py.globals.get('dict')();
-    if (usesPlot) await py.runPythonAsync("import matplotlib\\nmatplotlib.use('Agg')\\nimport matplotlib.pyplot as plt\\nplt.close('all')\\nplt.show = lambda *a, **k: None", { globals: ns });
-    py.runPython('import os, pygame\\npygame._event_calls = 0\\ntry:\\n    os.chdir(' + JSON.stringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
+
+  importScripts('${PYODIDE_BASE}pyodide.js');
+  const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
+    py = p;
+    await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
+    bootState = 'ready';
+    sendPriv({ type: 'ready' });
+  }).catch(e => {
+    bootState = 'failed';
+    bootErr = String(e && e.message || e);
+    sendPriv({ type: 'failed', error: bootErr });
+  });
+
+  function friendlyError(msg) {
+    const text = String(msg || '');
+    const lines = text.split('\\n').map(l => l.trimEnd()).filter(Boolean);
+    let lineNo = null;
+    for (const l of lines) { const m = l.match(/File "<exec>", line (\\d+)/); if (m) lineNo = m[1]; }
+    const last = lines.length ? lines[lines.length - 1] : text;
+    return lineNo ? last + ' (line ' + lineNo + ')' : last;
+  }
+
+  async function handleRun(msg) {
+    const { id, runToken, code, stdin, strictInput, validation, cwd } = msg;
+    await ready;
+    if (!py) {
+      sendPriv({ type: 'result', id, runToken, ok: false, output: '', error: 'Python could not start. Check your internet connection and reload.', passed: null, image: null, inventedInputCount: 0 });
+      return;
+    }
+    const out = [];
+    let outLen = 0;
+    const MAX_OUT = ${PYTHON_SANDBOX_LIMITS.maxOutputChars};
+    const keep = s => {
+      if (outLen >= MAX_OUT) return;
+      const t = String(s);
+      out.push(t); outLen += t.length + 1;
+      if (outLen >= MAX_OUT) out.push('[output truncated: too much text]');
+    };
+    py.setStdout({ batched: keep });
+    py.setStderr({ batched: keep });
+    let inventedInputCount = 0;
     if (strictInput) {
-      py.runPython('import sys\\ndef input(prompt=""):\\n    line = sys.stdin.readline()\\n    if line == "":\\n        raise EOFError("EOF when reading a line")\\n    return line.rstrip("\\\\r\\\\n")\\n', { globals: ns });
+      const lines = stdin === undefined ? [] : String(stdin).replace(/\\r\\n/g, '\\n').split('\\n');
+      let next = 0;
+      py.setStdin({ stdin: () => (next < lines.length ? lines[next++] : undefined) });
+    } else {
+      const rawStdin = (stdin || '').trim();
+      const inputs = rawStdin ? rawStdin.split('\\n') : [];
+      let next = 0;
+      py.setStdin({ stdin: () => {
+        if (next < inputs.length) return inputs[next++];
+        next++;
+        inventedInputCount++;
+        if (next > 2 && /'quit'|"quit"/.test(code)) return 'quit';
+        if (/int\\s*\\(\\s*input|float\\s*\\(\\s*input|old|age|number|tall|many/i.test(code)) return '18';
+        return 'blue';
+      } });
     }
+    let ns = null;
     try {
-      await py.runPythonAsync(code, { globals: ns });
-    } catch (runErr) {
-      // Allow sys.exit() inside pygame loops without treating it as a crash
-      if (!/SystemExit/.test(String(runErr && runErr.message || runErr))) throw runErr;
-    } finally {
-      try { py.runPython('import sys\\nsys.stdout.flush()\\nsys.stderr.flush()'); } catch (_) {}
-    }
-    let passed = null;
-    if (validation) {
+      await py.loadPackagesFromImports(code);
+      const usesPlot = /matplotlib|pygal/.test(code);
+      if (usesPlot) await py.loadPackage('matplotlib');
+      if (validation) await py.loadPackagesFromImports(validation);
+      sendPriv({ type: 'started', id, runToken });
+      ns = py.globals.get('dict')();
+      if (usesPlot) await py.runPythonAsync("import matplotlib\\nmatplotlib.use('Agg')\\nimport matplotlib.pyplot as plt\\nplt.close('all')\\nplt.show = lambda *a, **k: None", { globals: ns });
+      py.runPython('import os, pygame\\npygame._event_calls = 0\\ntry:\\n    os.chdir(' + JSON.stringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
+      if (strictInput) {
+        py.runPython('import sys\\ndef input(prompt=""):\\n    line = sys.stdin.readline()\\n    if line == "":\\n        raise EOFError("EOF when reading a line")\\n    return line.rstrip("\\\\r\\\\n")\\n', { globals: ns });
+      }
       try {
-        const r = py.runPython(validation, { globals: ns });
-        passed = !!(r && typeof r === 'object' && r.toJs ? r.toJs() : r);
-        if (r && typeof r === 'object' && r.destroy) r.destroy();
-      } catch (ve) { passed = false; }
+        await py.runPythonAsync(code, { globals: ns });
+      } catch (runErr) {
+        // Allow sys.exit() inside pygame loops without treating it as a crash
+        if (!/SystemExit/.test(String(runErr && runErr.message || runErr))) throw runErr;
+      } finally {
+        try { py.runPython('import sys\\nsys.stdout.flush()\\nsys.stderr.flush()'); } catch (_) {}
+      }
+      let passed = null;
+      if (validation) {
+        try {
+          // Restore clean builtins before evaluating validation so learner code cannot override bool/True/False.
+          py.runPython('import builtins as _gam_b\\n__builtins__ = _gam_b\\n', { globals: ns });
+          const r = py.runPython(validation, { globals: ns });
+          passed = !!(r && typeof r === 'object' && r.toJs ? r.toJs() : r);
+          if (r && typeof r === 'object' && r.destroy) r.destroy();
+        } catch (ve) { passed = false; }
+      }
+      let image = null;
+      if (usesPlot) {
+        image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
+      }
+      sendPriv({ type: 'result', id, runToken, ok: true, output: out.join('\\n'), passed, image, inventedInputCount });
+    } catch (err) {
+      sendPriv({ type: 'result', id, runToken, ok: false, output: out.join('\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount });
+    } finally {
+      try { if (ns) ns.destroy(); } catch (_) {}
     }
-    let image = null;
-    if (usesPlot) {
-      image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
-    }
-    postMessage({ type: 'result', id, ok: true, output: out.join('\\n'), passed, image });
-  } catch (err) {
-    postMessage({ type: 'result', id, ok: false, output: out.join('\\n'), error: friendlyError(err && err.message || err), passed: null, image: null });
-  } finally {
-    try { if (ns) ns.destroy(); } catch (_) {}
   }
-};
+
+  // One-time bootstrap handshake to receive the private MessagePort. Immediately detaches self.onmessage.
+  self.onmessage = function (e) {
+    const msg = e.data || {};
+    if (msg.type !== 'init' || !e.ports || !e.ports[0] || typeof msg.sessionToken !== 'string') return;
+    _port = e.ports[0];
+    _sessionToken = msg.sessionToken;
+    self.onmessage = null;
+    _port.onmessage = function (ev) {
+      const d = ev.data || {};
+      if (d.type === 'run' && d.sessionToken === _sessionToken) {
+        handleRun(d);
+      }
+    };
+    if (bootState === 'ready') sendPriv({ type: 'ready' });
+    else if (bootState === 'failed') sendPriv({ type: 'failed', error: bootErr });
+  };
+})();
 `;
 
-type Pending = {
-  resolve: (r: PythonRunResult) => void;
+type ActiveRun = {
+  id: number;
+  runToken: string;
+  state: 'starting' | 'running';
   timeoutMs: number;
   timer: ReturnType<typeof setTimeout> | null;
+  resolve: (r: PythonRunResult) => void;
+};
+
+type QueuedRun = {
+  id: number;
+  code: string;
+  opts: PythonRunOptions;
+  resolve: (r: PythonRunResult) => void;
 };
 
 /**
  * The Python runtime lives in a SANDBOXED IFRAME (sandbox="allow-scripts", never allow-same-origin) whose document
  * carries a restrictive CSP and which starts the Pyodide worker. Because the frame has an opaque origin, learner code
  * cannot read the school app's cookies, IndexedDB (Firebase Auth), Cache Storage or call authenticated same-origin
- * APIs, and the CSP stops it contacting any host except the Pyodide CDN. The page talks to it only through
- * validated postMessage traffic. Removing the iframe is how a runaway program is stopped.
+ * APIs, and the CSP stops it contacting any host except the Pyodide CDN.
+ *
+ * Result Integrity (P2A-009):
+ * - The iframe and worker communicate exclusively over a transferred private MessageChannel port stored inside a
+ *   sealed worker IIFE closure; w.onmessage is intentionally unattached so learner js.postMessage() calls are dropped.
+ * - Every sandbox session has an unguessable 128-bit sessionToken and every run has an unguessable 128-bit runToken.
+ * - Runs are strictly serialized through a single-run FIFO queue (P2A-010): a timeout or cancellation on Run A
+ *   destroys the sandbox for Run A ONLY and cleanly boots a fresh sandbox for queued Run B.
  */
 let frame: HTMLIFrameElement | null = null;
+let activeSessionToken: string | null = null;
 let messageListener: ((e: MessageEvent) => void) | null = null;
 let readyPromise: Promise<void> | null = null;
 let readyListeners: ((ok: boolean) => void)[] = [];
 let runSeq = 0;
-const pending = new Map<number, Pending>();
+let activeRun: ActiveRun | null = null;
+const runQueue: QueuedRun[] = [];
+let draining = false;
 
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
-function buildSandboxDocument(): string {
+function generateToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(16)}_${Math.random().toString(16).slice(2)}_${Math.random().toString(16).slice(2)}`;
+}
+
+function buildSandboxDocument(sessionToken: string): string {
   // "<" is escaped so the embedded worker source can never close the inline script element early.
   const embedded = JSON.stringify(WORKER_SOURCE).replace(/</g, '\\u003c');
+  const tokenJson = JSON.stringify(sessionToken);
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PYTHON_SANDBOX_CSP}"></head><body><script>
 (function () {
+  var SESSION = ${tokenJson};
   var w = new Worker(URL.createObjectURL(new Blob([${embedded}], { type: 'application/javascript' })));
-  w.onmessage = function (e) { parent.postMessage(e.data, '*'); };
-  w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); parent.postMessage({ type: 'crashed' }, '*'); };
-  addEventListener('message', function (e) { if (e.source === parent) w.postMessage(e.data); });
+  var ch = new MessageChannel();
+  // Privileged channel only: w.onmessage is deliberately NOT attached so learner js.postMessage() cannot forge results.
+  ch.port1.onmessage = function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || d.sessionToken !== SESSION) return;
+    parent.postMessage(d, '*');
+  };
+  w.onerror = function (ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    parent.postMessage({ type: 'crashed', sessionToken: SESSION }, '*');
+  };
+  w.postMessage({ type: 'init', sessionToken: SESSION }, [ch.port2]);
+  addEventListener('message', function (e) {
+    if (e.source === parent && e.data && e.data.sessionToken === SESSION) {
+      ch.port1.postMessage(e.data);
+    }
+  });
 })();
 </script></body></html>`;
 }
@@ -763,7 +855,7 @@ export function canRunPythonSafely(): boolean {
 /** Test hooks: the exact worker bootstrap text and the ability to discard the sandbox between tests. */
 export const PYTHON_WORKER_SOURCE_FOR_TESTS = WORKER_SOURCE;
 export function resetPythonSandbox() {
-  failAllPending('Stopped.');
+  failActiveAndQueued('Stopped.');
   destroySandbox();
 }
 
@@ -772,6 +864,7 @@ function destroySandbox() {
   messageListener = null;
   try { frame?.remove(); } catch {}
   frame = null;
+  activeSessionToken = null;
   readyPromise = null;
 }
 
@@ -784,18 +877,51 @@ function cleanResult(m: any): PythonRunResult {
     typeof m.image === 'string' && m.image.length <= limits.maxImageBase64Chars && BASE64_RE.test(m.image)
       ? m.image
       : null;
-  return { ok: m.ok === true, output, error, passed: typeof m.passed === 'boolean' ? m.passed : null, image };
+  const inventedInputCount =
+    typeof m.inventedInputCount === 'number' && Number.isFinite(m.inventedInputCount) && m.inventedInputCount > 0
+      ? Math.floor(m.inventedInputCount)
+      : undefined;
+  return {
+    ok: m.ok === true,
+    output,
+    error,
+    passed: typeof m.passed === 'boolean' ? m.passed : null,
+    image,
+    ...(inventedInputCount ? { inventedInputCount } : {}),
+  };
 }
 
-function failAllPending(message: string) {
-  pending.forEach(p => {
-    if (p.timer) clearTimeout(p.timer);
-    p.resolve({ ok: false, output: '', passed: null, image: null, error: message });
-  });
-  pending.clear();
+function failActiveAndQueued(message: string, stoppedByUser = false) {
+  if (activeRun) {
+    const cur = activeRun;
+    activeRun = null;
+    if (cur.timer) clearTimeout(cur.timer);
+    cur.resolve({
+      ok: false,
+      output: '',
+      passed: null,
+      image: null,
+      timedOut: false,
+      ...(stoppedByUser ? { stoppedByUser: true } : {}),
+      error: message,
+    });
+  }
+  while (runQueue.length > 0) {
+    const q = runQueue.shift()!;
+    q.resolve({
+      ok: false,
+      output: '',
+      passed: null,
+      image: null,
+      timedOut: false,
+      ...(stoppedByUser ? { stoppedByUser: true } : {}),
+      error: message,
+    });
+  }
 }
 
 function startSandbox() {
+  const sessionToken = generateToken();
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-scripts'); // deliberately WITHOUT allow-same-origin
   iframe.setAttribute('referrerpolicy', 'no-referrer');
@@ -803,7 +929,7 @@ function startSandbox() {
   iframe.setAttribute('tabindex', '-1');
   iframe.setAttribute('title', 'Python sandbox');
   iframe.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none';
-  iframe.srcdoc = buildSandboxDocument();
+  iframe.srcdoc = buildSandboxDocument(sessionToken);
 
   readyPromise = new Promise<void>((resolve, reject) => {
     let settled = false;
@@ -820,10 +946,11 @@ function startSandbox() {
     }, 30000);
 
     const listener = (e: MessageEvent) => {
-      // Only accept messages from OUR sandbox frame, never from any other window.
-      if (!frame || e.source !== frame.contentWindow) return;
+      // Only accept messages from OUR sandbox frame and matching the current sessionToken (P2A-009).
+      if (!frame || frame !== iframe || e.source !== iframe.contentWindow) return;
       const m = e.data;
       if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
+      if (m.sessionToken !== sessionToken) return;
       if (m.type === 'ready') {
         if (!settled) {
           settled = true;
@@ -838,25 +965,40 @@ function startSandbox() {
         return;
       }
       if (m.type === 'crashed') {
-        // The worker died (for example it ran out of memory): stop everything and start clean next time.
-        failAllPending('Your program stopped unexpectedly (it may have used too much memory).');
+        // The worker died (for example it ran out of memory): resolve ONLY the active run, destroy sandbox, and continue queue.
+        const cur = activeRun;
+        activeRun = null;
+        if (cur) {
+          if (cur.timer) clearTimeout(cur.timer);
+          cur.resolve({
+            ok: false,
+            output: '',
+            passed: null,
+            image: null,
+            error: 'Your program stopped unexpectedly (it may have used too much memory).',
+          });
+        }
         if (!settled) failBoot('Python worker failed to load.');
         else destroySandbox();
+        void drainQueue();
         return;
       }
-      const id = typeof m.id === 'number' ? m.id : NaN;
-      const p = pending.get(id);
-      if (!p) return;
+      if (!activeRun) return;
+      if (m.id !== activeRun.id || m.runToken !== activeRun.runToken) return;
       if (m.type === 'started') {
-        // Clear pre-start package-loading watchdog and start the execution timer (P2A-008).
-        if (p.timer) clearTimeout(p.timer);
-        p.timer = setTimeout(() => stopRun(id), p.timeoutMs);
+        if (activeRun.state !== 'starting') return; // Enforce one-way lifecycle transition
+        activeRun.state = 'running';
+        if (activeRun.timer) clearTimeout(activeRun.timer);
+        const runId = activeRun.id;
+        activeRun.timer = setTimeout(() => stopActiveRunOnTimeout(runId, 'execution'), activeRun.timeoutMs);
         return;
       }
       if (m.type === 'result') {
-        if (p.timer) clearTimeout(p.timer);
-        pending.delete(id);
-        p.resolve(cleanResult(m));
+        const cur = activeRun;
+        activeRun = null;
+        if (cur.timer) clearTimeout(cur.timer);
+        cur.resolve(cleanResult(m));
+        void drainQueue();
       }
     };
     messageListener = listener;
@@ -864,20 +1006,88 @@ function startSandbox() {
   });
   readyPromise.catch(() => {});
   frame = iframe;
+  activeSessionToken = sessionToken;
   document.body.appendChild(iframe);
 }
 
-function stopRun(id: number) {
-  const p = pending.get(id);
-  if (!p) return;
-  pending.delete(id);
-  // The only way to stop a running Python loop is to destroy the sandbox; a fresh one starts for the next run.
+function stopActiveRunOnTimeout(id: number, phase: 'prestart' | 'execution') {
+  if (!activeRun || activeRun.id !== id) return;
+  const cur = activeRun;
+  activeRun = null;
+  if (cur.timer) clearTimeout(cur.timer);
+  // Destroy the sandbox for THIS timed-out run ONLY; queued runs will boot a fresh sandbox in drainQueue() (P2A-010).
   destroySandbox();
-  p.resolve({
-    ok: false, output: '', passed: null, image: null, timedOut: true,
-    error: 'Your program ran for too long and was stopped. Is there a loop that never ends?',
+  cur.resolve({
+    ok: false,
+    output: '',
+    passed: null,
+    image: null,
+    timedOut: true,
+    error:
+      phase === 'prestart'
+        ? 'Python took too long to load packages and was stopped. Please try again.'
+        : 'Your program ran for too long and was stopped. Is there a loop that never ends?',
   });
-  failAllPending('Stopped.');
+  void drainQueue();
+}
+
+async function drainQueue(): Promise<void> {
+  if (draining || activeRun || runQueue.length === 0) return;
+  draining = true;
+  try {
+    while (!activeRun && runQueue.length > 0) {
+      const next = runQueue.shift()!;
+      try {
+        await preparePython();
+      } catch (e) {
+        const msg = e instanceof Error && /disabled/i.test(e.message)
+          ? e.message
+          : 'Python could not start. Check your internet connection and reload the page.';
+        next.resolve({ ok: false, output: '', passed: null, image: null, error: msg });
+        continue;
+      }
+      if (!frame || !frame.contentWindow || !activeSessionToken) {
+        next.resolve({
+          ok: false,
+          output: '',
+          passed: null,
+          image: null,
+          error: 'Python sandbox was unavailable. Please try again.',
+        });
+        continue;
+      }
+      const runToken = generateToken();
+      const preStartMs = next.opts.preStartTimeoutMs ?? 25000;
+      const runId = next.id;
+      const preStartTimer = setTimeout(() => stopActiveRunOnTimeout(runId, 'prestart'), preStartMs);
+      activeRun = {
+        id: runId,
+        runToken,
+        state: 'starting',
+        timeoutMs: next.opts.timeoutMs ?? 8000,
+        timer: preStartTimer,
+        resolve: next.resolve,
+      };
+      frame.contentWindow.postMessage(
+        {
+          type: 'run',
+          id: runId,
+          runToken,
+          sessionToken: activeSessionToken,
+          code: next.code,
+          stdin: next.opts.strictInput ? next.opts.stdin : (next.opts.stdin ?? ''),
+          strictInput: Boolean(next.opts.strictInput),
+          validation: next.opts.validation,
+          cwd: next.opts.cwd,
+        },
+        '*',
+      );
+      // Wait for activeRun to settle via message/timeout/stop before looping to next queued job.
+      break;
+    }
+  } finally {
+    draining = false;
+  }
 }
 
 /** Start loading Python in the background. Resolves when ready; rejects if it cannot load. */
@@ -905,59 +1115,62 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
   ) {
     return { ok: false, output: '', passed: null, image: null, error: 'Your program is too long to run here. Please shorten it.' };
   }
-  try {
-    await preparePython();
-  } catch (e) {
-    const msg = e instanceof Error && /disabled/i.test(e.message)
-      ? e.message
-      : 'Python could not start. Check your internet connection and reload the page.';
-    return { ok: false, output: '', passed: null, image: null, error: msg };
-  }
-  const id = ++runSeq;
-  return new Promise<PythonRunResult>((resolve) => {
-    const preStartMs = opts.preStartTimeoutMs ?? 30000;
-    const preStartTimer = setTimeout(() => {
-      const p = pending.get(id);
-      if (!p) return;
-      pending.delete(id);
-      destroySandbox();
-      p.resolve({
-        ok: false,
-        output: '',
-        passed: null,
-        image: null,
-        timedOut: true,
-        error: 'Python took too long to load packages and was stopped. Please try again.',
-      });
-      failAllPending('Stopped.');
-    }, preStartMs);
-    pending.set(id, { resolve, timeoutMs: opts.timeoutMs ?? 8000, timer: preStartTimer });
-    frame!.contentWindow!.postMessage(
-      { type: 'run', id, code, stdin: opts.strictInput ? opts.stdin : (opts.stdin ?? ''), strictInput: Boolean(opts.strictInput), validation: opts.validation, cwd: opts.cwd },
-      '*',
-    );
-  });
-}
-
-/**
- * Explicitly stops any currently executing Python run by terminating and recycling
- * the sandboxed iframe/worker. Safe to call when idle (no-op).
- */
-export function stopPython(): void {
-  if (pending.size === 0) return;
-  for (const [, p] of pending) {
-    if (p.timer) clearTimeout(p.timer);
-    p.resolve({
+  if (typeof window === 'undefined' || !canRunPythonSafely()) {
+    return {
       ok: false,
       output: '',
       passed: null,
       image: null,
-      timedOut: false,
-      stoppedByUser: true,
-      error: 'Program stopped by user.',
-    });
+      error: 'Python is disabled on this browser because it cannot be run safely.',
+    };
   }
-  pending.clear();
+  const id = ++runSeq;
+  return new Promise<PythonRunResult>((resolve) => {
+    runQueue.push({ id, code, opts, resolve });
+    void drainQueue();
+  });
+}
+
+/**
+ * Explicitly stops the currently executing Python run (and clears queued runs unless a specific runId is given)
+ * by terminating and recycling the sandboxed iframe/worker. Safe to call when idle (no-op).
+ */
+export function stopPython(runId?: number): void {
+  if (typeof runId === 'number') {
+    const qIdx = runQueue.findIndex((q) => q.id === runId);
+    if (qIdx >= 0) {
+      const [q] = runQueue.splice(qIdx, 1);
+      q.resolve({
+        ok: false,
+        output: '',
+        passed: null,
+        image: null,
+        timedOut: false,
+        stoppedByUser: true,
+        error: 'Program stopped by user.',
+      });
+      return;
+    }
+    if (activeRun && activeRun.id === runId) {
+      const cur = activeRun;
+      activeRun = null;
+      if (cur.timer) clearTimeout(cur.timer);
+      destroySandbox();
+      cur.resolve({
+        ok: false,
+        output: '',
+        passed: null,
+        image: null,
+        timedOut: false,
+        stoppedByUser: true,
+        error: 'Program stopped by user.',
+      });
+      void drainQueue();
+    }
+    return;
+  }
+  if (!activeRun && runQueue.length === 0) return;
+  failActiveAndQueued('Program stopped by user.', true);
   destroySandbox();
 }
 

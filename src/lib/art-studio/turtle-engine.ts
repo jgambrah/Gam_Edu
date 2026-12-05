@@ -122,6 +122,14 @@ export interface ArtChallengeGoal {
   /** Expected absolute net turning in degrees (e.g. 360 for simple polygon, 720 for 5-pointed star {5/2}). */
   expectedNetTurnDegrees?: number;
   turnToleranceDegrees?: number;
+  /** Require all drawn segments to have equal length (within 2% / 1.5px) — rejects rectangles/scalene/irregular polygons. */
+  requireEqualSides?: boolean;
+  /** Require all consecutive segment exterior turns (including wrap-around) to be equal & same-sign — rejects rhombuses/right-triangles. */
+  requireEqualTurns?: boolean;
+  /** Require proper interior intersections between non-adjacent segments (e.g. 5-pointed star {5/2}). */
+  requireStarCrossing?: boolean;
+  /** Minimum number of distinct vertices (1px grid) — rejects overlapping/re-traced shapes. */
+  minDistinctVertices?: number;
   minBoundingWidth?: number;
   minBoundingHeight?: number;
   targetPoints?: Array<{ x: number; y: number; tolerance?: number }>;
@@ -140,6 +148,11 @@ function isFiniteNum(v: unknown): v is number {
 
 function round2(v: number): number {
   const r = Math.round(v * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function round4(v: number): number {
+  const r = Math.round(v * 10000) / 10000;
   return Object.is(r, -0) ? 0 : r;
 }
 
@@ -333,7 +346,7 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
 
   function moveBy(commandId: string, distance: number, label: string) {
     const rad = (logicalHeading * Math.PI) / 180;
-    const fromDisplay = { x: round2(logicalX), y: round2(logicalY) };
+    const fromPt = { x: round4(logicalX), y: round4(logicalY) };
     const nextX = logicalX + Math.cos(rad) * distance;
     const nextY = logicalY + Math.sin(rad) * distance;
 
@@ -350,21 +363,22 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
 
     logicalX = nextX;
     logicalY = nextY;
+    const toPt = { x: round4(logicalX), y: round4(logicalY) };
     const toDisplay = { x: round2(logicalX), y: round2(logicalY) };
-    visitedPoints.push(toDisplay);
+    visitedPoints.push(toPt);
 
-    if (penDown && (fromDisplay.x !== toDisplay.x || fromDisplay.y !== toDisplay.y)) {
+    if (penDown && (fromPt.x !== toPt.x || fromPt.y !== toPt.y)) {
       if (segments.length >= ART_STUDIO_LIMITS.maxSegments) {
         limitHit = true;
         limitMessage = `Reached the safe limit of ${ART_STUDIO_LIMITS.maxSegments} drawn lines.`;
         return;
       }
-      if (isOutsideViewport(fromDisplay) || isOutsideViewport(toDisplay)) {
+      if (isOutsideViewport(fromPt) || isOutsideViewport(toPt)) {
         offViewportSegments++;
       }
       segments.push({
-        from: fromDisplay,
-        to: toDisplay,
+        from: fromPt,
+        to: toPt,
         color,
         width,
         stepIndex: executedSteps,
@@ -444,23 +458,24 @@ export function executeArtProgram(program: ArtCommandNode[]): ArtExecutionResult
           recordTrace(node.id, `Pen Width ${width}px`);
           break;
         case 'goto': {
-          const fromDisplay = { x: round2(logicalX), y: round2(logicalY) };
+          const fromPt = { x: round4(logicalX), y: round4(logicalY) };
           logicalX = node.x;
           logicalY = node.y;
+          const toPt = { x: round4(logicalX), y: round4(logicalY) };
           const toDisplay = { x: round2(logicalX), y: round2(logicalY) };
-          visitedPoints.push(toDisplay);
-          if (penDown && (fromDisplay.x !== toDisplay.x || fromDisplay.y !== toDisplay.y)) {
+          visitedPoints.push(toPt);
+          if (penDown && (fromPt.x !== toPt.x || fromPt.y !== toPt.y)) {
             if (segments.length >= ART_STUDIO_LIMITS.maxSegments) {
               limitHit = true;
               limitMessage = `Reached the safe limit of ${ART_STUDIO_LIMITS.maxSegments} drawn lines.`;
               return;
             }
-            if (isOutsideViewport(fromDisplay) || isOutsideViewport(toDisplay)) {
+            if (isOutsideViewport(fromPt) || isOutsideViewport(toPt)) {
               offViewportSegments++;
             }
             segments.push({
-              from: fromDisplay,
-              to: toDisplay,
+              from: fromPt,
+              to: toPt,
               color,
               width,
               stepIndex: executedSteps,
@@ -679,6 +694,102 @@ function checkConnectedClosedPolygon(segments: DrawingSegment[], tolPx?: number)
   return { passed: true, detail: `Closed connected shape (area ≈ ${Math.round(area)} px²).` };
 }
 
+function checkEqualSides(segments: DrawingSegment[]): { passed: boolean; detail: string } {
+  if (segments.length < 3) {
+    return { passed: false, detail: 'Need at least 3 sides to check equal side lengths.' };
+  }
+  const lengths = segments.map((s) => Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y));
+  const avg = lengths.reduce((a, b) => a + b, 0) / lengths.length;
+  if (avg < 5) {
+    return { passed: false, detail: 'Sides are too tiny to form a visible polygon.' };
+  }
+  const tol = Math.max(1.5, avg * 0.02);
+  const minL = Math.min(...lengths);
+  const maxL = Math.max(...lengths);
+  if (maxL - minL > tol * 2) {
+    return {
+      passed: false,
+      detail: `Sides are not equal (shortest ${round2(minL)} px, longest ${round2(maxL)} px).`,
+    };
+  }
+  return { passed: true, detail: `All ${segments.length} sides are equal (≈ ${round2(avg)} px).` };
+}
+
+function checkEqualTurns(segments: DrawingSegment[]): { passed: boolean; detail: string } {
+  const n = segments.length;
+  if (n < 3) {
+    return { passed: false, detail: 'Need at least 3 sides to check corner angles.' };
+  }
+  const turns: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = segments[i];
+    const b = segments[(i + 1) % n];
+    const ax = a.to.x - a.from.x;
+    const ay = a.to.y - a.from.y;
+    const bx = b.to.x - b.from.x;
+    const by = b.to.y - b.from.y;
+    const lenA = Math.hypot(ax, ay);
+    const lenB = Math.hypot(bx, by);
+    if (lenA < 1e-3 || lenB < 1e-3) {
+      return { passed: false, detail: 'Shape contains a zero-length segment.' };
+    }
+    const cross = ax * by - ay * bx;
+    const dot = ax * bx + ay * by;
+    const deg = (Math.atan2(cross, dot) * 180) / Math.PI;
+    turns.push(deg);
+  }
+  const firstSign = Math.sign(turns[0]);
+  if (firstSign === 0) {
+    return { passed: false, detail: 'Consecutive sides must turn at each corner.' };
+  }
+  const mags = turns.map((t) => Math.abs(t));
+  const avgMag = mags.reduce((a, b) => a + b, 0) / mags.length;
+  for (let i = 0; i < n; i++) {
+    if (Math.sign(turns[i]) !== firstSign) {
+      return { passed: false, detail: 'All corners must turn consistently in the same direction.' };
+    }
+    if (Math.abs(mags[i] - avgMag) > 2.5) {
+      return {
+        passed: false,
+        detail: `Corner angles are not equal (found ${round2(mags[i])}° vs average ${round2(avgMag)}°).`,
+      };
+    }
+  }
+  return { passed: true, detail: `All ${n} corners have equal exterior turns (≈ ${round2(avgMag)}°).` };
+}
+
+function segmentsProperlyCross(a: DrawingSegment, b: DrawingSegment): boolean {
+  const orient = (p: DrawingPoint, q: DrawingPoint, r: DrawingPoint) =>
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const o1 = orient(a.from, a.to, b.from);
+  const o2 = orient(a.from, a.to, b.to);
+  const o3 = orient(b.from, b.to, a.from);
+  const o4 = orient(b.from, b.to, a.to);
+  return ((o1 > 1e-3 && o2 < -1e-3) || (o1 < -1e-3 && o2 > 1e-3)) &&
+    ((o3 > 1e-3 && o4 < -1e-3) || (o3 < -1e-3 && o4 > 1e-3));
+}
+
+function countStarCrossings(segments: DrawingSegment[]): number {
+  let crossings = 0;
+  const n = segments.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // adjacent wrap-around
+      if (segmentsProperlyCross(segments[i], segments[j])) crossings++;
+    }
+  }
+  return crossings;
+}
+
+function countDistinctVertices(segments: DrawingSegment[]): number {
+  const seen = new Set<string>();
+  for (const s of segments) {
+    seen.add(`${Math.round(s.from.x)},${Math.round(s.from.y)}`);
+    seen.add(`${Math.round(s.to.x)},${Math.round(s.to.y)}`);
+  }
+  return seen.size;
+}
+
 /**
  * Deterministic educational grader for Art Studio challenges (zero paid AI, zero Firestore writes).
  */
@@ -741,6 +852,44 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
       detail: ok
         ? `Turned ${actualAbsTurn}° total.`
         : `Turned ${actualAbsTurn}° total (expected ${goal.expectedNetTurnDegrees}°).`,
+    });
+  }
+  if (goal.requireEqualSides) {
+    const eq = checkEqualSides(result.segments);
+    checks.push({
+      label: 'All sides have equal length',
+      passed: eq.passed,
+      detail: eq.detail,
+    });
+  }
+  if (goal.requireEqualTurns) {
+    const eqT = checkEqualTurns(result.segments);
+    checks.push({
+      label: 'All corner angles are equal',
+      passed: eqT.passed,
+      detail: eqT.detail,
+    });
+  }
+  if (goal.requireStarCrossing) {
+    const crossings = countStarCrossings(result.segments);
+    const ok = crossings >= 5;
+    checks.push({
+      label: 'Star edges cross to form 5 star points',
+      passed: ok,
+      detail: ok
+        ? `Detected ${crossings} interior star crossings.`
+        : `Found ${crossings} edge crossings (a 5-pointed star requires 5 crossing edges).`,
+    });
+  }
+  if (goal.minDistinctVertices !== undefined) {
+    const count = countDistinctVertices(result.segments);
+    const ok = count >= goal.minDistinctVertices;
+    checks.push({
+      label: `Creates at least ${goal.minDistinctVertices} distinct vertices`,
+      passed: ok,
+      detail: ok
+        ? `Plotted ${count} distinct vertices.`
+        : `Only ${count} distinct vertices (shapes may be overlapping without rotating).`,
     });
   }
   if (goal.minBoundingWidth !== undefined || goal.minBoundingHeight !== undefined) {

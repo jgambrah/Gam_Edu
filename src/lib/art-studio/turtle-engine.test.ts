@@ -185,4 +185,68 @@ describe('Art Studio deterministic turtle engine (Step 5H-R1)', () => {
     expect(validateArtProgram([{ id: 'c', type: 'setColor', color: 'javascript:alert(1)' }]).ok).toBe(false);
     expect(validateArtProgram([{ id: 'f', type: 'forward', steps: Number.NaN }]).ok).toBe(false);
   });
+
+  it('Step 5H-R2: rejects rectangles, rhombuses, right triangles, and overlapping rosettes', () => {
+    const sqGoal = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-primary-square-garden')!.goal;
+    const rect: ArtCommandNode[] = [
+      {
+        id: 'r1',
+        type: 'repeat',
+        times: 2,
+        body: [
+          { id: 'f1', type: 'forward', steps: 150 },
+          { id: 't1', type: 'turnLeft', degrees: 90 },
+          { id: 'f2', type: 'forward', steps: 90 },
+          { id: 't2', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+    ];
+    expect(gradeArtProgram(executeArtProgram(rect), sqGoal).passed).toBe(false);
+
+    const rhombus: ArtCommandNode[] = [
+      {
+        id: 'rh1',
+        type: 'repeat',
+        times: 2,
+        body: [
+          { id: 'rf1', type: 'forward', steps: 100 },
+          { id: 'rt1', type: 'turnLeft', degrees: 60 },
+          { id: 'rf2', type: 'forward', steps: 100 },
+          { id: 'rt2', type: 'turnLeft', degrees: 120 },
+        ],
+      },
+    ];
+    expect(gradeArtProgram(executeArtProgram(rhombus), sqGoal).passed).toBe(false);
+
+    const triGoal = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-primary-colourful-triangle')!.goal;
+    const rightTri: ArtCommandNode[] = [
+      { id: 'c1', type: 'setColor', color: '#DC2626' },
+      { id: 'g1', type: 'goto', x: 120, y: 0 },
+      { id: 'c2', type: 'setColor', color: '#D97706' },
+      { id: 'g2', type: 'goto', x: 0, y: 120 },
+      { id: 'g3', type: 'goto', x: 0, y: 0 },
+    ];
+    expect(gradeArtProgram(executeArtProgram(rightTri), triGoal).passed).toBe(false);
+
+    const rosGoal = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-advanced-rosette-mandala')!.goal;
+    const unrotated: ArtCommandNode[] = [
+      {
+        id: 'u1',
+        type: 'repeat',
+        times: 12,
+        body: [
+          {
+            id: 'u2',
+            type: 'repeat',
+            times: 4,
+            body: [
+              { id: 'uf', type: 'forward', steps: 150 },
+              { id: 'ut', type: 'turnLeft', degrees: 90 },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(gradeArtProgram(executeArtProgram(unrotated), rosGoal).passed).toBe(false);
+  });
 });

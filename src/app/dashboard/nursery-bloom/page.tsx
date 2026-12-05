@@ -5344,7 +5344,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                     </button>
                                   ))}
                                 </div>
-                                <input type="range" min="1" max="25" value={brushSize} onChange={(e) => setBrushSize(parseInt(e.target.value))} className="w-full accent-indigo-500 bg-slate-100 h-2 rounded-full cursor-pointer mt-1" />
+                                <input type="range" aria-label="Brush size" min="1" max="25" value={brushSize} onChange={(e) => setBrushSize(parseInt(e.target.value))} className="w-full accent-indigo-500 bg-slate-100 h-2 rounded-full cursor-pointer mt-1" />
                             </div>
                              <div className="space-y-2 pt-4 border-t border-slate-100">
                                 <Button variant="outline" className="w-full font-black border-2 border-slate-200 hover:bg-slate-50 rounded-xl h-11" onClick={handleUndoCanvas} disabled={!canUndoCanvas}>
@@ -5379,8 +5379,11 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-20 h-3 bg-amber-900/30 rounded-full"></div>
                         
                         <div className="bg-white rounded-2xl overflow-hidden shadow-inner border border-amber-900/10 w-full">
-                            <canvas 
-                                ref={canvasRef} 
+                            <canvas
+                                ref={canvasRef}
+                                role="img"
+                                tabIndex={0}
+                                aria-label="Nursery Art Studio drawing canvas"
                                 onClick={handleCanvasClick} 
                                 onMouseDown={startDrawing}
                                 onMouseMove={draw}

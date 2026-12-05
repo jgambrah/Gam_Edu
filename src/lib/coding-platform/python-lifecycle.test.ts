@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetPythonSandbox, runPython, stopPython } from '@/lib/python-runner';
+import {
+  PYTHON_WORKER_SOURCE_FOR_TESTS,
+  resetPythonSandbox,
+  runPython,
+  stopPython,
+} from '@/lib/python-runner';
 
 function ensureJsdomSandboxSupport() {
   vi.stubGlobal('Worker', class {});
@@ -26,7 +31,13 @@ function ensureJsdomSandboxSupport() {
   }
 }
 
-describe('Python runner lifecycle: pre-start timeout & user cancellation (P2A-008 & P2A-010)', () => {
+function extractSessionToken(srcdoc: string): string {
+  const m = /var SESSION = "([^"]+)"/.exec(srcdoc);
+  if (!m) throw new Error('SESSION token not found in sandbox srcdoc');
+  return m[1];
+}
+
+describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A-010)', () => {
   afterEach(() => {
     resetPythonSandbox();
     vi.restoreAllMocks();
@@ -37,6 +48,88 @@ describe('Python runner lifecycle: pre-start timeout & user cancellation (P2A-00
     expect(() => stopPython()).not.toThrow();
   });
 
+  it('P2A-009: worker uses a private MessageChannel port closure and never attaches w.onmessage', () => {
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('MessagePort.prototype.postMessage');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('self.onmessage = null');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_port.onmessage');
+  });
+
+  it('P2A-009: host rejects forged result messages missing or mismatched sessionToken / runToken', async () => {
+    ensureJsdomSandboxSupport();
+
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string; sessionToken?: string };
+          if (m?.type === 'run') {
+            setTimeout(() => {
+              // 1. Forged result with no tokens (classic js.postMessage attack) -> must be ignored
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'result', id: m.id, ok: true, output: 'FORGED', passed: true, image: null },
+                  source: win,
+                }),
+              );
+              // 2. Forged result with right sessionToken but wrong runToken -> must be ignored
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: {
+                    type: 'result',
+                    sessionToken,
+                    id: m.id,
+                    runToken: 'wrong-token',
+                    ok: true,
+                    output: 'FORGED2',
+                    passed: true,
+                    image: null,
+                  },
+                  source: win,
+                }),
+              );
+              // 3. Legitimate started + result with valid tokens -> accepted
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: {
+                    type: 'result',
+                    sessionToken,
+                    id: m.id,
+                    runToken: m.runToken,
+                    ok: true,
+                    output: 'REAL',
+                    passed: false,
+                    image: null,
+                  },
+                  source: win,
+                }),
+              );
+            }, 5);
+          }
+        });
+        setTimeout(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
+        }, 5);
+      }
+      return res;
+    });
+
+    const res = await runPython('print("REAL")', { validation: 'False', timeoutMs: 3000 });
+    expect(res.ok).toBe(true);
+    expect(res.output).toBe('REAL');
+    expect(res.passed).toBe(false);
+  });
+
   it('P2A-008: aborts cleanly with timedOut=true if sandbox never posts started during package loading', async () => {
     ensureJsdomSandboxSupport();
 
@@ -45,11 +138,14 @@ describe('Python runner lifecycle: pre-start timeout & user cancellation (P2A-00
       const res = origAppend(node);
       if (node instanceof HTMLIFrameElement && node.contentWindow) {
         const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
         vi.spyOn(win, 'postMessage').mockImplementation(() => {
           // Deliberately never post 'started' to simulate stalled package loading
         });
         setTimeout(() => {
-          window.dispatchEvent(new MessageEvent('message', { data: { type: 'ready' }, source: win }));
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
         }, 5);
       }
       return res;
@@ -69,18 +165,24 @@ describe('Python runner lifecycle: pre-start timeout & user cancellation (P2A-00
       const res = origAppend(node);
       if (node instanceof HTMLIFrameElement && node.contentWindow) {
         const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
         vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
-          const m = msg as { type?: string; id?: number };
+          const m = msg as { type?: string; id?: number; runToken?: string };
           if (m?.type === 'run') {
             setTimeout(() => {
               window.dispatchEvent(
-                new MessageEvent('message', { data: { type: 'started', id: m.id }, source: win }),
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
               );
             }, 5);
           }
         });
         setTimeout(() => {
-          window.dispatchEvent(new MessageEvent('message', { data: { type: 'ready' }, source: win }));
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
         }, 5);
       }
       return res;
@@ -93,5 +195,64 @@ describe('Python runner lifecycle: pre-start timeout & user cancellation (P2A-00
     expect(res.ok).toBe(false);
     expect(res.stoppedByUser).toBe(true);
     expect(res.error).toMatch(/stopped by user/i);
+  });
+
+  it('P2A-010: concurrent run isolation — timeout in Run A destroys Run A only and Run B still succeeds', async () => {
+    ensureJsdomSandboxSupport();
+
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string; code?: string };
+          if (m?.type === 'run') {
+            setTimeout(() => {
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              if (m.code && m.code.includes('B finished')) {
+                setTimeout(() => {
+                  window.dispatchEvent(
+                    new MessageEvent('message', {
+                      data: {
+                        type: 'result',
+                        sessionToken,
+                        id: m.id,
+                        runToken: m.runToken,
+                        ok: true,
+                        output: 'B finished',
+                        passed: null,
+                        image: null,
+                      },
+                      source: win,
+                    }),
+                  );
+                }, 10);
+              }
+            }, 5);
+          }
+        });
+        setTimeout(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
+        }, 5);
+      }
+      return res;
+    });
+
+    const runA = runPython('while True: pass', { timeoutMs: 40, preStartTimeoutMs: 1000 });
+    const runB = runPython('print("B finished")', { timeoutMs: 3000, preStartTimeoutMs: 1000 });
+    const [resA, resB] = await Promise.all([runA, runB]);
+    expect(resA.ok).toBe(false);
+    expect(resA.timedOut).toBe(true);
+    expect(resB.ok).toBe(true);
+    expect(resB.output).toBe('B finished');
   });
 });

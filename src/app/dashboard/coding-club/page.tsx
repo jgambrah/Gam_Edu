@@ -17,6 +17,10 @@ const LazyArtCodingStudio = dynamic(
   () => import('@/components/art-studio/ArtCodingStudio').then((m) => m.ArtCodingStudio),
   { ssr: false, loading: () => <LabLoading label="Art & Turtle Coding Studio" /> },
 );
+const LazyCodingPilotChallengesPanel = dynamic(
+  () => import('@/components/coding-platform/CodingPilotChallengesPanel').then((m) => m.CodingPilotChallengesPanel),
+  { ssr: false, loading: () => <LabLoading label="Guided Coding Pilots" /> },
+);
 const LazyLogicLabPage = dynamic(() => import('./logic-lab/page'), {
   ssr: false,
   loading: () => <LabLoading label="Logic Lab" />,
@@ -93,9 +97,12 @@ export default function CodingClubPage() {
         </div>
 
         <Tabs defaultValue="art_studio" className="w-full flex-1 flex flex-col min-h-0">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 p-1 bg-slate-900 border border-slate-800/60 rounded-2xl shrink-0">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-6 p-1 bg-slate-900 border border-slate-800/60 rounded-2xl shrink-0">
             <TabsTrigger value="art_studio" className="rounded-xl font-bold py-2.5 text-xs sm:text-sm text-slate-400 hover:text-white transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-violet-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-indigo-500/20">
               <Palette className="mr-2 h-4 w-4" /> Art &amp; Turtle Studio
+            </TabsTrigger>
+            <TabsTrigger value="coding_pilots" className="rounded-xl font-bold py-2.5 text-xs sm:text-sm text-slate-400 hover:text-white transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-emerald-600 data-[state=active]:to-cyan-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-emerald-500/20">
+              <Sparkles className="mr-2 h-4 w-4" /> Guided Coding Pilots
             </TabsTrigger>
             <TabsTrigger value="scratch" className="rounded-xl font-bold py-2.5 text-xs sm:text-sm text-slate-400 hover:text-white transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-fuchsia-600 data-[state=active]:to-violet-600 data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-fuchsia-500/20">
               <Puzzle className="mr-2 h-4 w-4" /> Scratch Playground
@@ -117,6 +124,14 @@ export default function CodingClubPage() {
             className="mt-6 flex-1 flex flex-col data-[state=inactive]:hidden"
           >
             <LazyArtCodingStudio />
+          </TabsContent>
+
+          {/* ===== GUIDED CODING PILOTS TAB (P2A-011) ===== */}
+          <TabsContent
+            value="coding_pilots"
+            className="mt-6 flex-1 flex flex-col data-[state=inactive]:hidden"
+          >
+            <LazyCodingPilotChallengesPanel />
           </TabsContent>
 
           {/* ===== SCRATCH TAB ===== */}

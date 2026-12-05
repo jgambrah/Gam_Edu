@@ -481,12 +481,25 @@ class Runtime {
         return String(args[0] ?? '').toUpperCase();
       case 'LCASE':
         return String(args[0] ?? '').toLowerCase();
-      case 'SUBSTRING': {
-        // Cambridge IGCSE SUBSTRING(s, start1Based, length)
+      case 'SUBSTRING':
+      case 'MID': {
+        // Cambridge 0478 / 9618 MID(ThisString, x, y) — 1-based start position x, length y (SUBSTRING kept as alias)
         const s = String(args[0] ?? '');
-        const start = Math.max(1, Number(args[1] ?? 1)) - 1;
-        const len = Math.max(0, Number(args[2] ?? 0));
+        const start = Math.max(1, Math.floor(Number(args[1] ?? 1))) - 1;
+        const len = Math.max(0, Math.floor(Number(args[2] ?? 0)));
         return s.slice(start, start + len);
+      }
+      case 'LEFT': {
+        // Cambridge 0478 / 9618 LEFT(ThisString, x) — leftmost x characters
+        const s = String(args[0] ?? '');
+        const len = Math.max(0, Math.floor(Number(args[1] ?? 0)));
+        return s.slice(0, len);
+      }
+      case 'RIGHT': {
+        // Cambridge 0478 / 9618 RIGHT(ThisString, x) — rightmost x characters
+        const s = String(args[0] ?? '');
+        const len = Math.max(0, Math.floor(Number(args[1] ?? 0)));
+        return len === 0 ? '' : s.slice(-len);
       }
       case 'ROUND': {
         const n = Number(args[0] ?? 0);
@@ -942,6 +955,7 @@ class Runtime {
 }
 
 export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
+  let rt: Runtime | null = null;
   try {
     const rawLines = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const cleanLines = rawLines.map((l) => stripComment(l).trim()).filter((l) => l.length > 0);
@@ -949,7 +963,7 @@ export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
       return { ok: false, output: [], error: 'Write some Cambridge pseudocode first.' };
     }
 
-    const rt = new Runtime(stdin);
+    rt = new Runtime(stdin);
     const mainLines: string[] = [];
 
     // Extract PROCEDURE and FUNCTION definitions first
@@ -986,9 +1000,10 @@ export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
     rt.execBlock(mainLines, rootEnv);
     return { ok: true, output: rt.output };
   } catch (err) {
+    // Preserve partial output emitted before a runtime error or step limit (P2A-026).
     return {
       ok: false,
-      output: [],
+      output: rt ? rt.output : [],
       error: err instanceof Error ? err.message : 'Pseudocode runtime error.',
     };
   }

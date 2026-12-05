@@ -331,12 +331,13 @@ export default function GameZonePage() {
     fetchProgress();
   }, [user, firestore]);
 
-  // 3. Score callback
+  // 3. Score callback (P2A-027: bounded arcadeCompleted + truthful toast only after persistence succeeds)
+  const MAX_TRACKED_SOLVES = 200;
   const handleSolve = async (points: number, gameId: string) => {
     if (!user || !firestore) return;
     if (solvedGames.includes(gameId)) return; // No duplicate scoring
 
-    const nextSolved = [...solvedGames, gameId];
+    const nextSolved = [...solvedGames, gameId].slice(-MAX_TRACKED_SOLVES);
     const nextScore = arcadeScore + points;
 
     setSolvedGames(nextSolved);
@@ -358,9 +359,18 @@ export default function GameZonePage() {
         // Trigger STEM Pioneer badge unlock evaluation
         await triggerStudentBadgeEvent(firestore, targetStudentId, { type: 'STEM_CHALLENGE_COMPLETED' });
 
+        toast({
+          title: `+${points} XP saved!`,
+          description: 'Your arcade progress has been saved to your profile.',
+        });
         confetti({ particleCount: 120, spread: 60, colors: ['#10b981', '#3b82f6', '#ec4899'] });
     } catch (e) {
         console.error("Failed to save progress:", e);
+        toast({
+          variant: 'destructive',
+          title: 'Could not save XP',
+          description: 'Please check your connection and try again.',
+        });
     }
   };
 
