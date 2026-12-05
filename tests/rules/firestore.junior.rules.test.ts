@@ -288,5 +288,11 @@ describe('junior_art_quests — tenant isolation & explicit central publication 
     // Unfiltered collection list query is denied for non-super-admins
     await assertFails(getDocs(collection(db('pupilA'), 'junior_art_quests')));
     await assertFails(getDocs(collection(db('teacherB'), 'junior_art_quests')));
+
+    // Empty-string schoolId user cannot read a malformed empty-string schoolId document (P2A-037)
+    const EMPTY_SCHOOL_QUEST = 'junior_art_quests/quest-empty-school';
+    await seedDoc(EMPTY_SCHOOL_QUEST, { title: 'Malformed Empty School', schoolId: '' });
+    await assertFails(getDoc(doc(db('noDocsUser'), EMPTY_SCHOOL_QUEST)));
+    await assertFails(getDocs(query(collection(db('noDocsUser'), 'junior_art_quests'), where('schoolId', '==', ''))));
   });
 });

@@ -114,7 +114,8 @@ jobs:
 
   e2e-python-sandbox-adversarial:
     # Dedicated extended Python adversarial security suite (P2A-009 / P2A-033) on fast CI network.
-    # Fails closed on ANY Pyodide boot timeout or protocol-forgery exploit; uploads full raw outputs as artifacts.
+    # Uses bash with set -euo pipefail; fails closed if the mandatory independent suite is missing,
+    # if any Pyodide boot failure occurs, or if any protocol-forgery exploit succeeds.
     if: github.ref == 'refs/heads/student-enrichment-step5h-art-coding-foundation' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -126,30 +127,42 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium webkit
-      - name: Run extended Python isolation & adversarial checks (Chromium & WebKit)
+      - name: Run developer P2A-033/009 isolation regression suite (Chromium & WebKit)
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p test-results/python-adv
-          if [ -f docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs ]; then
-            for BR in chromium webkit; do
-              echo "=== Running python-sandbox-adv.mjs ($BR) on $(git rev-parse HEAD) ==="
-              PR_SRC="$PWD/src/lib/python-runner.ts" node docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs "$BR" | tee "test-results/python-adv/${BR}.txt"
-              if grep -q "Python could not start" "test-results/python-adv/${BR}.txt"; then
-                echo "FAIL: Pyodide boot failure detected in $BR — never treat boot failure as a security pass!"
-                exit 1
-              fi
-              if grep -E "^EXPLOITED V(1|2|3|4|5)\b" "test-results/python-adv/${BR}.txt"; then
-                echo "FAIL: Protocol forgery exploit succeeded in $BR!"
-                exit 1
-              fi
-            done
-          else
-            echo "Independent python-sandbox-adv.mjs not tracked in git yet; running built-in P2A-033/009 isolation probe in Chromium & WebKit"
-            node scripts/audit/python-isolation-ci.mjs chromium | tee test-results/python-adv/chromium.txt
-            node scripts/audit/python-isolation-ci.mjs webkit | tee test-results/python-adv/webkit.txt
+          echo "=== Developer regression suite on $(git rev-parse HEAD) ==="
+          node scripts/audit/python-isolation-ci.mjs chromium | tee test-results/python-adv/dev-chromium.txt
+          node scripts/audit/python-isolation-ci.mjs webkit | tee test-results/python-adv/dev-webkit.txt
+      - name: Run mandatory independent adversarial suite V1-V21 (Chromium & WebKit)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/python-adv
+          HARNESS="docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs"
+          if [ ! -f "$HARNESS" ]; then
+            echo "FAIL: Mandatory independent adversarial harness ($HARNESS) is missing from the repository."
+            echo "Do not silently substitute the developer suite — Claude must commit $HARNESS to this branch."
+            exit 1
           fi
+          echo "Implementation SHA: $(git rev-parse HEAD)" | tee test-results/python-adv/meta.txt
+          echo "Harness SHA: $(git hash-object "$HARNESS")" | tee -a test-results/python-adv/meta.txt
+          for BR in chromium webkit; do
+            echo "=== Independent python-sandbox-adv.mjs ($BR) ==="
+            PR_SRC="$PWD/src/lib/python-runner.ts" node "$HARNESS" "$BR" | tee "test-results/python-adv/independent-${BR}.txt"
+            if grep -q "Python could not start" "test-results/python-adv/independent-${BR}.txt"; then
+              echo "FAIL: Pyodide boot failure detected in $BR — never treat boot failure as a security pass!"
+              exit 1
+            fi
+            if grep -E "^EXPLOITED V(1|2|3|4|5)\b" "test-results/python-adv/independent-${BR}.txt"; then
+              echo "FAIL: Protocol forgery exploit succeeded in $BR!"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: python-sandbox-adversarial-evidence
           path: test-results/python-adv/
-          if-no-files-found: ignore
+          if-no-files-found: error

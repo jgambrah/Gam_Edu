@@ -19,5 +19,7 @@
 - **Mandatory Product Policy:**
   - All browser-executed Python `passed` and stdout-comparison results are **formative practice feedback ONLY**.
   - **Zero** consumers in `src/` award official grades, certificates, academic progression, financial rewards, or verified XP from `runPython().passed`.
+  - **`P2A-038` Disclosure:** `python-academy` and `logic-lab` record self-paced completion markers in `student_progress` strictly as **formative practice progress** for learner convenience; these browser-written markers must never be treated as authoritative academic grades, official mastery, certificates, or financial/XP rewards.
   - Consequential Python assessment in future phases must execute on a dedicated server-side isolated grader (out of scope for Step 5H foundation).
 - **Initialization vs Learner Error Distinction:** Network/CDN boot failures (`Python could not start...`) and package-load timeouts (`Python took too long to load packages...`) are surfaced as runtime infrastructure errors with `passed: null`, never as learner programming mistakes.
+- **Application-Wide Credit Ledger Follow-Up (`P2A-036` Roadmap):** `src/ai/flows/think-tank.ts` now uses the atomic, idempotent ledger (`chargeCreditsIdempotent` + `markChargeCompleted` + `refundChargeOnce`). Migrating the ~30 remaining legacy `checkAndSpendCredits` callers outside Step 5H is tracked as a separate application-wide credit-integrity workstream.

@@ -755,7 +755,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               key={tier}
               type="button"
               onClick={() => setTierFilter(tier)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold capitalize transition-colors ${
+              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold capitalize transition-colors ${
                 tierFilter === tier
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -802,7 +802,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
           <button
             type="button"
             onClick={handleRestoreStarter}
-            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+            className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
           >
             Restore Starter
           </button>
@@ -849,7 +849,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   key={type}
                   type="button"
                   onClick={() => addCommand(type)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
                 >
                   <Plus className="h-3 w-3 text-indigo-600" />
                   {label}
@@ -914,14 +914,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               <button
                 type="button"
                 onClick={handleRunAnimated}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
               >
                 <Play className="h-3.5 w-3.5" /> Run
               </button>
               <button
                 type="button"
                 onClick={handleStep}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
               >
                 <StepForward className="h-3.5 w-3.5" /> Step
               </button>
@@ -929,14 +929,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 type="button"
                 onClick={handleStop}
                 disabled={!isPlaying}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
               >
                 <Square className="h-3.5 w-3.5" /> Stop
               </button>
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset
               </button>
@@ -946,14 +946,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 type="button"
                 onClick={() => setShowGrid((g) => !g)}
                 aria-pressed={showGrid}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
                 <Grid className="h-3.5 w-3.5" /> {showGrid ? 'Grid On' : 'Grid Off'}
               </button>
               <button
                 type="button"
                 onClick={handleExportPng}
-                className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
               >
                 <Download className="h-3.5 w-3.5" /> Export PNG
               </button>
@@ -1082,6 +1082,17 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </li>
               ))}
             </ul>
+            {grade.techniqueHints && grade.techniqueHints.length > 0 && (
+              <div
+                role="note"
+                aria-label="Programming technique suggestion"
+                className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900"
+              >
+                {grade.techniqueHints.map((hint, idx) => (
+                  <p key={idx}>{hint}</p>
+                ))}
+              </div>
+            )}
             <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
               <p><strong>Explain:</strong> {selectedProject.explainPrompt}</p>
               <p><strong>Master Extension:</strong> {selectedProject.masterExtension}</p>
@@ -1098,8 +1109,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   type="button"
                   onClick={() => setCodeTab('python')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-bold ${
-                    codeTab === 'python' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'
+                  className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-bold ${
+                    codeTab === 'python' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'
                   }`}
                 >
                   Python
@@ -1107,8 +1118,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   type="button"
                   onClick={() => setCodeTab('pseudocode')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-bold ${
-                    codeTab === 'pseudocode' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'
+                  className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-bold ${
+                    codeTab === 'pseudocode' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'
                   }`}
                 >
                   Pseudocode

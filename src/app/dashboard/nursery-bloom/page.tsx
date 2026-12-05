@@ -5273,12 +5273,12 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                             <div className="p-4 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
                                 <div className="flex justify-center items-center gap-2 mb-3">
                                     <div className="w-10 h-10 rounded-full border-2 border-white shadow-md" style={{backgroundColor: mix1 || '#eee'}} />
-                                    <span className="font-black text-xl text-slate-400">+</span>
+                                    <span className="font-black text-xl text-slate-700">+</span>
                                     <div className="w-10 h-10 rounded-full border-2 border-white shadow-md" style={{backgroundColor: mix2 || '#eee'}} />
                                 </div>
                                 {getMixedColor() && (
                                     <div className="animate-in zoom-in text-center space-y-2">
-                                        <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Result:</p>
+                                        <p className="text-xs font-black text-slate-700 uppercase tracking-widest">Result:</p>
                                         <button 
                                             onClick={() => setColor(getMixedColor()!.hex)}
                                             className="w-full py-2.5 rounded-xl text-white font-black border-b-4 shadow-md transition-all active:translate-y-0.5" 
@@ -5293,7 +5293,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                     ) : (
                         <div className="space-y-6">
                              <div className="space-y-2">
-                                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">Tools</label>
+                                <label className="text-xs font-black text-slate-700 uppercase tracking-widest">Tools</label>
                                 <div className="grid grid-cols-4 gap-2">
                                     <Button size="icon" variant={tool === 'brush' ? 'default' : 'outline'} onClick={() => setTool('brush')} title="Brush" className="rounded-xl font-bold"><PenTool className="w-4 h-4"/></Button>
                                     <Button size="icon" variant={tool === 'bucket' ? 'default' : 'outline'} onClick={() => setTool('bucket')} title="Paint Bucket" className="rounded-xl font-bold"><Database className="w-4 h-4"/></Button>
@@ -5314,7 +5314,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                 </div>
                             )}
                             <div className="space-y-2">
-                                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">Brush Color</label>
+                                <label className="text-xs font-black text-slate-700 uppercase tracking-widest">Brush Color</label>
                                 <div className="grid grid-cols-4 gap-2 bg-slate-50 p-2 rounded-2xl border border-slate-100 shadow-inner">
                                     {[
                                         { hex: '#000000', name: 'Black' },
@@ -5336,7 +5336,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                             </div>
                             <div className="space-y-2">
                                 <div className="flex justify-between items-center">
-                                  <label className="text-xs font-black text-slate-400 uppercase tracking-widest">Brush Line Size ({brushSize}px)</label>
+                                  <label className="text-xs font-black text-slate-700 uppercase tracking-widest">Brush Line Size ({brushSize}px)</label>
                                 </div>
                                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-50 border border-slate-100 rounded-xl">
                                   {[
