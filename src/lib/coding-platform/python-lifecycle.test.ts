@@ -256,11 +256,10 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     expect(resB.output).toBe('B finished');
   });
 
-  it('P2A-033: worker uses null-prototype sendPriv & captured Array.prototype.join, and host recycles sandbox on recycleWorker=true', async () => {
+  it('P2A-033: worker uses null-prototype sendPriv & captured Array.prototype.join, and host unconditionally recycles sandbox after every run', async () => {
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('const _objCreate = Object.create');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('const _defProp = Object.defineProperty');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('const _arrJoin = Array.prototype.join');
-    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('isJsRealmTainted');
 
     ensureJsdomSandboxSupport();
     const seenTokens: string[] = [];
@@ -292,7 +291,6 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
                     output: m.code?.includes('js') ? 'tainted_run' : 'clean_next_run',
                     passed: null,
                     image: null,
-                    recycleWorker: Boolean(m.code?.includes('js')),
                   },
                   source: win,
                 }),
@@ -318,5 +316,76 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     // Host MUST have spun up a fresh sandbox iframe with a brand-new sessionToken for r2!
     expect(seenTokens.length).toBe(2);
     expect(seenTokens[0]).not.toBe(seenTokens[1]);
+  });
+
+  it('V10: stopPython() during worker boot resolves booting and queued runs with stoppedByUser=true (never "Python could not start")', async () => {
+    ensureJsdomSandboxSupport();
+    let bootCount = 0;
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        bootCount++;
+        const thisBoot = bootCount;
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string; code?: string };
+          if (m?.type === 'run') {
+            setTimeout(() => {
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: {
+                    type: 'result',
+                    sessionToken,
+                    id: m.id,
+                    runToken: m.runToken,
+                    ok: true,
+                    output: 'recovered_after_boot_stop',
+                    passed: null,
+                    image: null,
+                  },
+                  source: win,
+                }),
+              );
+            }, 5);
+          }
+        });
+        // First boot deliberately stalls (never posts 'ready') so stopPython() hits the boot window.
+        // Second boot posts 'ready' normally to verify clean recovery.
+        if (thisBoot >= 2) {
+          setTimeout(() => {
+            window.dispatchEvent(
+              new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+            );
+          }, 5);
+        }
+      }
+      return res;
+    });
+
+    const runA = runPython('while True: pass', { timeoutMs: 5000, preStartTimeoutMs: 5000 });
+    const runB = runPython('print("queued")', { timeoutMs: 5000, preStartTimeoutMs: 5000 });
+    await new Promise((r) => setTimeout(r, 20));
+    stopPython();
+    const [resA, resB] = await Promise.all([runA, runB]);
+    expect(resA.ok).toBe(false);
+    expect(resA.stoppedByUser).toBe(true);
+    expect(resA.error).toMatch(/stopped by user/i);
+    expect(resA.error).not.toMatch(/could not start/i);
+
+    expect(resB.ok).toBe(false);
+    expect(resB.stoppedByUser).toBe(true);
+    expect(resB.error).toMatch(/stopped by user/i);
+
+    const resC = await runPython('print("recovered_after_boot_stop")', { timeoutMs: 3000 });
+    expect(resC.ok).toBe(true);
+    expect(resC.output).toBe('recovered_after_boot_stop');
   });
 });

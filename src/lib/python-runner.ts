@@ -773,8 +773,6 @@ if (self.origin !== 'null') {
       } catch (runErr) {
         // Allow sys.exit() inside pygame loops without treating it as a crash
         if (!/SystemExit/.test(String(runErr && runErr.message || runErr))) throw runErr;
-      } finally {
-        try { py.runPython('import sys\\nsys.stdout.flush()\\nsys.stderr.flush()'); } catch (_) {}
       }
       let passed = null;
       if (validation) {
@@ -790,11 +788,11 @@ if (self.origin !== 'null') {
       if (usesPlot) {
         image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
       }
-      const recycleWorker = isJsRealmTainted();
-      sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, '\\n'), passed, image, inventedInputCount, recycleWorker });
+      // Host unconditionally recycles the sandbox on every result (P2A-033); avoid post-run py.runPython() calls
+      // that can hang if learner code mutated builtins.len (CTX2).
+      sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, '\\n'), passed, image, inventedInputCount, recycleWorker: true });
     } catch (err) {
-      const recycleWorker = isJsRealmTainted();
-      sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, '\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker });
+      sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, '\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker: true });
     } finally {
       try { if (ns) ns.destroy(); } catch (_) {}
     }
@@ -855,6 +853,7 @@ let readyPromise: Promise<void> | null = null;
 let readyListeners: ((ok: boolean) => void)[] = [];
 let runSeq = 0;
 let activeRun: ActiveRun | null = null;
+let bootingRun: { id: number; resolve: (r: PythonRunResult) => void; cancelled: boolean } | null = null;
 const runQueue: QueuedRun[] = [];
 let draining = false;
 
@@ -912,6 +911,8 @@ export function resetPythonSandbox() {
   destroySandbox();
 }
 
+let abortPendingBoot: (() => void) | null = null;
+
 function destroySandbox() {
   if (messageListener) window.removeEventListener('message', messageListener);
   messageListener = null;
@@ -919,6 +920,9 @@ function destroySandbox() {
   frame = null;
   activeSessionToken = null;
   readyPromise = null;
+  const abort = abortPendingBoot;
+  abortPendingBoot = null;
+  if (abort) abort();
 }
 
 /** Normalise anything the sandbox sends back: it is untrusted data, never trusted markup. */
@@ -945,6 +949,20 @@ function cleanResult(m: any): PythonRunResult {
 }
 
 function failActiveAndQueued(message: string, stoppedByUser = false) {
+  if (bootingRun) {
+    const curBoot = bootingRun;
+    bootingRun = null;
+    curBoot.cancelled = true;
+    curBoot.resolve({
+      ok: false,
+      output: '',
+      passed: null,
+      image: null,
+      timedOut: false,
+      ...(stoppedByUser ? { stoppedByUser: true } : {}),
+      error: message,
+    });
+  }
   if (activeRun) {
     const cur = activeRun;
     activeRun = null;
@@ -997,6 +1015,12 @@ function startSandbox() {
     const bootTimer = setTimeout(() => {
       failBoot('Python runtime took too long to load. Check your internet connection and try again.');
     }, 30000);
+    abortPendingBoot = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(bootTimer);
+      reject(new Error('Python sandbox reset during boot.'));
+    };
 
     const listener = (e: MessageEvent) => {
       // Only accept messages from OUR sandbox frame and matching the current sessionToken (P2A-009).
@@ -1095,15 +1119,21 @@ async function drainQueue(): Promise<void> {
   try {
     while (!activeRun && runQueue.length > 0) {
       const next = runQueue.shift()!;
+      const curBoot = { id: next.id, resolve: next.resolve, cancelled: false };
+      bootingRun = curBoot;
       try {
         await preparePython();
       } catch (e) {
+        if (bootingRun === curBoot) bootingRun = null;
+        if (curBoot.cancelled) continue;
         const msg = e instanceof Error && /disabled/i.test(e.message)
           ? e.message
           : 'Python could not start. Check your internet connection and reload the page.';
         next.resolve({ ok: false, output: '', passed: null, image: null, error: msg });
         continue;
       }
+      if (bootingRun === curBoot) bootingRun = null;
+      if (curBoot.cancelled) continue;
       if (!frame || !frame.contentWindow || !activeSessionToken) {
         next.resolve({
           ok: false,
@@ -1218,6 +1248,23 @@ export function stopPython(runId?: number): void {
       });
       return;
     }
+    if (bootingRun && bootingRun.id === runId) {
+      const curBoot = bootingRun;
+      bootingRun = null;
+      curBoot.cancelled = true;
+      destroySandbox();
+      curBoot.resolve({
+        ok: false,
+        output: '',
+        passed: null,
+        image: null,
+        timedOut: false,
+        stoppedByUser: true,
+        error: 'Program stopped by user.',
+      });
+      void drainQueue();
+      return;
+    }
     if (activeRun && activeRun.id === runId) {
       const cur = activeRun;
       activeRun = null;
@@ -1236,7 +1283,7 @@ export function stopPython(runId?: number): void {
     }
     return;
   }
-  if (!activeRun && runQueue.length === 0) return;
+  if (!activeRun && !bootingRun && runQueue.length === 0) return;
   failActiveAndQueued('Program stopped by user.', true);
   destroySandbox();
 }

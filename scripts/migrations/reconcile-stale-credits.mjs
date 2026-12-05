@@ -1,27 +1,37 @@
 /**
- * Dry-run-by-default stale credit-ledger reconciliation script (P2A-036).
+ * Strictly DRY-RUN stale credit-ledger diagnostic script (P2A-036).
  *
- * Scans `schools/{schoolId}/credit_ledger` for entries stuck in `status === 'charged'`
- * older than `olderThanMinutes` (default 15 minutes, so active legitimate AI operations
- * are never prematurely refunded).
+ * Scans `schools/{schoolId}/credit_ledger` for entries in `status === 'charged'`
+ * older than `olderThanMinutes` (default 15 minutes) and prints a diagnostic report.
  *
- * Usage (dry-run — ZERO writes):
- *   node scripts/migrations/reconcile-stale-credits.mjs --schoolId=<id>
+ * IMPORTANT (P2A-036 safety policy):
+ * This script intentionally performs ZERO Firestore writes. Age alone (> 15 minutes)
+ * is insufficient to prove that an operation was abandoned rather than delayed or
+ * partially completed; any actual refund requires explicit manual/owner verification
+ * against application logs and ledger history.
  *
- * Apply (requires explicit owner authorization & --apply):
- *   node scripts/migrations/reconcile-stale-credits.mjs --schoolId=<id> --apply
+ * Usage (dry-run only — ZERO writes):
+ *   node scripts/migrations/reconcile-stale-credits.mjs --schoolId=<id> [--olderThanMinutes=15]
  */
 import admin from 'firebase-admin';
 
 const args = process.argv.slice(2);
-const apply = args.includes('--apply');
+if (args.includes('--apply')) {
+  console.error(
+    'ERROR: --apply is disabled by policy (P2A-036). This script is strictly dry-run only because ' +
+      'age alone is insufficient to prove abandonment. Review the diagnostic report and verify ' +
+      'each entry manually with owner authorization before issuing any refund.',
+  );
+  process.exit(1);
+}
+
 const schoolArg = args.find((a) => a.startsWith('--schoolId='));
 const schoolId = schoolArg ? schoolArg.slice('--schoolId='.length).trim() : '';
 const minAgeArg = args.find((a) => a.startsWith('--olderThanMinutes='));
 const olderThanMinutes = Math.max(15, Number(minAgeArg ? minAgeArg.slice('--olderThanMinutes='.length) : 15) || 15);
 
 if (!schoolId) {
-  console.error('Usage: node scripts/migrations/reconcile-stale-credits.mjs --schoolId=<schoolId> [--olderThanMinutes=15] [--apply]');
+  console.error('Usage: node scripts/migrations/reconcile-stale-credits.mjs --schoolId=<schoolId> [--olderThanMinutes=15]');
   process.exit(1);
 }
 
@@ -33,30 +43,38 @@ async function main() {
   const ledgerCol = db.collection('schools').doc(schoolId).collection('credit_ledger');
   const snap = await ledgerCol.where('status', '==', 'charged').get();
   let staleCount = 0;
-  let refundedCount = 0;
   let totalCredits = 0;
 
   for (const docSnap of snap.docs) {
     const d = docSnap.data() || {};
-    const createdMs = typeof d.createdAt?.toMillis === 'function' ? d.createdAt.toMillis() : Number(d.createdAtMs || 0);
+    const toMs = (v) => (typeof v?.toMillis === 'function' ? v.toMillis() : Number(v || 0));
+    // Ledger entries written by credits-server.ts record `chargedAt` (numeric ms); fall back to createdAt/createdAtMs (P2A-042).
+    const createdMs = toMs(d.chargedAt) || toMs(d.createdAt) || Number(d.createdAtMs || 0);
     if (!createdMs || createdMs > cutoff) continue;
     const amount = Number(d.amount || 0);
     if (!Number.isFinite(amount) || amount <= 0) continue;
     staleCount++;
     totalCredits += amount;
-    console.log(`[STALE] ${docSnap.id} amount=${amount} reason=${d.reason || 'unknown'} ageMin=${Math.round((Date.now() - createdMs) / 60000)}`);
-    if (apply) {
-      await db.runTransaction(async (tx) => {
-        const fresh = await tx.get(docSnap.ref);
-        if (!fresh.exists || fresh.data()?.status !== 'charged') return;
-        tx.update(docSnap.ref, { status: 'refunded', refundedAt: admin.firestore.FieldValue.serverTimestamp(), refundReason: 'stale-reconcile' });
-        tx.update(db.collection('schools').doc(schoolId), { aiCredits: admin.firestore.FieldValue.increment(amount) });
-        refundedCount++;
-      });
-    }
+    console.log(
+      `[CANDIDATE_STALE] ${docSnap.id} amount=${amount} reason=${d.reason || 'unknown'} ageMin=${Math.round((Date.now() - createdMs) / 60000)}`,
+    );
   }
 
-  console.log(JSON.stringify({ mode: apply ? 'APPLY' : 'DRY_RUN', schoolId, olderThanMinutes, staleCount, refundedCount, totalCredits }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        mode: 'DRY_RUN_ONLY',
+        schoolId,
+        olderThanMinutes,
+        staleCount,
+        refundedCount: 0,
+        totalCredits,
+        note: 'No writes performed. Age alone does not prove abandonment; verify manually before any refund.',
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 main().catch((err) => {
