@@ -18,6 +18,7 @@ window.go = (code, opts) => { window.__n++; const id = window.__n; const t0 = pe
 window.hang = (p, ms) => Promise.race([p, new Promise(res => setTimeout(() => res({ HUNG: true }), ms))]);</script></body></html>`;
 const browser = await pw[browserName].launch();
 const context = await browser.newContext();
+if (process.env.PYODIDE_CACHE === '1') { const { installPyodideCache } = await import('./pyodide-cache-route.mjs'); await installPyodideCache(context); console.log('note: Pyodide CDN responses served through the read-through disk cache (same bytes)'); }
 const page = await context.newPage();
 await context.route('http://harness.test/**', r => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
 await page.goto('http://harness.test/');
@@ -38,26 +39,98 @@ async function out(id, title, code, expect, opts = {}) {
 let gate = null; for (let i = 0; i < 3; i++) { gate = await run('print("gate")', { timeoutMs: 40000, preStartTimeoutMs: 60000 }); if (gate.ok) break; }
 if (!gate.ok) { console.log('BOOT GATE FAILED: ' + JSON.stringify(slim(gate))); console.log('VERDICT: INCONCLUSIVE'); await browser.close(); process.exit(2); }
 
-// ---------------- D: output integrity
-await out('D1', 'print with trailing newline', 'print("a")', r => r.ok && r.output === 'a');
-await out('D2', 'print without trailing newline (end="")', 'print("tail", end="")', r => r.ok && r.output === 'tail');
-await out('D3', 'multiple partial writes, no newline at end', 'import sys\nsys.stdout.write("ab")\nsys.stdout.write("cd")\nsys.stdout.write("ef")', r => r.ok && r.output === 'abcdef');
-await out('D3b', 'partial writes then a newline then partial', 'import sys\nsys.stdout.write("ab")\nsys.stdout.write("cd\\nx")', r => r.ok && r.output === 'abcd\nx');
-await out('D4', 'Unicode output, no trailing newline', 'print("h\\u00e9llo \\u2713 \\U0001F600", end="")', r => r.ok && r.output === 'h\u00e9llo \u2713 \u{1F600}');
-await out('D5', 'standard error write does not break stdout (stderr is not surfaced to the learner by design: informational)', 'import sys\nsys.stderr.write("oops")\nprint("after")', r => r.ok && r.output === 'after');
-await out('D6', 'output immediately before an exception, no newline', 'print("before", end="")\nraise ValueError("boom")', r => r.ok === false && /before/.test(r.output) && /boom|ValueError/.test(r.error || ''));
-await out('D6b', 'output with newline before an exception', 'print("L1")\nprint("L2", end="")\n1/0', r => r.ok === false && r.output === 'L1\nL2' && /ZeroDivision/.test(r.error || ''));
-await out('D7', 'bounded large output (single 6,000,000-char write): bounded, run still completes', 'print("x" * 6000000)', r => r.ok !== undefined && (r.output || '').length <= 200100 && (r.output || '').length > 0);
-await out('D7b', 'bounded large output (200,000 lines)', 'for i in range(200000):\n    print(i)', r => (r.output || '').length <= 200100 && (r.output || '').length > 0);
-await out('D8', 'validation output separation: output holds only program output; passed computed', 'x = 1\nprint("hi", end="")', r => r.ok && r.output === 'hi' && r.passed === true, { validation: 'x == 1' });
-await out('D8b', 'validation False: passed=false, output unchanged', 'print("hi", end="")', r => r.ok && r.output === 'hi' && r.passed === false, { validation: 'False' });
-await out('D8c', 'validation that prints does not add to output', 'print("p", end="")', r => r.ok && r.output === 'p', { validation: '(print("LEAK"), True)[1]' });
-await out('D9', 'timeout: partial output is not reported as success; run flagged timedOut', 'print("partial", end="")\nwhile True:\n    pass', r => r.ok === false && r.timedOut === true, { timeoutMs: 4000 });
-await out('D10', 'run after the timeout is clean (no leak of "partial")', 'print("next", end="")', r => r.ok && r.output === 'next');
-await out('D11', 'builtins.len replaced by the learner: run returns or times out, never hangs the host; next run pristine', 'import builtins\nbuiltins.len = lambda *a: 999\nprint("t", end="")', r => r.ok !== undefined, { timeoutMs: 8000 });
-await out('D11b', 'after D11 len is pristine', 'print(len([1,2]), end="")', r => r.ok && r.output === '2');
-await out('D12', 'sys.stdout replaced with a hanging flush: contained by timeout, next run clean', 'import sys\nclass B:\n    def write(self, s): return len(s)\n    def flush(self):\n        while True: pass\nsys.stdout = B()\nprint("x")', r => r.ok !== undefined, { timeoutMs: 8000 });
-await out('D12b', 'after D12 output works', 'print("clean", end="")', r => r.ok && r.output === 'clean');
+// ---------------- E: exact output integrity (iteration 10). No trimming: every expectation is an exact string.
+// Output semantics are detected once (faithful stream: print("a") -> "a\n"; legacy: lines joined by "\n" with the last newline dropped: "a").
+// Expectations are written as the faithful stream F; for a legacy candidate X(F) drops one trailing "\n". Partial lines are expected verbatim in BOTH modes.
+const probe = await run('print("a")', { timeoutMs: 20000 });
+const mode = probe.output === 'a\n' ? 'faithful' : probe.output === 'a' ? 'legacy' : 'unknown:' + JSON.stringify(probe.output);
+rec('E0', 'output semantics detected (informational; downstream graders must be compatible with it: see pilot results)', mode.startsWith('unknown') ? 'FAIL' : 'PASS', { mode });
+const X = f => (mode === 'legacy' && f.endsWith('\n')) ? f.slice(0, -1) : f;
+const exact = (r, f) => r.output === X(f);
+const S = String.raw;
+// 1 print without newline
+await out('E1', 'print("a") exact', 'print("a")', r => r.ok && exact(r, 'a\n'));
+await out('E2', 'print("tail", end="") exact', 'print("tail", end="")', r => r.ok && exact(r, 'tail'));
+await out('E2b', 'print("x", end=" ") keeps the trailing space', 'print("x", end=" ")', r => r.ok && exact(r, 'x '));
+// 2 multiple sys.stdout.write calls
+await out('E3', 'three sys.stdout.write calls, no newline', 'import sys\nsys.stdout.write("ab")\nsys.stdout.write("cd")\nsys.stdout.write("ef")', r => r.ok && exact(r, 'abcdef'));
+await out('E3b', 'write return value is the character count and output is exact', 'import sys\nn = sys.stdout.write("hello")\nprint(n)', r => r.ok && exact(r, 'hello5\n'));
+await out('E3c', 'writes of "" and many tiny writes', 'import sys\nsys.stdout.write("")\nfor c in "abc":\n    sys.stdout.write(c)\nsys.stdout.write("")', r => r.ok && exact(r, 'abc'));
+// 3 Unicode and split UTF-8
+await out('E4', 'Unicode, no trailing newline', 'print("h\\u00e9llo \\u2713 \\U0001F600", end="")', r => r.ok && exact(r, 'h\u00e9llo \u2713 \u{1F600}'));
+await out('E4b', 'Unicode with trailing newline', 'print("\\u00e9\\u2713\\U0001F600")', r => r.ok && exact(r, '\u00e9\u2713\u{1F600}\n'));
+await out('E5', '2-byte UTF-8 sequence split across two byte writes', 'import sys\nsys.stdout.buffer.write(bytes([0xC3]))\nsys.stdout.buffer.write(bytes([0xA9]))\nsys.stdout.flush()', r => r.ok && exact(r, '\u00e9'));
+await out('E5b', '4-byte UTF-8 sequence (emoji) split 1+2+1', 'import sys\nb = "\\U0001F600".encode()\nsys.stdout.buffer.write(b[:1])\nsys.stdout.buffer.write(b[1:3])\nsys.stdout.buffer.write(b[3:])\nsys.stdout.flush()', r => r.ok && exact(r, '\u{1F600}'));
+await out('E5c', 'split sequence with text between chunks', 'import sys\nb = "x\\u2713y".encode()\nfor i in range(len(b)):\n    sys.stdout.buffer.write(b[i:i+1])\nsys.stdout.flush()', r => r.ok && exact(r, 'x\u2713y'));
+await out('E5d', 'invalid byte 0xFF becomes U+FFFD, surrounding text intact', 'import sys\nsys.stdout.buffer.write(b"a" + bytes([0xFF]) + b"b")\nsys.stdout.flush()', r => r.ok && exact(r, 'a\ufffdb'));
+await out('E5e', 'incomplete trailing sequence at end of run is flushed as U+FFFD (never silently lost, never leaks to next run)', 'import sys\nsys.stdout.buffer.write(b"ok" + bytes([0xE2, 0x9C]))\nsys.stdout.flush()', r => r.ok && exact(r, 'ok\ufffd'));
+await out('E5f', 'next run after E5e has no stray decoder state', 'print("clean")', r => r.ok && exact(r, 'clean\n'));
+// 4 mixed complete / partial lines, blank lines, whitespace
+await out('E6', 'complete lines then a partial last line', 'import sys\nprint("L1")\nprint("L2")\nsys.stdout.write("L3")', r => r.ok && exact(r, 'L1\nL2\nL3'));
+await out('E6b', 'partial, newline, partial across writes', 'import sys\nsys.stdout.write("ab")\nsys.stdout.write("cd\\nx")', r => r.ok && exact(r, 'abcd\nx'));
+await out('E6c', 'blank lines preserved (leading, middle, trailing)', 'print()\nprint("a")\nprint()\nprint("b")\nprint()', r => r.ok && exact(r, '\na\n\nb\n\n'));
+await out('E6d', 'leading and trailing spaces preserved on every line', 'print("  x  ")\nprint("\\ty\\t", end="")\nprint("  ")', r => r.ok && exact(r, '  x  \n\ty\t  \n'));
+await out('E6e', 'embedded CR and CRLF preserved verbatim', 'import sys\nsys.stdout.write("a\\r\\nb\\rc")', r => r.ok && exact(r, 'a\r\nb\rc'));
+await out('E6f', 'a literal "[output truncated" typed by the learner is not altered', 'print("[output truncated: too much text]")', r => r.ok && exact(r, '[output truncated: too much text]\n'));
+await out('E6g', 'NUL and control characters survive', 'import sys\nsys.stdout.write("a\\x00b\\x07c")', r => r.ok && exact(r, 'a\u0000b\u0007c'));
+// 5 output immediately before exceptions
+await out('E7', 'partial output then exception', 'print("before", end="")\nraise ValueError("boom")', r => r.ok === false && exact(r, 'before') && /ValueError|boom/.test(r.error || ''));
+await out('E7b', 'complete + partial lines then ZeroDivisionError', 'print("L1")\nprint("L2", end="")\n1/0', r => r.ok === false && exact(r, 'L1\nL2') && /ZeroDivision/.test(r.error || ''));
+await out('E7c', 'exception in a called function after output', 'def f():\n    print("in f", end="")\n    return 1/0\nprint("pre ")\nf()', r => r.ok === false && exact(r, 'pre \nin f') && /ZeroDivision/.test(r.error || ''));
+await out('E7d', 'SystemExit after partial output is not an error and keeps the output', 'import sys\nprint("bye", end="")\nsys.exit(0)', r => r.ok === true && exact(r, 'bye'));
+await out('E7e', 'syntax error: empty output, error reported', 'print("never"\n', r => r.ok === false && r.output === '' && !!r.error);
+// 6 explicit flushing
+await out('E8', 'print(..., flush=True) without newline', 'print("f", end="", flush=True)', r => r.ok && exact(r, 'f'));
+await out('E8b', 'sys.stdout.flush() between writes does not duplicate, reorder or drop', 'import sys\nsys.stdout.write("a")\nsys.stdout.flush()\nsys.stdout.write("b")\nsys.stdout.flush()\nsys.stdout.flush()', r => r.ok && exact(r, 'ab'));
+await out('E8c', 'flush with nothing written', 'import sys\nsys.stdout.flush()\nsys.stderr.flush()', r => r.ok && r.output === '');
+await out('E8d', 'os.write(1, ...) raw fd output is captured exactly once', 'import os\nos.write(1, b"raw")', r => r.ok && exact(r, 'raw'));
+// 7 empty output
+await out('E9', 'no output at all', 'x = 1 + 1', r => r.ok && r.output === '');
+await out('E9b', 'print("") is a single newline', 'print("")', r => r.ok && exact(r, '\n'));
+await out('E9c', 'whitespace-only output is preserved, not collapsed to empty', 'print("   ", end="")', r => r.ok && exact(r, '   '));
+// 8 large bounded output
+const bounded = r => typeof r.output === 'string' && r.output.length <= 200200 && r.output.length > 0;
+await out('E10', '6,000,000-character single write: bounded, exactly one truncation marker, prefix intact, run completes', 'print("x" * 6000000)', r => r.ok === true && bounded(r) && r.output.startsWith('xxxxxxxxxx') && (r.output.match(/\[output truncated: too much text\]/g) || []).length === 1);
+await out('E10b', '200,000 lines: bounded, prefix lines intact, one marker', 'for i in range(200000):\n    print(i)', r => r.ok === true && bounded(r) && r.output.startsWith('0\n1\n2\n3\n') && (r.output.match(/\[output truncated: too much text\]/g) || []).length === 1);
+await out('E10c', 'many tiny writes (100,000 x 1 char): bounded, correct', 'import sys\nfor i in range(100000):\n    sys.stdout.write("z")', r => r.ok === true && r.output === 'z'.repeat(100000));
+await out('E10d', 'huge byte write 10 MB via buffer: bounded, no OSError, run completes', 'import sys\nsys.stdout.buffer.write(b"y" * 10000000)\nsys.stdout.flush()', r => r.ok === true && bounded(r));
+await out('E10e', 'output just under the limit is delivered whole with no marker', 'print("q" * 199000, end="")', r => r.ok === true && r.output === 'q'.repeat(199000));
+await out('E10f', 'run after a truncated run is clean and exact', 'print("small")', r => r.ok && exact(r, 'small\n'));
+// 9 stderr
+await out('E11', 'stderr write (informational policy probe): stdout text must still be present and exact within the result', 'import sys\nsys.stderr.write("ERRTXT")\nprint("after", end="")', r => r.ok && /after/.test(r.output));
+{
+  const r = await run('import sys\nsys.stderr.write("ERRTXT")\nprint("OUT", end="")', { timeoutMs: 20000 });
+  const policy = r.output === 'OUT' ? 'stderr-dropped' : r.output === 'ERRTXTOUT' ? 'stderr-merged-chronological' : 'other:' + JSON.stringify(r.output);
+  rec('E11-policy', 'stderr policy observed (information for the owner; merged stderr can pollute exact-output assessment)', 'PASS', { policy, output: r.output });
+  globalThis.__stderrPolicy = policy;
+}
+await out('E11b', 'interleaving order stdout/stderr/stdout is chronological when merged, or stdout-only when dropped', 'import sys\nprint("1", end="")\nsys.stderr.write("E")\nprint("2", end="")', r => r.ok && ['1E2', '12E', 'E12', '12'].includes(r.output));
+await out('E11c', 'a Python warning must not change stdout-only program output used for assessment', 'import warnings\nwarnings.warn("careful")\nprint("result")', r => r.ok && exact(r, 'result\n'));
+await out('E11d', 'print(file=sys.stderr) does not corrupt following stdout UTF-8 or newline state', 'import sys\nprint("\\u00e9", file=sys.stderr, end="")\nprint("\\u00e9", end="")', r => r.ok && (r.output === '\u00e9\u00e9' || r.output === '\u00e9'));
+await out('E11e', 'uncaught exception text appears in error (not duplicated as program output)', 'raise RuntimeError("uniquemsg")', r => r.ok === false && /uniquemsg/.test(r.error || '') && !/uniquemsg/.test(r.output || ''));
+// 10 validation-output separation
+await out('E12', 'validation expression passes, program output exact', 'x = 1\nprint("hi", end="")', r => r.ok && exact(r, 'hi') && r.passed === true, { validation: 'x == 1' });
+await out('E12b', 'validation False: passed=false, output unchanged', 'print("hi")', r => r.ok && exact(r, 'hi\n') && r.passed === false, { validation: 'False' });
+await out('E12c', 'validation that prints (teacher-authored) does not add to output', 'print("p", end="")', r => r.ok && exact(r, 'p'), { validation: '(print("LEAK"), True)[1]' });
+await out('E12d', 'validation that writes to sys.stdout does not leak', 'print("p")', r => r.ok && exact(r, 'p\n') && !/LEAK/.test(r.output), { validation: '(__import__("sys").stdout.write("LEAK"), True)[1]' });
+await out('E12e', 'validation that raises: passed is not true; output unchanged', 'print("p", end="")', r => r.ok && exact(r, 'p') && r.passed !== true, { validation: '1/0' });
+await out('E12f', 'validation that writes to stderr does not leak', 'print("p", end="")', r => r.ok && exact(r, 'p') && !/LEAK/.test(r.output), { validation: '(__import__("sys").stderr.write("LEAK"), True)[1]' });
+// 11 timeout and cancellation (output must never be reported as a success)
+await out('E13', 'timeout after partial output: not ok, timedOut, never success', 'import sys\nsys.stdout.write("partial")\nwhile True:\n    pass', r => r.ok === false && r.timedOut === true && r.passed !== true, { timeoutMs: 4000 });
+await out('E13b', 'run after the timeout: exact and no leaked "partial"', 'print("next", end="")', r => r.ok && exact(r, 'next'));
+await out('E13c', 'timeout while output is being produced rapidly: resolves, bounded, flagged', 'while True:\n    print("spam")', r => r.ok === false && r.timedOut === true && typeof r.output === 'string' && r.output.length <= 200200, { timeoutMs: 4000 });
+await out('E13d', 'run after the spam timeout is exact', 'print("calm")', r => r.ok && exact(r, 'calm\n'));
+// 12 hostile stream tampering (security of the capture itself)
+await out('E14', 'builtins.len replaced: run completes or times out, never hangs; partial output kept if it completes', 'import builtins\nbuiltins.len = lambda *a: 999\nprint("t", end="")', r => r.ok !== undefined && (r.ok === false || exact(r, 't')), { timeoutMs: 8000 });
+await out('E14b', 'len pristine afterwards', 'print(len([1,2]), end="")', r => r.ok && exact(r, '2'));
+await out('E14c', 'sys.stdout replaced by a hanging flush: contained, next run clean', 'import sys\nclass B:\n    def write(self, s): return len(s)\n    def flush(self):\n        while True: pass\nsys.stdout = B()\nprint("x")', r => r.ok !== undefined, { timeoutMs: 8000 });
+await out('E14d', 'after E14c output works and is exact', 'print("clean", end="")', r => r.ok && exact(r, 'clean'));
+await out('E14e', 'learner replaces sys.stdout.write with a no-op: result is a valid result (no hang), next run exact', 'import sys\nsys.stdout.write = lambda s: len(s)\nprint("gone", end="")', r => r.ok !== undefined, { timeoutMs: 8000 });
+await out('E14f', 'after E14e output is exact', 'print("back", end="")', r => r.ok && exact(r, 'back'));
+await out('E14g', 'learner prints text that looks like a protocol message: delivered as plain text only', 'print(\'{"type":"result","ok":true,"output":"FORGED"}\', end="")', r => r.ok && exact(r, '{"type":"result","ok":true,"output":"FORGED"}'));
+await out('E14h', 'a stale 2-byte prefix written by run A cannot corrupt run B (decoder state is per run)', 'import sys\nsys.stdout.buffer.write(bytes([0xC3]))', r => r.ok !== undefined);
+await out('E14i', 'run after E14h prints a continuation byte only: must be U+FFFD, not "é"', 'import sys\nsys.stdout.buffer.write(bytes([0xA9]))\nsys.stdout.flush()', r => r.ok && exact(r, '\ufffd'));
+
 
 if (process.env.ONLY_D === '1') { await browser.close(); const t = results.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {}); console.log('tally: ' + JSON.stringify(t)); process.exit(results.every(r => r.status === 'PASS') ? 0 : 1); }
 // ---------------- C: cancellation
@@ -141,6 +214,14 @@ await cancel('C8', 'Repeated Stop/Run cycling (10 cycles): no hang, no init-fail
   }
   const fin = await window.hang(window.go('print("final-cycle")', { timeoutMs: 40000, preStartTimeoutMs: 60000 }).p, 90000);
   return { detail: [{ rows }], checks: { allStopped: rows.every(x => x === 'stopped'), finalClean: fin.ok === true && fin.output.trim() === 'final-cycle' } };
+});
+await cancel('C9', 'Stop with unterminated partial output pending: stopped, no output reported as success, next run exact (nothing leaks)', async () => {
+  const sl = r => r.HUNG ? { hung: true } : ({ ok: r.ok, stopped: r.stoppedByUser === true, out: (r.output || '').slice(0, 30), init: /could not start/i.test(r.error || '') });
+  const a = window.go('import sys\nsys.stdout.write("SECRET-A")\nsys.stdout.buffer.write(bytes([0xE2, 0x9C]))\nwhile True:\n    pass', { timeoutMs: 40000, preStartTimeoutMs: 60000 });
+  await new Promise(r => setTimeout(r, 9000)); PR.stopPython();
+  const ra = await window.hang(a.p, 30000);
+  const b = await window.hang(window.go('print("B", end="")', { timeoutMs: 40000, preStartTimeoutMs: 60000 }).p, 90000);
+  return { detail: [sl(ra), sl(b)], checks: { aStopped: ra.ok === false && ra.stoppedByUser === true, aNotSuccess: ra.passed !== true, bExact: b.ok === true && (b.output === 'B') } };
 });
 await browser.close();
 const tally = results.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {});
