@@ -10,7 +10,7 @@ const results: R[] = [];
 const rec = (id: string, name: string, pass: boolean, detail = '') => results.push({ id, name, pass, detail });
 
 // ---- (1) pseudocode: expected outputs written by hand from the Cambridge 0478 pseudocode guide semantics ----
-const cases: { name: string; src: string; stdin?: string; out: string }[] = [
+const cases: { name: string; src: string; stdin?: string; out: string; expectError?: boolean }[] = [
   { name: 'DIV/MOD', src: 'OUTPUT 17 DIV 5\nOUTPUT 17 MOD 5\nOUTPUT -7 DIV 2\nOUTPUT -7 MOD 2', out: '3\n2\n-3\n-1' },
   { name: 'real division', src: 'OUTPUT 7 / 2\nOUTPUT 6 / 3', out: '3.5\n2' },
   { name: 'FOR STEP', src: 'FOR I <- 10 TO 1 STEP -3\n OUTPUT I\nNEXT I', out: '10\n7\n4\n1' },
@@ -37,7 +37,7 @@ const cases: { name: string; src: string; stdin?: string; out: string }[] = [
 for (const c of cases) {
   const r: any = runPseudocode(c.src, c.stdin ?? '');
   const got = (Array.isArray(r.output) ? r.output.join('\n') : String(r.output ?? '')).replace(/\r/g, '').trimEnd();
-  rec('PS1', `pseudocode ${c.name}`, ((c as any).expectError ? r.ok === false : r.ok !== false) && got === c.out, `expected=${JSON.stringify(c.out)} got=${JSON.stringify(got)} err=${r.error ?? ''}`);
+  rec('PS1', `pseudocode ${c.name}`, (c.expectError ? r.ok === false : r.ok !== false) && got === c.out, `expected=${JSON.stringify(c.out)} got=${JSON.stringify(got)} err=${r.error ?? ''}`);
 }
 
 // ---- adversarial resource behaviour ----

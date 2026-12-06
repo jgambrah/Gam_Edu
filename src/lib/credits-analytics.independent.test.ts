@@ -65,6 +65,7 @@ vi.mock('@/ai/genkit', () => ({ ai: { generate: (...a: any[]) => { aiState.calls
 import { refundStaleCharges } from './credits-server';
 import { generateLearningInsights } from '@/ai/flows/learning-analytics';
 
+const flowSrc = () => readFileSync(resolve(__dirname, '../ai/flows/learning-analytics.ts'), 'utf8');
 const bal = (s = 's1') => db.docs.get(`schools/${s}`).aiCredits as number;
 const ledgerKeys = (s = 's1') => [...db.docs.keys()].filter(k => k.startsWith(`schools/${s}/credit_ledger/`));
 const good = { output: { atRiskStudents: [{ studentName: 'A', riskLevel: 'High', reason: 'r', intervention: 'i' }], classTrends: 't', teachingStrategy: 's' } };
@@ -114,10 +115,12 @@ describe('failure, refund and invalid output', () => {
     const r = await call();
     expect(r.success).toBe(false); expect(bal()).toBe(30);
   });
-  it('KNOWN GAP (documented): schema-valid but empty analysis is charged and delivered (no minimum-content check)', async () => {
+  // Version-aware: 338f6e5a/47e4fcdb delivered and charged a schema-valid but empty report (documented gap); a later change adds isSubstantiveReport.
+  it('empty (schema-valid) analysis: either refused AND refunded (isSubstantiveReport present) or, in older versions, delivered and charged (documented gap)', async () => {
     aiState.fn = async () => ({ output: { atRiskStudents: [], classTrends: '', teachingStrategy: '' } });
     const r = await call();
-    expect(r.success).toBe(true); expect(bal()).toBe(20);
+    if (/isSubstantiveReport/.test(flowSrc())) { expect(r.success).toBe(false); expect(bal()).toBe(30); expect(db.docs.get(ledgerKeys()[0]).status).toBe('refunded'); }
+    else { expect(r.success).toBe(true); expect(bal()).toBe(20); }
   });
 });
 
@@ -143,9 +146,10 @@ describe('retry, duplicate and concurrent submissions', () => {
     await call({ requestId: 'a' }); await call({ requestId: 'b' });
     expect(bal()).toBe(10);
   });
-  it('KNOWN LIMITATION: a caller that sends no requestId gets a fresh server id every time, so repeated calls are all charged', async () => {
-    await call({ requestId: undefined }); await call({ requestId: undefined });
-    expect(bal()).toBe(10); expect(aiState.calls).toBe(2);
+  it('no requestId: refused before any charge when the flow requires a stable id; older versions generated a fresh id per call so repeated calls were all charged (documented limitation)', async () => {
+    const r1 = await call({ requestId: undefined }); await call({ requestId: undefined });
+    if (/A valid requestId is required/.test(flowSrc())) { expect(r1.success).toBe(false); expect(bal()).toBe(30); expect(aiState.calls).toBe(0); }
+    else { expect(bal()).toBe(10); expect(aiState.calls).toBe(2); }
   });
   it('insufficient balance: no AI call, no ledger entry, balance untouched', async () => {
     db.docs.set('schools/s1', { aiCredits: 9 });
@@ -203,8 +207,7 @@ describe('stale-charge reconciliation (library function used by the proposed job
       expect(bal()).toBe(st === 'refunded' ? 10 : 0);   // credits returned iff refunded: never both completed AND refunded
     }
   });
-  // it.fails: green while the defect exists; it turns RED once the script reads `chargedAt` - then change `it.fails` to `it` (verified fix).
-  it.fails('FINDING P2A-042: the ledger stores the charge time as `chargedAt`; the dry-run script reads createdAt/createdAtMs', () => {
+  it('REGRESSION P2A-042 (was it.fails while the defect existed; verified fixed at 47e4fcdb): the ledger stores the charge time as `chargedAt`; the dry-run script reads createdAt/createdAtMs', () => {
     const lib = readFileSync(resolve(__dirname, './credits-server.ts'), 'utf8');
     const script = readFileSync(resolve(__dirname, '../../scripts/migrations/reconcile-stale-credits.mjs'), 'utf8');
     expect(lib).toMatch(/chargedAt: new Date\(\)/);

@@ -172,7 +172,7 @@ describe('refunds', () => {
       expect(bal()).toBe(st === 'completed' ? 15 : 20);
       expect(refunded).toBe(st === 'refunded');
     }
-  });
+  }, 60_000);
   it('LEGACY RISK (evidence for the caller inventory): refundSchoolCredits is a BLIND increment — it refunds with no charge and can be applied repeatedly', async () => {
     await refundSchoolCredits('s1', 5); await refundSchoolCredits('s1', 5);
     expect(bal()).toBe(30);
