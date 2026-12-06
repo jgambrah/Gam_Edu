@@ -1,0 +1,5 @@
+﻿browser webkit 27.2
+S1 controls under 44 (unfocused): [{"tag":"BUTTON","text":"Skip to Run controls","w":1,"h":1,"cls":"sr-only focus:not-sr-only focu"}]
+S2 first Tab stop: {"text":"Skip to Run controls","w":149.34375,"h":44}
+S3 after Enter on skip link: {"activeTag":"DIV","activeText":"Run Step Stop Reset Grid On Export PNG","activeId":"art-studio-run-controls","targetExists":true,"targetTabindex":"-1","activeIsTarget":true,"targetContainsActive":true,"hash":""}
+S4 next Tab after skip: {"tag":"BUTTON","text":"Run","inTarget":true}

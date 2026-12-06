@@ -1,4 +1,4 @@
-﻿// Drives the real ArtCodingStudio (built by art-harness-build.mjs) in Chromium/WebKit.
+// Drives the real ArtCodingStudio (built by art-harness-build.mjs) in Chromium/WebKit.
 // Usage: node art-studio-pw.mjs <buildDir> [chromium|webkit]
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -113,7 +113,7 @@ const badge = page => page.locator('span.rounded-full', { hasText: /Challenge Ma
 for (const rm of ['no-preference', 'reduce']) {
   const { ctx, page } = await open({ reducedMotion: rm });
   await projectButtons(page).filter({ hasText: 'Square Garden' }).click();
-  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page.waitForTimeout(150);
   const status = (await page.locator('[role="status"] span').first().innerText()).trim();
   log(`D5 reducedMotion=${rm} status 150ms after Run`, status);
@@ -124,7 +124,7 @@ for (const rm of ['no-preference', 'reduce']) {
 {
   const { ctx, page, errors } = await open();
   await projectButtons(page).filter({ hasText: 'Rosette' }).click();
-  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page.waitForTimeout(200);
   await page.locator('input[aria-label^="Forward steps"]').first().fill('10');
   await page.waitForTimeout(7000);

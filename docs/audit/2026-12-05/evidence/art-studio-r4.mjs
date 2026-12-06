@@ -1,4 +1,4 @@
-﻿// Drives the real ArtCodingStudio (built by art-harness-build.mjs) in Chromium/WebKit.
+// Drives the real ArtCodingStudio (built by art-harness-build.mjs) in Chromium/WebKit.
 // Usage: node art-studio-pw.mjs <buildDir> [chromium|webkit]
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -51,7 +51,7 @@ const T = async (name, fn) => { try { log(name, await fn()); } catch (e) { log(n
     const rep = page.locator('input[aria-label^="Repeat"]').first(); if (await rep.count()) { await rep.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('4'); }
     const f = page.locator('input[aria-label^="Forward steps"]').first(); await f.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('100');
     const tr = page.locator('input[aria-label^="Turn right"], input[aria-label^="Turn Right"]').first(); if (await tr.count()) { await tr.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('90'); }
-    await page.getByRole('button', { name: 'Run' }).click(); await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: 'Run', exact: true }).click(); await page.waitForTimeout(2500);
     return { segs: await page.locator('svg[role="img"] line[stroke-linecap="round"]').count(), status: (await page.locator('[role="status"] span').first().innerText()).trim().slice(0, 80) };
   });
   await T('R2 Undo twice then Redo once (block counts)', async () => { const a = await blocks(page); await page.getByRole('button', { name: /^Undo/ }).click(); const b = await blocks(page); await page.getByRole('button', { name: /^Undo/ }).click(); const c = await blocks(page); await page.getByRole('button', { name: /^Redo/ }).click(); const d = await blocks(page); return { start: a, afterUndo1: b, afterUndo2: c, afterRedo: d }; });
@@ -65,7 +65,7 @@ const T = async (name, fn) => { try { log(name, await fn()); } catch (e) { log(n
   await projectButtons(page).filter({ hasText: 'Square Garden' }).click();
   await T('R5 forward 1200 (off canvas): drawn segs, status, any off-canvas message', async () => {
     const f = page.locator('input[aria-label^="Forward steps"]').first(); await f.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('1200');
-    await page.getByRole('button', { name: 'Run' }).click(); await page.waitForTimeout(3000);
+    await page.getByRole('button', { name: 'Run', exact: true }).click(); await page.waitForTimeout(3000);
     const status = (await page.locator('[role="status"]').first().innerText()).replace(/\s+/g, ' ').slice(0, 200);
     const body = await page.locator('section[aria-label]').innerText();
     return { segs: await page.locator('svg[role="img"] line[stroke-linecap="round"]').count(), status, mentionsOffCanvas: /off.?canvas|outside|beyond|clipped|out of view/i.test(body), hint: (body.match(/[^.\n]*(off.?canvas|outside the|beyond the|clipped)[^.\n]*/i) || [''])[0].trim().slice(0, 140) };
