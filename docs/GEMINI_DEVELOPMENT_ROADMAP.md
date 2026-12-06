@@ -28,3 +28,42 @@ Permanent roadmap: **5A → 5B → 5C → 5D → 5E → 5F → 5G → 5H → Ste
 - Do not raise `productionVersion` until the owner has promoted and the capability is verified live.
 - Do not weaken audit fixes (Python sandbox, Ask Teacher guard, pictogram/dot-plot fidelity, mode convention) without `JOINT_REVIEW`.
 - Run `npx vitest run` and the CI gates before pushing; report the commit SHA in the progress file.
+
+---
+
+## Step 5H Educational Transformation Roadmap (Reconciled — Post-Iteration 12 Foundation)
+
+Following conditional acceptance of the Step 5H foundation (`edcb211edf622d9943db2d7ac9cdea2ec86d1f15` / Claude audit `0a74a190`), Step 5H transitions into five sequential visible educational phases while preserving the permanent `5A -> 5B -> 5C -> 5D -> 5E -> 5F -> 5G -> 5H -> Step 6` programme:
+
+| Phase | Scope | Baseline & Core Deliverables | Status |
+|---|---|---|---|
+| **Phase A** | **Art Studio Creative Coding** | Expand verified 6-project pilot set to 9 projects (adding Ghanaian Adinkra symmetry, Ashanti Kente band, and Golden Sunburst octagram), add Free Draw creative mode, synchronized command-block & canvas trace highlighting, Predict->Run->Observe->Modify->Experiment workflow, specific geometric diagnostic feedback, owner preview route (`/narrated-lessons/art-studio-pilot-preview`), and `P2A-060` Python loading/retry/cancel status UI. | **IN PROGRESS (Current)** |
+| **Phase B** | **Shared Visual Execution Foundation** | Reusable, client-side deterministic Step Tracer & Variable/Memory Inspector (call stack, loop counters, list/dict diffs, recursion tree) consumable via `InteractiveEngineRegistry` with zero AI/Firestore cost. | PLANNED |
+| **Phase C** | **Python Academy Guided Discovery** | Apply 5-role differentiated lesson model (Demonstration / Guided Practice / Debugging / Independent Challenge / Mastery Assessment) across all 72 built-in lessons (`63` core + `9` IGCSE Ch8); upgrade one-sentence theories with worked examples, prediction prompts, specific failure diagnostics, and NaCCA + Cambridge 0478/9618 alignment once NaCCA documents are provided. | PLANNED |
+| **Phase D** | **Logic Lab Visual Computational Reasoning** | Upgrade 43 Logic Lab missions from placeholder hints and single-task quizzes to multi-concept visual computational reasoning, scaffolded scope/recursion/file I/O, and live trace linkage. | PLANNED |
+| **Phase E** | **Scratch-Style Game Zone Transformation** | Bounded, deterministic sprite/event block-to-Python creative game studio informed by the Scratch/TurboWarp benchmark below, preserving tenant isolation and zero-cost client execution. | PLANNED |
+
+### Continuous Cross-Cutting Requirements (All Phases A–E)
+- **Selective loading & module isolation:** All coding/art studios remain `next/dynamic(..., { ssr: false })` on coding routes only; zero enrichment dependencies imported on core school-management routes.
+- **Security & isolation:** Preserve opaque-origin CSP iframe, private `MessageChannel`, unconditional worker recycling (`P2A-033`), manifest-driven CI gate (`P2A-044`), and strict tenant isolation.
+- **Cost & performance budgets:** Zero AI credits and zero Firestore reads/writes for client-side execution; bounded memory/steps/output (`200_000` chars); measurable bundle-size and latency budgets.
+- **Authoring kit compatibility:** Every engine and schema extension stays backward-compatible with `INTERACTIVE_LESSON_AUTHORING_GUIDE.md`.
+
+### Scratch / TurboWarp Benchmark (Baseline for Future Phase E — Not Built in Phase A)
+- **Current integration (`src/app/dashboard/coding-club/page.tsx:175-183`):** Embeds `https://turbowarp.org/<projectId>/embed` in an `<iframe>` with 3 curated starter project IDs and an external link to `scratch.mit.edu/projects/editor/`.
+- **Measured strengths:** Zero local JS bundle impact on Gam_Edu; zero AI or Firestore cost; immediate playability for public Scratch projects.
+- **Measured limitations (informing Phase E design):**
+  1. Depends on external third-party origin (`turbowarp.org` / `scratch.mit.edu`), creating offline/school-firewall availability risk.
+  2. Current iframe sets `allow="microphone; camera; midi"` without sandbox restriction or Gam_Edu project-save/grading integration.
+  3. No tenant-isolated student project persistence, no programmatic concept assessment, and no visual-to-Python correspondence.
+  4. **Phase E recommendation:** Keep the optional external Scratch link clearly labeled as external, while building an internal, bounded, deterministic Gam_Edu Sprite & Event Studio that shares the `execution-contract` and `InteractiveEngineRegistry`.
+
+### Separate Register of Outstanding Release Verification Requirements (Not Waived)
+- Remote CI confirmation & case-level artifact archival for every frozen candidate.
+- Firestore emulator execution of list-query security rules (`tests/rules/firestore.junior-art-quests.list.rules.test.ts`) and Nursery queries.
+- Authenticated end-to-end app workflows, manual screen-reader testing, physical mobile/tablet device checks, and real Safari verification.
+- Measured Ghanaian school-network performance (distinct from simulated `0.8 Mbps` profiles) and worker memory telemetry.
+- Owner-supplied NaCCA Computing curriculum documents (Primary 4–6, JHS 1–3, SHS Core/Elective ICT) for strand-level alignment.
+- Separate financial integrity workstream (`P2A-036`: 63 legacy credit sites across 28 files; read-only `P2A-039` historical exposure assessment).
+- Dependency cleanup decision (`P2A-021`: unused `blockly`/`react-blockly`/`p5` packages).
+- `P2A-057` real-library fidelity verification beyond the taught `colliderect`/`Topic.objects` subset.

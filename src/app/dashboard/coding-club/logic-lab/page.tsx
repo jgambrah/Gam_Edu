@@ -7,6 +7,7 @@ import { useUser, useFirestore } from '@/firebase';
 import { doc, setDoc, getDoc, onSnapshot, collection, query, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
 import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
+import { PythonRuntimeStatusBanner } from '@/components/coding-platform/PythonRuntimeStatusBanner';
 import { useRole } from '@/context/role-context';
 import { 
   Play, RotateCcw, HelpCircle, CheckCircle2, Lock, 
@@ -424,6 +425,7 @@ export default function LogicLabPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 shrink-0">
+                        <PythonRuntimeStatusBanner isRunning={isRunning} />
                         <div className="h-28 bg-slate-950 border border-slate-900 rounded-2xl p-4 font-mono text-[11px] text-emerald-400 overflow-y-auto shadow-inner relative">
                             <div className="flex justify-between items-center opacity-60 border-b border-slate-900/60 mb-2 pb-1.5 text-[9px] text-slate-500 font-mono"><span>SIMULATION TERMINAL</span><button onClick={() => setConsoleOutput('')} className="hover:text-white cursor-pointer uppercase font-bold text-[8px]">Clear</button></div>
                             <pre className="whitespace-pre-wrap leading-relaxed">{consoleOutput}</pre>

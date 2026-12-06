@@ -8,7 +8,7 @@ import {
   validateArtProgram,
   type ArtCommandNode,
 } from './turtle-engine';
-import { ART_STUDIO_PILOT_PROJECTS } from './pilot-projects';
+import { ART_FREE_DRAW_TEMPLATES, ART_STUDIO_PILOT_PROJECTS } from './pilot-projects';
 
 describe('Art Studio deterministic turtle engine (Step 5H-R1)', () => {
   it('P2A-001: stops Claude empty-nested-repeat 360^4 repro in < 100ms via loop-iteration budget', () => {
@@ -129,8 +129,14 @@ describe('Art Studio deterministic turtle engine (Step 5H-R1)', () => {
     expect(g2.passed).toBe(false);
   });
 
-  it('P2A-002: every pilot starter FAILS, every solution PASSES, pentagon FAILS star, and valid alternatives PASS', () => {
-    expect(ART_STUDIO_PILOT_PROJECTS).toHaveLength(6);
+  it('P2A-002 + Phase A: every pilot starter FAILS, every solution PASSES (9/9), all Free Draw templates run cleanly, pentagon FAILS star, and valid alternatives PASS', () => {
+    expect(ART_STUDIO_PILOT_PROJECTS).toHaveLength(9);
+
+    for (const tpl of ART_FREE_DRAW_TEMPLATES) {
+      const res = executeArtProgram(tpl.program);
+      expect(res.ok, `Free Draw template ${tpl.id} must execute cleanly`).toBe(true);
+      expect(res.segments.length, `Free Draw template ${tpl.id} must draw segments`).toBeGreaterThan(0);
+    }
 
     for (const proj of ART_STUDIO_PILOT_PROJECTS) {
       expect(JSON.stringify(proj.starterProgram)).not.toBe(JSON.stringify(proj.solutionProgram));

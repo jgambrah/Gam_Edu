@@ -6,6 +6,7 @@ import { useRole } from '@/context/role-context';
 import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
 import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
+import { PythonRuntimeStatusBanner } from '@/components/coding-platform/PythonRuntimeStatusBanner';
 import {
   PYTHON_ACADEMY_CURRICULUM,
   PYTHON_CHEAT_SHEETS,
@@ -667,6 +668,10 @@ function PythonAcademy() {
                   </Button>
                 </div>
               </div>
+            </div>
+
+            <div className="px-4 py-1.5 bg-slate-950/80 border-b border-slate-900 empty:hidden">
+              <PythonRuntimeStatusBanner isRunning={isRunning} />
             </div>
 
             <div className="flex-grow relative bg-[#1e1e1e] min-h-[300px] border-b border-slate-950">

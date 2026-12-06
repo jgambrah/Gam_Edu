@@ -60,4 +60,32 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(skipBtn);
     expect(document.activeElement).toBe(target);
   });
+
+  it('Phase A: supports 9 guided projects (incl. Ghanaian Adinkra/Kente), Free Draw mode, prediction input, Debug Tip, and Active step highlight', () => {
+    render(<ArtCodingStudio />);
+
+    // Guided Projects mode shows 9 projects including the 3 Ghanaian cultural projects
+    expect(screen.getByRole('button', { name: /Guided Projects \(9\)/i })).toBeInTheDocument();
+    expect(screen.getByText(/Adinkra Four-Way Symmetry Cross/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ashanti Kente Woven Tile Band/i)).toBeInTheDocument();
+    expect(screen.getByText(/Golden Sunburst Adinkra Rosette/i)).toBeInTheDocument();
+
+    // Interactive prediction input & Debug Tip toggle
+    const predInput = screen.getByLabelText(/My Prediction/i) as HTMLInputElement;
+    fireEvent.change(predInput, { target: { value: 'It draws 3 sides and stays open.' } });
+    expect(predInput.value).toBe('It draws 3 sides and stays open.');
+    fireEvent.click(screen.getByRole('button', { name: /Debug Tip/i }));
+    expect(screen.getByText(/check that Repeat runs 4 times/i)).toBeInTheDocument();
+
+    // Step highlights active executing block
+    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Step/i }));
+    expect(screen.getByText(/^Active$/i)).toBeInTheDocument();
+
+    // Free Draw mode + Kente Diamond Motif stamp
+    fireEvent.click(screen.getByRole('button', { name: /Free Draw & Experiment/i }));
+    expect(screen.getByText(/Free Draw Creative Telemetry/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Kente Diamond Motif/i }));
+    expect(screen.getByRole('status').textContent).toMatch(/Kente Diamond Motif/i);
+  });
 });

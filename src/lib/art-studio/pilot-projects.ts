@@ -340,4 +340,296 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       minBoundingWidth: 140,
     },
   },
+  // --- PHASE A CULTURAL & CREATIVE EXPANSION (Projects 7-9) ---
+  {
+    id: 'art-primary-adinkra-cross',
+    tier: 'primary',
+    tierLabel: 'Primary (Basic 4–6)',
+    title: 'Adinkra Four-Way Symmetry Cross',
+    conceptFocus: 'Ghanaian Adinkra rotational symmetry, Forward/Backward arms, and Repeat loops',
+    understand: 'Many Ghanaian Adinkra symbols (like Gye Nyame & Nkyinkyim motifs) use 4-way rotational symmetry: 4 equal arms spaced by 90° turns (4 × 90° = 360°).',
+    predictPrompt: 'The starter only repeats 2 times (drawing 2 arms). How many repeats complete all 4 symmetric arms of the Adinkra cross?',
+    experimentHint: 'Change the Repeat count from 2 to 4 and add a second Kente colour so all 4 arms shine!',
+    debugTip: 'Each arm draws Forward 80 then Backward 80 (2 segments per arm). 4 arms = 8 segments and 4 × 90° = 360°.',
+    explainPrompt: 'Why does going Forward 80 and then Backward 80 keep the turtle centered at the origin (0, 0)?',
+    masterExtension: 'Add an inner 45°-rotated cross in Amber (#D97706) using Set Heading 45 to create an 8-point Adinkra star!',
+    starterProgram: [
+      { id: 'ad-1', type: 'setColor', color: '#D97706' },
+      { id: 'ad-2', type: 'setWidth', width: 5 },
+      {
+        id: 'ad-3',
+        type: 'repeat',
+        times: 2,
+        body: [
+          { id: 'ad-4', type: 'forward', steps: 80 },
+          { id: 'ad-5', type: 'backward', steps: 80 },
+          { id: 'ad-6', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+    ],
+    solutionProgram: [
+      { id: 'ad-1', type: 'setColor', color: '#D97706' },
+      { id: 'ad-2', type: 'setWidth', width: 5 },
+      {
+        id: 'ad-3',
+        type: 'repeat',
+        times: 2,
+        body: [
+          { id: 'ad-4', type: 'forward', steps: 80 },
+          { id: 'ad-5', type: 'backward', steps: 80 },
+          { id: 'ad-6', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+      { id: 'ad-7', type: 'setColor', color: '#16A34A' },
+      {
+        id: 'ad-8',
+        type: 'repeat',
+        times: 2,
+        body: [
+          { id: 'ad-9', type: 'forward', steps: 80 },
+          { id: 'ad-10', type: 'backward', steps: 80 },
+          { id: 'ad-11', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+    ],
+    goal: {
+      minSegments: 8,
+      maxSegments: 8,
+      requireRepeat: true,
+      minDistinctColors: 2,
+      expectedNetTurnDegrees: 360,
+      minBoundingWidth: 150,
+      minBoundingHeight: 150,
+      targetPoints: [
+        { x: 80, y: 0 },
+        { x: 0, y: 80 },
+        { x: -80, y: 0 },
+        { x: 0, y: -80 },
+      ],
+    },
+  },
+  {
+    id: 'art-jhs-kente-band',
+    tier: 'jhs',
+    tierLabel: 'JHS (Basic 7–9)',
+    title: 'Ashanti Kente Woven Tile Band',
+    conceptFocus: 'Coordinate translation, Pen Up/Down, alternating Kente colours, and modular Repeat blocks',
+    understand: 'Traditional Ashanti Kente cloth weaves repeating geometric strips side by side. Using Pen Up + Go To (x, y) lets you position each woven square tile accurately along the x-axis.',
+    predictPrompt: 'The starter weaves only 2 tiles (Amber at x = -120 and Emerald at x = -40). Where should the 3rd Crimson tile start so the band spans -120 to +120?',
+    experimentHint: 'Add Pen Up, Go To (40, -35), Pen Down, Set Color Crimson (#DC2626), and a Repeat 4 square of 70 steps!',
+    debugTip: 'Each tile is a 70×70 square (4 segments). Three tiles = 12 segments total across 3 Kente colours.',
+    explainPrompt: 'How does changing the starting x-coordinate by +80 each time leave a neat 10-pixel gap between 70-pixel tiles?',
+    masterExtension: 'Add diagonal stripes inside each Kente tile using Go To coordinates!',
+    starterProgram: [
+      { id: 'kt-1', type: 'setWidth', width: 4 },
+      { id: 'kt-2', type: 'penUp' },
+      { id: 'kt-3', type: 'goto', x: -120, y: -35 },
+      { id: 'kt-4', type: 'penDown' },
+      { id: 'kt-5', type: 'setColor', color: '#D97706' },
+      {
+        id: 'kt-6',
+        type: 'repeat',
+        times: 4,
+        body: [
+          { id: 'kt-7', type: 'forward', steps: 70 },
+          { id: 'kt-8', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+      { id: 'kt-9', type: 'penUp' },
+      { id: 'kt-10', type: 'goto', x: -40, y: -35 },
+      { id: 'kt-11', type: 'penDown' },
+      { id: 'kt-12', type: 'setColor', color: '#16A34A' },
+      {
+        id: 'kt-13',
+        type: 'repeat',
+        times: 4,
+        body: [
+          { id: 'kt-14', type: 'forward', steps: 70 },
+          { id: 'kt-15', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+    ],
+    solutionProgram: [
+      { id: 'kt-1', type: 'setWidth', width: 4 },
+      { id: 'kt-2', type: 'penUp' },
+      { id: 'kt-3', type: 'goto', x: -120, y: -35 },
+      { id: 'kt-4', type: 'penDown' },
+      { id: 'kt-5', type: 'setColor', color: '#D97706' },
+      {
+        id: 'kt-6',
+        type: 'repeat',
+        times: 4,
+        body: [
+          { id: 'kt-7', type: 'forward', steps: 70 },
+          { id: 'kt-8', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+      { id: 'kt-9', type: 'penUp' },
+      { id: 'kt-10', type: 'goto', x: -40, y: -35 },
+      { id: 'kt-11', type: 'penDown' },
+      { id: 'kt-12', type: 'setColor', color: '#16A34A' },
+      {
+        id: 'kt-13',
+        type: 'repeat',
+        times: 4,
+        body: [
+          { id: 'kt-14', type: 'forward', steps: 70 },
+          { id: 'kt-15', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+      { id: 'kt-16', type: 'penUp' },
+      { id: 'kt-17', type: 'goto', x: 40, y: -35 },
+      { id: 'kt-18', type: 'penDown' },
+      { id: 'kt-19', type: 'setColor', color: '#DC2626' },
+      {
+        id: 'kt-20',
+        type: 'repeat',
+        times: 4,
+        body: [
+          { id: 'kt-21', type: 'forward', steps: 70 },
+          { id: 'kt-22', type: 'turnLeft', degrees: 90 },
+        ],
+      },
+    ],
+    goal: {
+      minSegments: 12,
+      maxSegments: 12,
+      requireRepeat: true,
+      minDistinctColors: 3,
+      minBoundingWidth: 220,
+      minBoundingHeight: 65,
+      targetPoints: [
+        { x: -120, y: -35 },
+        { x: -40, y: -35 },
+        { x: 40, y: -35 },
+      ],
+    },
+  },
+  {
+    id: 'art-advanced-adinkra-sunburst',
+    tier: 'advanced',
+    tierLabel: 'Advanced (SHS / IGCSE)',
+    title: 'Golden Sunburst Adinkra Rosette',
+    conceptFocus: 'Nested triangular loops, 12-fold rotational symmetry (30°), and geometric decomposition',
+    understand: 'Composing an inner equilateral triangle (Repeat 3, 120°) inside an outer 12-fold rotation (Repeat 12, 30°) weaves a 36-segment Golden Sunburst rosette.',
+    predictPrompt: 'The starter only rotates 6 times (180° half-sunburst, 18 segments). Predict how many outer repeats of 30° complete the full 360° Golden Sunburst!',
+    experimentHint: 'Change the outer Repeat from 6 to 12 (12 × 30° = 360°) to weave all 12 symmetric golden rays.',
+    debugTip: 'Check that the inner loop draws a closed triangle (Repeat 3, 120°) and the outer loop runs 12 times with a 30° turn.',
+    explainPrompt: 'Why do 12 equilateral triangles rotated by 30° produce crossing rays that form a central 12-sided star?',
+    masterExtension: 'Change the inner triangle to a pentagon (Repeat 5, 72°) or switch to Emerald (#16A34A) for a royal Kente burst!',
+    starterProgram: [
+      { id: 'sb-1', type: 'setColor', color: '#D97706' },
+      { id: 'sb-2', type: 'setWidth', width: 2 },
+      {
+        id: 'sb-3',
+        type: 'repeat',
+        times: 6,
+        body: [
+          {
+            id: 'sb-4',
+            type: 'repeat',
+            times: 3,
+            body: [
+              { id: 'sb-5', type: 'forward', steps: 95 },
+              { id: 'sb-6', type: 'turnLeft', degrees: 120 },
+            ],
+          },
+          { id: 'sb-7', type: 'turnLeft', degrees: 30 },
+        ],
+      },
+    ],
+    solutionProgram: [
+      { id: 'sb-1', type: 'setColor', color: '#D97706' },
+      { id: 'sb-2', type: 'setWidth', width: 2 },
+      {
+        id: 'sb-3',
+        type: 'repeat',
+        times: 12,
+        body: [
+          {
+            id: 'sb-4',
+            type: 'repeat',
+            times: 3,
+            body: [
+              { id: 'sb-5', type: 'forward', steps: 95 },
+              { id: 'sb-6', type: 'turnLeft', degrees: 120 },
+            ],
+          },
+          { id: 'sb-7', type: 'turnLeft', degrees: 30 },
+        ],
+      },
+    ],
+    goal: {
+      minSegments: 36,
+      requireRepeat: true,
+      requireRosettePattern: true,
+      minDistinctVertices: 13,
+      minBoundingWidth: 150,
+      minBoundingHeight: 150,
+    },
+  },
+];
+
+export interface ArtFreeDrawTemplate {
+  id: string;
+  label: string;
+  description: string;
+  program: ArtCommandNode[];
+}
+
+export const ART_FREE_DRAW_TEMPLATES: ArtFreeDrawTemplate[] = [
+  {
+    id: 'blank',
+    label: 'Blank Canvas',
+    description: 'Start from origin (0, 0) with a clean pen and invent your own pattern.',
+    program: [
+      { id: 'fd-1', type: 'setColor', color: '#4F46E5' },
+      { id: 'fd-2', type: 'setWidth', width: 3 },
+      { id: 'fd-3', type: 'forward', steps: 80 },
+    ],
+  },
+  {
+    id: 'kente-motif',
+    label: 'Kente Diamond Motif',
+    description: 'A colourful two-tone Ghanaian diamond weave ready to customize.',
+    program: [
+      { id: 'kf-1', type: 'setWidth', width: 3 },
+      { id: 'kf-2', type: 'setColor', color: '#D97706' },
+      {
+        id: 'kf-3',
+        type: 'repeat',
+        times: 8,
+        body: [
+          {
+            id: 'kf-4',
+            type: 'repeat',
+            times: 4,
+            body: [
+              { id: 'kf-5', type: 'forward', steps: 65 },
+              { id: 'kf-6', type: 'turnLeft', degrees: 90 },
+            ],
+          },
+          { id: 'kf-7', type: 'turnLeft', degrees: 45 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'adinkra-star',
+    label: 'Adinkra Starburst',
+    description: 'Eight-pointed geometric star you can recolour and rescale.',
+    program: [
+      { id: 'as-1', type: 'setColor', color: '#16A34A' },
+      { id: 'as-2', type: 'setWidth', width: 3 },
+      {
+        id: 'as-3',
+        type: 'repeat',
+        times: 8,
+        body: [
+          { id: 'as-4', type: 'forward', steps: 110 },
+          { id: 'as-5', type: 'turnLeft', degrees: 135 },
+        ],
+      },
+    ],
+  },
 ];

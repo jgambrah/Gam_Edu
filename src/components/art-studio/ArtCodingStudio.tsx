@@ -33,7 +33,9 @@ import {
   type TurtleState,
 } from '@/lib/art-studio/turtle-engine';
 import {
+  ART_FREE_DRAW_TEMPLATES,
   ART_STUDIO_PILOT_PROJECTS,
+  type ArtFreeDrawTemplate,
   type ArtPilotProject,
   type LearnerTier,
 } from '@/lib/art-studio/pilot-projects';
@@ -142,8 +144,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === initialProjectId) ??
     ART_STUDIO_PILOT_PROJECTS[0];
 
+  const [studioMode, setStudioMode] = useState<'guided' | 'free'>('guided');
   const [tierFilter, setTierFilter] = useState<'all' | LearnerTier>('all');
   const [selectedProject, setSelectedProject] = useState<ArtPilotProject>(initialProject);
+  const [predictionNote, setPredictionNote] = useState<string>('');
+  const [showDebugTip, setShowDebugTip] = useState<boolean>(false);
   const [program, setProgram] = useState<ArtCommandNode[]>(() =>
     cloneProgram(initialProject.starterProgram),
   );
@@ -216,13 +221,27 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
   const loadProject = (proj: ArtPilotProject) => {
     stopPlayback();
+    setStudioMode('guided');
     setSelectedProject(proj);
+    setPredictionNote('');
+    setShowDebugTip(false);
     setUndoStack([]);
     setRedoStack([]);
     setInputError(null);
     setExportFeedback(null);
     setProgram(cloneProgram(proj.starterProgram));
     setStatusMessage(`Loaded project: ${proj.title}. Predict the result, then click Run or Step.`);
+  };
+
+  const loadFreeDrawTemplate = (tpl: ArtFreeDrawTemplate) => {
+    stopPlayback();
+    setStudioMode('free');
+    setUndoStack([]);
+    setRedoStack([]);
+    setInputError(null);
+    setExportFeedback(null);
+    setProgram(cloneProgram(tpl.program));
+    setStatusMessage(`Free Draw: loaded "${tpl.label}". Edit blocks, Step, or Run to experiment freely.`);
   };
 
   const handleRunAnimated = () => {
@@ -487,6 +506,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 text-[11px] font-bold text-slate-600">
               {idx + 1}
             </span>
+            {isActive && (
+              <span className="inline-flex items-center rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                Active
+              </span>
+            )}
             {node.type === 'forward' && (
               <div className="flex items-center gap-1.5">
                 <span className="text-indigo-700">Forward</span>
@@ -762,76 +786,165 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter projects by learner level">
-          {(['all', 'primary', 'jhs', 'advanced'] as const).map((tier) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1" role="group" aria-label="Studio mode">
             <button
-              key={tier}
               type="button"
-              onClick={() => setTierFilter(tier)}
-              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold capitalize transition-colors ${
-                tierFilter === tier
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              onClick={() => setStudioMode('guided')}
+              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+                studioMode === 'guided'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {tier === 'all' ? 'All Levels' : tier === 'jhs' ? 'JHS' : tier}
+              Guided Projects ({ART_STUDIO_PILOT_PROJECTS.length})
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => {
+                setStudioMode('free');
+                setStatusMessage('Free Draw mode: experiment with shapes, colours, coordinates & loops freely.');
+              }}
+              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+                studioMode === 'free'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              Free Draw &amp; Experiment
+            </button>
+          </div>
+          {studioMode === 'guided' && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter projects by learner level">
+              {(['all', 'primary', 'jhs', 'advanced'] as const).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => setTierFilter(tier)}
+                  className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold capitalize transition-colors ${
+                    tierFilter === tier
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {tier === 'all' ? 'All Levels' : tier === 'jhs' ? 'JHS' : tier}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Pilot Project Selector */}
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredProjects.map((proj) => {
-          const active = proj.id === selectedProject.id;
-          return (
-            <button
-              key={proj.id}
-              type="button"
-              onClick={() => loadProject(proj)}
-              className={`rounded-2xl border p-3 text-left transition-all ${
-                active
-                  ? 'border-indigo-500 bg-indigo-50/70 shadow-sm'
-                  : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'
-              }`}
-            >
-              <span className="inline-block rounded-full border border-indigo-100 bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
-                {proj.tierLabel}
-              </span>
-              <p className="mt-1 text-sm font-bold text-slate-900">{proj.title}</p>
-              <p className="mt-0.5 text-xs text-slate-600">{proj.conceptFocus}</p>
-            </button>
-          );
-        })}
-      </div>
+      {/* Project Selector (Guided) or Creative Starter Stamps (Free Draw) */}
+      {studioMode === 'guided' ? (
+        <>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredProjects.map((proj) => {
+              const active = proj.id === selectedProject.id;
+              return (
+                <button
+                  key={proj.id}
+                  type="button"
+                  onClick={() => loadProject(proj)}
+                  className={`rounded-2xl border p-3 text-left transition-all ${
+                    active
+                      ? 'border-indigo-500 bg-indigo-50/70 shadow-sm'
+                      : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'
+                  }`}
+                >
+                  <span className="inline-block rounded-full border border-indigo-100 bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                    {proj.tierLabel}
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-slate-900">{proj.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">{proj.conceptFocus}</p>
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Guided Learning Cycle Banner */}
-      <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-slate-800">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 font-extrabold text-indigo-950">
-            <Sparkles className="h-4 w-4 text-indigo-600" />
-            {selectedProject.title} — Guided Discovery Cycle
-          </p>
-          <button
-            type="button"
-            onClick={handleRestoreStarter}
-            className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-          >
-            Restore Starter
-          </button>
+          {/* Guided Learning Cycle Banner (Predict -> Execute -> Observe -> Modify -> Experiment) */}
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 font-extrabold text-indigo-950">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                {selectedProject.title} — Guided Discovery Cycle
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowDebugTip((v) => !v)}
+                  className="min-h-[44px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                >
+                  {showDebugTip ? 'Hide Debug Tip' : 'Debug Tip'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRestoreStarter}
+                  className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  Restore Starter
+                </button>
+              </div>
+            </div>
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              <div>
+                <span className="font-bold text-indigo-900">1. Understand:</span> {selectedProject.understand}
+              </div>
+              <div>
+                <span className="font-bold text-indigo-900">2. Predict:</span> {selectedProject.predictPrompt}
+              </div>
+              <div>
+                <span className="font-bold text-indigo-900">3. Modify &amp; Experiment:</span> {selectedProject.experimentHint}
+              </div>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-indigo-200/70 pt-2">
+              <label htmlFor="art-prediction-input" className="font-bold text-indigo-950">
+                My Prediction:
+              </label>
+              <input
+                id="art-prediction-input"
+                type="text"
+                value={predictionNote}
+                onChange={(e) => setPredictionNote(e.target.value)}
+                placeholder="Type what you expect to happen before clicking Run..."
+                className="min-h-[44px] flex-1 min-w-[200px] rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+              />
+            </div>
+            {showDebugTip && (
+              <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
+                <strong>Debug Tip:</strong> {selectedProject.debugTip}
+              </p>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-1.5 font-extrabold text-emerald-950">
+                <Sparkles className="h-4 w-4 text-emerald-600" />
+                Free Draw &amp; Creative Experimentation Canvas
+              </p>
+              <p className="mt-0.5 text-slate-700">
+                Pick a starter stamp or build from scratch. Watch each block highlight as your turtle draws, inspect the live Python/Pseudocode, and export your artwork as PNG!
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {ART_FREE_DRAW_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => loadFreeDrawTemplate(tpl)}
+                className="min-h-[44px] rounded-xl border border-emerald-200 bg-white p-3 text-left hover:border-emerald-400 hover:bg-emerald-50/40"
+              >
+                <p className="text-xs font-bold text-emerald-950">{tpl.label}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600">{tpl.description}</p>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="mt-2 grid gap-2 md:grid-cols-3">
-          <div>
-            <span className="font-bold text-indigo-900">1. Understand:</span> {selectedProject.understand}
-          </div>
-          <div>
-            <span className="font-bold text-indigo-900">2. Predict:</span> {selectedProject.predictPrompt}
-          </div>
-          <div>
-            <span className="font-bold text-indigo-900">3. Experiment &amp; Debug:</span> {selectedProject.experimentHint}
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Main Workspace */}
       <div className="grid gap-5 lg:grid-cols-12">
@@ -1005,18 +1118,36 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </g>
               )}
 
-              {visibleSegments.map((seg, idx) => (
-                <line
-                  key={`seg-${idx}`}
-                  x1={toSvgX(seg.from.x)}
-                  y1={toSvgY(seg.from.y)}
-                  x2={toSvgX(seg.to.x)}
-                  y2={toSvgY(seg.to.y)}
-                  stroke={seg.color}
-                  strokeWidth={seg.width}
-                  strokeLinecap="round"
-                />
-              ))}
+              {visibleSegments.map((seg, idx) => {
+                const isLatestActive =
+                  (isPlaying || (visibleSteps > 0 && visibleSteps < execResult.trace.length)) &&
+                  idx === visibleSegments.length - 1;
+                return (
+                  <g key={`seg-${idx}`}>
+                    {isLatestActive && (
+                      <line
+                        x1={toSvgX(seg.from.x)}
+                        y1={toSvgY(seg.from.y)}
+                        x2={toSvgX(seg.to.x)}
+                        y2={toSvgY(seg.to.y)}
+                        stroke="#F59E0B"
+                        strokeWidth={seg.width + 5}
+                        strokeLinecap="round"
+                        opacity={0.45}
+                      />
+                    )}
+                    <line
+                      x1={toSvgX(seg.from.x)}
+                      y1={toSvgY(seg.from.y)}
+                      x2={toSvgX(seg.to.x)}
+                      y2={toSvgY(seg.to.y)}
+                      stroke={seg.color}
+                      strokeWidth={seg.width}
+                      strokeLinecap="round"
+                    />
+                  </g>
+                );
+              })}
 
               <g
                 transform={`translate(${toSvgX(currentTurtle.x)}, ${toSvgY(currentTurtle.y)}) rotate(${-currentTurtle.heading})`}
@@ -1055,7 +1186,33 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             </p>
           )}
 
-          {/* Deterministic Challenge Feedback with explicit text status (P2A-017) */}
+          {/* Deterministic Challenge Feedback (Guided) or Creative Summary (Free Draw) */}
+          {studioMode === 'free' ? (
+            <div className="rounded-2xl border border-emerald-200 bg-white p-3 text-xs text-slate-700">
+              <div className="flex items-center justify-between">
+                <p className="font-extrabold uppercase tracking-wider text-emerald-800">
+                  Free Draw Creative Telemetry
+                </p>
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                  Open Sandbox
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-slate-50 p-2">
+                  <p className="text-[11px] text-slate-500">Lines Drawn</p>
+                  <p className="text-sm font-extrabold text-slate-900">{execResult.segments.length}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-2">
+                  <p className="text-[11px] text-slate-500">Colours Used</p>
+                  <p className="text-sm font-extrabold text-slate-900">{execResult.distinctColors.length}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-2">
+                  <p className="text-[11px] text-slate-500">Net Turn</p>
+                  <p className="text-sm font-extrabold text-slate-900">{Math.round(execResult.netTurnDegrees)}°</p>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="rounded-2xl border border-slate-200 bg-white p-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
@@ -1115,6 +1272,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               <p><strong>Master Extension:</strong> {selectedProject.masterExtension}</p>
             </div>
           </div>
+          )}
 
           {/* Visual-to-Text Correspondence Panel */}
           <div className="rounded-2xl border border-slate-200 bg-slate-900 p-3 text-slate-100">

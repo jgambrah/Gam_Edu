@@ -21,6 +21,7 @@ import { outputMatches, runPython, stopPython } from '@/lib/python-runner';
 import { runPseudocode } from '@/lib/pseudocode-runner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PythonRuntimeStatusBanner } from './PythonRuntimeStatusBanner';
 
 type Mode = 'python' | 'pseudocode';
 
@@ -207,6 +208,7 @@ export function CodingPilotChallengesPanel() {
 
         {/* Editor & test runner */}
         <div className="lg:col-span-7 space-y-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+          <PythonRuntimeStatusBanner isRunning={running} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Button

@@ -337,3 +337,11 @@ Future lesson authoring and content upgrades should explicitly classify each act
 3. **Debugging:** Intentionally buggy starter that fails at least one public test so learners diagnose and repair the defect (as in the three Step 5H pilot challenges).
 4. **Independent Challenge:** Empty or minimal template graded against public + boundary test cases (with optional teacher-pack hidden tests).
 5. **Mastery Assessment:** Consequential check with hints and `Explore Further` disabled; server-side grading required for high-stakes scoring.
+
+---
+
+## Step 5H Phase A: Art Studio Creative Coding Expansion
+
+- **Verified Project Inventory (`src/lib/art-studio/pilot-projects.ts`):** `9` deterministic guided creative coding projects (`3` Primary, `3` JHS, `3` Advanced) — including `3` Ghanaian cultural/geometric projects (`Adinkra Four-Way Symmetry Cross`, `Ashanti Kente Woven Tile Band`, `Golden Sunburst Adinkra Octagram`) — plus `3` Free Draw starter templates (`Blank Canvas`, `Kente Diamond Motif`, `Adinkra Starburst`).
+- **Guided Discovery & Synchronized Execution (`ArtCodingStudio.tsx`):** Supports Guided Projects vs Free Draw mode, interactive learner prediction input (`Predict -> Execute -> Observe -> Modify -> Experiment`), synchronized `"Active"` command-block highlighting + golden active-segment canvas highlight during animated/step playback, specific geometric diagnostic details per criterion, and a zero-auth owner preview route at `/narrated-lessons/art-studio-pilot-preview`.
+- **Python Loading Feedback (`P2A-060`):** `PythonRuntimeStatusBanner` subscribes to `onPythonStatus()` in Python Academy, Logic Lab, and `CodingPilotChallengesPanel` to show live MB download progress, automatic retry status, and an immediate 44px `Cancel` button.
