@@ -715,10 +715,48 @@ if (self.origin !== 'null') {
   }
 
   importScripts('${PYODIDE_BASE}pyodide.js');
-  sendPriv({ type: 'boot_progress', stage: 'pyodide_script_loaded' });
+  sendPriv({ type: 'boot_progress', stage: 'pyodide_script_loaded', bytesLoaded: 0 });
+  // P2A-052: Wrap self.fetch ONLY during loadPyodide() to report genuine streaming download byte progress
+  // so the host inactivity timer tracks real transfer activity on slower links (e.g. 0.8 Mbps).
+  // Restored immediately after loadPyodide() settles, before any learner code executes.
+  const _origFetch = typeof self.fetch === 'function' ? self.fetch.bind(self) : null;
+  let _bootBytesLoaded = 0;
+  let _lastProgressAt = 0;
+  if (_origFetch && typeof ReadableStream === 'function' && typeof Response === 'function') {
+    self.fetch = function (input, init) {
+      return _origFetch(input, init).then(function (resp) {
+        if (!resp || !resp.ok || !resp.body || typeof resp.body.getReader !== 'function') return resp;
+        const reader = resp.body.getReader();
+        const stream = new ReadableStream({
+          pull: function (controller) {
+            return reader.read().then(function (chunk) {
+              if (chunk.done) {
+                controller.close();
+                return;
+              }
+              if (chunk.value && chunk.value.byteLength) {
+                _bootBytesLoaded += chunk.value.byteLength;
+                const now = Date.now();
+                if (now - _lastProgressAt >= 1200) {
+                  _lastProgressAt = now;
+                  sendPriv({ type: 'boot_progress', stage: 'downloading', bytesLoaded: _bootBytesLoaded });
+                }
+              }
+              controller.enqueue(chunk.value);
+            });
+          },
+          cancel: function (reason) {
+            try { return reader.cancel(reason); } catch (_) {}
+          },
+        });
+        return new Response(stream, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+      });
+    };
+  }
   const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
+    if (_origFetch) self.fetch = _origFetch;
     py = p;
-    sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded' });
+    sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded', bytesLoaded: _bootBytesLoaded });
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
     // P2A-046: Safe Python-side execution wrapper that catches SystemExit BEFORE it can escape to Emscripten's
     // exit() / worker crash handler, preserving all prior output and classifying exit_zero vs exit_nonzero cleanly.
@@ -755,6 +793,7 @@ if (self.origin !== 'null') {
     sendPriv({ type: 'boot_progress', stage: 'bootstrap_complete' });
     sendPriv({ type: 'ready' });
   }).catch(e => {
+    if (_origFetch) self.fetch = _origFetch;
     bootState = 'failed';
     bootErr = String(e && e.message || e);
     sendPriv({ type: 'failed', error: bootErr });
@@ -1171,7 +1210,29 @@ function failActiveAndQueued(message: string, stoppedByUser = false) {
 }
 
 const DEFAULT_BOOT_HARD_MS = 120_000;
-const DEFAULT_BOOT_INACTIVITY_MS = 60_000;
+const DEFAULT_BOOT_INACTIVITY_MS = 45_000;
+
+export type PythonStatusEvent = {
+  phase: 'downloading' | 'initializing' | 'retrying' | 'ready' | 'failed';
+  bytesLoaded?: number;
+  attempt: number;
+  message: string;
+};
+
+let statusListeners: Array<(ev: PythonStatusEvent) => void> = [];
+let currentBootAttempt = 1;
+
+function emitStatus(ev: PythonStatusEvent) {
+  statusListeners.forEach((fn) => {
+    try { fn(ev); } catch {}
+  });
+}
+
+/** Subscribe to loading/initialization progress updates (P2A-052). */
+export function onPythonStatus(fn: (ev: PythonStatusEvent) => void) {
+  statusListeners.push(fn);
+  return () => { statusListeners = statusListeners.filter((f) => f !== fn); };
+}
 
 function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFAULT_BOOT_INACTIVITY_MS) {
   const sessionToken = generateToken();
@@ -1183,6 +1244,13 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
   iframe.setAttribute('title', 'Python sandbox');
   iframe.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none';
   iframe.srcdoc = buildSandboxDocument(sessionToken);
+
+  emitStatus({
+    phase: 'downloading',
+    bytesLoaded: 0,
+    attempt: currentBootAttempt,
+    message: 'Loading Python runtime...',
+  });
 
   readyPromise = new Promise<void>((resolve, reject) => {
     let settled = false;
@@ -1197,12 +1265,13 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
       settled = true;
       clearBootTimers();
       if (frame === iframe) destroySandbox();
+      emitStatus({ phase: 'failed', attempt: currentBootAttempt, message: errMsg });
       reject(new Error(errMsg));
       readyListeners.forEach(f => f(false));
     };
-    // P2A-052: Bounded, progress-aware initialization policy.
-    // Accommodates slower links downloading the 9 MB Pyodide WASM (e.g. 57 s) via an inactivity deadline
-    // that resets on verified boot_progress heartbeats, capped by a strict absolute hard deadline.
+    // P2A-052: Genuine progress-aware initialization policy.
+    // Resets the bounded inactivity timer on real streaming fetch byte-progress heartbeats from inside
+    // the sandbox worker, capped by a strict absolute hard deadline.
     const armInactivity = () => {
       if (settled) return;
       if (inactivityTimer) clearTimeout(inactivityTimer);
@@ -1229,12 +1298,21 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
       if (m.sessionToken !== sessionToken) return;
       if (m.type === 'boot_progress') {
         armInactivity();
+        const bytes = typeof m.bytesLoaded === 'number' && Number.isFinite(m.bytesLoaded) ? m.bytesLoaded : undefined;
+        const mb = bytes && bytes > 0 ? ` (${(bytes / (1024 * 1024)).toFixed(1)} MB)` : '';
+        emitStatus({
+          phase: m.stage === 'downloading' ? 'downloading' : 'initializing',
+          bytesLoaded: bytes,
+          attempt: currentBootAttempt,
+          message: m.stage === 'downloading' ? `Downloading Python runtime${mb}...` : 'Initializing Python environment...',
+        });
         return;
       }
       if (m.type === 'ready') {
         if (!settled) {
           settled = true;
           clearBootTimers();
+          emitStatus({ phase: 'ready', attempt: currentBootAttempt, message: 'Python ready.' });
           resolve();
           readyListeners.forEach(f => f(true));
         }
@@ -1326,19 +1404,36 @@ async function drainQueue(): Promise<void> {
       const next = runQueue.shift()!;
       const curBoot = { id: next.id, resolve: next.resolve, cancelled: false };
       bootingRun = curBoot;
-      try {
-        await preparePython({ bootTimeoutMs: next.opts.bootTimeoutMs, bootInactivityMs: next.opts.bootInactivityMs });
-      } catch (e) {
-        if (bootingRun === curBoot) bootingRun = null;
-        if (curBoot.cancelled) continue;
-        const msg = e instanceof Error && /disabled/i.test(e.message)
-          ? e.message
+      // P2A-052: Allow at most ONE controlled automatic retry for eligible transient boot failures
+      // (never retries if cancelled by user or disabled by browser capability check).
+      let bootErr: unknown = null;
+      let bootSucceeded = false;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        currentBootAttempt = attempt;
+        try {
+          if (attempt === 2) {
+            emitStatus({ phase: 'retrying', attempt: 2, message: 'Retrying Python startup (using cached assets)...' });
+            destroySandbox();
+          }
+          await preparePython({ bootTimeoutMs: next.opts.bootTimeoutMs, bootInactivityMs: next.opts.bootInactivityMs });
+          bootSucceeded = true;
+          break;
+        } catch (e) {
+          bootErr = e;
+          if (curBoot.cancelled) break;
+          if (e instanceof Error && /disabled/i.test(e.message)) break;
+        }
+      }
+      currentBootAttempt = 1;
+      if (bootingRun === curBoot) bootingRun = null;
+      if (curBoot.cancelled) continue;
+      if (!bootSucceeded) {
+        const msg = bootErr instanceof Error && /disabled/i.test(bootErr.message)
+          ? bootErr.message
           : 'Python could not start. Check your internet connection and reload the page.';
         next.resolve({ ok: false, output: '', passed: null, image: null, termination: 'infra_error', exitCode: null, error: msg });
         continue;
       }
-      if (bootingRun === curBoot) bootingRun = null;
-      if (curBoot.cancelled) continue;
       if (!frame || !frame.contentWindow || !activeSessionToken) {
         next.resolve({
           ok: false,

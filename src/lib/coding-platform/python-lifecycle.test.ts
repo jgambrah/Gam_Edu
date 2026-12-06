@@ -472,4 +472,76 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     expect(rBig.ok).toBe(true);
     expect(rBig.output.length).toBeLessThanOrEqual(200_100);
   });
+
+  it('P2A-052: performs exactly one controlled automatic retry on transient boot failure and emits progress status', async () => {
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('stage: \'downloading\'');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('if (_origFetch) self.fetch = _origFetch');
+
+    ensureJsdomSandboxSupport();
+    let bootAttempts = 0;
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        bootAttempts++;
+        const attempt = bootAttempts;
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string };
+          if (m?.type === 'run') {
+            setTimeout(() => {
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: {
+                    type: 'result',
+                    sessionToken,
+                    id: m.id,
+                    runToken: m.runToken,
+                    ok: true,
+                    output: 'retry_succeeded\n',
+                    passed: null,
+                    image: null,
+                  },
+                  source: win,
+                }),
+              );
+            }, 5);
+          }
+        });
+        setTimeout(() => {
+          if (attempt === 1) {
+            window.dispatchEvent(
+              new MessageEvent('message', {
+                data: { type: 'failed', sessionToken, error: 'transient network error' },
+                source: win,
+              }),
+            );
+          } else {
+            window.dispatchEvent(
+              new MessageEvent('message', {
+                data: { type: 'boot_progress', sessionToken, stage: 'downloading', bytesLoaded: 1048576 },
+                source: win,
+              }),
+            );
+            window.dispatchEvent(
+              new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+            );
+          }
+        }, 5);
+      }
+      return res;
+    });
+
+    const res = await runPython('print("retry_succeeded")', { timeoutMs: 3000 });
+    expect(bootAttempts).toBe(2);
+    expect(res.ok).toBe(true);
+    expect(res.output).toBe('retry_succeeded\n');
+  });
 });
