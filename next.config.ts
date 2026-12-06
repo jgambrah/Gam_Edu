@@ -24,6 +24,31 @@ const nextConfig: any = {
             "https://*.cloudworkstations.dev",
         ],
     },
+    // Route-scoped Permissions-Policy for Coding Club (P2A-061):
+    // Denies camera, microphone, MIDI, geolocation, and payment on coding routes without
+    // imposing blanket headers that could break camera/mic features on other application routes.
+    async headers() {
+        return [
+            {
+                source: '/dashboard/coding-club/:path*',
+                headers: [
+                    {
+                        key: 'Permissions-Policy',
+                        value: 'camera=(), microphone=(), midi=(), geolocation=(), payment=(), usb=()',
+                    },
+                ],
+            },
+            {
+                source: '/dashboard/coding-club',
+                headers: [
+                    {
+                        key: 'Permissions-Policy',
+                        value: 'camera=(), microphone=(), midi=(), geolocation=(), payment=(), usb=()',
+                    },
+                ],
+            },
+        ];
+    },
     // 1. Force heavy libraries to Server
     serverExternalPackages: [
         "genkit", 

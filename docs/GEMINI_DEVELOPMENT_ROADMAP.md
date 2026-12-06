@@ -11,9 +11,9 @@ Permanent roadmap: **5A → 5B → 5C → 5D → 5E → 5F → 5G → 5H → Ste
 | 5D | Probability and statistics | Implemented (`data-stats-lab` 1.5.0); renderer defects corrected by audit |
 | 5E | Remaining geometry | Implemented (`geometry-constructor` 1.6.0), not production-activated |
 | **5E close-out** | Learner-facing completeness of the geometry capabilities (see queue) | **OPEN — next assignment** |
-| **5F** | Primary Number Manipulatives | **PLANNED — next after 5E close-out** |
-| 5G | Physics Workbench | PLANNED |
-| 5H | Visual Programming Studio, Art Studio, Game Zone integration (see `STEP_5H_CREATIVE_COMPUTATIONAL_AUDIT.md`) | PLANNED — blocked until the Python sandbox rule is honoured (it is, as of audit commit `9d89dc70`) |
+| **5F** | Primary Number Manipulatives | **IMPLEMENTED (not production-activated)** — `number-manipulative-engine.ts`, schema validator, unit/audit tests (`number-manipulatives.test.tsx`, `number-manipulative-audit.test.ts`), preview route `/narrated-lessons/number-manipulatives-pilot-preview`. |
+| **5G** | Physics Workbench | **IMPLEMENTED & CI E2E VERIFIED (not production-activated)** — 6-mode `physics-workbench-engine.ts`, schema validator, unit tests (`physics-workbench.test.tsx`), green CI `e2e-physics-workbench` Chromium job, preview route `/narrated-lessons/physics-workbench-pilot-preview`. |
+| **5H** | Visual Programming Studio, Art Studio, Grid Navigator & Game Zone integration (see `STEP_5H_CREATIVE_COMPUTATIONAL_AUDIT.md`) | **ACTIVE (Phase A frozen at `45653336` for independent audit)** — Python sandbox isolation/output/network verified; Art Studio Phase A implemented; Nursery Bloom kept distinct as early-childhood freehand drawing (`src/app/dashboard/nursery-bloom`). |
 | 6 | Final foundation integration and verification | PLANNED |
 
 ## Active assignment queue (from audit; class `GEMINI_BUILD` unless stated)
@@ -40,8 +40,14 @@ Following conditional acceptance of the Step 5H foundation (`edcb211edf622d9943d
 | **Phase A** | **Art Studio Creative Coding** | Expand verified 6-project pilot set to 9 projects (adding Ghanaian Adinkra symmetry, Ashanti Kente band, and Golden Sunburst octagram), add Free Draw creative mode, synchronized command-block & canvas trace highlighting, Predict->Run->Observe->Modify->Experiment workflow, specific geometric diagnostic feedback, owner preview route (`/narrated-lessons/art-studio-pilot-preview`), and `P2A-060` Python loading/retry/cancel status UI. | **IN PROGRESS (Current)** |
 | **Phase B** | **Shared Visual Execution Foundation** | Reusable, client-side deterministic Step Tracer & Variable/Memory Inspector (call stack, loop counters, list/dict diffs, recursion tree) consumable via `InteractiveEngineRegistry` with zero AI/Firestore cost. | PLANNED |
 | **Phase C** | **Python Academy Guided Discovery** | Apply 5-role differentiated lesson model (Demonstration / Guided Practice / Debugging / Independent Challenge / Mastery Assessment) across all 72 built-in lessons (`63` core + `9` IGCSE Ch8); upgrade one-sentence theories with worked examples, prediction prompts, specific failure diagnostics, and NaCCA + Cambridge 0478/9618 alignment once NaCCA documents are provided. | PLANNED |
-| **Phase D** | **Logic Lab Visual Computational Reasoning** | Upgrade 43 Logic Lab missions from placeholder hints and single-task quizzes to multi-concept visual computational reasoning, scaffolded scope/recursion/file I/O, and live trace linkage. | PLANNED |
-| **Phase E** | **Scratch-Style Game Zone Transformation** | Bounded, deterministic sprite/event block-to-Python creative game studio informed by the Scratch/TurboWarp benchmark below, preserving tenant isolation and zero-cost client execution. | PLANNED |
+| **Phase D** | **Logic Lab Visual Computational Reasoning & Grid Navigator** | Upgrade 43 Logic Lab missions from placeholder hints and single-task quizzes to multi-concept visual computational reasoning, scaffolded scope/recursion/file I/O, live trace linkage, and restore **Grid Navigator** (deterministic visual grid-stepping / pathfinding / loop-reasoning engine for Primary & JHS). | PLANNED |
+| **Phase E** | **Scratch-Style Game Zone Transformation (Gated)** | Bounded, deterministic sprite/event block-to-Python creative game studio informed by the Scratch/TurboWarp benchmark & `P2A-061` hardening, **subject to a separate technical feasibility and explicit owner approval gate** before implementation. | GATED / PLANNED |
+
+### Explicit Module Distinctions & Dependency Audit
+- **Nursery Bloom vs Art Studio:** **Nursery Bloom** (`src/app/dashboard/nursery-bloom`) is an early-childhood freehand touch/keyboard drawing canvas for Nursery/KG; **Art Studio** (`src/components/art-studio/ArtCodingStudio.tsx`) is a deterministic AST turtle-based creative coding studio for Primary/JHS/SHS. They remain distinct modules serving different age groups.
+- **Unused Dependency Audit (`P2A-021`):** Verified `0` imports across `src/`, `scripts/`, and `tests/` for `@blockly/field-colour`, `@blockly/field-multilineinput`, `blockly`, `react-blockly`, `p5`, and `@types/p5` (all 6 remain declared in `package.json`). Safe for removal in a dedicated lockfile-sync PR upon explicit owner/ChatGPT approval; not removed during the frozen Phase A audit window.
+- **Performance Budgets:** Measurable budgets are defined in `docs/PERFORMANCE_BUDGETS.md` prior to acceptance measurement.
+- **Python Memory Protection (`P2A-062`):** Design & feasibility report documented in `docs/PYTHON_MEMORY_PROTECTION_FEASIBILITY.md` prior to any runtime change.
 
 ### Continuous Cross-Cutting Requirements (All Phases A–E)
 - **Selective loading & module isolation:** All coding/art studios remain `next/dynamic(..., { ssr: false })` on coding routes only; zero enrichment dependencies imported on core school-management routes.
