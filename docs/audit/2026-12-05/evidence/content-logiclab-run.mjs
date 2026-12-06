@@ -1,4 +1,4 @@
-// Iteration 10: Logic Lab solvability and assessment-integrity check (all 43 built-in missions).
+﻿// Iteration 10: Logic Lab solvability and assessment-integrity check (all 43 built-in missions).
 // For each mission an independently authored reference block sequence (using ONLY that mission's availableBlocks) is converted with the real blocksToPython,
 // run in the real sandbox with the page's options (stdin 'UserValue' x3, cwd, 5 s) and judged with the page's own rule (mustUse via code.includes, outputMatches).
 // Negative control: the literal-print program for the expected output (what a learner who just prints the answer would submit).
@@ -38,7 +38,8 @@ await page.route('http://harness.test/**', r => r.fulfill({ status: 200, content
 console.log('meta: ' + JSON.stringify({ runner: PR_SRC, browser: `${br} ${b.version()}` }));
 const run = (code, cwd) => page.evaluate(async ([c, cwd]) => { const r = await PR.runPython(c, { stdin: 'UserValue\nUserValue\nUserValue', cwd, timeoutMs: 5000, preStartTimeoutMs: 60000 }); return { ok: r.ok, output: r.output || '', error: r.error || '' }; }, [code, cwd]);
 const match = (a, e) => page.evaluate(([a, e]) => PR.outputMatches(a, e), [a, e]);
-const judge = async (m, code, r) => { const missing = (m.mustUse || []).filter(t => !code.includes(t)); return r.ok && missing.length === 0 && await match(r.output, m.expectedOutput); };
+let techOk = (code, t) => code.includes(t); if (process.env.TECH_SRC) { const o2 = path.join(os.tmpdir(), 'tv-ll-' + process.pid + '.mjs'); esbuild.buildSync({ entryPoints: [process.env.TECH_SRC], bundle: true, format: 'esm', outfile: o2, platform: 'node', logLevel: 'silent' }); const { hasRequiredTechnique } = await import(pathToFileURL(o2).href); techOk = hasRequiredTechnique; console.log('note: technique rule = technique-validator.ts'); }
+const judge = async (m, code, r) => { const missing = (m.mustUse || []).filter(t => !techOk(code, t)); return r.ok && missing.length === 0 && await match(r.output, m.expectedOutput); };
 let gate; for (let i = 0; i < 3; i++) { gate = await run('print(1)'); if (gate.ok) break; } if (!gate.ok) { console.log('BOOT GATE FAILED'); await b.close(); process.exit(2); }
 const rows = [];
 for (const m of CURRICULUM) {
@@ -47,9 +48,10 @@ for (const m of CURRICULUM) {
   const solved = notAvail.length === 0 && await judge(m, code, r);
   const litCode = m.expectedOutput === '' ? 'pass' : m.expectedOutput.split('\n').map(l => `print(${JSON.stringify(l)})`).join('\n');
   const lr = await run(litCode, m.cwd); const literal = await judge(m, litCode, lr);
-  const row = { id: m.id, title: m.title, solvable: solved, cls: /could not start/i.test(r.error) ? 'INCONCLUSIVE' : solved ? 'PASS' : 'FAIL', literalPrintAccepted: literal, notAvailableBlocks: notAvail, got: r.output.slice(0, 40), err: r.error.slice(0, 80), code: code.replace(/\n/g, ' ⏎ ') };
+  const row = { id: m.id, title: m.title, solvable: solved, cls: /could not start/i.test(r.error) ? 'INCONCLUSIVE' : solved ? 'PASS' : 'FAIL', literalPrintAccepted: literal, notAvailableBlocks: notAvail, got: r.output.slice(0, 40), err: r.error.slice(0, 80), code: code.replace(/\n/g, ' âŽ ') };
   rows.push(row); console.log(JSON.stringify(row));
 }
 console.log('tally: ' + JSON.stringify({ solvable: rows.filter(r => r.cls === 'PASS').length, fail: rows.filter(r => r.cls === 'FAIL').length, inconclusive: rows.filter(r => r.cls === 'INCONCLUSIVE').length, literalPrintAccepted: rows.filter(r => r.literalPrintAccepted).map(r => r.id) }));
 fs.writeFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), `content-logiclab-run.${br}.json`), JSON.stringify(rows, null, 1));
 await b.close();
+

@@ -1,0 +1,10 @@
+chromium: browser="chromium 159.0.8154.6" bootGate=true mandatory=29/29 tally={"PASS":31,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":2} repoHead=319290ccdbe73f2f9a20b704d5939ea4088338ee harness=959f44c4bb09
+webkit: browser="webkit 27.2" bootGate=true mandatory=29/29 tally={"PASS":31,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":2} repoHead=319290ccdbe73f2f9a20b704d5939ea4088338ee harness=959f44c4bb09
+node : ADVERSARIAL CI GATE REJECTED:
+At line:1 char:1007
++ ... json" $tmp; node scripts\audit\verify-python-adversarial-gate.mjs --d ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ADVERSARIAL CI GATE REJECTED::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  - [selftest] Missing required self-test report (selftest.json).

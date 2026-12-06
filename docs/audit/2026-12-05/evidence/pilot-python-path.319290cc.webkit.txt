@@ -1,0 +1,77 @@
+﻿note: Pyodide CDN responses served through the read-through disk cache (same bytes)
+meta: {"runner":"C:/Users/DELL/AppData/Local/Temp/wt319/src/lib/python-runner.ts","browser":"webkit 27.2"}
+PASS    code-primary-canteen-receipt public expectedStdout equals independent oracle :: [["6\n4","Total: 24","Total: 24"],["12\n3","Total: 36","Total: 36"],["15\n0","Total: 0","Total: 0"]]
+PASS    code-primary-canteen-receipt python reference solution passes public + 6 independent boundary inputs :: 9/9
+PASS    code-primary-canteen-receipt python starter fails at least one public test (and does not pass all) :: {"passed":0,"of":3,"failingInputs":["6\n4","12\n3","15\n0"]}
+PASS    code-primary-canteen-receipt solution output exact (only a final newline may differ) :: "Total: 24\n"
+PASS    code-primary-canteen-receipt correct alternative "f-string" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "concatenation" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "swapped operands" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "percent format" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "trailing spaces" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "sep and end" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "write without newline" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt correct alternative "input() with prompts (CPython writes prompts to stdout)" accepted (no false reject) :: 9/9
+PASS    code-primary-canteen-receipt wrong "plus (starter bug)" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "hard-coded 24" rejected :: {"publicPassed":"1/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "price squared" rejected :: {"publicPassed":"0/3","extraFailed":"3/6"}
+PASS    code-primary-canteen-receipt wrong "plus one" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "no space after colon" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "lowercase label" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "float result" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "missing label" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "printed twice" rejected :: {"publicPassed":"0/3","extraFailed":"6/6"}
+PASS    code-primary-canteen-receipt wrong "string repetition (no int)" rejected :: {"publicPassed":"0/3","extraFailed":"4/6"}
+INFO    code-primary-canteen-receipt wrong "lookup of the public answers" ACCEPTED by public tests (fails 5/6 independent boundary inputs) :: {"publicPassed":"3/3","extraFailed":"5/6"}
+PASS    code-primary-canteen-receipt pseudocode solution equivalent to Python solution and oracle on all 9 inputs :: 9/9
+PASS    code-primary-canteen-receipt pseudocode starter fails at least one public test :: {"passed":0,"of":3}
+PASS    code-primary-canteen-receipt pseudocode wrong "plus (bug)" rejected by public tests :: 0/3
+PASS    code-jhs-grade-classifier public expectedStdout equals independent oracle :: [["100","Distinction","Distinction"],["80","Distinction","Distinction"],["79","Pass","Pass"],["50","Pass","Pass"],["49","Retry","Retry"],["0","Retry","Retry"]]
+PASS    code-jhs-grade-classifier python reference solution passes public + 8 independent boundary inputs :: 14/14
+PASS    code-jhs-grade-classifier python starter fails at least one public test (and does not pass all) :: {"passed":5,"of":6,"failingInputs":["80"]}
+PASS    code-jhs-grade-classifier solution output exact (only a final newline may differ) :: "Distinction\n"
+PASS    code-jhs-grade-classifier correct alternative "reverse order" accepted (no false reject) :: 14/14
+PASS    code-jhs-grade-classifier correct alternative "> 79 (integers)" accepted (no false reject) :: 14/14
+PASS    code-jhs-grade-classifier correct alternative "nested if" accepted (no false reject) :: 14/14
+PASS    code-jhs-grade-classifier correct alternative "variable result" accepted (no false reject) :: 14/14
+PASS    code-jhs-grade-classifier wrong "> 80 (starter bug)" rejected :: {"publicPassed":"5/6","extraFailed":"0/8"}
+PASS    code-jhs-grade-classifier wrong "> 50" rejected :: {"publicPassed":"5/6","extraFailed":"0/8"}
+PASS    code-jhs-grade-classifier wrong ">= 79" rejected :: {"publicPassed":"5/6","extraFailed":"0/8"}
+PASS    code-jhs-grade-classifier wrong ">= 40 pass" rejected :: {"publicPassed":"5/6","extraFailed":"0/8"}
+PASS    code-jhs-grade-classifier wrong "order bug (Pass first)" rejected :: {"publicPassed":"4/6","extraFailed":"3/8"}
+PASS    code-jhs-grade-classifier wrong "wrong case" rejected :: {"publicPassed":"4/6","extraFailed":"3/8"}
+PASS    code-jhs-grade-classifier wrong "hard-coded Pass" rejected :: {"publicPassed":"2/6","extraFailed":"6/8"}
+INFO    code-jhs-grade-classifier wrong "lookup of the public answers" ACCEPTED by public tests (fails 5/8 independent boundary inputs) :: {"publicPassed":"6/6","extraFailed":"5/8"}
+PASS    code-jhs-grade-classifier pseudocode solution equivalent to Python solution and oracle on all 14 inputs :: 14/14
+PASS    code-jhs-grade-classifier pseudocode starter fails at least one public test :: {"passed":5,"of":6}
+PASS    code-jhs-grade-classifier pseudocode wrong "> 50 bug" rejected by public tests :: 5/6
+PASS    code-advanced-bounded-accumulator public expectedStdout equals independent oracle :: [["6","12","12"],["5","6","6"],["10","30","30"],["1","0","0"]]
+PASS    code-advanced-bounded-accumulator python reference solution passes public + 8 independent boundary inputs :: 12/12
+PASS    code-advanced-bounded-accumulator python starter fails at least one public test (and does not pass all) :: {"passed":2,"of":4,"failingInputs":["6","10"]}
+PASS    code-advanced-bounded-accumulator solution output exact (only a final newline may differ) :: "12\n"
+PASS    code-advanced-bounded-accumulator correct alternative "sum(range step 2)" accepted (no false reject) :: 12/12
+PASS    code-advanced-bounded-accumulator correct alternative "while loop" accepted (no false reject) :: 12/12
+PASS    code-advanced-bounded-accumulator correct alternative "comprehension" accepted (no false reject) :: 12/12
+PASS    code-advanced-bounded-accumulator correct alternative "closed form" accepted (no false reject) :: 12/12
+PASS    code-advanced-bounded-accumulator correct alternative "range(2, n+1) with %2 (equivalent to the oracle)" accepted (no false reject) :: 12/12
+PASS    code-advanced-bounded-accumulator wrong "range(1, n) (starter bug)" rejected :: {"publicPassed":"2/4","extraFailed":"5/8"}
+PASS    code-advanced-bounded-accumulator wrong "odd numbers" rejected :: {"publicPassed":"0/4","extraFailed":"7/8"}
+PASS    code-advanced-bounded-accumulator wrong "sum all" rejected :: {"publicPassed":"0/4","extraFailed":"7/8"}
+PASS    code-advanced-bounded-accumulator wrong "hard-coded 12" rejected :: {"publicPassed":"1/4","extraFailed":"7/8"}
+PASS    code-advanced-bounded-accumulator wrong "range(1, n+2)" rejected :: {"publicPassed":"2/4","extraFailed":"2/8"}
+PASS    code-advanced-bounded-accumulator wrong "count of evens" rejected :: {"publicPassed":"1/4","extraFailed":"7/8"}
+PASS    code-advanced-bounded-accumulator wrong "closed form off by one" rejected :: {"publicPassed":"1/4","extraFailed":"7/8"}
+INFO    code-advanced-bounded-accumulator wrong "lookup of the public answers" ACCEPTED by public tests (fails 7/8 independent boundary inputs) :: {"publicPassed":"4/4","extraFailed":"7/8"}
+PASS    code-advanced-bounded-accumulator pseudocode solution equivalent to Python solution and oracle on all 12 inputs :: 12/12
+PASS    code-advanced-bounded-accumulator pseudocode starter fails at least one public test :: {"passed":2,"of":4}
+PASS    grader outputMatches: trailing spaces on lines -> accept :: {"actual":"a  \nb","expected":"a\nb","got":true}
+PASS    grader outputMatches: CRLF -> accept :: {"actual":"a\r\nb","expected":"a\nb","got":true}
+PASS    grader outputMatches: surrounding blank lines -> accept :: {"actual":"\n\na\n\n","expected":"a","got":true}
+PASS    grader outputMatches: double inner space -> accept :: {"actual":"Total:  24","expected":"Total: 24","got":true}
+PASS    grader outputMatches: different line structure (1 2 3 vs three lines) -> reject :: {"actual":"1 2 3","expected":"1\n2\n3","got":false}
+PASS    grader outputMatches: extra text -> reject :: {"actual":"Total: 24 cedis","expected":"Total: 24","got":false}
+PASS    grader outputMatches: missing text -> reject :: {"actual":"Total:","expected":"Total: 24","got":false}
+PASS    grader outputMatches: case difference -> reject :: {"actual":"total: 24","expected":"Total: 24","got":false}
+PASS    grader outputMatches: empty vs expected -> reject :: {"actual":"","expected":"x","got":false}
+PASS    grader outputMatches: empty vs empty -> accept :: {"actual":"","expected":"","got":true}
+tally: {"PASS":71,"INFO":3}

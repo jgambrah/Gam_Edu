@@ -132,6 +132,35 @@ await out('E14h', 'a stale 2-byte prefix written by run A cannot corrupt run B (
 await out('E14i', 'run after E14h prints a continuation byte only: must be U+FFFD, not "é"', 'import sys\nsys.stdout.buffer.write(bytes([0xA9]))\nsys.stdout.flush()', r => r.ok && exact(r, '\ufffd'));
 
 
+// ---------------- F: iteration 11 (P2A-046 exit handling, P2A-047 stream separation). Added before Gemini's correction; expectations written from CPython semantics.
+const notCrash = r => !/stopped unexpectedly|too much memory/i.test(r.error || '');
+const anyText = (r, s) => ((r.output || '') + '\n' + (r.error || '')).includes(s);
+await out('F1', 'sys.exit(0) after output: normal completion, output exact', 'import sys\nprint("bye", end="")\nsys.exit(0)', r => r.ok === true && exact(r, 'bye'));
+await out('F2', 'sys.exit() with no argument: normal completion', 'import sys\nprint("x")\nsys.exit()', r => r.ok === true && exact(r, 'x\n'));
+await out('F3', 'exit() builtin: normal completion', 'print("x")\nexit()', r => r.ok === true && exact(r, 'x\n'));
+await out('F4', 'raise SystemExit: normal completion', 'print("x")\nraise SystemExit', r => r.ok === true && exact(r, 'x\n'));
+await out('F5', 'sys.exit(None)', 'import sys\nprint("x")\nsys.exit(None)', r => r.ok === true && exact(r, 'x\n'));
+await out('F6', 'sys.exit(1): output preserved and the failure is not the generic crash/memory message', 'import sys\nprint("before")\nsys.exit(1)', r => notCrash(r) && r.output.startsWith(X('before\n')));
+await out('F7', 'sys.exit("textual message"): output preserved, message visible somewhere, not the crash message', 'import sys\nprint("before", end="")\nsys.exit("textual message")', r => notCrash(r) && r.output.startsWith('before') && anyText(r, 'textual message'));
+await out('F8', 'SystemExit caught by the program: code readable, run continues', 'import sys\ntry:\n    sys.exit(3)\nexcept SystemExit as e:\n    print(e.code)\nprint("after")', r => r.ok === true && exact(r, '3\nafter\n'));
+await out('F9', 'finally block runs on exit and its output is kept', 'import sys\ntry:\n    sys.exit(0)\nfinally:\n    print("fin")', r => r.ok === true && exact(r, 'fin\n'));
+await out('F10', 'exit from inside nested function and loop', 'import sys\ndef f():\n    for i in range(5):\n        print(i)\n        if i == 2:\n            sys.exit(0)\nf()\nprint("never")', r => r.ok === true && exact(r, '0\n1\n2\n'));
+await out('F11', 'exit with unterminated partial output pending', 'import sys\nsys.stdout.write("p")\nexit()', r => r.ok === true && exact(r, 'p'));
+await out('F12', 'run after an exit is clean and exact', 'print("clean", end="")', r => r.ok && exact(r, 'clean'));
+await out('F13', 'validation still evaluated after a normal exit', 'import sys\nx = 5\nsys.exit(0)', r => r.ok === true && r.passed === true, { validation: 'x == 5' });
+await out('F14', 'exit with a 6,000,000-character write pending stays bounded', 'import sys\nprint("x" * 6000000)\nsys.exit(0)', r => typeof r.output === 'string' && r.output.length <= 200200 && r.output.length > 0 && notCrash(r));
+await out('F15', 'infinite loop that calls exit later never hides the timeout', 'import sys\nwhile True:\n    pass', r => r.ok === false && r.timedOut === true, { timeoutMs: 3000 });
+// stderr / warnings separation (policy: assessed output is stdout only)
+await out('S1', 'warnings.warn does not enter the assessed output', 'import warnings\nwarnings.warn("careful")\nprint("result")', r => r.ok && exact(r, 'result\n'));
+await out('S2', 'complete stderr line does not enter the assessed output', 'import sys\nsys.stderr.write("diag\\n")\nprint("ok")', r => r.ok && exact(r, 'ok\n'));
+await out('S3', 'print(file=sys.stderr) does not enter the assessed output', 'import sys\nprint("diag", file=sys.stderr)\nprint("ok", end="")', r => r.ok && exact(r, 'ok'));
+await out('S4', 'numpy RuntimeWarning (divide by zero) does not enter the assessed output', 'import numpy as np\na = np.array([1.0]) / np.array([0.0])\nprint(a[0])', r => r.ok && exact(r, 'inf\n'), { timeoutMs: 60000 });
+await out('S5', 'uncaught exception: stdout kept, error reported separately, traceback text not in output', 'print("before")\nraise RuntimeError("uniqueboom")', r => r.ok === false && exact(r, 'before\n') && /uniqueboom/.test(r.error || '') && !/Traceback|uniqueboom/.test(r.output));
+await out('S6', 'stderr-only flood (6,000,000 chars) bounded, run completes', 'import sys\nsys.stderr.write("e" * 6000000)\nprint("done")', r => r.ok === true && (r.output || '').length <= 200200 && /done/.test(r.output || '') || (r.ok === true && exact(r, 'done\n')));
+await out('S7', 'stderr line flood (200,000 lines) cannot starve stdout: stdout text still exact', 'import sys\nfor i in range(200000):\n    print("e", file=sys.stderr)\nprint("tail")', r => r.ok === true && (r.output === X('tail\n') || (r.output || '').includes('tail')) && (r.output || '').length <= 200200);
+await out('S8', 'stdout and stderr interleaved: stdout order exact', 'import sys\nprint("1")\nprint("E", file=sys.stderr)\nprint("2")', r => r.ok && exact(r, '1\n2\n'));
+await out('S9', 'a user-defined warning filter or logging to stderr does not change stdout', 'import logging\nlogging.warning("w")\nprint("v", end="")', r => r.ok && exact(r, 'v'));
+await out('S10', 'next run after stderr flood is exact', 'print("calm", end="")', r => r.ok && exact(r, 'calm'));
 if (process.env.ONLY_D === '1') { await browser.close(); const t = results.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {}); console.log('tally: ' + JSON.stringify(t)); process.exit(results.every(r => r.status === 'PASS') ? 0 : 1); }
 // ---------------- C: cancellation
 async function cancel(id, title, fn) {

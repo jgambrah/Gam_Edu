@@ -1,0 +1,90 @@
+﻿note: Pyodide CDN responses served through the read-through disk cache (same bytes)
+meta: {"runner":"C:\\Users\\DELL\\AppData\\Local\\Temp\\wt319\\src\\lib\\python-runner.ts","browser":"chromium 159.0.8154.6"}
+PASS    compile accountant.py :: compiles
+PASS    compile car.py :: compiles
+PASS    compile full_names.py :: compiles
+PASS    compile pizza.py :: compiles
+PASS    compile pygal/__init__.py :: compiles
+PASS    compile pygal/style.py :: compiles
+PASS    compile pygal/maps/__init__.py :: compiles
+PASS    compile pygal/maps/world.py :: compiles
+PASS    compile pygame/__init__.py :: compiles
+PASS    compile pygame/sprite.py :: compiles
+PASS    compile django/__init__.py :: compiles
+PASS    compile django/http.py :: compiles
+PASS    compile django/shortcuts.py :: compiles
+PASS    compile django/db/__init__.py :: compiles
+PASS    compile django/conf/__init__.py :: compiles
+PASS    compile django/conf/urls.py :: compiles
+PASS    compile django/contrib/__init__.py :: compiles
+PASS    compile django/contrib/admin.py :: compiles
+PASS    compile django/contrib/auth/__init__.py :: compiles
+PASS    compile django/contrib/auth/decorators.py :: compiles
+PASS    compile django/contrib/auth/models.py :: compiles
+PASS    import accountant :: ok
+PASS    import car :: ok
+PASS    import full_names :: ok
+PASS    import pizza :: ok
+PASS    import pygal :: ok
+PASS    import pygal.style :: ok
+PASS    import pygal.maps :: ok
+PASS    import pygal.maps.world :: ok
+PASS    import pygame :: ok
+PASS    import pygame.sprite :: ok
+PASS    import django :: ok
+PASS    import django.http :: ok
+PASS    import django.shortcuts :: ok
+PASS    import django.db :: ok
+PASS    import django.conf :: ok
+PASS    import django.conf.urls :: ok
+PASS    import django.contrib :: ok
+PASS    import django.contrib.admin :: ok
+PASS    import django.contrib.auth :: ok
+PASS    import django.contrib.auth.decorators :: ok
+PASS    import django.contrib.auth.models :: ok
+PASS    functional pizza.make_pizza prints header, "Toppings:" and one line per topping :: {"ok":true,"out":"\nMaking a medium pizza.\nToppings:\n- pepperoni\n- bacon\n","exp":"\nMaking a medium pizza.\nToppings:\n- pepperoni\n- bacon\n","err":""}
+PASS    functional pizza.make_pizza with no toppings :: {"ok":true,"out":"\nMaking a small pizza.\nToppings:\n","exp":"\nMaking a small pizza.\nToppings:\n","err":""}
+PASS    functional full_names.get_full_name two names :: {"ok":true,"out":"Albert Einstein\n","exp":"Albert Einstein\n","err":""}
+PASS    functional full_names.get_full_name with middle :: {"ok":true,"out":"John Lee Hooker\n","exp":"John Lee Hooker\n","err":""}
+PASS    functional accountant.Accountant instantiates :: Accountant
+
+PASS    functional car.Car fuel methods :: Fuel tank is full.
+The tank won't hold that much.
+The tank can't hold that much!
+15
+
+PASS    p4-2-3 learner starter runs and prints the three pizzas :: {"ok":true,"out":"\nMaking a medium pizza.\nToppings:\n- pepperoni\n\nMaking a small pizza.\nToppings:\n- bacon\n- pineapple\n","err":""}
+PASS    p4-2-3 reference solution (task text: medium + pepperoni) satisfies mustUse and prints exactly :: {"ok":true,"out":"\nMaking a medium pizza.\nToppings:\n- pepperoni\n","err":"","mustUse":["from pizza import make_pizza"]}
+PASS    cheat variables-strings / Variables & Concatenation :: runs
+PASS    cheat variables-strings / Prompting for Input (String & Numerical) :: runs
+PASS    cheat lists-tuples / Modifying, Sorting & Popping Lists :: runs
+PASS    cheat lists-tuples / Slicing, Copying & List Comprehensions :: runs
+PASS    cheat lists-tuples / Tuples (Immutable Sequences) :: runs
+PASS    cheat dictionaries-nesting / Accessing, Modifying & Safe .get() :: runs
+PASS    cheat dictionaries-nesting / Nesting Dictionaries & Lists :: runs
+PASS    cheat if-while / If-Elif-Else & List Membership :: runs
+PASS    cheat if-while / While Loops & Removing All Matches :: runs
+PASS    cheat functions-modules / Positional, Keyword & Default Arguments :: runs
+PASS    cheat functions-modules / Arbitrary Args (*toppings & **user_info) & Module Import :: runs
+PASS    cheat classes-oop / Dog & SARDog Inheritance :: runs
+PASS    cheat classes-oop / Car, Battery & ElectricCar Fleet :: runs
+PASS    cheat files-exceptions-json / Reading & Writing Files + FileNotFoundError :: runs
+PASS    cheat files-exceptions-json / Storing & Loading JSON Data :: runs
+PASS    cheat testing-unittest / Testing Functions & Classes with unittest :: runs
+PASS    cheat viz-matplotlib-pygal / Matplotlib Subplots & Colormaps :: runs
+PASS    cheat viz-matplotlib-pygal / Datetime Formatting & High Temperatures :: runs
+PASS    cheat pygame-django / Pygame Sprite Groups & Group Collisions :: runs
+PASS    cheat pygame-django / Django Models, ForeignKey & Views :: runs
+PASS    cheat modern-fstrings-text / f-Strings & Number Formatting :: runs
+PASS    cheat modern-fstrings-text / Splitting, Joining, Replacing & Stripping Strings :: runs
+PASS    cheat dict-comp-sets-zip / Dictionary Comprehensions & zip() :: runs
+PASS    cheat dict-comp-sets-zip / Set Union, Intersection & Difference :: runs
+PASS    cheat functional-lambda / Sorting Dictionaries with key=lambda :: runs
+PASS    cheat functional-lambda / Transforming & Filtering Lists with map() and filter() :: runs
+PASS    cheat stdlib-csv-stats-regex / Reading CSV Gradebooks & Computing Statistics :: runs
+PASS    cheat stdlib-csv-stats-regex / Word Frequency Counter & Regular Expressions (re) :: runs
+PASS    cheat matplotlib-pie-hist / Pie Chart with Percentage Labels :: runs
+PASS    cheat matplotlib-pie-hist / Histogram of Exam Scores :: runs
+PASS    cheat algorithms-stem / Fibonacci Sequence & Prime Number Checker :: runs
+PASS    cheat algorithms-stem / Binary Search (Fast O(log n) Lookup) :: runs
+snippets run: 32 tally: {"PASS":82}
