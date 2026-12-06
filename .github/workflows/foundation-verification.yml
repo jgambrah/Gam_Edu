@@ -169,7 +169,8 @@ jobs:
             --dir="test-results/python-adv" \
             --manifest="$MANIFEST" \
             --head="$HEAD_SHA" \
-            --harness-sha256="$HARNESS_SHA"
+            --harness-sha256="$HARNESS_SHA" \
+            --require-selftest
       - uses: actions/upload-artifact@v4
         if: always()
         with:

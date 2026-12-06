@@ -153,4 +153,11 @@ describe('P2A-044: manifest-driven Python adversarial CI gate', () => {
     expect(res.ok).toBe(false);
     expect(res.errors.some((e: string) => /Incomplete or malformed result record/.test(e))).toBe(true);
   });
+
+  it('rejects missing selftest.json when requireSelftest=true (CI self-test integrity)', () => {
+    const bundle = { ...makeValidBundle(), selftestReport: null, requireSelftest: true };
+    const res = validateAdversarialEvidence(bundle);
+    expect(res.ok).toBe(false);
+    expect(res.errors.some((e: string) => /Missing required self-test report/i.test(e))).toBe(true);
+  });
 });

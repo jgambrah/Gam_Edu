@@ -389,12 +389,16 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     expect(resC.output).toBe('recovered_after_boot_stop');
   });
 
-  it('Section 5 output accuracy: worker flushes stdout/stderr safely after restoring builtins.len, and host preserves Unicode, partial/no-newline, exception, and bounded output', async () => {
-    // Structural contract inside worker source: safe flush in both normal and exception paths
+  it('Section 5 / P2A-045 output accuracy: worker uses byte-stream setStdout/setStderr with streaming TextDecoder, flushes safely, separates validation output, and preserves Unicode/partial/bounded output', async () => {
+    // Structural contract inside worker source: byte-stream write(), streaming TextDecoder, safe flush, validation capture stop
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('py.setStdout({ write: makeByteWriter(stdoutDec) })');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('py.setStderr({ write: makeByteWriter(stderrDec) })');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('new _TextDecoder(\'utf-8\')');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pyBuiltins = py.pyimport(\'builtins\')');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_origLen = _pyBuiltins.len');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pySys.stdout.flush()');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pySys.stderr.flush()');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('captureEnabled = false');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('[output truncated: too much text]');
 
     ensureJsdomSandboxSupport();

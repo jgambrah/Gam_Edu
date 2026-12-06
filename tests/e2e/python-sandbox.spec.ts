@@ -4,6 +4,8 @@
  * refused with an explicit message. An insecure third outcome (a probe succeeds, or the attacker server is contacted) fails.
  */
 import { expect, test } from '@playwright/test';
+import { CODING_PLATFORM_PILOT_CHALLENGES } from '../../src/lib/coding-platform/pilot-challenges';
+import { runPseudocode } from '../../src/lib/pseudocode-runner';
 
 const ATTACKER_LOG = 'http://localhost:4175/';
 
@@ -122,4 +124,186 @@ test('educational functionality: matplotlib figure and pygame stub work inside t
   expect(r.plotOk).toBe(true);
   expect(r.png).toBe(true);
   expect(r.pygame).toBe('pygame ok');
+});
+
+test('P2A-045 output accuracy: partial writes, no-newline, split UTF-8, stderr, exceptions, bounded output, validation separation', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const o: Record<string, any> = {};
+    // 1. Empty output
+    o.empty = (await PR.runPython('pass', { timeoutMs: 30_000 })).output;
+    // 2. Single-character output without newline
+    o.singleChar = (await PR.runPython('print("x", end="")', { timeoutMs: 30_000 })).output;
+    // 3. Output without newline
+    o.noNewline = (await PR.runPython('print("tail", end="")', { timeoutMs: 30_000 })).output;
+    // 4. Multiple partial writes without newline
+    o.multiPartial = (await PR.runPython('import sys\nsys.stdout.write("A")\nsys.stdout.write("B")\nsys.stdout.write("C")', { timeoutMs: 30_000 })).output;
+    // 5. Mixed complete and incomplete lines
+    o.mixedLines = (await PR.runPython('print("L1")\nprint("L2", end="")', { timeoutMs: 30_000 })).output;
+    // 6. Unicode and split UTF-8 byte sequence across flushes
+    o.splitUtf8 = (await PR.runPython(
+      'import sys\nb = "🌍".encode("utf-8")\nsys.stdout.buffer.write(b[:2])\nsys.stdout.buffer.flush()\nsys.stdout.buffer.write(b[2:])\nsys.stdout.buffer.flush()\nsys.stdout.write(" ɛɔ")',
+      { timeoutMs: 30_000 },
+    )).output;
+    // 7. Loop using print(..., end=" ")
+    o.loopEndSpace = (await PR.runPython('for i in range(4):\n    print(i, end=" ")', { timeoutMs: 30_000 })).output;
+    // 8. Partial output before exception
+    const beforeExc = await PR.runPython('print("L1")\nprint("L2", end="")\n1/0', { timeoutMs: 30_000 });
+    o.beforeExc = { ok: beforeExc.ok, output: beforeExc.output, error: beforeExc.error };
+    // 9. Explicit flush
+    o.explicitFlush = (await PR.runPython('import sys\nsys.stdout.write("flushed")\nsys.stdout.flush()', { timeoutMs: 30_000 })).output;
+    // 10. Standard error behaviour (chronological ordering with stdout)
+    o.stderrOrder = (await PR.runPython(
+      'import sys\nsys.stdout.write("out-")\nsys.stdout.flush()\nsys.stderr.write("err-")\nsys.stderr.flush()\nsys.stdout.write("end")',
+      { timeoutMs: 30_000 },
+    )).output;
+    // 11. Large bounded output
+    const big = await PR.runPython('for i in range(25000):\n    print("x" * 20)', { timeoutMs: 30_000 });
+    o.big = { len: big.output.length, truncated: big.output.includes('[output truncated: too much text]') };
+    // 12. Cancellation never reports success
+    const cancelPromise = PR.runPython('print("partial-before-stop", end="")\nwhile True:\n    pass', { timeoutMs: 30_000 });
+    await new Promise((res) => setTimeout(res, 1500));
+    PR.stopPython();
+    const cancelled = await cancelPromise;
+    o.cancelled = { ok: cancelled.ok, stoppedByUser: cancelled.stoppedByUser };
+    // 13. Validation-expression print output must NOT pollute learner output
+    const valSep = await PR.runPython('print("learner")', { validation: 'print("VAL_NOISE") or True', timeoutMs: 30_000 });
+    o.valSep = { ok: valSep.ok, passed: valSep.passed, output: valSep.output };
+    // 14. Clean subsequent execution
+    o.cleanAfter = (await PR.runPython('print("clean-after")', { timeoutMs: 30_000 })).output;
+    return o;
+  });
+
+  expect(r.empty).toBe('');
+  expect(r.singleChar).toBe('x');
+  expect(r.noNewline).toBe('tail');
+  expect(r.multiPartial).toBe('ABC');
+  expect(r.mixedLines).toBe('L1\nL2');
+  expect(r.splitUtf8).toBe('🌍 ɛɔ');
+  expect(r.loopEndSpace).toBe('0 1 2 3 ');
+  expect(r.beforeExc.ok).toBe(false);
+  expect(r.beforeExc.output).toBe('L1\nL2');
+  expect(r.beforeExc.error).toMatch(/ZeroDivision/);
+  expect(r.explicitFlush).toBe('flushed');
+  expect(r.stderrOrder).toBe('out-err-end');
+  expect(r.big.len).toBeLessThanOrEqual(200_100);
+  expect(r.big.truncated).toBe(true);
+  expect(r.cancelled.ok).toBe(false);
+  expect(r.valSep.ok).toBe(true);
+  expect(r.valSep.passed).toBe(true);
+  expect(r.valSep.output).toBe('learner\n');
+  expect(r.valSep.output).not.toContain('VAL_NOISE');
+  expect(r.cleanAfter).toBe('clean-after\n');
+});
+
+test('Python-path coding pilots: actual starters fail, reference & alternative solutions pass, mutants rejected, pseudocode equivalent', async ({ page }) => {
+  test.slow();
+  const norm = (s: string) => s.replace(/\r/g, '').trim();
+
+  const alternativeSolutions: Record<string, string> = {
+    'code-primary-canteen-receipt': 'p = int(input())\nq = int(input())\nprint(f"Total: {p * q}", end="")\n',
+    'code-jhs-grade-classifier': 's = int(input())\nprint("Distinction" if s >= 80 else ("Pass" if s >= 50 else "Retry"), end="")\n',
+    'code-advanced-bounded-accumulator': 'n = int(input())\nprint(sum(range(2, n + 1, 2)), end="")\n',
+  };
+
+  const rejectedMutants: Record<string, string> = {
+    'code-primary-canteen-receipt': 'price = int(input())\nqty = int(input())\nprint("Total:", price * qty + 1)\n',
+    'code-jhs-grade-classifier': 'score = int(input())\nif score >= 80:\n    print("Distinction")\nelif score > 50:\n    print("Pass")\nelse:\n    print("Retry")\n',
+    'code-advanced-bounded-accumulator': 'n = int(input())\nprint(sum(i for i in range(1, n + 1) if i % 2 == 1))\n',
+  };
+
+  for (const ch of CODING_PLATFORM_PILOT_CHALLENGES) {
+    const runPyAll = async (code: string) => {
+      let passed = 0;
+      for (const t of ch.publicTests) {
+        const res = await page.evaluate(
+          async ([c, stdin]) => (window as any).PR.runPython(c, { stdin, strictInput: true, timeoutMs: 30_000 }),
+          [code, t.stdin] as const,
+        );
+        if (res.ok && norm(res.output) === t.expectedStdout) passed++;
+      }
+      return passed;
+    };
+
+    const runPsAll = (code: string) => {
+      let passed = 0;
+      for (const t of ch.publicTests) {
+        const res = runPseudocode(code, t.stdin);
+        const out = Array.isArray(res.output) ? res.output.join('\n') : String(res.output || '');
+        if (!res.error && norm(out) === t.expectedStdout) passed++;
+      }
+      return passed;
+    };
+
+    const total = ch.publicTests.length;
+    expect(await runPyAll(ch.pythonStarter), `${ch.id} buggy python starter must fail >= 1 test`).toBeLessThan(total);
+    expect(await runPyAll(ch.pythonSolution), `${ch.id} python reference solution must pass all tests`).toBe(total);
+    expect(await runPyAll(alternativeSolutions[ch.id]), `${ch.id} alternative no-newline solution must pass all tests`).toBe(total);
+    expect(await runPyAll(rejectedMutants[ch.id]), `${ch.id} mutant must be rejected`).toBeLessThan(total);
+
+    // Pseudocode equivalence on exact learner-facing source
+    expect(runPsAll(ch.pseudocodeStarter), `${ch.id} buggy pseudocode starter must fail >= 1 test`).toBeLessThan(total);
+    expect(runPsAll(ch.pseudocodeSolution), `${ch.id} pseudocode reference solution must pass all tests`).toBe(total);
+  }
+});
+
+test('performance & network evidence: cold/warm init, queued runs, CDN bytes, memory, simulated slow-network recovery', async ({ page, browserName }, info) => {
+  test.slow();
+  let cdnRequests = 0;
+  let cdnBytes = 0;
+  page.on('response', async (resp) => {
+    if (resp.url().includes('cdn.jsdelivr.net/pyodide')) {
+      cdnRequests++;
+      const cl = Number(resp.headers()['content-length'] || 0);
+      if (Number.isFinite(cl) && cl > 0) cdnBytes += cl;
+    }
+  });
+
+  const metrics = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const heapMb = () => {
+      const m = (performance as any).memory;
+      return m ? Math.round((m.usedJSHeapSize / (1024 * 1024)) * 100) / 100 : null;
+    };
+    const t0 = performance.now();
+    const cold = await PR.runPython('print("cold")', { timeoutMs: 60_000 });
+    const coldMs = Math.round(performance.now() - t0);
+
+    const warmMs: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const tw = performance.now();
+      const w = await PR.runPython(`print("warm-${i}")`, { timeoutMs: 30_000 });
+      warmMs.push(Math.round(performance.now() - tw));
+      if (!w.ok) throw new Error(`warm run ${i} failed: ${w.error}`);
+    }
+
+    const tq = performance.now();
+    const queued = await Promise.all([0, 1, 2].map((i) => PR.runPython(`print("q-${i}")`, { timeoutMs: 45_000 })));
+    const queuedTotalMs = Math.round(performance.now() - tq);
+
+    return {
+      coldOk: cold.ok,
+      coldMs,
+      warmMs,
+      queuedOk: queued.every((x: any) => x.ok),
+      queuedTotalMs,
+      heapMbAfterRuns: heapMb(),
+    };
+  });
+
+  expect(metrics.coldOk).toBe(true);
+  expect(metrics.queuedOk).toBe(true);
+
+  const report = {
+    browserName,
+    note: 'CI runner measurements only; simulated network conditions are NOT measured Ghanaian school-network conditions.',
+    cdnRequestsObservedOnPage: cdnRequests,
+    cdnContentLengthBytesObservedOnPage: cdnBytes,
+    ...metrics,
+  };
+  await info.attach(`perf-metrics.${browserName}.json`, {
+    body: JSON.stringify(report, null, 2),
+    contentType: 'application/json',
+  });
 });

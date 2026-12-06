@@ -30,7 +30,7 @@ const VALID_STATUSES = new Set(['PASS', 'FAIL', 'INCONCLUSIVE', 'NOT_RUN', 'EXPE
 
 /**
  * Pure validator function (exported for deterministic unit and negative testing).
- * @param {{ reportsByBrowser: any; manifest: any; expectedRepoHead?: string; expectedHarnessSha256?: string; selftestReport?: any }} opts
+ * @param {{ reportsByBrowser: any; manifest: any; expectedRepoHead?: string; expectedHarnessSha256?: string; selftestReport?: any; requireSelftest?: boolean }} opts
  */
 export function validateAdversarialEvidence({
   reportsByBrowser,
@@ -38,6 +38,7 @@ export function validateAdversarialEvidence({
   expectedRepoHead,
   expectedHarnessSha256,
   selftestReport = null,
+  requireSelftest = false,
 }) {
   const errors = [];
 
@@ -165,7 +166,9 @@ export function validateAdversarialEvidence({
     }
   }
 
-  if (selftestReport) {
+  if (requireSelftest && !selftestReport) {
+    errors.push('[selftest] Missing required self-test report (selftest.json).');
+  } else if (selftestReport) {
     if (selftestReport.selftest !== true || selftestReport.selftestOk !== true || selftestReport.bootGate === true) {
       errors.push(
         `[selftest] Self-test report did not prove boot-failure rejection (selftest=${selftestReport.selftest}, selftestOk=${selftestReport.selftestOk}, bootGate=${selftestReport.bootGate}).`,
@@ -188,6 +191,7 @@ function runCli() {
   const manifestPath = path.resolve(args['--manifest'] || 'scripts/audit/python-adversarial-manifest.json');
   const expectedRepoHead = (args['--head'] || '').trim() || undefined;
   const expectedHarnessSha256 = (args['--harness-sha256'] || '').trim() || undefined;
+  const requireSelftest = args['--require-selftest'] === 'true';
 
   if (!fs.existsSync(manifestPath)) {
     console.error(`Manifest file not found: ${manifestPath}`);
@@ -224,6 +228,7 @@ function runCli() {
     expectedRepoHead,
     expectedHarnessSha256,
     selftestReport,
+    requireSelftest,
   });
 
   for (const browser of manifest.requiredBrowsers || ['chromium', 'webkit']) {

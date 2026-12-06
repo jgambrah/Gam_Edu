@@ -643,10 +643,15 @@ if (self.origin !== 'null') {
   const _arrJoin = Array.prototype.join;
   const _arrPush = Array.prototype.push;
   const _strSplit = String.prototype.split;
+  const _strSlice = String.prototype.slice;
   const _strTrimEnd = String.prototype.trimEnd;
   const _strMatch = String.prototype.match;
   const _regTest = RegExp.prototype.test;
   const _jsonStringify = JSON.stringify;
+  const _TextDecoder = TextDecoder;
+  const _tdDecode = TextDecoder.prototype.decode;
+  const _streamOpt = _objCreate(null);
+  _defProp(_streamOpt, 'stream', { value: true, enumerable: true, writable: false, configurable: false });
   let _port = null;
   let _sessionToken = null;
   let _jsAccessed = false;
@@ -726,17 +731,43 @@ if (self.origin !== 'null') {
       sendPriv({ type: 'result', id, runToken, ok: false, output: '', error: 'Python could not start. Check your internet connection and reload.', passed: null, image: null, inventedInputCount: 0 });
       return;
     }
+    // P2A-045: Byte-stream stdout/stderr capture with independent streaming UTF-8 decoders.
+    // Preserves partial lines, print(..., end=""), split multi-byte UTF-8 chunks, chronological
+    // stdout+stderr ordering, and output before exceptions, while strictly enforcing MAX_OUT and
+    // keeping teacher validation-expression output separated from learner program output.
+    // Stderr policy: sys.stderr is decoded via its own UTF-8 decoder and appended chronologically
+    // to result.output so diagnostic messages are visible to learners without corrupting stdout
+    // UTF-8 state, while uncaught exceptions are reported cleanly in result.error.
     const out = [];
     let outLen = 0;
+    let truncated = false;
+    let captureEnabled = true;
     const MAX_OUT = ${PYTHON_SANDBOX_LIMITS.maxOutputChars};
-    const keep = s => {
-      if (outLen >= MAX_OUT) return;
-      const t = String(s);
-      _arrPush.call(out, t); outLen += t.length + 1;
-      if (outLen >= MAX_OUT) _arrPush.call(out, '[output truncated: too much text]');
+    const stdoutDec = new _TextDecoder('utf-8');
+    const stderrDec = new _TextDecoder('utf-8');
+    const appendText = (text) => {
+      if (!captureEnabled || truncated || !text || text.length === 0) return;
+      if (outLen + text.length >= MAX_OUT) {
+        const remaining = MAX_OUT - outLen;
+        if (remaining > 0) _arrPush.call(out, _strSlice.call(text, 0, remaining));
+        _arrPush.call(out, '\\n[output truncated: too much text]');
+        outLen = MAX_OUT;
+        truncated = true;
+      } else {
+        _arrPush.call(out, text);
+        outLen += text.length;
+      }
     };
-    py.setStdout({ batched: keep });
-    py.setStderr({ batched: keep });
+    const makeByteWriter = (dec) => (buf) => {
+      const n = buf ? buf.length : 0;
+      if (captureEnabled && !truncated && n > 0) {
+        appendText(_tdDecode.call(dec, buf, _streamOpt));
+      }
+      // Always report all bytes consumed so Emscripten never retries or raises OSError after truncation.
+      return n;
+    };
+    py.setStdout({ write: makeByteWriter(stdoutDec) });
+    py.setStderr({ write: makeByteWriter(stderrDec) });
     let inventedInputCount = 0;
     if (strictInput) {
       const lines = stdin === undefined ? [] : String(stdin).replace(/\\r\\n/g, '\\n').split('\\n');
@@ -759,16 +790,23 @@ if (self.origin !== 'null') {
     let _pyBuiltins = null;
     let _origLen = null;
     let _pySys = null;
-    const flushStreams = () => {
+    let flushed = false;
+    const flushAndStopCapture = () => {
+      if (flushed) return;
+      flushed = true;
       try {
-        // Restore pristine builtins.len before flushing so CTX2 (builtins.len = lambda *a: 999) cannot hang TextIOWrapper,
-        // while preserving partial / no-newline / Unicode / stderr output for learners (§5).
+        // Restore pristine builtins.len before flushing so CTX2 (builtins.len = lambda *a: 999) cannot hang TextIOWrapper.
         if (_pyBuiltins && _origLen && _pyBuiltins.len !== _origLen) _pyBuiltins.len = _origLen;
         if (_pySys) {
           _pySys.stdout.flush();
           _pySys.stderr.flush();
         }
       } catch (_) {}
+      // Flush any trailing bytes held in the streaming UTF-8 decoders, then disable capture
+      // so teacher validation expressions or matplotlib export cannot pollute learner output.
+      try { appendText(_tdDecode.call(stdoutDec)); } catch (_) {}
+      try { appendText(_tdDecode.call(stderrDec)); } catch (_) {}
+      captureEnabled = false;
     };
     try {
       await py.loadPackagesFromImports(code);
@@ -791,7 +829,7 @@ if (self.origin !== 'null') {
         // Allow sys.exit() inside pygame loops without treating it as a crash
         if (!/SystemExit/.test(String(runErr && runErr.message || runErr))) throw runErr;
       }
-      flushStreams();
+      flushAndStopCapture();
       let passed = null;
       if (validation) {
         try {
@@ -807,10 +845,10 @@ if (self.origin !== 'null') {
         image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
       }
       // Host unconditionally recycles the sandbox on every result (P2A-033).
-      sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, '\\n'), passed, image, inventedInputCount, recycleWorker: true });
+      sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, ''), passed, image, inventedInputCount, recycleWorker: true });
     } catch (err) {
-      flushStreams();
-      sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, '\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker: true });
+      flushAndStopCapture();
+      sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, ''), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker: true });
     } finally {
       try { if (_origLen && _origLen.destroy) _origLen.destroy(); } catch (_) {}
       try { if (_pyBuiltins && _pyBuiltins.destroy) _pyBuiltins.destroy(); } catch (_) {}
