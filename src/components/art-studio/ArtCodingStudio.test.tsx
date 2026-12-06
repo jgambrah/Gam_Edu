@@ -47,4 +47,17 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(addInsideBtns[0]);
     expect(screen.getByLabelText(/Forward steps for block 3/i)).toBeInTheDocument();
   });
+
+  it('P2A-043: Skip to Run controls is a focusable button that moves programmatic focus to #art-studio-run-controls (tabindex=-1)', () => {
+    render(<ArtCodingStudio />);
+
+    const skipBtn = screen.getByRole('button', { name: /Skip to Run controls/i });
+    expect(skipBtn.tagName).toBe('BUTTON');
+    const target = document.getElementById('art-studio-run-controls');
+    expect(target).not.toBeNull();
+    expect(target?.getAttribute('tabindex')).toBe('-1');
+
+    fireEvent.click(skipBtn);
+    expect(document.activeElement).toBe(target);
+  });
 });

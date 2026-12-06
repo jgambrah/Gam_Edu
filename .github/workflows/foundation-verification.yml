@@ -154,28 +154,22 @@ jobs:
           ADV_SELFTEST=1 ADV_JSON="$PWD/test-results/python-adv/selftest.json" \
             node "$HARNESS" chromium 2>&1 | tee test-results/python-adv/selftest.txt
           exit $rc
-      - name: Assert every mandatory case executed (29 mandatory cases, no INCONCLUSIVE / NOT_RUN / FAIL)
+      - name: Assert manifest-driven adversarial gate (P2A-044 — exact IDs, SHA, harness hash, browser, allowlist)
         if: always()
         shell: bash
         run: |
           set -euo pipefail
-          node -e "
-            const fs = require('fs');
-            let bad = 0;
-            for (const b of ['chromium', 'webkit']) {
-              const p = 'test-results/python-adv/adv-results.' + b + '.json';
-              if (!fs.existsSync(p)) { bad++; console.error('MISSING JSON:', p); continue; }
-              const j = JSON.parse(fs.readFileSync(p, 'utf8'));
-              const m = j.results.filter(r => r.mandatory);
-              const notOk = m.filter(r => !['PASS', 'EXPECTED_LIMITATION'].includes(r.status));
-              console.log(b, j.browser, 'bootGate=' + j.bootGate, 'mandatory=' + m.length, 'tally=' + JSON.stringify(j.tally), 'impl=' + j.repoHead, 'harness=' + j.harnessSha256.slice(0, 12));
-              if (!j.bootGate || m.length < 29 || notOk.length) {
-                bad++;
-                console.error('NOT ACCEPTED', b, notOk.map(r => r.id + ':' + r.status));
-              }
-            }
-            process.exit(bad ? 1 : 0);
-          "
+          HARNESS="docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs"
+          MANIFEST="scripts/audit/python-adversarial-manifest.json"
+          test -f "$HARNESS"
+          test -f "$MANIFEST"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          HARNESS_SHA="$(sha256sum "$HARNESS" | cut -d' ' -f1)"
+          node scripts/audit/verify-python-adversarial-gate.mjs \
+            --dir="test-results/python-adv" \
+            --manifest="$MANIFEST" \
+            --head="$HEAD_SHA" \
+            --harness-sha256="$HARNESS_SHA"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

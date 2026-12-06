@@ -756,12 +756,29 @@ if (self.origin !== 'null') {
       } });
     }
     let ns = null;
+    let _pyBuiltins = null;
+    let _origLen = null;
+    let _pySys = null;
+    const flushStreams = () => {
+      try {
+        // Restore pristine builtins.len before flushing so CTX2 (builtins.len = lambda *a: 999) cannot hang TextIOWrapper,
+        // while preserving partial / no-newline / Unicode / stderr output for learners (§5).
+        if (_pyBuiltins && _origLen && _pyBuiltins.len !== _origLen) _pyBuiltins.len = _origLen;
+        if (_pySys) {
+          _pySys.stdout.flush();
+          _pySys.stderr.flush();
+        }
+      } catch (_) {}
+    };
     try {
       await py.loadPackagesFromImports(code);
       const usesPlot = _regTest.call(/matplotlib|pygal/, code);
       if (usesPlot) await py.loadPackage('matplotlib');
       if (validation) await py.loadPackagesFromImports(validation);
       sendPriv({ type: 'started', id, runToken });
+      _pyBuiltins = py.pyimport('builtins');
+      _origLen = _pyBuiltins.len;
+      _pySys = py.pyimport('sys');
       ns = py.globals.get('dict')();
       if (usesPlot) await py.runPythonAsync("import matplotlib\\nmatplotlib.use('Agg')\\nimport matplotlib.pyplot as plt\\nplt.close('all')\\nplt.show = lambda *a, **k: None", { globals: ns });
       py.runPython('import os, pygame\\npygame._event_calls = 0\\ntry:\\n    os.chdir(' + _jsonStringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
@@ -774,6 +791,7 @@ if (self.origin !== 'null') {
         // Allow sys.exit() inside pygame loops without treating it as a crash
         if (!/SystemExit/.test(String(runErr && runErr.message || runErr))) throw runErr;
       }
+      flushStreams();
       let passed = null;
       if (validation) {
         try {
@@ -788,12 +806,15 @@ if (self.origin !== 'null') {
       if (usesPlot) {
         image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
       }
-      // Host unconditionally recycles the sandbox on every result (P2A-033); avoid post-run py.runPython() calls
-      // that can hang if learner code mutated builtins.len (CTX2).
+      // Host unconditionally recycles the sandbox on every result (P2A-033).
       sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, '\\n'), passed, image, inventedInputCount, recycleWorker: true });
     } catch (err) {
+      flushStreams();
       sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, '\\n'), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker: true });
     } finally {
+      try { if (_origLen && _origLen.destroy) _origLen.destroy(); } catch (_) {}
+      try { if (_pyBuiltins && _pyBuiltins.destroy) _pyBuiltins.destroy(); } catch (_) {}
+      try { if (_pySys && _pySys.destroy) _pySys.destroy(); } catch (_) {}
       try { if (ns) ns.destroy(); } catch (_) {}
     }
   }

@@ -388,4 +388,83 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     expect(resC.ok).toBe(true);
     expect(resC.output).toBe('recovered_after_boot_stop');
   });
+
+  it('Section 5 output accuracy: worker flushes stdout/stderr safely after restoring builtins.len, and host preserves Unicode, partial/no-newline, exception, and bounded output', async () => {
+    // Structural contract inside worker source: safe flush in both normal and exception paths
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pyBuiltins = py.pyimport(\'builtins\')');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_origLen = _pyBuiltins.len');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pySys.stdout.flush()');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pySys.stderr.flush()');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('[output truncated: too much text]');
+
+    ensureJsdomSandboxSupport();
+    const cases: Array<{ code: string; ok: boolean; output: string; error?: string }> = [
+      { code: 'print("no-newline", end="")', ok: true, output: 'no-newline' },
+      { code: 'print("Akwaaba 🌍 — ɛ, ɔ")', ok: true, output: 'Akwaaba 🌍 — ɛ, ɔ' },
+      { code: 'print("partial", end="")\n1/0', ok: false, output: 'partial', error: 'ZeroDivisionError: division by zero' },
+      { code: 'print("x" * 250000)', ok: true, output: 'x'.repeat(200_500) },
+    ];
+    let idx = 0;
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string };
+          if (m?.type === 'run') {
+            const c = cases[idx++];
+            setTimeout(() => {
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: {
+                    type: 'result',
+                    sessionToken,
+                    id: m.id,
+                    runToken: m.runToken,
+                    ok: c.ok,
+                    output: c.output,
+                    error: c.error,
+                    passed: null,
+                    image: null,
+                  },
+                  source: win,
+                }),
+              );
+            }, 5);
+          }
+        });
+        setTimeout(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
+        }, 5);
+      }
+      return res;
+    });
+
+    const rNoNl = await runPython(cases[0].code, { timeoutMs: 2000 });
+    expect(rNoNl.ok).toBe(true);
+    expect(rNoNl.output).toBe('no-newline');
+
+    const rUni = await runPython(cases[1].code, { timeoutMs: 2000 });
+    expect(rUni.ok).toBe(true);
+    expect(rUni.output).toBe('Akwaaba 🌍 — ɛ, ɔ');
+
+    const rErr = await runPython(cases[2].code, { timeoutMs: 2000 });
+    expect(rErr.ok).toBe(false);
+    expect(rErr.output).toBe('partial');
+    expect(rErr.error).toMatch(/ZeroDivisionError/);
+
+    const rBig = await runPython(cases[3].code, { timeoutMs: 2000 });
+    expect(rBig.ok).toBe(true);
+    expect(rBig.output.length).toBeLessThanOrEqual(200_100);
+  });
 });

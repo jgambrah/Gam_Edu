@@ -20,10 +20,22 @@ const AnalysisOutputSchema = z.object({
   teachingStrategy: z.string().describe('Specific advice for the teacher to improve results'),
 });
 
+const MAX_CLASS_DATA_ROWS = 500;
+
+function isSubstantiveReport(output: z.infer<typeof AnalysisOutputSchema> | null | undefined): boolean {
+  if (!output || typeof output !== 'object') return false;
+  if (!Array.isArray(output.atRiskStudents)) return false;
+  if (typeof output.classTrends !== 'string' || output.classTrends.trim().length === 0) return false;
+  if (typeof output.teachingStrategy !== 'string' || output.teachingStrategy.trim().length === 0) return false;
+  return true;
+}
+
 /**
  * Authoritative server-side Learning Analytics diagnostic generator (P2A-039):
- * Charges exactly 10 credits ONCE via the atomic, idempotent credit ledger (`chargeCreditsIdempotent`),
- * marks the ledger entry completed on success, and refunds the exact ledger entry once on any AI failure.
+ * - Requires a stable non-empty `requestId` so retries cannot silently double-charge.
+ * - Bounds `classData` (1..500 rows) before debiting credits.
+ * - Charges exactly 10 credits ONCE via the atomic, idempotent credit ledger (`chargeCreditsIdempotent`).
+ * - Validates substantive AI output before calling `markChargeCompleted`; refunds once on any failure or empty output.
  */
 export async function generateLearningInsights(input: {
   classData: any[];
@@ -31,7 +43,19 @@ export async function generateLearningInsights(input: {
   requestId?: string;
 }) {
   await requireSignedInAction();
-  const opId = (input.requestId && input.requestId.trim()) || crypto.randomUUID();
+  const opId = typeof input.requestId === 'string' ? input.requestId.trim() : '';
+  if (!opId) {
+    return {
+      success: false,
+      error: 'A valid requestId is required to prevent duplicate credit charges.',
+    };
+  }
+  if (!Array.isArray(input.classData) || input.classData.length === 0 || input.classData.length > MAX_CLASS_DATA_ROWS) {
+    return {
+      success: false,
+      error: `Class data must contain between 1 and ${MAX_CLASS_DATA_ROWS} student records.`,
+    };
+  }
   const charge = await chargeCreditsIdempotent(input.schoolId, 10, opId, 'learning-analytics-insights');
   if (!charge.success || !charge.key) {
     return { success: false, error: charge.error || 'Insufficient AI credits.' };
@@ -63,7 +87,9 @@ export async function generateLearningInsights(input: {
       output: { schema: AnalysisOutputSchema },
     });
 
-    if (!output) throw new Error('No insight generated');
+    if (!isSubstantiveReport(output)) {
+      throw new Error('AI returned an empty or incomplete learning analytics report.');
+    }
     await markChargeCompleted(input.schoolId, charge.key);
     return { success: true, data: output };
   } catch (error: any) {

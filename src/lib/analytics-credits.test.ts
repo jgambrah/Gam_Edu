@@ -251,4 +251,54 @@ describe('P2A-039: Learning Analytics authoritative 10-credit ledger integration
       expect(bal('school-1')).toBe(30);
     }
   });
+
+  it('rejects missing or blank requestId before charging or calling AI (no silent duplicate charges)', async () => {
+    const rMissing = await generateLearningInsights({
+      classData: sampleClassData,
+      schoolId: 'school-1',
+    });
+    const rBlank = await generateLearningInsights({
+      classData: sampleClassData,
+      schoolId: 'school-1',
+      requestId: '   ',
+    });
+    expect(rMissing.success).toBe(false);
+    expect(rBlank.success).toBe(false);
+    expect(rMissing.error).toMatch(/requestId/i);
+    expect(bal('school-1')).toBe(30);
+    expect(ledgerCount('school-1')).toBe(0);
+    expect(aiState.calls).toBe(0);
+  });
+
+  it('refunds 10 credits when AI returns a schema-valid but empty/unusable report', async () => {
+    aiState.fn = async () => ({
+      output: { atRiskStudents: [], classTrends: '   ', teachingStrategy: '' },
+    });
+    const r = await generateLearningInsights({
+      classData: sampleClassData,
+      schoolId: 'school-1',
+      requestId: 'analytics-empty-out',
+    });
+    expect(r.success).toBe(false);
+    expect(bal('school-1')).toBe(30);
+    expect(entry('teacher-1_analytics-empty-out_learning-analytics-insights')?.status).toBe('refunded');
+  });
+
+  it('rejects empty or oversized classData before charging or calling AI', async () => {
+    const rEmpty = await generateLearningInsights({
+      classData: [],
+      schoolId: 'school-1',
+      requestId: 'analytics-empty-data',
+    });
+    const rOversized = await generateLearningInsights({
+      classData: Array.from({ length: 501 }, (_, i) => ({ name: `Student ${i}` })),
+      schoolId: 'school-1',
+      requestId: 'analytics-oversized-data',
+    });
+    expect(rEmpty.success).toBe(false);
+    expect(rOversized.success).toBe(false);
+    expect(bal('school-1')).toBe(30);
+    expect(ledgerCount('school-1')).toBe(0);
+    expect(aiState.calls).toBe(0);
+  });
 });
