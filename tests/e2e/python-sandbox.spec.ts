@@ -153,11 +153,17 @@ test('P2A-045 output accuracy: partial writes, no-newline, split UTF-8, stderr, 
     o.beforeExc = { ok: beforeExc.ok, output: beforeExc.output, error: beforeExc.error };
     // 9. Explicit flush
     o.explicitFlush = (await PR.runPython('import sys\nsys.stdout.write("flushed")\nsys.stdout.flush()', { timeoutMs: 30_000 })).output;
-    // 10. Standard error behaviour (chronological ordering with stdout)
-    o.stderrOrder = (await PR.runPython(
-      'import sys\nsys.stdout.write("out-")\nsys.stdout.flush()\nsys.stderr.write("err-")\nsys.stderr.flush()\nsys.stdout.write("end")',
+    // 10. Standard error behaviour (P2A-047: pure stdout separated from stderr; chronological consoleOutput)
+    const stderrRes = await PR.runPython(
+      'import sys, warnings\nsys.stdout.write("out-")\nsys.stdout.flush()\nsys.stderr.write("err-")\nsys.stderr.flush()\nwarnings.warn("careful")\nsys.stdout.write("end")',
       { timeoutMs: 30_000 },
-    )).output;
+    );
+    o.stderrSep = {
+      ok: stderrRes.ok,
+      output: stderrRes.output,
+      stderr: stderrRes.stderr || '',
+      consoleOutput: stderrRes.consoleOutput || '',
+    };
     // 11. Large bounded output
     const big = await PR.runPython('for i in range(25000):\n    print("x" * 20)', { timeoutMs: 30_000 });
     o.big = { len: big.output.length, truncated: big.output.includes('[output truncated: too much text]') };
@@ -186,7 +192,12 @@ test('P2A-045 output accuracy: partial writes, no-newline, split UTF-8, stderr, 
   expect(r.beforeExc.output).toBe('L1\nL2');
   expect(r.beforeExc.error).toMatch(/ZeroDivision/);
   expect(r.explicitFlush).toBe('flushed');
-  expect(r.stderrOrder).toBe('out-err-end');
+  expect(r.stderrSep.ok).toBe(true);
+  expect(r.stderrSep.output).toBe('out-end');
+  expect(r.stderrSep.stderr).toContain('err-');
+  expect(r.stderrSep.stderr).toContain('careful');
+  expect(r.stderrSep.consoleOutput.startsWith('out-err-')).toBe(true);
+  expect(r.stderrSep.consoleOutput.endsWith('end')).toBe(true);
   expect(r.big.len).toBeLessThanOrEqual(200_100);
   expect(r.big.truncated).toBe(true);
   expect(r.cancelled.ok).toBe(false);
@@ -195,6 +206,56 @@ test('P2A-045 output accuracy: partial writes, no-newline, split UTF-8, stderr, 
   expect(r.valSep.output).toBe('learner\n');
   expect(r.valSep.output).not.toContain('VAL_NOISE');
   expect(r.cleanAfter).toBe('clean-after\n');
+});
+
+test('P2A-046 termination semantics & P2A-049 preloaded modules: sys.exit/SystemExit and pizza.py + all bundled modules', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const exitZero = await PR.runPython('import sys\nprint("before-zero")\nsys.exit(0)\nprint("after")', { validation: 'True', timeoutMs: 30_000 });
+    const exitNone = await PR.runPython('print("before-exit")\nexit()\nprint("after")', { timeoutMs: 30_000 });
+    const exitNonZero = await PR.runPython('import sys\nprint("before-two")\nsys.exit(2)', { validation: 'True', timeoutMs: 30_000 });
+    const exitText = await PR.runPython('print("before-msg")\nraise SystemExit("bad input")', { validation: 'True', timeoutMs: 30_000 });
+    const modules = await PR.runPython(
+      [
+        'import pizza, car, full_names, accountant, pygal, pygame',
+        'import django.db, django.shortcuts, django.http, django.conf.urls, django.contrib.admin, django.contrib.auth',
+        'pizza.make_pizza("large", "pepperoni")',
+        'print(full_names.get_full_name("ama", "mensah"))',
+      ].join('\n'),
+      { timeoutMs: 30_000 },
+    );
+    return { exitZero, exitNone, exitNonZero, exitText, modules };
+  });
+
+  expect(r.exitZero.ok).toBe(true);
+  expect(r.exitZero.termination).toBe('exit_zero');
+  expect(r.exitZero.exitCode).toBe(0);
+  expect(r.exitZero.output).toBe('before-zero\n');
+  expect(r.exitZero.passed).toBe(true);
+
+  expect(r.exitNone.ok).toBe(true);
+  expect(r.exitNone.termination).toBe('exit_zero');
+  expect(r.exitNone.output).toBe('before-exit\n');
+
+  expect(r.exitNonZero.ok).toBe(false);
+  expect(r.exitNonZero.termination).toBe('exit_nonzero');
+  expect(r.exitNonZero.exitCode).toBe(2);
+  expect(r.exitNonZero.output).toBe('before-two\n');
+  expect(r.exitNonZero.passed).toBeNull();
+  expect(r.exitNonZero.error).not.toMatch(/memory/i);
+
+  expect(r.exitText.ok).toBe(false);
+  expect(r.exitText.termination).toBe('exit_nonzero');
+  expect(r.exitText.exitCode).toBe(1);
+  expect(r.exitText.output).toBe('before-msg\n');
+  expect(r.exitText.stderr).toContain('bad input');
+  expect(r.exitText.passed).toBeNull();
+
+  expect(r.modules.ok, r.modules.error).toBe(true);
+  expect(r.modules.output).toContain('Making a large pizza.');
+  expect(r.modules.output).toContain('- pepperoni');
+  expect(r.modules.output).toContain('Ama Mensah');
 });
 
 test('Python-path coding pilots: actual starters fail, reference & alternative solutions pass, mutants rejected, pseudocode equivalent', async ({ page }) => {

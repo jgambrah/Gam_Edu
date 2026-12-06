@@ -390,9 +390,10 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
   });
 
   it('Section 5 / P2A-045 output accuracy: worker uses byte-stream setStdout/setStderr with streaming TextDecoder, flushes safely, separates validation output, and preserves Unicode/partial/bounded output', async () => {
-    // Structural contract inside worker source: byte-stream write(), streaming TextDecoder, safe flush, validation capture stop
-    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('py.setStdout({ write: makeByteWriter(stdoutDec) })');
-    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('py.setStderr({ write: makeByteWriter(stderrDec) })');
+    // Structural contract inside worker source: byte-stream write(), separated stdout/stderr/console, SystemExit wrapper, validation capture stop
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('py.setStdout({ write: makeByteWriter(stdoutDec, stdoutBuf) })');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('py.setStderr({ write: makeByteWriter(stderrDec, stderrBuf) })');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_gam_run_user_code');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('new _TextDecoder(\'utf-8\')');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_pyBuiltins = py.pyimport(\'builtins\')');
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_origLen = _pyBuiltins.len');

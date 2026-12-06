@@ -6,6 +6,7 @@ import { getCodeCoachResponseAction, explainCodingConceptAction } from '@/ai/flo
 import { useUser, useFirestore } from '@/firebase';
 import { doc, setDoc, getDoc, onSnapshot, collection, query, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
+import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
 import { useRole } from '@/context/role-context';
 import { 
   Play, RotateCcw, HelpCircle, CheckCircle2, Lock, 
@@ -161,7 +162,8 @@ export default function LogicLabPage() {
     try {
         const code = generatedCode;
         const result = await runPython(code, { stdin: 'UserValue\nUserValue\nUserValue', cwd: activeMission.cwd, timeoutMs: 5000 });
-        const shown = [result.output, result.error ? `❌ ${result.error}` : ''].filter(Boolean).join('\n');
+        const displayOut = (result.consoleOutput ?? result.output).replace(/\n$/, '');
+        const shown = [displayOut, result.error ? `❌ ${result.error}` : ''].filter(Boolean).join('\n');
         setConsoleOutput(shown || '(no output)');
 
         if (!result.ok) {
@@ -172,7 +174,7 @@ export default function LogicLabPage() {
             return;
         }
 
-        const missing = (activeMission.mustUse || []).filter(t => !code.includes(t));
+        const missing = checkRequiredTechniques(code, activeMission.mustUse);
         const outputOk = outputMatches(result.output, activeMission.expectedOutput);
         const isSuccess = outputOk && missing.length === 0;
 

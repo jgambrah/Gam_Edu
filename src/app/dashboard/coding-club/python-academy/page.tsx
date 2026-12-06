@@ -5,6 +5,7 @@ import { useUser, useFirestore } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
+import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
 import {
   PYTHON_ACADEMY_CURRICULUM,
   PYTHON_CHEAT_SHEETS,
@@ -342,7 +343,8 @@ function PythonAcademy() {
                 strictInput: Boolean(activeLesson.strictInput),
                 timeoutMs: 10000
             });
-            const lines = result.output ? result.output.split('\n') : [];
+            const consoleText = (result.consoleOutput ?? result.output).replace(/\n$/, '');
+            const lines = consoleText ? consoleText.split('\n') : [];
             if (result.error) lines.push(`❌ ${result.error}`);
             setOutput(lines);
             if (result.image) { setPlotImage(`data:image/png;base64,${result.image}`); setConsoleTab('visuals'); }
@@ -365,9 +367,8 @@ function PythonAcademy() {
 
             // Every check the lesson asks for must pass to mark the specific lesson completed.
             const problems: string[] = [];
-            // Comments don't count (the starter repeats the goal in a comment), except when the lesson is about comments.
-            const codeOnly = code.split('\n').map(l => l.replace(/#.*$/, '')).join('\n');
-            const missing = (activeLesson.mustUse || []).filter(t => !(t === '#' ? code : codeOnly).includes(t));
+            // P2A-050: Syntax-aware technique validation (ignores comments/strings and enforces identifier boundaries so print( never matches int()).
+            const missing = checkRequiredTechniques(code, activeLesson.mustUse);
             if (missing.length) problems.push(`Use ${missing.map(m => `"${m}"`).join(' and ')} in your code (Current Lesson: ${activeLesson.title}).`);
             if (activeLesson.validation && result.passed !== true) problems.push('Your variables do not match the goal yet. Read the goal again.');
             if (activeLesson.expectOutput !== undefined && !outputMatches(result.output, activeLesson.expectOutput)) {

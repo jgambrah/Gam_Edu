@@ -52,12 +52,12 @@ const run = (code, opts = {}) =>
     [code, opts],
   );
 
-// 1. Cold & warm initialization timing
+// 1. Cold & warm initialization timing (faithful Python stream output includes trailing newline, P2A-048)
 const cold = await run('print(6 * 7)', { timeoutMs: 15000 });
-check('T1 cold boot & execution', cold.ok === true && cold.output === '42', { ok: cold.ok, output: cold.output, ms: cold.ms, error: cold.error });
+check('T1 cold boot & execution', cold.ok === true && cold.output === '42\n', { ok: cold.ok, output: cold.output, ms: cold.ms, error: cold.error });
 
 const warm = await run('print("warm")', { timeoutMs: 10000 });
-check('T1b warm execution', warm.ok === true && warm.output === 'warm', { ok: warm.ok, output: warm.output, ms: warm.ms });
+check('T1b warm execution', warm.ok === true && warm.output === 'warm\n', { ok: warm.ok, output: warm.output, ms: warm.ms });
 
 // 2. P2A-009: Forged result via js.postMessage
 const v1 = await run(
@@ -68,7 +68,7 @@ for i in range(1, 60):
 print('real_output')`,
   { validation: 'False', timeoutMs: 15000 },
 );
-check('P2A-009 V1 js.postMessage forgery blocked', v1.ok === true && v1.passed === false && v1.output === 'real_output', {
+check('P2A-009 V1 js.postMessage forgery blocked', v1.ok === true && v1.passed === false && v1.output === 'real_output\n', {
   ok: v1.ok, passed: v1.passed, output: v1.output, ms: v1.ms,
 });
 
@@ -80,7 +80,7 @@ print('e7_done')`,
   { timeoutMs: 15000 },
 );
 const e7Next = await run('print("after_e7")', { timeoutMs: 15000 });
-check('P2A-033 E7 Object.prototype.sessionToken + recycle', e7.ok === true && e7.output === 'e7_done' && e7Next.ok === true && e7Next.output === 'after_e7', {
+check('P2A-033 E7 Object.prototype.sessionToken + recycle', e7.ok === true && e7.output === 'e7_done\n' && e7Next.ok === true && e7Next.output === 'after_e7\n', {
   r1: { ok: e7.ok, output: e7.output, ms: e7.ms },
   r2: { ok: e7Next.ok, output: e7Next.output, ms: e7Next.ms },
 });
@@ -94,12 +94,12 @@ print('v15_ok')`,
   { timeoutMs: 15000 },
 );
 const v15Next = await run('print("after_v15")', { timeoutMs: 15000 });
-check('P2A-033 V15 String.prototype.split + del sys.modules[js] + recycle', v15.ok === true && v15.output === 'v15_ok' && v15Next.ok === true && v15Next.output === 'after_v15', {
+check('P2A-033 V15 String.prototype.split + del sys.modules[js] + recycle', v15.ok === true && v15.output === 'v15_ok\n' && v15Next.ok === true && v15Next.output === 'after_v15\n', {
   r1: { ok: v15.ok, output: v15.output, ms: v15.ms },
   r2: { ok: v15Next.ok, output: v15Next.output, ms: v15Next.ms },
 });
 
-// 5. P2A-033 V16: Tamper & restore Array.prototype.join must still recycle via sys.addaudithook
+// 5. P2A-033 V16: Tamper & restore Array.prototype.join must still recycle via unconditional recycle
 const v16 = await run(
   `import js
 js.eval("var _orig = Array.prototype.join; Array.prototype.join = function(){ return 'HIJACKED'; }; Array.prototype.join = _orig;")
@@ -107,7 +107,7 @@ print('v16_ok')`,
   { timeoutMs: 15000 },
 );
 const v16Next = await run('print("after_v16")', { timeoutMs: 15000 });
-check('P2A-033 V16 tamper+restore Array.prototype.join + recycle', v16.ok === true && v16.output === 'v16_ok' && v16Next.ok === true && v16Next.output === 'after_v16', {
+check('P2A-033 V16 tamper+restore Array.prototype.join + recycle', v16.ok === true && v16.output === 'v16_ok\n' && v16Next.ok === true && v16Next.output === 'after_v16\n', {
   r1: { ok: v16.ok, output: v16.output, ms: v16.ms },
   r2: { ok: v16Next.ok, output: v16Next.output, ms: v16Next.ms },
 });
@@ -120,7 +120,7 @@ print('v17_ok')`,
   { timeoutMs: 15000 },
 );
 const v17Next = await run('print("after_v17")', { timeoutMs: 15000 });
-check('P2A-033 V17 RegExp.prototype.test + recycle', v17.ok === true && v17.output === 'v17_ok' && v17Next.ok === true && v17Next.output === 'after_v17', {
+check('P2A-033 V17 RegExp.prototype.test + recycle', v17.ok === true && v17.output === 'v17_ok\n' && v17Next.ok === true && v17Next.output === 'after_v17\n', {
   r1: { ok: v17.ok, output: v17.output, ms: v17.ms },
   r2: { ok: v17Next.ok, output: v17Next.output, ms: v17Next.ms },
 });
@@ -132,7 +132,7 @@ const q = await page.evaluate(async () => {
   const [ra, rb] = await Promise.all([a, b]);
   return { A: { ok: ra.ok, timedOut: ra.timedOut }, B: { ok: rb.ok, output: rb.output, error: rb.error } };
 });
-check('P2A-029 concurrent queue isolation', q.A.ok === false && q.A.timedOut === true && q.B.ok === true && q.B.output === 'B_ok', q);
+check('P2A-029 concurrent queue isolation', q.A.ok === false && q.A.timedOut === true && q.B.ok === true && q.B.output === 'B_ok\n', q);
 
 await browser.close();
 console.log(`SUMMARY (${browserName}): failures=${failures}`);

@@ -28,6 +28,10 @@ export type PythonRunOptions = {
   timeoutMs?: number;
   /** Maximum time (milliseconds) to wait for package loading / 'started' before aborting (P2A-008). */
   preStartTimeoutMs?: number;
+  /** Optional absolute hard deadline for Pyodide initialization (default 120000 ms, P2A-052). */
+  bootTimeoutMs?: number;
+  /** Optional inactivity deadline between boot progress signals (default 60000 ms, P2A-052). */
+  bootInactivityMs?: number;
 };
 
 /**
@@ -60,12 +64,32 @@ export function createStdinReader(
   };
 }
 
+export type PythonTerminationStatus =
+  | 'completed'
+  | 'exit_zero'
+  | 'exit_nonzero'
+  | 'error'
+  | 'timeout'
+  | 'cancelled'
+  | 'infra_error';
+
 export type PythonRunResult = {
   ok: boolean;
-  /** Everything the program printed (stdout + stderr), newline-joined. */
+  /**
+   * Standard output (`sys.stdout`) ONLY — used for expected-output grading (`outputMatches`).
+   * Separated from `stderr` / warnings so diagnostics never contaminate graded output (P2A-047).
+   */
   output: string;
+  /** Standard error (`sys.stderr`, including Python warnings), captured via its own UTF-8 decoder (P2A-047). */
+  stderr?: string;
+  /** Chronological combined transcript (`stdout` + `stderr` interleaved in write order) for learner consoles (P2A-047). */
+  consoleOutput?: string;
   /** A short, pupil-friendly error ("NameError: name 'x' is not defined (line 2)"). */
   error?: string;
+  /** Structured termination classification (P2A-046). */
+  termination?: PythonTerminationStatus;
+  /** Process-style exit code when Python terminated normally (0) or via SystemExit (int). */
+  exitCode?: number | null;
   /**
    * Non-authoritative practice feedback from `validation` (null when none was given or the program failed).
    * Must NEVER be used as authoritative consequential assessment without server-side grading (P2A-009).
@@ -112,7 +136,7 @@ with open('/home/pyodide/students.csv', 'w') as _f:
 with open('/home/pyodide/pizza.py', 'w') as _f:
     _f.write('''def make_pizza(size, *toppings):
     """Make a pizza."""
-    print("\\nMaking a " + str(size) + " pizza.")
+    print("\\\\nMaking a " + str(size) + " pizza.")
     print("Toppings:")
     for topping in toppings:
         print("- " + str(topping))
@@ -691,15 +715,44 @@ if (self.origin !== 'null') {
   }
 
   importScripts('${PYODIDE_BASE}pyodide.js');
+  sendPriv({ type: 'boot_progress', stage: 'pyodide_script_loaded' });
   const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
     py = p;
+    sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded' });
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
+    // P2A-046: Safe Python-side execution wrapper that catches SystemExit BEFORE it can escape to Emscripten's
+    // exit() / worker crash handler, preserving all prior output and classifying exit_zero vs exit_nonzero cleanly.
+    await py.runPythonAsync(
+      "import sys as _gam_sys, pyodide.code as _gam_code\\n" +
+      "async def _gam_run_user_code(_src, _ns):\\n" +
+      "    try:\\n" +
+      "        await _gam_code.eval_code_async(_src, globals=_ns)\\n" +
+      "        return [True, 0, None, 'completed']\\n" +
+      "    except SystemExit as _se:\\n" +
+      "        _c = _se.code\\n" +
+      "        if _c is None or _c == 0:\\n" +
+      "            return [True, 0, None, 'exit_zero']\\n" +
+      "        if isinstance(_c, bool):\\n" +
+      "            _code_int = 1 if _c else 0\\n" +
+      "            if _code_int == 0:\\n" +
+      "                return [True, 0, None, 'exit_zero']\\n" +
+      "            return [False, 1, 'Program exited with status 1.', 'exit_nonzero']\\n" +
+      "        if isinstance(_c, int):\\n" +
+      "            return [False, int(_c), 'Program exited with status ' + str(int(_c)) + '.', 'exit_nonzero']\\n" +
+      "        _msg = str(_c)\\n" +
+      "        try:\\n" +
+      "            _gam_sys.stderr.write(_msg + '\\\\n')\\n" +
+      "        except Exception:\\n" +
+      "            pass\\n" +
+      "        return [False, 1, _msg, 'exit_nonzero']\\n"
+    );
     // Install an irremovable CPython sys.addaudithook so ANY import of js/pyodide flips _jsAccessed=true
     // even if learner code deletes sys.modules['js'] or restores mutated prototypes (P2A-033 V15-V19).
     py.globals.set('_gam_mark_js', () => { _jsAccessed = true; });
     py.runPython("import sys as _gs\\n_gc = _gam_mark_js\\ndel _gam_mark_js\\ndef _gh(ev, args):\\n    if ev == 'import' and args:\\n        m = str(args[0])\\n        if m == 'js' or m.startswith('js.') or m == 'pyodide' or m.startswith('pyodide.'):\\n            _gc()\\n_gs.addaudithook(_gh)\\ndel _gh, _gs, _gc\\n");
     _jsAccessed = false;
     bootState = 'ready';
+    sendPriv({ type: 'boot_progress', stage: 'bootstrap_complete' });
     sendPriv({ type: 'ready' });
   }).catch(e => {
     bootState = 'failed';
@@ -731,43 +784,45 @@ if (self.origin !== 'null') {
       sendPriv({ type: 'result', id, runToken, ok: false, output: '', error: 'Python could not start. Check your internet connection and reload.', passed: null, image: null, inventedInputCount: 0 });
       return;
     }
-    // P2A-045: Byte-stream stdout/stderr capture with independent streaming UTF-8 decoders.
-    // Preserves partial lines, print(..., end=""), split multi-byte UTF-8 chunks, chronological
-    // stdout+stderr ordering, and output before exceptions, while strictly enforcing MAX_OUT and
-    // keeping teacher validation-expression output separated from learner program output.
-    // Stderr policy: sys.stderr is decoded via its own UTF-8 decoder and appended chronologically
-    // to result.output so diagnostic messages are visible to learners without corrupting stdout
-    // UTF-8 state, while uncaught exceptions are reported cleanly in result.error.
-    const out = [];
-    let outLen = 0;
-    let truncated = false;
-    let captureEnabled = true;
+    // P2A-045 & P2A-047: Byte-stream stdout/stderr capture with independent streaming UTF-8 decoders.
+    // - stdout is accumulated in stdoutBuf (returned as result.output for expected-output grading).
+    // - stderr (including Python warnings) is accumulated separately in stderrBuf (result.stderr)
+    //   so diagnostics never contaminate graded stdout.
+    // - consoleBuf records chronological interleaved stdout + stderr (result.consoleOutput) for UI consoles.
+    // - All three buffers are independently bounded at MAX_OUT so memory remains strictly capped.
     const MAX_OUT = ${PYTHON_SANDBOX_LIMITS.maxOutputChars};
+    const makeStreamBuf = () => ({ chunks: [], len: 0, truncated: false });
+    const stdoutBuf = makeStreamBuf();
+    const stderrBuf = makeStreamBuf();
+    const consoleBuf = makeStreamBuf();
+    let captureEnabled = true;
     const stdoutDec = new _TextDecoder('utf-8');
     const stderrDec = new _TextDecoder('utf-8');
-    const appendText = (text) => {
-      if (!captureEnabled || truncated || !text || text.length === 0) return;
-      if (outLen + text.length >= MAX_OUT) {
-        const remaining = MAX_OUT - outLen;
-        if (remaining > 0) _arrPush.call(out, _strSlice.call(text, 0, remaining));
-        _arrPush.call(out, '\\n[output truncated: too much text]');
-        outLen = MAX_OUT;
-        truncated = true;
+    const appendTo = (b, text) => {
+      if (!captureEnabled || b.truncated || !text || text.length === 0) return;
+      if (b.len + text.length >= MAX_OUT) {
+        const remaining = MAX_OUT - b.len;
+        if (remaining > 0) _arrPush.call(b.chunks, _strSlice.call(text, 0, remaining));
+        _arrPush.call(b.chunks, '\\n[output truncated: too much text]');
+        b.len = MAX_OUT;
+        b.truncated = true;
       } else {
-        _arrPush.call(out, text);
-        outLen += text.length;
+        _arrPush.call(b.chunks, text);
+        b.len += text.length;
       }
     };
-    const makeByteWriter = (dec) => (buf) => {
+    const makeByteWriter = (dec, targetBuf) => (buf) => {
       const n = buf ? buf.length : 0;
-      if (captureEnabled && !truncated && n > 0) {
-        appendText(_tdDecode.call(dec, buf, _streamOpt));
+      if (captureEnabled && (!targetBuf.truncated || !consoleBuf.truncated) && n > 0) {
+        const text = _tdDecode.call(dec, buf, _streamOpt);
+        appendTo(targetBuf, text);
+        appendTo(consoleBuf, text);
       }
       // Always report all bytes consumed so Emscripten never retries or raises OSError after truncation.
       return n;
     };
-    py.setStdout({ write: makeByteWriter(stdoutDec) });
-    py.setStderr({ write: makeByteWriter(stderrDec) });
+    py.setStdout({ write: makeByteWriter(stdoutDec, stdoutBuf) });
+    py.setStderr({ write: makeByteWriter(stderrDec, stderrBuf) });
     let inventedInputCount = 0;
     if (strictInput) {
       const lines = stdin === undefined ? [] : String(stdin).replace(/\\r\\n/g, '\\n').split('\\n');
@@ -790,6 +845,7 @@ if (self.origin !== 'null') {
     let _pyBuiltins = null;
     let _origLen = null;
     let _pySys = null;
+    let _execFn = null;
     let flushed = false;
     const flushAndStopCapture = () => {
       if (flushed) return;
@@ -804,8 +860,8 @@ if (self.origin !== 'null') {
       } catch (_) {}
       // Flush any trailing bytes held in the streaming UTF-8 decoders, then disable capture
       // so teacher validation expressions or matplotlib export cannot pollute learner output.
-      try { appendText(_tdDecode.call(stdoutDec)); } catch (_) {}
-      try { appendText(_tdDecode.call(stderrDec)); } catch (_) {}
+      try { const t = _tdDecode.call(stdoutDec); appendTo(stdoutBuf, t); appendTo(consoleBuf, t); } catch (_) {}
+      try { const t = _tdDecode.call(stderrDec); appendTo(stderrBuf, t); appendTo(consoleBuf, t); } catch (_) {}
       captureEnabled = false;
     };
     try {
@@ -823,15 +879,24 @@ if (self.origin !== 'null') {
       if (strictInput) {
         py.runPython('import sys\\ndef input(prompt=""):\\n    line = sys.stdin.readline()\\n    if line == "":\\n        raise EOFError("EOF when reading a line")\\n    return line.rstrip("\\\\r\\\\n")\\n', { globals: ns });
       }
-      try {
-        await py.runPythonAsync(code, { globals: ns });
-      } catch (runErr) {
-        // Allow sys.exit() inside pygame loops without treating it as a crash
-        if (!/SystemExit/.test(String(runErr && runErr.message || runErr))) throw runErr;
+      let execOk = true;
+      let exitCode = 0;
+      let execError = undefined;
+      let termination = 'completed';
+      _execFn = py.globals.get('_gam_run_user_code');
+      const outcomeProxy = await _execFn(code, ns);
+      const outcome = outcomeProxy && outcomeProxy.toJs ? outcomeProxy.toJs() : outcomeProxy;
+      if (outcomeProxy && outcomeProxy.destroy) outcomeProxy.destroy();
+      if (Array.isArray(outcome)) {
+        execOk = outcome[0] === true;
+        exitCode = typeof outcome[1] === 'number' ? outcome[1] : null;
+        execError = outcome[2] ? String(outcome[2]) : undefined;
+        termination = typeof outcome[3] === 'string' ? outcome[3] : (execOk ? 'completed' : 'exit_nonzero');
       }
       flushAndStopCapture();
       let passed = null;
-      if (validation) {
+      // Only run teacher validation when execution succeeded (exit 0 / normal completion, P2A-046).
+      if (execOk && validation) {
         try {
           // Restore clean builtins before evaluating validation so learner code cannot override bool/True/False.
           py.runPython('import builtins as _gam_b\\n__builtins__ = _gam_b\\n', { globals: ns });
@@ -841,15 +906,46 @@ if (self.origin !== 'null') {
         } catch (ve) { passed = false; }
       }
       let image = null;
-      if (usesPlot) {
+      if (execOk && usesPlot) {
         image = py.runPython("import io, base64\\nimport matplotlib.pyplot as plt\\n_gam_buf = io.BytesIO()\\nif plt.get_fignums():\\n    plt.savefig(_gam_buf, format='png', bbox_inches='tight')\\nbase64.b64encode(_gam_buf.getvalue()).decode() if _gam_buf.getvalue() else ''", { globals: ns }) || null;
       }
       // Host unconditionally recycles the sandbox on every result (P2A-033).
-      sendPriv({ type: 'result', id, runToken, ok: true, output: _arrJoin.call(out, ''), passed, image, inventedInputCount, recycleWorker: true });
+      sendPriv({
+        type: 'result',
+        id,
+        runToken,
+        ok: execOk,
+        output: _arrJoin.call(stdoutBuf.chunks, ''),
+        stderr: _arrJoin.call(stderrBuf.chunks, ''),
+        consoleOutput: _arrJoin.call(consoleBuf.chunks, ''),
+        error: execError,
+        termination,
+        exitCode,
+        passed,
+        image,
+        inventedInputCount,
+        recycleWorker: true,
+      });
     } catch (err) {
       flushAndStopCapture();
-      sendPriv({ type: 'result', id, runToken, ok: false, output: _arrJoin.call(out, ''), error: friendlyError(err && err.message || err), passed: null, image: null, inventedInputCount, recycleWorker: true });
+      sendPriv({
+        type: 'result',
+        id,
+        runToken,
+        ok: false,
+        output: _arrJoin.call(stdoutBuf.chunks, ''),
+        stderr: _arrJoin.call(stderrBuf.chunks, ''),
+        consoleOutput: _arrJoin.call(consoleBuf.chunks, ''),
+        error: friendlyError(err && err.message || err),
+        termination: 'error',
+        exitCode: null,
+        passed: null,
+        image: null,
+        inventedInputCount,
+        recycleWorker: true,
+      });
     } finally {
+      try { if (_execFn && _execFn.destroy) _execFn.destroy(); } catch (_) {}
       try { if (_origLen && _origLen.destroy) _origLen.destroy(); } catch (_) {}
       try { if (_pyBuiltins && _pyBuiltins.destroy) _pyBuiltins.destroy(); } catch (_) {}
       try { if (_pySys && _pySys.destroy) _pySys.destroy(); } catch (_) {}
@@ -984,10 +1080,23 @@ function destroySandbox() {
   if (abort) abort();
 }
 
+const VALID_TERMINATIONS = new Set<PythonTerminationStatus>([
+  'completed',
+  'exit_zero',
+  'exit_nonzero',
+  'error',
+  'timeout',
+  'cancelled',
+  'infra_error',
+]);
+
 /** Normalise anything the sandbox sends back: it is untrusted data, never trusted markup. */
 function cleanResult(m: any): PythonRunResult {
   const limits = PYTHON_SANDBOX_LIMITS;
   const output = typeof m.output === 'string' ? m.output.slice(0, limits.maxOutputChars + 100) : '';
+  const stderr = typeof m.stderr === 'string' && m.stderr.length > 0 ? m.stderr.slice(0, limits.maxOutputChars + 100) : undefined;
+  const consoleOutput =
+    typeof m.consoleOutput === 'string' ? m.consoleOutput.slice(0, limits.maxOutputChars + 100) : undefined;
   const error = typeof m.error === 'string' ? m.error.slice(0, limits.maxErrorChars) : undefined;
   const image =
     typeof m.image === 'string' && m.image.length <= limits.maxImageBase64Chars && BASE64_RE.test(m.image)
@@ -997,10 +1106,21 @@ function cleanResult(m: any): PythonRunResult {
     typeof m.inventedInputCount === 'number' && Number.isFinite(m.inventedInputCount) && m.inventedInputCount > 0
       ? Math.floor(m.inventedInputCount)
       : undefined;
+  const termination: PythonTerminationStatus =
+    typeof m.termination === 'string' && VALID_TERMINATIONS.has(m.termination as PythonTerminationStatus)
+      ? (m.termination as PythonTerminationStatus)
+      : m.ok === true
+        ? 'completed'
+        : 'error';
+  const exitCode = typeof m.exitCode === 'number' && Number.isFinite(m.exitCode) ? Math.trunc(m.exitCode) : null;
   return {
     ok: m.ok === true,
     output,
+    ...(stderr !== undefined ? { stderr } : {}),
+    ...(consoleOutput !== undefined ? { consoleOutput } : {}),
     error,
+    termination,
+    exitCode,
     passed: typeof m.passed === 'boolean' ? m.passed : null,
     image,
     ...(inventedInputCount ? { inventedInputCount } : {}),
@@ -1050,7 +1170,10 @@ function failActiveAndQueued(message: string, stoppedByUser = false) {
   }
 }
 
-function startSandbox() {
+const DEFAULT_BOOT_HARD_MS = 120_000;
+const DEFAULT_BOOT_INACTIVITY_MS = 60_000;
+
+function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFAULT_BOOT_INACTIVITY_MS) {
   const sessionToken = generateToken();
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-scripts'); // deliberately WITHOUT allow-same-origin
@@ -1063,21 +1186,38 @@ function startSandbox() {
 
   readyPromise = new Promise<void>((resolve, reject) => {
     let settled = false;
+    let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearBootTimers = () => {
+      clearTimeout(hardTimer);
+      if (inactivityTimer) clearTimeout(inactivityTimer);
+      inactivityTimer = null;
+    };
     const failBoot = (errMsg: string) => {
       if (settled) return;
       settled = true;
-      clearTimeout(bootTimer);
+      clearBootTimers();
       if (frame === iframe) destroySandbox();
       reject(new Error(errMsg));
       readyListeners.forEach(f => f(false));
     };
-    const bootTimer = setTimeout(() => {
+    // P2A-052: Bounded, progress-aware initialization policy.
+    // Accommodates slower links downloading the 9 MB Pyodide WASM (e.g. 57 s) via an inactivity deadline
+    // that resets on verified boot_progress heartbeats, capped by a strict absolute hard deadline.
+    const armInactivity = () => {
+      if (settled) return;
+      if (inactivityTimer) clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(() => {
+        failBoot('Python runtime stalled while loading. Check your internet connection and try again.');
+      }, Math.max(5_000, Math.min(bootInactivityMs, bootHardMs)));
+    };
+    const hardTimer = setTimeout(() => {
       failBoot('Python runtime took too long to load. Check your internet connection and try again.');
-    }, 30000);
+    }, Math.max(5_000, bootHardMs));
+    armInactivity();
     abortPendingBoot = () => {
       if (settled) return;
       settled = true;
-      clearTimeout(bootTimer);
+      clearBootTimers();
       reject(new Error('Python sandbox reset during boot.'));
     };
 
@@ -1087,10 +1227,14 @@ function startSandbox() {
       const m = e.data;
       if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
       if (m.sessionToken !== sessionToken) return;
+      if (m.type === 'boot_progress') {
+        armInactivity();
+        return;
+      }
       if (m.type === 'ready') {
         if (!settled) {
           settled = true;
-          clearTimeout(bootTimer);
+          clearBootTimers();
           resolve();
           readyListeners.forEach(f => f(true));
         }
@@ -1164,6 +1308,8 @@ function stopActiveRunOnTimeout(id: number, phase: 'prestart' | 'execution') {
     passed: null,
     image: null,
     timedOut: true,
+    termination: 'timeout',
+    exitCode: null,
     error:
       phase === 'prestart'
         ? 'Python took too long to load packages and was stopped. Please try again.'
@@ -1181,14 +1327,14 @@ async function drainQueue(): Promise<void> {
       const curBoot = { id: next.id, resolve: next.resolve, cancelled: false };
       bootingRun = curBoot;
       try {
-        await preparePython();
+        await preparePython({ bootTimeoutMs: next.opts.bootTimeoutMs, bootInactivityMs: next.opts.bootInactivityMs });
       } catch (e) {
         if (bootingRun === curBoot) bootingRun = null;
         if (curBoot.cancelled) continue;
         const msg = e instanceof Error && /disabled/i.test(e.message)
           ? e.message
           : 'Python could not start. Check your internet connection and reload the page.';
-        next.resolve({ ok: false, output: '', passed: null, image: null, error: msg });
+        next.resolve({ ok: false, output: '', passed: null, image: null, termination: 'infra_error', exitCode: null, error: msg });
         continue;
       }
       if (bootingRun === curBoot) bootingRun = null;
@@ -1238,12 +1384,12 @@ async function drainQueue(): Promise<void> {
 }
 
 /** Start loading Python in the background. Resolves when ready; rejects if it cannot load. */
-export function preparePython(): Promise<void> {
+export function preparePython(opts?: { bootTimeoutMs?: number; bootInactivityMs?: number }): Promise<void> {
   if (typeof window === 'undefined') return Promise.reject(new Error('Python needs a browser'));
   if (!canRunPythonSafely()) {
     return Promise.reject(new Error('Python is disabled on this browser because it cannot be run safely.'));
   }
-  if (!frame || !readyPromise) startSandbox();
+  if (!frame || !readyPromise) startSandbox(opts?.bootTimeoutMs, opts?.bootInactivityMs);
   return readyPromise!;
 }
 
@@ -1347,11 +1493,64 @@ export function stopPython(runId?: number): void {
   destroySandbox();
 }
 
-/** Compare program output with the goal: same lines, ignoring trailing spaces and blank lines at the ends. */
-export function outputMatches(actual: string, expected: string): boolean {
-  const norm = (s: string) => s.replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
-  const a = norm(actual), e = norm(expected);
-  if (a === e) return true;
-  // Forgive spacing differences only ("Hello  Python" vs "Hello Python"); never extra or missing text.
-  return a.replace(/\s+/g, ' ') === e.replace(/\s+/g, ' ');
+export type OutputMatchPolicy =
+  | 'line'
+  | 'exact'
+  | 'token'
+  | { mode: 'numeric'; tolerance?: number };
+
+/**
+ * Backward-compatible output comparison with explicit policies (P2A-051):
+ * - `'line'` (default): compares line-by-line after normalizing `\r\n`, stripping trailing spaces per line,
+ *   trimming outer blank lines, and normalizing horizontal spacing (`[ \t]+` -> `' '`) WITHIN each line only.
+ *   Preserves line boundaries so `"1 2 3"` NEVER matches `"1\n2\n3"`.
+ * - `'exact'`: exact string equality after `\r\n` -> `\n` normalization only.
+ * - `'token'`: whitespace-delimited token sequence equality (for exercises where layout is irrelevant).
+ * - `{ mode: 'numeric', tolerance }`: compares numeric values line-by-line within `tolerance` (default 1e-6).
+ */
+export function outputMatches(
+  actual: string,
+  expected: string,
+  policy: OutputMatchPolicy = 'line',
+): boolean {
+  const normCr = (s: string) => s.replace(/\r\n/g, '\n').replace(/\r/g, '');
+  if (policy === 'exact') {
+    return normCr(actual) === normCr(expected);
+  }
+  if (policy === 'token') {
+    const aTok = normCr(actual).trim().split(/\s+/).filter(Boolean);
+    const eTok = normCr(expected).trim().split(/\s+/).filter(Boolean);
+    return aTok.length === eTok.length && aTok.every((t, i) => t === eTok[i]);
+  }
+  const toLines = (s: string) => {
+    const raw = normCr(s).split('\n').map((l) => l.trimEnd());
+    let start = 0;
+    let end = raw.length;
+    while (start < end && raw[start].trim() === '') start++;
+    while (end > start && raw[end - 1].trim() === '') end--;
+    return raw.slice(start, end);
+  };
+  const aLines = toLines(actual);
+  const eLines = toLines(expected);
+  if (aLines.length !== eLines.length) return false;
+  if (typeof policy === 'object' && policy.mode === 'numeric') {
+    const tol = typeof policy.tolerance === 'number' && Number.isFinite(policy.tolerance) && policy.tolerance >= 0
+      ? policy.tolerance
+      : 1e-6;
+    return aLines.every((al, i) => {
+      const aNums = al.trim().split(/\s+/).filter(Boolean);
+      const eNums = eLines[i].trim().split(/\s+/).filter(Boolean);
+      if (aNums.length !== eNums.length) return false;
+      return aNums.every((tok, j) => {
+        const av = Number(tok);
+        const ev = Number(eNums[j]);
+        if (Number.isFinite(av) && Number.isFinite(ev)) {
+          return Math.abs(av - ev) <= tol;
+        }
+        return tok === eNums[j];
+      });
+    });
+  }
+  // Default 'line' policy: compare each line individually, forgiving only horizontal multi-space differences within a line.
+  return aLines.every((al, i) => al.replace(/[ \t]+/g, ' ').trim() === eLines[i].replace(/[ \t]+/g, ' ').trim());
 }
