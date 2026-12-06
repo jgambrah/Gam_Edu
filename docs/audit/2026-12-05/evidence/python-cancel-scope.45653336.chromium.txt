@@ -1,0 +1,7 @@
+﻿meta: {"runnerSha256":"4551906a986fd8e37f7581e9808cefcdc97169a6195b424bea8e1ab092b25cd8","browser":"chromium 159.0.8154.6"}
+scenario1 raw: {"a":{"ok":false,"out":"","err":"Program stopped by user.","stopped":true,"ms":2522},"b":{"ok":false,"out":"","err":"Program stopped by user.","stopped":true,"ms":2520},"c":{"ok":false,"out":"","err":"Program stopped by user.","stopped":true,"ms":2520}}
+PASS  S1 active run A is stopped by the no-argument cancel :: {"ok":false,"out":"","err":"Program stopped by user.","stopped":true,"ms":2522}
+FAIL  S1 queued runs B and C (other activities) still execute after the banner-style cancel :: {"b":{"ok":false,"out":"","err":"Program stopped by user.","stopped":true,"ms":2520},"c":{"ok":false,"out":"","err":"Program stopped by user.","stopped":true,"ms":2520}}
+PASS  S2 runner recovers: a new run succeeds after cancel :: {"ok":true,"out":"after-cancel\n","err":"","stopped":false,"ms":2472}
+note: S3 uses runner API stopPython(runId); whether runPython exposes the id is checked by reading the source, not by this harness
+tally fails=1

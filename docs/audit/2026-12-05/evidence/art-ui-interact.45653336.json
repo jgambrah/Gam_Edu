@@ -1,0 +1,174 @@
+{
+ "sha": "45653336",
+ "mobile": {
+  "m360": {
+   "innerWidth": 360,
+   "docScrollW": 360,
+   "overflowCount": 53,
+   "sample": [
+    {
+     "tag": "DIV",
+     "cls": "space-y-3 lg:col-span-5",
+     "text": "Add Drawing CommandForwardBack",
+     "right": 383,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "rounded-2xl border border-slate-200 bg-slate-50 p-",
+     "text": "Add Drawing CommandForwardBack",
+     "right": 383,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "P",
+     "cls": "mb-2 text-xs font-extrabold uppercase tracking-wid",
+     "text": "Add Drawing Command",
+     "right": 370,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "flex flex-wrap gap-1.5",
+     "text": "ForwardBackwardTurn LeftTurn R",
+     "right": 370,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "max-h-[440px] space-y-2 overflow-y-auto rounded-2x",
+     "text": "Program Blocks (3) Undo RedoCl",
+     "right": 383,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "flex flex-wrap items-center justify-between gap-2",
+     "text": "Program Blocks (3) Undo RedoCl",
+     "right": 370,
+     "clippedByAncestor": true
+    },
+    {
+     "tag": "DIV",
+     "cls": "rounded-xl border px-2.5 py-2 text-xs transition-c",
+     "text": "1ColourIndigoCrimsonEmeraldAmb",
+     "right": 370,
+     "clippedByAncestor": true
+    },
+    {
+     "tag": "DIV",
+     "cls": "rounded-xl border px-2.5 py-2 text-xs transition-c",
+     "text": "2Pen Widthpx",
+     "right": 370,
+     "clippedByAncestor": true
+    }
+   ]
+  },
+  "m360-desktopUA": {
+   "innerWidth": 360,
+   "docScrollW": 360,
+   "overflowCount": 53,
+   "sample": [
+    {
+     "tag": "DIV",
+     "cls": "space-y-3 lg:col-span-5",
+     "text": "Add Drawing CommandForwardBack",
+     "right": 383,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "rounded-2xl border border-slate-200 bg-slate-50 p-",
+     "text": "Add Drawing CommandForwardBack",
+     "right": 383,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "P",
+     "cls": "mb-2 text-xs font-extrabold uppercase tracking-wid",
+     "text": "Add Drawing Command",
+     "right": 370,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "flex flex-wrap gap-1.5",
+     "text": "ForwardBackwardTurn LeftTurn R",
+     "right": 370,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "max-h-[440px] space-y-2 overflow-y-auto rounded-2x",
+     "text": "Program Blocks (3) Undo RedoCl",
+     "right": 383,
+     "clippedByAncestor": false
+    },
+    {
+     "tag": "DIV",
+     "cls": "flex flex-wrap items-center justify-between gap-2",
+     "text": "Program Blocks (3) Undo RedoCl",
+     "right": 370,
+     "clippedByAncestor": true
+    },
+    {
+     "tag": "DIV",
+     "cls": "rounded-xl border px-2.5 py-2 text-xs transition-c",
+     "text": "1ColourIndigoCrimsonEmeraldAmb",
+     "right": 370,
+     "clippedByAncestor": true
+    },
+    {
+     "tag": "DIV",
+     "cls": "rounded-xl border px-2.5 py-2 text-xs transition-c",
+     "text": "2Pen Widthpx",
+     "right": 370,
+     "clippedByAncestor": true
+    }
+   ]
+  },
+  "t768": {
+   "innerWidth": 768,
+   "docScrollW": 768,
+   "overflowCount": 0,
+   "sample": []
+  },
+  "d1280": {
+   "innerWidth": 1280,
+   "docScrollW": 1280,
+   "overflowCount": 0,
+   "sample": []
+  }
+ },
+ "interact": [
+  {
+   "id": "I1 prediction input present before Run",
+   "ok": true,
+   "d": {}
+  },
+  {
+   "id": "I2 Run draws and the challenge check reports results",
+   "ok": true,
+   "d": {
+    "status": "Pos: (0, 100) • Heading: 270° • Pen: Down"
+   }
+  },
+  {
+   "id": "I3 prediction kept after Run (not discarded)",
+   "ok": true,
+   "d": {
+    "predAfter": "4 sides, the fence will close"
+   }
+  },
+  {
+   "id": "I4 info: UI compares prediction with result",
+   "ok": false,
+   "d": "informational"
+  }
+ ],
+ "freeDrawButtons": [
+  "Blank CanvasStart from origin (0, 0) with a clean pen and invent your own pattern.",
+  "Adinkra StarburstEight-pointed geometric star you can recolour and rescale."
+ ],
+ "freeDrawText": "GAM EDU — Phase A Art Studio Preview\n\n9 Guided Creative Projects (incl. Ghanaian Adinkra & Kente Patterns) + Free Draw Mode • Deterministic, Zero AI/Firestore Cost\n\nCoding Hub\nSkip to Run controls\nArt & Turtle Coding Studio\n\nDeterministic visual-to-text creative coding • Shapes, angles, coordinates & loops\n\nGuided Projects (9)\nFree Draw & Experiment\n\nFree Draw & Creative Experimentation Canvas\n\nPick a starter stamp or build from scratch. Watch each block highlight as your turtle draws, inspect the live Python/Pseudocode, and export your artwork as PNG!\n\nBlank Canvas\n\nStart from origin (0, 0) with a clean pen and invent your own pattern.\n\nKente Diamond Motif\n\nA colourful two-tone Ghanaian diamond weave ready to customize.\n\nAdinkra Starburst\n\nEight-pointed geometric star you can recolour and rescale.\n\nADD DRAWING COMMAND\n\nForward\nBackward\nTurn Left\nTurn Right\nRepeat Loop\nColour\nWidth\nPen Up\nPen Down\nGo To (x,y)\nFace\nClear\nPROGRAM BLOCKS (3)\nUndo\nRedo\nClear blocks\n1\nColour\nIndigo\nCrimson\nEmerald\nAmber\nSky\nViolet\nRose\nCharcoal\n2\nPen Width\npx\n3\nRepeat\ntimes\n1\nForward\npx\n2\nActive\nTurn Left\n°\nAdd inside Repeat:\n+ Forward\n+ Turn Left\n+ Turn Right\n+ Colour\n+ Repeat\nRun\nStep\nStop\nReset\nGrid On\nExport PNG\n(0,0)\nFree Draw mode: experiment with shapes, colours, coordinates & loops freely.\nPos: (0, 100) • Heading: 270° • Pen: Down\n\nFREE DRAW CREATIVE TELEMETRY\n\nOpen Sandbox\n\nLines Drawn\n\n3\n\nColours Used\n\n1\n\nNet Turn\n\n270°\n\nVisual-to-Text Code Correspondence (Read-Only)\nPython\nPseudocode\n# "
+}

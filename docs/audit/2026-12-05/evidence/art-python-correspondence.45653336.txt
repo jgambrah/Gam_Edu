@@ -1,0 +1,106 @@
+﻿PASS art-primary-square-garden starter: validates and executes :: 3 segments
+PASS art-primary-square-garden starter: emitted Python segments equal engine segments :: py 3 vs engine 3
+PASS art-primary-square-garden starter: emitted Python colour and width equal engine
+PASS art-primary-square-garden starter: pseudocode has the same command and loop counts as Python
+PASS art-primary-square-garden starter: pseudocode loop bounds equal Python range bounds :: 3 vs 3
+PASS art-primary-square-garden solution: validates and executes :: 4 segments
+PASS art-primary-square-garden solution: emitted Python segments equal engine segments :: py 4 vs engine 4
+PASS art-primary-square-garden solution: emitted Python colour and width equal engine
+PASS art-primary-square-garden solution: pseudocode has the same command and loop counts as Python
+PASS art-primary-square-garden solution: pseudocode loop bounds equal Python range bounds :: 4 vs 4
+PASS art-primary-colourful-triangle starter: validates and executes :: 3 segments
+PASS art-primary-colourful-triangle starter: emitted Python segments equal engine segments :: py 3 vs engine 3
+PASS art-primary-colourful-triangle starter: emitted Python colour and width equal engine
+PASS art-primary-colourful-triangle starter: pseudocode has the same command and loop counts as Python
+PASS art-primary-colourful-triangle starter: pseudocode loop bounds equal Python range bounds ::  vs 
+PASS art-primary-colourful-triangle solution: validates and executes :: 3 segments
+PASS art-primary-colourful-triangle solution: emitted Python segments equal engine segments :: py 3 vs engine 3
+PASS art-primary-colourful-triangle solution: emitted Python colour and width equal engine
+PASS art-primary-colourful-triangle solution: pseudocode has the same command and loop counts as Python
+PASS art-primary-colourful-triangle solution: pseudocode loop bounds equal Python range bounds ::  vs 
+PASS art-jhs-hexagon-kente starter: validates and executes :: 6 segments
+PASS art-jhs-hexagon-kente starter: emitted Python segments equal engine segments :: py 6 vs engine 6
+PASS art-jhs-hexagon-kente starter: emitted Python colour and width equal engine
+PASS art-jhs-hexagon-kente starter: pseudocode has the same command and loop counts as Python
+PASS art-jhs-hexagon-kente starter: pseudocode loop bounds equal Python range bounds :: 6 vs 6
+PASS art-jhs-hexagon-kente solution: validates and executes :: 6 segments
+PASS art-jhs-hexagon-kente solution: emitted Python segments equal engine segments :: py 6 vs engine 6
+PASS art-jhs-hexagon-kente solution: emitted Python colour and width equal engine
+PASS art-jhs-hexagon-kente solution: pseudocode has the same command and loop counts as Python
+PASS art-jhs-hexagon-kente solution: pseudocode loop bounds equal Python range bounds :: 6 vs 6
+PASS art-jhs-coordinate-diamond starter: validates and executes :: 3 segments
+PASS art-jhs-coordinate-diamond starter: emitted Python segments equal engine segments :: py 3 vs engine 3
+PASS art-jhs-coordinate-diamond starter: emitted Python colour and width equal engine
+PASS art-jhs-coordinate-diamond starter: pseudocode has the same command and loop counts as Python
+PASS art-jhs-coordinate-diamond starter: pseudocode loop bounds equal Python range bounds ::  vs 
+PASS art-jhs-coordinate-diamond solution: validates and executes :: 4 segments
+PASS art-jhs-coordinate-diamond solution: emitted Python segments equal engine segments :: py 4 vs engine 4
+PASS art-jhs-coordinate-diamond solution: emitted Python colour and width equal engine
+PASS art-jhs-coordinate-diamond solution: pseudocode has the same command and loop counts as Python
+PASS art-jhs-coordinate-diamond solution: pseudocode loop bounds equal Python range bounds ::  vs 
+PASS art-advanced-rosette-mandala starter: validates and executes :: 24 segments
+PASS art-advanced-rosette-mandala starter: emitted Python segments equal engine segments :: py 24 vs engine 24
+PASS art-advanced-rosette-mandala starter: emitted Python colour and width equal engine
+PASS art-advanced-rosette-mandala starter: pseudocode has the same command and loop counts as Python
+PASS art-advanced-rosette-mandala starter: pseudocode loop bounds equal Python range bounds :: 6,4 vs 6,4
+PASS art-advanced-rosette-mandala solution: validates and executes :: 48 segments
+PASS art-advanced-rosette-mandala solution: emitted Python segments equal engine segments :: py 48 vs engine 48
+PASS art-advanced-rosette-mandala solution: emitted Python colour and width equal engine
+PASS art-advanced-rosette-mandala solution: pseudocode has the same command and loop counts as Python
+PASS art-advanced-rosette-mandala solution: pseudocode loop bounds equal Python range bounds :: 12,4 vs 12,4
+PASS art-advanced-star-polygon starter: validates and executes :: 5 segments
+PASS art-advanced-star-polygon starter: emitted Python segments equal engine segments :: py 5 vs engine 5
+PASS art-advanced-star-polygon starter: emitted Python colour and width equal engine
+PASS art-advanced-star-polygon starter: pseudocode has the same command and loop counts as Python
+PASS art-advanced-star-polygon starter: pseudocode loop bounds equal Python range bounds :: 5 vs 5
+PASS art-advanced-star-polygon solution: validates and executes :: 5 segments
+PASS art-advanced-star-polygon solution: emitted Python segments equal engine segments :: py 5 vs engine 5
+PASS art-advanced-star-polygon solution: emitted Python colour and width equal engine
+PASS art-advanced-star-polygon solution: pseudocode has the same command and loop counts as Python
+PASS art-advanced-star-polygon solution: pseudocode loop bounds equal Python range bounds :: 5 vs 5
+PASS art-primary-adinkra-cross starter: validates and executes :: 4 segments
+PASS art-primary-adinkra-cross starter: emitted Python segments equal engine segments :: py 4 vs engine 4
+PASS art-primary-adinkra-cross starter: emitted Python colour and width equal engine
+PASS art-primary-adinkra-cross starter: pseudocode has the same command and loop counts as Python
+PASS art-primary-adinkra-cross starter: pseudocode loop bounds equal Python range bounds :: 2 vs 2
+PASS art-primary-adinkra-cross solution: validates and executes :: 8 segments
+PASS art-primary-adinkra-cross solution: emitted Python segments equal engine segments :: py 8 vs engine 8
+PASS art-primary-adinkra-cross solution: emitted Python colour and width equal engine
+PASS art-primary-adinkra-cross solution: pseudocode has the same command and loop counts as Python
+PASS art-primary-adinkra-cross solution: pseudocode loop bounds equal Python range bounds :: 2,2 vs 2,2
+PASS art-jhs-kente-band starter: validates and executes :: 8 segments
+PASS art-jhs-kente-band starter: emitted Python segments equal engine segments :: py 8 vs engine 8
+PASS art-jhs-kente-band starter: emitted Python colour and width equal engine
+PASS art-jhs-kente-band starter: pseudocode has the same command and loop counts as Python
+PASS art-jhs-kente-band starter: pseudocode loop bounds equal Python range bounds :: 4,4 vs 4,4
+PASS art-jhs-kente-band solution: validates and executes :: 12 segments
+PASS art-jhs-kente-band solution: emitted Python segments equal engine segments :: py 12 vs engine 12
+PASS art-jhs-kente-band solution: emitted Python colour and width equal engine
+PASS art-jhs-kente-band solution: pseudocode has the same command and loop counts as Python
+PASS art-jhs-kente-band solution: pseudocode loop bounds equal Python range bounds :: 4,4,4 vs 4,4,4
+PASS art-advanced-adinkra-sunburst starter: validates and executes :: 18 segments
+PASS art-advanced-adinkra-sunburst starter: emitted Python segments equal engine segments :: py 18 vs engine 18
+PASS art-advanced-adinkra-sunburst starter: emitted Python colour and width equal engine
+PASS art-advanced-adinkra-sunburst starter: pseudocode has the same command and loop counts as Python
+PASS art-advanced-adinkra-sunburst starter: pseudocode loop bounds equal Python range bounds :: 6,3 vs 6,3
+PASS art-advanced-adinkra-sunburst solution: validates and executes :: 36 segments
+PASS art-advanced-adinkra-sunburst solution: emitted Python segments equal engine segments :: py 36 vs engine 36
+PASS art-advanced-adinkra-sunburst solution: emitted Python colour and width equal engine
+PASS art-advanced-adinkra-sunburst solution: pseudocode has the same command and loop counts as Python
+PASS art-advanced-adinkra-sunburst solution: pseudocode loop bounds equal Python range bounds :: 12,3 vs 12,3
+PASS template blank: validates and executes :: 1 segments
+PASS template blank: emitted Python segments equal engine segments :: py 1 vs engine 1
+PASS template blank: emitted Python colour and width equal engine
+PASS template blank: pseudocode has the same command and loop counts as Python
+PASS template blank: pseudocode loop bounds equal Python range bounds ::  vs 
+PASS template kente-motif: validates and executes :: 32 segments
+PASS template kente-motif: emitted Python segments equal engine segments :: py 32 vs engine 32
+PASS template kente-motif: emitted Python colour and width equal engine
+PASS template kente-motif: pseudocode has the same command and loop counts as Python
+PASS template kente-motif: pseudocode loop bounds equal Python range bounds :: 8,4 vs 8,4
+PASS template adinkra-star: validates and executes :: 8 segments
+PASS template adinkra-star: emitted Python segments equal engine segments :: py 8 vs engine 8
+PASS template adinkra-star: emitted Python colour and width equal engine
+PASS template adinkra-star: pseudocode has the same command and loop counts as Python
+PASS template adinkra-star: pseudocode loop bounds equal Python range bounds :: 8 vs 8
+tally: checks=105 fails=0

@@ -1,0 +1,25 @@
+﻿
+ RUN  v3.2.7 C:/Users/DELL/AppData/Local/Temp/wtA
+
+ ✓ src/lib/narrated-lessons/svg-sanitizer.test.ts (4 tests) 139ms
+ ✓ src/lib/coding-platform/pseudocode-oracle.test.ts (6 tests) 109ms
+ ✓ src/lib/coding-platform/python-lifecycle.test.ts (10 tests) 1105ms
+ ✓ src/lib/narrated-lessons/architecture-boundaries.test.ts (3 tests) 1544ms
+   ✓ GAM EDU Modular-Monolith Transitive Dependency Boundaries > ensures core school management routes and dashboard layout have ZERO direct or transitive imports of student-enrichment engines  1488ms
+ ✓ src/lib/coding-platform/execution-contract.test.ts (2 tests) 47ms
+ ✓ src/lib/coding-platform/content-inventory.test.ts (5 tests) 41ms
+ ✓ src/lib/art-studio/turtle-engine.test.ts (7 tests) 67ms
+ ✓ src/components/coding-platform/PythonRuntimeStatusBanner.test.tsx (1 test) 320ms
+   ✓ P2A-060: PythonRuntimeStatusBanner learner loading & retry feedback > displays downloading MB progress, retry feedback, and Cancel control calling stopPython()  311ms
+ ✓ src/lib/coding-platform/adversarial-gate.test.ts (10 tests) 21ms
+ ✓ src/lib/coding-platform/output-matcher-and-techniques.test.ts (7 tests) 20ms
+ ✓ src/components/art-studio/ArtCodingStudio.test.tsx (4 tests) 2487ms
+   ✓ ArtCodingStudio component (Step 5H-R1) > P2A-002 & P2A-017: opens unmastered with explicit text check badges and resets cleanly  1191ms
+   ✓ ArtCodingStudio component (Step 5H-R1) > P2A-014 & P2A-015: supports typing negative numbers, adding inside Repeat, and Undo/Redo  583ms
+   ✓ ArtCodingStudio component (Step 5H-R1) > Phase A: supports 9 guided projects (incl. Ghanaian Adinkra/Kente), Free Draw mode, prediction input, Debug Tip, and Active step highlight  573ms
+
+ Test Files  11 passed (11)
+      Tests  59 passed (59)
+   Start at  20:14:41
+   Duration  16.11s (transform 3.57s, setup 12.48s, collect 20.09s, tests 5.90s, environment 40.14s, prepare 5.63s)
+

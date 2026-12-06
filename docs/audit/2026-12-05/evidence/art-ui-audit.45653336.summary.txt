@@ -1,0 +1,42 @@
+﻿{
+ "chromium-desktop": {
+  "hscroll": false,
+  "controls": 69,
+  "small": 1,
+  "unnamed": 0,
+  "axe": [],
+  "errs": 0,
+  "net": 5,
+  "draw": 50
+ },
+ "chromium-tablet": {
+  "hscroll": false,
+  "controls": 69,
+  "small": 1,
+  "unnamed": 0,
+  "axe": [],
+  "errs": 0,
+  "net": 5,
+  "draw": 50
+ },
+ "chromium-mobile": {
+  "hscroll": false,
+  "controls": 69,
+  "small": 1,
+  "unnamed": 0,
+  "axe": [],
+  "errs": 0,
+  "net": 5,
+  "draw": 50
+ },
+ "webkit-mobile": {
+  "hscroll": false,
+  "controls": 69,
+  "small": 1,
+  "unnamed": 0,
+  "axe": [],
+  "errs": 0,
+  "net": 6,
+  "draw": 50
+ }
+}
