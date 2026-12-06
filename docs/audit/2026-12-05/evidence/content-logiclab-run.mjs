@@ -8,20 +8,20 @@ const require = createRequire(import.meta.url); const repo = path.resolve(path.d
 const esbuild = require(path.join(repo, 'node_modules/esbuild')); const pw = require(path.join(repo, 'node_modules/playwright'));
 const PR_SRC = process.env.PR_SRC || path.join(repo, 'src/lib/python-runner.ts'); const br = process.argv[2] === 'webkit' ? 'webkit' : 'chromium';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'll-')); const out = path.join(tmp, 'll.mjs');
-esbuild.buildSync({ entryPoints: [path.join(repo, 'src/lib/logic-lab-data.ts')], bundle: true, format: 'esm', outfile: out, platform: 'node', logLevel: 'silent' });
+esbuild.buildSync({ entryPoints: [path.join(process.env.DATA_ROOT || repo, 'src/lib/logic-lab-data.ts')], bundle: true, format: 'esm', outfile: out, platform: 'node', logLevel: 'silent' });
 const { CURRICULUM, blocksToPython } = await import(pathToFileURL(out).href);
 // line syntax: leading 4-space groups = indent tokens; tokens separated by '|'
 const S = {
   0: ["hero|=|'SuperBot'", 'print(|hero|)'], 1: ["print(|'Hello Python'|)"], 2: ["print(|int(|'10'|)|+|5|)"], 3: ['print(|10|*|5|)'],
-  4: ['age|=|12', 'print(|age|+|1|)'], 5: ['print(|5|<|10|)'], 6: ['if|10|>|5|:', "    print(|'Bigger'|)"],
+  4: ['age|=|12', 'print(|age|+|1|)'], 5: ['print(|5|<|10|)'], 6: ['if|10|>|5|:', "    print(|'Bigger'|)", 'else:', "    print(|'Smaller'|)"],
   7: ['x = 1', 'while|x|<|3|:', '    print(x)', '    x += 1'], 8: ['for|i|in|range(3)|:', '    print(i)'],
   9: ['for|i|in|range(5)|:', '    if|i|==|3|:', '        break', '    print(i)'], 10: ['if|5|>|2|:', '    pass', 'else:', "    print('No')"],
   11: ['score = 80', 'if|score|>|90|:', "    print('A')", 'elif|score|>|70|:', "    print('B')"], 12: ['for|x|in|range(2)|:', "    print('Go')"],
   13: ['def|my_func():', '    x = 5', '    print(x)', 'my_func()'], 14: ['def|greet(name):', "    print(|'Hello '|+|name|)", "greet('Sam')"],
   15: ['add =|lambda x:|x + 5', 'print(|add(10)|)'], 16: ['def|rec():', "    print('A')", 'rec()'], 17: ['def|square(n):', '    print(|n * n|)', 'square(4)'],
   18: ['nums =|[1, 2]', 'print(|nums[0]|)'], 19: ['tup =|(10, 20)', 'print(|tup[1]|)'], 20: ["text =|'Python'", 'print(|text[0]|)'], 21: ['s =|{1, 1, 2}', 'print(|s|)'],
-  22: ["d =|{'a': 1}", "print(|d['a']|)"], 23: ['x =|[5, 6]', 'x[0] = 9', 'print(x)'], 24: ['import math', 'print(|math.sqrt(16)|)'], 25: ["print('Writing to file...')"],
-  26: ['import os', 'print(|os.getcwd()|)'], 27: ['import random', "print('Random Number')"], 28: ['try:', '    1 / 0', 'except:', "    print('Error')"],
+  22: ["d =|{'a': 1}", "print(|d['a']|)"], 23: ['x =|[5, 6]', 'x[0] = 9', 'print(x)'], 24: ['import math', 'print(|math.sqrt(16)|)'], 25: ["f = open('test.txt', 'w')", "f.write('Hi')", 'f.close()', "print('Writing to file...')"],
+  26: ['import os', 'print(|os.getcwd()|)'], 27: ['import random', 'random.randint(1,10)', "print('Random Number')"], 28: ['try:', '    1 / 0', 'except:', "    print('Error')"],
   29: ['try:', '    x = 1 / 0', 'except:', "    print('Cannot divide')"], 30: ['try:', '    raise ValueError', 'except ValueError:', "    print('ValueError Raised')"],
   31: ['try:', '    print(y)', 'except:', "    print('Not Found')"], 32: ['class Dog:', '    pass', "print('Dog class created')"],
   33: ['class A:', '    def __init__(self):', "        print('Init')", 'a = A()'], 34: ['class A:', "    def hi(self): print('Hi')", 'class B(A):', '    pass', 'b = B()', 'b.hi()'],
