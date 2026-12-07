@@ -173,6 +173,7 @@ function PythonAcademy() {
   const [stdinText, setStdinText] = useState('');
   const [pyState, setPyState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [isRunning, setIsRunning] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [isPassed, setIsPassed] = useState(false);
   const [checkNote, setCheckNote] = useState<string | null>(null);
   const [consoleTab, setConsoleTab] = useState<'console' | 'visuals'>('console');
@@ -342,7 +343,8 @@ function PythonAcademy() {
                 validation: isCheatSheetSnippet ? undefined : activeLesson.validation,
                 stdin: stdinText,
                 strictInput: Boolean(activeLesson.strictInput),
-                timeoutMs: 10000
+                timeoutMs: 10000,
+                onRunId: (id) => setActiveRunId(id),
             });
             const consoleText = (result.consoleOutput ?? result.output).replace(/\n$/, '');
             const lines = consoleText ? consoleText.split('\n') : [];
@@ -401,6 +403,7 @@ function PythonAcademy() {
             }
         } finally {
             setIsRunning(false);
+            setActiveRunId(null);
         }
   };
 
@@ -671,7 +674,7 @@ function PythonAcademy() {
             </div>
 
             <div className="px-4 py-1.5 bg-slate-950/80 border-b border-slate-900 empty:hidden">
-              <PythonRuntimeStatusBanner isRunning={isRunning} />
+              <PythonRuntimeStatusBanner isRunning={isRunning} runId={activeRunId} />
             </div>
 
             <div className="flex-grow relative bg-[#1e1e1e] min-h-[300px] border-b border-slate-950">

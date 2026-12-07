@@ -18,7 +18,9 @@ const LazyArtCodingStudio = dynamic(
 );
 
 /**
- * Zero-auth, zero-Firestore owner preview route for Phase A Art Studio Creative Coding.
+ * Staff / owner-accessible preview route for Phase A Art Studio Creative Coding (P2A-066).
+ * Protected by the Student Enrichment Under Construction gate (`StudentEnrichmentGate`) for signed-out
+ * visitors; performs zero Firestore writes and zero AI credit deductions on the preview route itself.
  * Strictly lazy-loaded so core school management pages never pay enrichment bundle cost.
  */
 export default function ArtStudioPilotPreviewPage() {
@@ -32,10 +34,10 @@ export default function ArtStudioPilotPreviewPage() {
             </div>
             <div>
               <h1 className="text-base font-extrabold text-slate-900">
-                GAM EDU — Phase A Art Studio Preview
+                GAM EDU — Phase A Art Studio Preview (Staff / Owner Review)
               </h1>
               <p className="text-xs text-slate-600">
-                9 Guided Creative Projects (incl. Ghanaian Adinkra &amp; Kente Patterns) + Free Draw Mode • Deterministic, Zero AI/Firestore Cost
+                9 Guided Creative Projects (incl. Original Ghanaian-Inspired Geometric Patterns) + Free Draw Mode • Deterministic, Zero AI/Firestore Cost
               </p>
             </div>
           </div>

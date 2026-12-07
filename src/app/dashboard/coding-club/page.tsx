@@ -34,35 +34,34 @@ const LazySqlLabPage = dynamic(() => import('./sql-lab/page'), {
   loading: () => <LabLoading label="SQL Lab" />,
 });
 import CreditBalance from '@/components/CreditBalance';
+import { useRole } from '@/context/role-context';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-
-// A curated list of beginner-friendly public Scratch projects
-const STARTER_PROJECTS = [
-  { id: "60917032", title: "Starter: Move & Jump", desc: "Basic movement controls" },
-  { id: "10128407", title: "Starter: Draw & Paint", desc: "Drawing with the pen tool" },
-  { id: "1026256",  title: "Starter: Music Maker", desc: "Play sounds and music" },
-];
-
-/** Accepts a Scratch/TurboWarp link or a bare project number. */
-const projectIdFrom = (text: string) => {
-  const t = text.trim();
-  if (/^\d{3,12}$/.test(t)) return t;
-  const m = t.match(/(?:scratch\.mit\.edu\/projects|turbowarp\.org)\/(\d{3,12})/i);
-  return m ? m[1] : null;
-};
+import {
+  CURATED_SCRATCH_PROJECTS,
+  SCRATCH_EMBED_ALLOW,
+  SCRATCH_EMBED_SANDBOX,
+  canPreviewCustomScratchProject,
+  resolveAllowedScratchEmbed,
+} from '@/lib/coding-platform/scratch-embed-policy';
 
 export default function CodingClubPage() {
-  const [previewId, setPreviewId] = useState(STARTER_PROJECTS[0].id);
+  const { role } = useRole();
+  const canUseCustomProject = canPreviewCustomScratchProject(role);
+  const [previewId, setPreviewId] = useState(CURATED_SCRATCH_PROJECTS[0].id);
   const [projectLink, setProjectLink] = useState('');
   const [linkError, setLinkError] = useState('');
-  const previewTitle = STARTER_PROJECTS.find(p => p.id === previewId)?.title || `Project ${previewId}`;
+  const previewTitle =
+    CURATED_SCRATCH_PROJECTS.find((p) => p.id === previewId)?.title || `Project ${previewId}`;
 
   const openLink = () => {
-    const id = projectIdFrom(projectLink);
-    if (!id) { setLinkError('Paste a Scratch project link (scratch.mit.edu/projects/…) or its number.'); return; }
+    const res = resolveAllowedScratchEmbed(projectLink, { role });
+    if (!res.allowed || !res.projectId) {
+      setLinkError(res.reason || 'This project cannot be embedded.');
+      return;
+    }
     setLinkError('');
-    setPreviewId(id);
+    setPreviewId(res.projectId);
   };
 
   return (
@@ -176,8 +175,9 @@ export default function CodingClubPage() {
                     key={previewId}
                     src={`https://turbowarp.org/${previewId}/embed`}
                     className="w-full flex-grow border-none bg-slate-950"
-                    allowFullScreen
-                    allow="microphone; camera; midi"
+                    sandbox={SCRATCH_EMBED_SANDBOX}
+                    allow={SCRATCH_EMBED_ALLOW}
+                    referrerPolicy="no-referrer"
                     title={previewTitle}
                     style={{ minHeight: '400px' }}
                   />
@@ -218,7 +218,7 @@ export default function CodingClubPage() {
                     <div className="space-y-3">
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">⭐ Starter Templates</p>
                       <div className="space-y-2">
-                        {STARTER_PROJECTS.map((project) => (
+                        {CURATED_SCRATCH_PROJECTS.map((project) => (
                           <div
                             key={project.id}
                             className={cn(
@@ -237,21 +237,27 @@ export default function CodingClubPage() {
                         ))}
                       </div>
 
-                    {/* Any project */}
-                    <div className="space-y-2 pt-2">
-                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">🔗 Preview Any Project</p>
-                      <div className="flex gap-2">
-                        <input
-                          value={projectLink}
-                          onChange={(e) => { setProjectLink(e.target.value); setLinkError(''); }}
-                          onKeyDown={(e) => { if (e.key === 'Enter') openLink(); }}
-                          placeholder="Scratch link or number"
-                          className="flex-1 min-w-0 h-9 rounded-lg bg-slate-900 border border-slate-800 px-3 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-orange-500"
-                        />
-                        <button type="button" onClick={openLink} className="h-9 px-3 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold">Show</button>
+                    {/* Teacher/Admin-only moderated project preview (P2A-061: prevents unmoderated embeds for minors) */}
+                    {canUseCustomProject ? (
+                      <div className="space-y-2 pt-2">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">🔗 Teacher Preview (Moderated)</p>
+                        <div className="flex gap-2">
+                          <input
+                            value={projectLink}
+                            onChange={(e) => { setProjectLink(e.target.value); setLinkError(''); }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') openLink(); }}
+                            placeholder="HTTPS Scratch link or ID"
+                            className="flex-1 min-w-0 h-11 rounded-lg bg-slate-900 border border-slate-800 px-3 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                          />
+                          <button type="button" onClick={openLink} className="h-11 px-3 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold">Show</button>
+                        </div>
+                        {linkError && <p className="text-[10px] text-rose-400">{linkError}</p>}
                       </div>
-                      {linkError && <p className="text-[10px] text-rose-400">{linkError}</p>}
+                    ) : (
+                      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-[11px] text-slate-300">
+                        <strong className="text-orange-300">Safe Classroom Mode:</strong> Students can preview curated starter projects above. Ask your teacher to preview a custom Scratch project.
                       </div>
+                    )}
                     </div>
                   </div>
 

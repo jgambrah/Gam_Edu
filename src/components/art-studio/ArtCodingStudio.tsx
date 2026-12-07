@@ -494,8 +494,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     return (
       <div
         key={node.id}
-        style={{ marginLeft: depth * 12 }}
-        className={`rounded-xl border px-2.5 py-2 text-xs transition-colors ${
+        style={{ marginLeft: Math.min(depth * 10, 30) }}
+        className={`min-w-0 max-w-full rounded-xl border px-2.5 py-2 text-xs transition-colors ${
           isActive
             ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-300'
             : 'border-slate-200 bg-white'
@@ -755,7 +755,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   return (
     <section
       aria-label="Art and Turtle Creative Coding Studio"
-      className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6"
+      className="min-w-0 max-w-full space-y-4 overflow-x-clip rounded-3xl border border-slate-200 bg-white p-3 text-slate-900 shadow-sm sm:p-6"
     >
       <button
         type="button"
@@ -786,8 +786,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1" role="group" aria-label="Studio mode">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-2xl bg-slate-100 p-1 sm:rounded-full" role="group" aria-label="Studio mode">
             <button
               type="button"
               onClick={() => setStudioMode('guided')}
@@ -897,8 +897,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <span className="font-bold text-indigo-900">3. Modify &amp; Experiment:</span> {selectedProject.experimentHint}
               </div>
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-indigo-200/70 pt-2">
-              <label htmlFor="art-prediction-input" className="font-bold text-indigo-950">
+            <div className="mt-2.5 flex min-w-0 flex-col gap-2 border-t border-indigo-200/70 pt-2 sm:flex-row sm:items-center">
+              <label htmlFor="art-prediction-input" className="shrink-0 font-bold text-indigo-950">
                 My Prediction:
               </label>
               <input
@@ -907,7 +907,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 value={predictionNote}
                 onChange={(e) => setPredictionNote(e.target.value)}
                 placeholder="Type what you expect to happen before clicking Run..."
-                className="min-h-[44px] flex-1 min-w-[200px] rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+                className="min-h-[44px] w-full min-w-0 flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
               />
             </div>
             {showDebugTip && (
@@ -947,9 +947,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       )}
 
       {/* Main Workspace */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-12">
         {/* Left: Command Palette & Structured Block List */}
-        <div className="space-y-3 lg:col-span-5">
+        <div className="min-w-0 space-y-3 lg:col-span-5">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
             <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-600">
               Add Drawing Command
@@ -1034,7 +1034,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
         </div>
 
         {/* Right: Responsive Drawing Canvas + Controls + Correspondence + Grading */}
-        <div className="space-y-3 lg:col-span-7">
+        <div className="min-w-0 space-y-3 lg:col-span-7">
           <div
             id="art-studio-run-controls"
             tabIndex={-1}
@@ -1090,10 +1090,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-inner">
+          <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-inner">
             <svg
               viewBox={`0 0 ${ART_STUDIO_LIMITS.canvasWidth} ${ART_STUDIO_LIMITS.canvasHeight}`}
-              className="block h-auto w-full overflow-hidden"
+              className="block h-auto w-full max-w-full overflow-hidden"
               role="img"
               aria-label={`Art Studio canvas: ${visibleSegments.length} lines drawn, turtle at (${currentTurtle.x}, ${currentTurtle.y}), heading ${currentTurtle.heading} degrees`}
             >
@@ -1275,8 +1275,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
           )}
 
           {/* Visual-to-Text Correspondence Panel */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-900 p-3 text-slate-100">
-            <div className="mb-2 flex items-center justify-between">
+          <div className="min-w-0 max-w-full rounded-2xl border border-slate-200 bg-slate-900 p-3 text-slate-100">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-300">
                 <Code2 className="h-4 w-4" /> Visual-to-Text Code Correspondence (Read-Only)
               </span>
@@ -1304,7 +1304,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             <pre
               tabIndex={0}
               aria-label="Generated code preview"
-              className="max-h-44 overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emerald-300 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className="max-h-44 min-w-0 max-w-full overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emerald-300 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               {codeTab === 'python' ? pythonPreview : pseudocodePreview}
             </pre>

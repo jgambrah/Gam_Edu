@@ -64,11 +64,11 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
   it('Phase A: supports 9 guided projects (incl. Ghanaian Adinkra/Kente), Free Draw mode, prediction input, Debug Tip, and Active step highlight', () => {
     render(<ArtCodingStudio />);
 
-    // Guided Projects mode shows 9 projects including the 3 Ghanaian cultural projects
+    // Guided Projects mode shows 9 projects including the 3 Ghanaian-inspired geometric projects
     expect(screen.getByRole('button', { name: /Guided Projects \(9\)/i })).toBeInTheDocument();
-    expect(screen.getByText(/Adinkra Four-Way Symmetry Cross/i)).toBeInTheDocument();
-    expect(screen.getByText(/Ashanti Kente Woven Tile Band/i)).toBeInTheDocument();
-    expect(screen.getByText(/Golden Sunburst Adinkra Rosette/i)).toBeInTheDocument();
+    expect(screen.getByText(/Four-Way Symmetry Cross \(Ghanaian-Inspired\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Woven Geometric Tile Band \(Ghanaian-Inspired\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Golden Sunburst Geometric Rosette/i)).toBeInTheDocument();
 
     // Interactive prediction input & Debug Tip toggle
     const predInput = screen.getByLabelText(/My Prediction/i) as HTMLInputElement;
@@ -82,10 +82,10 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Step/i }));
     expect(screen.getByText(/^Active$/i)).toBeInTheDocument();
 
-    // Free Draw mode + Kente Diamond Motif stamp
+    // Free Draw mode + Rotated Square Rosette stamp
     fireEvent.click(screen.getByRole('button', { name: /Free Draw & Experiment/i }));
     expect(screen.getByText(/Free Draw Creative Telemetry/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Kente Diamond Motif/i }));
-    expect(screen.getByRole('status').textContent).toMatch(/Kente Diamond Motif/i);
+    fireEvent.click(screen.getByRole('button', { name: /Rotated Square Rosette/i }));
+    expect(screen.getByRole('status').textContent).toMatch(/Rotated Square Rosette/i);
   });
 });

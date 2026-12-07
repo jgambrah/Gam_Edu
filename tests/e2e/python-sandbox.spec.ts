@@ -98,8 +98,11 @@ test('resources: infinite loop stopped and runtime restarts; output flood capped
     o.afterLoop = (await PR.runPython('print("alive again")', { timeoutMs: 90_000 })).output.trim();
     const flood = await PR.runPython('for i in range(3000000):\n    print("x"*60)', { timeoutMs: 5000 });
     o.floodChars = flood.output.length;
-    const bomb = await PR.runPython('x = bytearray(3 * 10**9)\nprint(len(x))', { timeoutMs: 30_000 });
-    o.bombPrintedHuge = /^3000000000/.test(bomb.output.trim());
+    // P2A-062: Bounded allocation (320 MiB > 256 MiB WASM linear memory ceiling) must fail cleanly without 1.8 GB spike
+    const bomb = await PR.runPython('x = bytearray(320 * 1024 * 1024)\nprint(len(x))', { timeoutMs: 30_000 });
+    o.bombOk = bomb.ok;
+    o.bombErr = bomb.error || '';
+    o.bombPrintedHuge = /^335544320/.test(bomb.output.trim());
     o.afterBomb = (await PR.runPython('print("recovered")', { timeoutMs: 90_000 })).output.trim();
     const big = await PR.runPython('x = 1\n'.repeat(30000));
     o.oversize = big.error;
@@ -108,6 +111,7 @@ test('resources: infinite loop stopped and runtime restarts; output flood capped
   expect(r.loopTimedOut).toBe(true);
   expect(r.afterLoop).toBe('alive again');
   expect(r.floodChars).toBeLessThanOrEqual(200_200);
+  expect(r.bombOk).toBe(false);
   expect(r.bombPrintedHuge).toBe(false);
   expect(r.afterBomb).toBe('recovered');
   expect(r.oversize).toMatch(/too long/);

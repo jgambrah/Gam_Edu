@@ -5,39 +5,59 @@ import { Loader2, RefreshCw, XCircle } from 'lucide-react';
 import { onPythonStatus, stopPython, type PythonStatusEvent } from '@/lib/python-runner';
 
 export interface PythonRuntimeStatusBannerProps {
-  /** Only show banner while an execution or warmup is active (or retrying/downloading). */
+  /** Only show banner while an execution or warmup owned by this UI is active. */
   isRunning?: boolean;
+  /**
+   * P2A-065: Unique runId owned by this banner's caller (via `runPython(code, { onRunId })`).
+   * Filters status events to this run only and cancels ONLY this run on Cancel click,
+   * never aborting unrelated queued runs in the same browser tab.
+   */
+  runId?: number | null;
   className?: string;
 }
 
 /**
- * Reusable learner-visible Python runtime loading, progress, retry, and cancel banner (P2A-060).
- * Subscribes to `onPythonStatus()` from `python-runner.ts` so slow-link downloads (~5.37 MB wire / ~60 s at 0.8 Mbps)
- * show live MB progress, automatic retry feedback, and an immediate 44px Cancel control.
+ * Reusable learner-visible Python runtime loading, progress, retry, and scoped-cancel banner (P2A-060 / P2A-065).
  */
-export function PythonRuntimeStatusBanner({ isRunning = false, className = '' }: PythonRuntimeStatusBannerProps) {
+export function PythonRuntimeStatusBanner({
+  isRunning = false,
+  runId = null,
+  className = '',
+}: PythonRuntimeStatusBannerProps) {
   const [status, setStatus] = useState<PythonStatusEvent | null>(null);
 
   useEffect(() => {
+    if (!isRunning) {
+      setStatus(null);
+    }
+  }, [isRunning, runId]);
+
+  useEffect(() => {
     return onPythonStatus((ev) => {
+      // P2A-065: Ignore status events belonging to unrelated executions.
+      if (typeof runId === 'number' && typeof ev.runId === 'number' && ev.runId !== runId) {
+        return;
+      }
       if (ev.phase === 'ready') {
         setStatus(null);
       } else {
         setStatus(ev);
       }
     });
-  }, []);
+  }, [runId]);
 
   const visible =
+    isRunning &&
     status !== null &&
     (status.phase === 'downloading' ||
       status.phase === 'initializing' ||
       status.phase === 'retrying' ||
-      (status.phase === 'failed' && isRunning));
+      status.phase === 'failed');
 
   if (!visible || !status) return null;
 
   const isRetrying = status.phase === 'retrying';
+  const scopedRunId = typeof runId === 'number' ? runId : typeof status.runId === 'number' ? status.runId : null;
 
   return (
     <div
@@ -58,17 +78,20 @@ export function PythonRuntimeStatusBanner({ isRunning = false, className = '' }:
         )}
         <span>{status.message}</span>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          stopPython();
-          setStatus(null);
-        }}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
-      >
-        <XCircle className="h-4 w-4" aria-hidden="true" />
-        Cancel
-      </button>
+      {scopedRunId !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            // P2A-065: Cancel ONLY this owned runId so unrelated queued runs complete cleanly.
+            stopPython(scopedRunId);
+            setStatus(null);
+          }}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+        >
+          <XCircle className="h-4 w-4" aria-hidden="true" />
+          Cancel
+        </button>
+      )}
     </div>
   );
 }

@@ -55,6 +55,7 @@ export default function LogicLabPage() {
   const [workspaceBlocks, setWorkspaceBlocks] = useState<string[]>([]);
   const [consoleOutput, setConsoleOutput] = useState<string>('');
   const [isRunning, setIsRunning] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [isCoachOpen, setIsCoachOpen] = useState(false);
   const [isReferenceOpen, setIsReferenceOpen] = useState(false);
   
@@ -162,7 +163,12 @@ export default function LogicLabPage() {
     setConsoleOutput('Running your code...'); setLastResult(null); setIsRunning(true);
     try {
         const code = generatedCode;
-        const result = await runPython(code, { stdin: 'UserValue\nUserValue\nUserValue', cwd: activeMission.cwd, timeoutMs: 5000 });
+        const result = await runPython(code, {
+          stdin: 'UserValue\nUserValue\nUserValue',
+          cwd: activeMission.cwd,
+          timeoutMs: 5000,
+          onRunId: (id) => setActiveRunId(id),
+        });
         const displayOut = (result.consoleOutput ?? result.output).replace(/\n$/, '');
         const shown = [displayOut, result.error ? `❌ ${result.error}` : ''].filter(Boolean).join('\n');
         setConsoleOutput(shown || '(no output)');
@@ -215,6 +221,7 @@ export default function LogicLabPage() {
         }
     } finally {
         setIsRunning(false);
+        setActiveRunId(null);
     }
   };
 
@@ -425,7 +432,7 @@ export default function LogicLabPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 shrink-0">
-                        <PythonRuntimeStatusBanner isRunning={isRunning} />
+                        <PythonRuntimeStatusBanner isRunning={isRunning} runId={activeRunId} />
                         <div className="h-28 bg-slate-950 border border-slate-900 rounded-2xl p-4 font-mono text-[11px] text-emerald-400 overflow-y-auto shadow-inner relative">
                             <div className="flex justify-between items-center opacity-60 border-b border-slate-900/60 mb-2 pb-1.5 text-[9px] text-slate-500 font-mono"><span>SIMULATION TERMINAL</span><button onClick={() => setConsoleOutput('')} className="hover:text-white cursor-pointer uppercase font-bold text-[8px]">Clear</button></div>
                             <pre className="whitespace-pre-wrap leading-relaxed">{consoleOutput}</pre>

@@ -44,6 +44,7 @@ export function CodingPilotChallengesPanel() {
   const [mode, setMode] = useState<Mode>('python');
   const [code, setCode] = useState<string>(challenge.pythonStarter);
   const [running, setRunning] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('Edit the buggy starter code, then click Run & Check.');
   const [testResults, setTestResults] = useState<TestRunOutcome[] | null>(null);
   const [friendlyErr, setFriendlyErr] = useState<string | null>(null);
@@ -54,6 +55,7 @@ export function CodingPilotChallengesPanel() {
     setMode(nextMode);
     setCode(nextMode === 'python' ? next.pythonStarter : next.pseudocodeStarter);
     setRunning(false);
+    setActiveRunId(null);
     setTestResults(null);
     setFriendlyErr(null);
     setStatusMessage('Starter loaded — predict the bug, fix the code, then click Run & Check.');
@@ -67,6 +69,7 @@ export function CodingPilotChallengesPanel() {
     stopPython();
     setCode(mode === 'python' ? challenge.pythonStarter : challenge.pseudocodeStarter);
     setRunning(false);
+    setActiveRunId(null);
     setTestResults(null);
     setFriendlyErr(null);
     setStatusMessage('Reset to starter code — click Run & Check to test.');
@@ -75,6 +78,7 @@ export function CodingPilotChallengesPanel() {
   const handleStop = () => {
     stopPython();
     setRunning(false);
+    setActiveRunId(null);
     setStatusMessage('Execution stopped by user.');
   };
 
@@ -94,6 +98,7 @@ export function CodingPilotChallengesPanel() {
           strictInput: true,
           timeoutMs: 6000,
           preStartTimeoutMs: 25000,
+          onRunId: (id) => setActiveRunId(id),
         });
         const actual = res.output ?? '';
         const err = res.ok ? undefined : res.error;
@@ -138,6 +143,7 @@ export function CodingPilotChallengesPanel() {
         : `${passedCount}/${challenge.publicTests.length} tests passed — review the expected output and debug your code.`,
     );
     setRunning(false);
+    setActiveRunId(null);
   };
 
   const allPassed =
@@ -208,7 +214,7 @@ export function CodingPilotChallengesPanel() {
 
         {/* Editor & test runner */}
         <div className="lg:col-span-7 space-y-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-          <PythonRuntimeStatusBanner isRunning={running} />
+          <PythonRuntimeStatusBanner isRunning={running} runId={activeRunId} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Button

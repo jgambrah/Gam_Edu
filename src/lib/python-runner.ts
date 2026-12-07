@@ -30,8 +30,10 @@ export type PythonRunOptions = {
   preStartTimeoutMs?: number;
   /** Optional absolute hard deadline for Pyodide initialization (default 120000 ms, P2A-052). */
   bootTimeoutMs?: number;
-  /** Optional inactivity deadline between boot progress signals (default 60000 ms, P2A-052). */
+  /** Optional inactivity deadline between boot progress signals (default 45000 ms, P2A-052). */
   bootInactivityMs?: number;
+  /** Synchronous callback receiving this execution's unique runId for scoped cancellation & status tracking (P2A-065). */
+  onRunId?: (runId: number) => void;
 };
 
 /**
@@ -628,6 +630,12 @@ export const PYTHON_SANDBOX_LIMITS = {
   maxOutputChars: 200_000,
   maxErrorChars: 2_000,
   maxImageBase64Chars: 8_000_000,
+  /**
+   * P2A-062: Hard WebAssembly linear-memory ceiling (64 KiB pages).
+   * 4096 pages = 256 MiB, enforced at the browser WebAssembly.Memory level on env.memory import
+   * so single-run allocations like bytearray(1_800_000_000) fail cleanly with MemoryError.
+   */
+  maxWasmMemoryPages: 4096,
 } as const;
 
 /**
@@ -753,8 +761,23 @@ if (self.origin !== 'null') {
       });
     };
   }
+  // P2A-062: Enforce a hard WebAssembly linear-memory ceiling (256 MiB / 4096 pages) on Pyodide's
+  // imported env.memory strictly during loadPyodide(), then restore WebAssembly.Memory before learner code runs.
+  const _OrigWasmMemory = typeof WebAssembly !== 'undefined' && typeof WebAssembly.Memory === 'function' ? WebAssembly.Memory : null;
+  const _MAX_WASM_PAGES = ${PYTHON_SANDBOX_LIMITS.maxWasmMemoryPages};
+  if (_OrigWasmMemory) {
+    WebAssembly.Memory = function (desc) {
+      const d = desc && typeof desc === 'object' ? Object.assign({}, desc) : {};
+      const init = typeof d.initial === 'number' && d.initial > 0 ? d.initial : 256;
+      const reqMax = typeof d.maximum === 'number' && d.maximum > 0 ? d.maximum : _MAX_WASM_PAGES;
+      d.maximum = Math.max(init, Math.min(reqMax, _MAX_WASM_PAGES));
+      return new _OrigWasmMemory(d);
+    };
+    WebAssembly.Memory.prototype = _OrigWasmMemory.prototype;
+  }
   const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
     if (_origFetch) self.fetch = _origFetch;
+    if (_OrigWasmMemory) WebAssembly.Memory = _OrigWasmMemory;
     py = p;
     sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded', bytesLoaded: _bootBytesLoaded });
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
@@ -794,6 +817,7 @@ if (self.origin !== 'null') {
     sendPriv({ type: 'ready' });
   }).catch(e => {
     if (_origFetch) self.fetch = _origFetch;
+    if (_OrigWasmMemory) WebAssembly.Memory = _OrigWasmMemory;
     bootState = 'failed';
     bootErr = String(e && e.message || e);
     sendPriv({ type: 'failed', error: bootErr });
@@ -1216,11 +1240,14 @@ export type PythonStatusEvent = {
   phase: 'downloading' | 'initializing' | 'retrying' | 'ready' | 'failed';
   bytesLoaded?: number;
   attempt: number;
+  /** Unique run identifier that triggered this status event (undefined for background preparePython warmup, P2A-065). */
+  runId?: number;
   message: string;
 };
 
 let statusListeners: Array<(ev: PythonStatusEvent) => void> = [];
 let currentBootAttempt = 1;
+let currentBootRunId: number | undefined = undefined;
 
 function emitStatus(ev: PythonStatusEvent) {
   statusListeners.forEach((fn) => {
@@ -1249,6 +1276,7 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
     phase: 'downloading',
     bytesLoaded: 0,
     attempt: currentBootAttempt,
+    runId: currentBootRunId,
     message: 'Loading Python runtime...',
   });
 
@@ -1265,7 +1293,7 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
       settled = true;
       clearBootTimers();
       if (frame === iframe) destroySandbox();
-      emitStatus({ phase: 'failed', attempt: currentBootAttempt, message: errMsg });
+      emitStatus({ phase: 'failed', attempt: currentBootAttempt, runId: currentBootRunId, message: errMsg });
       reject(new Error(errMsg));
       readyListeners.forEach(f => f(false));
     };
@@ -1304,6 +1332,7 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
           phase: m.stage === 'downloading' ? 'downloading' : 'initializing',
           bytesLoaded: bytes,
           attempt: currentBootAttempt,
+          runId: currentBootRunId,
           message: m.stage === 'downloading' ? `Downloading Python runtime${mb}...` : 'Initializing Python environment...',
         });
         return;
@@ -1312,7 +1341,7 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
         if (!settled) {
           settled = true;
           clearBootTimers();
-          emitStatus({ phase: 'ready', attempt: currentBootAttempt, message: 'Python ready.' });
+          emitStatus({ phase: 'ready', attempt: currentBootAttempt, runId: currentBootRunId, message: 'Python ready.' });
           resolve();
           readyListeners.forEach(f => f(true));
         }
@@ -1408,11 +1437,17 @@ async function drainQueue(): Promise<void> {
       // (never retries if cancelled by user or disabled by browser capability check).
       let bootErr: unknown = null;
       let bootSucceeded = false;
+      currentBootRunId = next.id;
       for (let attempt = 1; attempt <= 2; attempt++) {
         currentBootAttempt = attempt;
         try {
           if (attempt === 2) {
-            emitStatus({ phase: 'retrying', attempt: 2, message: 'Retrying Python startup (using cached assets)...' });
+            emitStatus({
+              phase: 'retrying',
+              attempt: 2,
+              runId: next.id,
+              message: 'Retrying Python startup (using cached assets)...',
+            });
             destroySandbox();
           }
           await preparePython({ bootTimeoutMs: next.opts.bootTimeoutMs, bootInactivityMs: next.opts.bootInactivityMs });
@@ -1425,6 +1460,7 @@ async function drainQueue(): Promise<void> {
         }
       }
       currentBootAttempt = 1;
+      currentBootRunId = undefined;
       if (bootingRun === curBoot) bootingRun = null;
       if (curBoot.cancelled) continue;
       if (!bootSucceeded) {
@@ -1522,6 +1558,9 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
     };
   }
   const id = ++runSeq;
+  if (typeof opts.onRunId === 'function') {
+    try { opts.onRunId(id); } catch {}
+  }
   return new Promise<PythonRunResult>((resolve) => {
     runQueue.push({ id, code, opts, resolve });
     void drainQueue();

@@ -544,4 +544,80 @@ describe('Python runner security, lifecycle & concurrency (P2A-008, P2A-009, P2A
     expect(res.ok).toBe(true);
     expect(res.output).toBe('retry_succeeded\n');
   });
+
+  it('P2A-065: three-run scoped cancellation — stopPython(runAId) cancels ONLY Run A while queued Run B and Run C complete cleanly', async () => {
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('WebAssembly.Memory');
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('_MAX_WASM_PAGES');
+
+    ensureJsdomSandboxSupport();
+    const origAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: Node) => {
+      const res = origAppend(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        const win = node.contentWindow;
+        const sessionToken = extractSessionToken(node.srcdoc);
+        vi.spyOn(win, 'postMessage').mockImplementation((msg: unknown) => {
+          const m = msg as { type?: string; id?: number; runToken?: string; code?: string };
+          if (m?.type === 'run') {
+            setTimeout(() => {
+              window.dispatchEvent(
+                new MessageEvent('message', {
+                  data: { type: 'started', sessionToken, id: m.id, runToken: m.runToken },
+                  source: win,
+                }),
+              );
+              if (m.code && !m.code.includes('while True')) {
+                setTimeout(() => {
+                  window.dispatchEvent(
+                    new MessageEvent('message', {
+                      data: {
+                        type: 'result',
+                        sessionToken,
+                        id: m.id,
+                        runToken: m.runToken,
+                        ok: true,
+                        output: m.code?.includes('RUN_B') ? 'RUN_B\n' : 'RUN_C\n',
+                        passed: null,
+                        image: null,
+                      },
+                      source: win,
+                    }),
+                  );
+                }, 10);
+              }
+            }, 5);
+          }
+        });
+        setTimeout(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'ready', sessionToken }, source: win }),
+          );
+        }, 5);
+      }
+      return res;
+    });
+
+    let runAId: number | undefined;
+    let runBId: number | undefined;
+    let runCId: number | undefined;
+    const pA = runPython('while True: pass', { timeoutMs: 8000, onRunId: (id) => { runAId = id; } });
+    const pB = runPython('print("RUN_B")', { timeoutMs: 5000, onRunId: (id) => { runBId = id; } });
+    const pC = runPython('print("RUN_C")', { timeoutMs: 5000, onRunId: (id) => { runCId = id; } });
+
+    expect(typeof runAId).toBe('number');
+    expect(runBId).toBeGreaterThan(runAId!);
+    expect(runCId).toBeGreaterThan(runBId!);
+
+    await new Promise((r) => setTimeout(r, 25));
+    // Cancel ONLY Run A — Run B and Run C MUST NOT be cancelled!
+    stopPython(runAId);
+
+    const [rA, rB, rC] = await Promise.all([pA, pB, pC]);
+    expect(rA.ok).toBe(false);
+    expect(rA.stoppedByUser).toBe(true);
+    expect(rB.ok).toBe(true);
+    expect(rB.output).toBe('RUN_B\n');
+    expect(rC.ok).toBe(true);
+    expect(rC.output).toBe('RUN_C\n');
+  });
 });
