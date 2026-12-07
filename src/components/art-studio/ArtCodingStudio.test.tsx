@@ -17,7 +17,7 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.getByText(/Reset — click Run to check/i)).toBeInTheDocument();
 
     // Step button updates accessible live status region
-    fireEvent.click(screen.getByRole('button', { name: /Step/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Step$/i }));
     expect(screen.getByRole('status').textContent).toMatch(/Step 1\//i);
 
     // Visual-to-text correspondence includes matching preamble
@@ -61,25 +61,40 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(document.activeElement).toBe(target);
   });
 
-  it('Phase A: supports 9 guided projects (incl. Ghanaian Adinkra/Kente), Free Draw mode, prediction input, Debug Tip, and Active step highlight', () => {
+  it('Phase A: supports 9 guided projects, Goals/Prereqs, Worked Example, Progressive Hints (1-3), Free Draw, and Active step highlight', () => {
     render(<ArtCodingStudio />);
 
-    // Guided Projects mode shows 9 projects including the 3 Ghanaian-inspired geometric projects
+    // Guided Projects mode shows 9 projects with accurate geometric titles
     expect(screen.getByRole('button', { name: /Guided Projects \(9\)/i })).toBeInTheDocument();
-    expect(screen.getByText(/Four-Way Symmetry Cross \(Ghanaian-Inspired\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Woven Geometric Tile Band \(Ghanaian-Inspired\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Golden Sunburst Geometric Rosette/i)).toBeInTheDocument();
+    expect(screen.getByText(/Four-Way Cross Pattern/i)).toBeInTheDocument();
+    expect(screen.getByText(/Woven Geometric Tile Band/i)).toBeInTheDocument();
+    expect(screen.getByText(/Golden Sunburst Rosette/i)).toBeInTheDocument();
 
-    // Interactive prediction input & Debug Tip toggle
+    // Interactive prediction input, Goals & Prereqs, Worked Example, Progressive Hints, Debug Tip
     const predInput = screen.getByLabelText(/My Prediction/i) as HTMLInputElement;
     fireEvent.change(predInput, { target: { value: 'It draws 3 sides and stays open.' } });
     expect(predInput.value).toBe('It draws 3 sides and stays open.');
+
+    fireEvent.click(screen.getByRole('button', { name: /Goals & Prereqs/i }));
+    expect(screen.getByText(/Learning Objectives/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Worked Example/i }));
+    expect(screen.getByText(/Worked Example \(Distinct from Challenge\)/i)).toBeInTheDocument();
+
+    // Progressive hints reveal 1 -> 2 -> 3 on demand (never spoiled upfront)
+    expect(screen.queryByText(/Progressive Hints/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Show Hint \(1\/3\)/i }));
+    expect(screen.getByText(/Progressive Hints \(1 of 3\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Next Hint \(2\/3\)/i }));
+    expect(screen.getByText(/Progressive Hints \(2 of 3\)/i)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Debug Tip/i }));
-    expect(screen.getByText(/check that Repeat runs 4 times/i)).toBeInTheDocument();
+    expect(screen.getByText(/check your Repeat count/i)).toBeInTheDocument();
+    expect(screen.getByText(/Independent Creative Challenge:/i)).toBeInTheDocument();
 
     // Step highlights active executing block
     fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Step/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Step$/i }));
     expect(screen.getByText(/^Active$/i)).toBeInTheDocument();
 
     // Free Draw mode + Rotated Square Rosette stamp

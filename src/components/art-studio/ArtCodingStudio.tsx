@@ -149,6 +149,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const [selectedProject, setSelectedProject] = useState<ArtPilotProject>(initialProject);
   const [predictionNote, setPredictionNote] = useState<string>('');
   const [showDebugTip, setShowDebugTip] = useState<boolean>(false);
+  const [revealedHintCount, setRevealedHintCount] = useState<number>(0);
+  const [showWorkedExample, setShowWorkedExample] = useState<boolean>(false);
+  const [showObjectives, setShowObjectives] = useState<boolean>(false);
   const [program, setProgram] = useState<ArtCommandNode[]>(() =>
     cloneProgram(initialProject.starterProgram),
   );
@@ -225,6 +228,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setSelectedProject(proj);
     setPredictionNote('');
     setShowDebugTip(false);
+    setRevealedHintCount(0);
+    setShowWorkedExample(false);
+    setShowObjectives(false);
     setUndoStack([]);
     setRedoStack([]);
     setInputError(null);
@@ -495,11 +501,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       <div
         key={node.id}
         style={{ marginLeft: Math.min(depth * 10, 30) }}
-        className={`min-w-0 max-w-full rounded-xl border px-2.5 py-2 text-xs transition-colors ${
-          isActive
-            ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-300'
-            : 'border-slate-200 bg-white'
-        }`}
+        className={`min-w-0 max-w-full rounded-xl border px-2.5 py-2 text-xs transition-colors ${isActive
+          ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-300'
+          : 'border-slate-200 bg-white'
+          }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
@@ -791,11 +796,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             <button
               type="button"
               onClick={() => setStudioMode('guided')}
-              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
-                studioMode === 'guided'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-700 hover:bg-slate-200'
-              }`}
+              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${studioMode === 'guided'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-700 hover:bg-slate-200'
+                }`}
             >
               Guided Projects ({ART_STUDIO_PILOT_PROJECTS.length})
             </button>
@@ -805,11 +809,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 setStudioMode('free');
                 setStatusMessage('Free Draw mode: experiment with shapes, colours, coordinates & loops freely.');
               }}
-              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
-                studioMode === 'free'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-700 hover:bg-slate-200'
-              }`}
+              className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${studioMode === 'free'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-slate-700 hover:bg-slate-200'
+                }`}
             >
               Free Draw &amp; Experiment
             </button>
@@ -821,11 +824,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   key={tier}
                   type="button"
                   onClick={() => setTierFilter(tier)}
-                  className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold capitalize transition-colors ${
-                    tierFilter === tier
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
+                  className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold capitalize transition-colors ${tierFilter === tier
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
                 >
                   {tier === 'all' ? 'All Levels' : tier === 'jhs' ? 'JHS' : tier}
                 </button>
@@ -846,11 +848,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   key={proj.id}
                   type="button"
                   onClick={() => loadProject(proj)}
-                  className={`rounded-2xl border p-3 text-left transition-all ${
-                    active
-                      ? 'border-indigo-500 bg-indigo-50/70 shadow-sm'
-                      : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'
-                  }`}
+                  className={`rounded-2xl border p-3 text-left transition-all ${active
+                    ? 'border-indigo-500 bg-indigo-50/70 shadow-sm'
+                    : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'
+                    }`}
                 >
                   <span className="inline-block rounded-full border border-indigo-100 bg-white px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
                     {proj.tierLabel}
@@ -862,14 +863,50 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             })}
           </div>
 
-          {/* Guided Learning Cycle Banner (Predict -> Execute -> Observe -> Modify -> Experiment) */}
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-slate-800">
+          {/* Guided Learning Cycle Banner (Predict -> Execute -> Observe -> Modify -> Explain) */}
+          <div className="min-w-0 max-w-full rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 font-extrabold text-indigo-950">
-                <Sparkles className="h-4 w-4 text-indigo-600" />
-                {selectedProject.title} — Guided Discovery Cycle
-              </p>
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 font-extrabold text-indigo-950">
+                  <Sparkles className="h-4 w-4 shrink-0 text-indigo-600" />
+                  <span>{selectedProject.title} — Predict → Execute → Observe → Modify → Explain</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-indigo-900/80">
+                  {selectedProject.curriculumAlignment.framework} ({selectedProject.curriculumAlignment.status === 'verified' ? 'Verified' : 'Alignment pending verification'})
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowObjectives((v) => !v)}
+                  aria-expanded={showObjectives}
+                  className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  {showObjectives ? 'Hide Goals' : 'Goals & Prereqs'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWorkedExample((v) => !v)}
+                  aria-expanded={showWorkedExample}
+                  className="min-h-[44px] rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100"
+                >
+                  {showWorkedExample ? 'Hide Example' : 'Worked Example'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRevealedHintCount((c) =>
+                      c >= selectedProject.progressiveHints.length ? 0 : c + 1,
+                    )
+                  }
+                  className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                >
+                  {revealedHintCount === 0
+                    ? 'Show Hint (1/3)'
+                    : revealedHintCount < selectedProject.progressiveHints.length
+                      ? `Next Hint (${revealedHintCount + 1}/${selectedProject.progressiveHints.length})`
+                      : 'Hide Hints'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowDebugTip((v) => !v)}
@@ -886,17 +923,22 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </button>
               </div>
             </div>
-            <div className="mt-2 grid gap-2 md:grid-cols-3">
-              <div>
+            <div className="mt-2 grid min-w-0 gap-2 md:grid-cols-3">
+              <div className="min-w-0">
                 <span className="font-bold text-indigo-900">1. Understand:</span> {selectedProject.understand}
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-bold text-indigo-900">2. Predict:</span> {selectedProject.predictPrompt}
               </div>
-              <div>
-                <span className="font-bold text-indigo-900">3. Modify &amp; Experiment:</span> {selectedProject.experimentHint}
+              <div className="min-w-0">
+                <span className="font-bold text-indigo-900">3. Modify &amp; Observe:</span> {selectedProject.experimentHint}
               </div>
             </div>
+            {selectedProject.culturalNote && (
+              <p className="mt-2 rounded-lg border border-indigo-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] text-slate-700">
+                <strong>Design Note:</strong> {selectedProject.culturalNote.statement}
+              </p>
+            )}
             <div className="mt-2.5 flex min-w-0 flex-col gap-2 border-t border-indigo-200/70 pt-2 sm:flex-row sm:items-center">
               <label htmlFor="art-prediction-input" className="shrink-0 font-bold text-indigo-950">
                 My Prediction:
@@ -910,6 +952,55 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 className="min-h-[44px] w-full min-w-0 flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
               />
             </div>
+            {showObjectives && (
+              <div className="mt-2 grid min-w-0 gap-2 rounded-xl border border-indigo-200 bg-white p-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-indigo-950">Learning Objectives</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-slate-700">
+                    {selectedProject.learningObjectives.map((obj, idx) => (
+                      <li key={idx}>{obj}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-indigo-950">Prerequisites</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-slate-700">
+                    {selectedProject.prerequisites.map((pre, idx) => (
+                      <li key={idx}>{pre}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    <strong>Curriculum:</strong> {selectedProject.curriculumAlignment.topicArea} ({selectedProject.curriculumAlignment.note})
+                  </p>
+                </div>
+              </div>
+            )}
+            {showWorkedExample && (
+              <div className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+                <p className="font-bold">Worked Example (Distinct from Challenge): {selectedProject.workedExample.title}</p>
+                <p className="mt-1 text-sky-900">{selectedProject.workedExample.description}</p>
+                <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-sky-900">
+                  {selectedProject.workedExample.steps.map((s, idx) => (
+                    <li key={idx}>{s}</li>
+                  ))}
+                </ol>
+                <p className="mt-1.5 font-semibold text-sky-950">
+                  Key Takeaway: {selectedProject.workedExample.takeaway}
+                </p>
+              </div>
+            )}
+            {revealedHintCount > 0 && (
+              <div className="mt-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+                <p className="font-bold">
+                  Progressive Hints ({revealedHintCount} of {selectedProject.progressiveHints.length})
+                </p>
+                {selectedProject.progressiveHints.slice(0, revealedHintCount).map((hint, idx) => (
+                  <p key={idx}>
+                    <strong>Hint {idx + 1}:</strong> {hint}
+                  </p>
+                ))}
+              </div>
+            )}
             {showDebugTip && (
               <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
                 <strong>Debug Tip:</strong> {selectedProject.debugTip}
@@ -1213,65 +1304,64 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               </div>
             </div>
           ) : (
-          <div className="rounded-2xl border border-slate-200 bg-white p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                Challenge Check (Deterministic)
-              </p>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                  !hasExecuted || visibleSteps === 0
+            <div className="rounded-2xl border border-slate-200 bg-white p-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                  Challenge Check (Deterministic)
+                </p>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${!hasExecuted || visibleSteps === 0
                     ? 'bg-slate-100 text-slate-700'
                     : showMastered
                       ? 'bg-emerald-100 text-emerald-800'
                       : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {!hasExecuted || visibleSteps === 0
-                  ? 'Reset — click Run to check'
-                  : showMastered
-                    ? 'Challenge Mastered!'
-                    : 'In Progress'}
-              </span>
-            </div>
-            <ul className="mt-2 space-y-1.5 text-xs">
-              {grade.checks.map((chk, idx) => (
-                <li key={idx} className="flex items-start gap-1.5">
-                  {chk.passed ? (
-                    <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                  ) : (
-                    <XCircle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  )}
-                  <span>
-                    <span
-                      className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                        chk.passed ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'
-                      }`}
-                    >
-                      {chk.passed ? 'Passed' : 'Not yet'}
-                    </span>
-                    <strong className="text-slate-800">{chk.label}:</strong>{' '}
-                    <span className="text-slate-600">{chk.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {grade.techniqueHints && grade.techniqueHints.length > 0 && (
-              <div
-                role="note"
-                aria-label="Programming technique suggestion"
-                className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900"
-              >
-                {grade.techniqueHints.map((hint, idx) => (
-                  <p key={idx}>{hint}</p>
-                ))}
+                    }`}
+                >
+                  {!hasExecuted || visibleSteps === 0
+                    ? 'Reset — click Run to check'
+                    : showMastered
+                      ? 'Challenge Mastered!'
+                      : 'In Progress'}
+                </span>
               </div>
-            )}
-            <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
-              <p><strong>Explain:</strong> {selectedProject.explainPrompt}</p>
-              <p><strong>Master Extension:</strong> {selectedProject.masterExtension}</p>
+              <ul className="mt-2 space-y-1.5 text-xs">
+                {grade.checks.map((chk, idx) => (
+                  <li key={idx} className="flex items-start gap-1.5">
+                    {chk.passed ? (
+                      <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    ) : (
+                      <XCircle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    )}
+                    <span>
+                      <span
+                        className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-bold ${chk.passed ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'
+                          }`}
+                      >
+                        {chk.passed ? 'Passed' : 'Not yet'}
+                      </span>
+                      <strong className="text-slate-800">{chk.label}:</strong>{' '}
+                      <span className="text-slate-600">{chk.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {grade.techniqueHints && grade.techniqueHints.length > 0 && (
+                <div
+                  role="note"
+                  aria-label="Programming technique suggestion"
+                  className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900"
+                >
+                  {grade.techniqueHints.map((hint, idx) => (
+                    <p key={idx}>{hint}</p>
+                  ))}
+                </div>
+              )}
+              <div className="mt-2.5 space-y-1.5 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                <p><strong>Explain:</strong> {selectedProject.explainPrompt}</p>
+                <p><strong>Independent Creative Challenge:</strong> {selectedProject.independentChallenge}</p>
+                <p><strong>Master Extension:</strong> {selectedProject.masterExtension}</p>
+              </div>
             </div>
-          </div>
           )}
 
           {/* Visual-to-Text Correspondence Panel */}
@@ -1284,18 +1374,16 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   type="button"
                   onClick={() => setCodeTab('python')}
-                  className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-bold ${
-                    codeTab === 'python' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'
-                  }`}
+                  className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-bold ${codeTab === 'python' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'
+                    }`}
                 >
                   Python
                 </button>
                 <button
                   type="button"
                   onClick={() => setCodeTab('pseudocode')}
-                  className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-bold ${
-                    codeTab === 'pseudocode' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'
-                  }`}
+                  className={`min-h-[44px] rounded-md px-3 py-2 text-xs font-bold ${codeTab === 'pseudocode' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200'
+                    }`}
                 >
                   Pseudocode
                 </button>

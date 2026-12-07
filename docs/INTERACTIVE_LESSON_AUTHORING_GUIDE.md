@@ -2,6 +2,8 @@
 
 This guide is the authoritative reference for human curriculum authors and AI content agents generating interactive activities inside GAM EDU Narrated Lessons. Following this specification allows lessons to be validated and published via `scripts/lessons/publish-lesson.ts` with **zero application code changes**.
 
+> **Art Studio Creative Coding (Phase A):** For guided turtle/visual-to-text creative coding projects (`ArtPilotProject`, progressive hints, worked examples, readability & cultural attribution guardrails), see [ART_STUDIO_AUTHORING_GUIDE.md](./ART_STUDIO_AUTHORING_GUIDE.md).
+
 ---
 
 ## 1. Where `slide.interactive` Lives
