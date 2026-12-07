@@ -1571,20 +1571,20 @@ export function NarratedLessonPlayer({
                     <>
                       <div
                         data-balanced-illustration-split="true"
-                        className="grid grid-cols-1 items-stretch bg-slate-50/70 lg:grid-cols-12"
+                        className="grid grid-cols-1 items-stretch bg-slate-50/70 md:grid-cols-12"
                       >
-                        <div className="flex items-center bg-slate-100 lg:col-span-7">
+                        <div className="flex items-center bg-slate-100 md:col-span-6 lg:col-span-7">
                           {visualStage}
                         </div>
 
                         <div
                           ref={chipsContainerRef}
-                          className="flex flex-col justify-center gap-3 border-t border-slate-200 bg-white px-5 py-4 lg:col-span-5 lg:border-l lg:border-t-0"
+                          className="flex flex-col justify-center gap-3 border-t border-slate-200 bg-white px-5 py-4 md:col-span-6 md:border-l md:border-t-0 lg:col-span-5"
                         >
                           {rightPoints.length > 0 && (
                             <div className="space-y-2">
                               <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-800">
-                                Key Ideas to Read
+                                Follow Along · Key Points
                               </p>
                               <div className="space-y-2">
                                 {rightPoints.map((line, i) => {
@@ -1609,7 +1609,7 @@ export function NarratedLessonPlayer({
                                             Look
                                           </span>
                                         )}
-                                        {line}
+                                        <NarratedLessonMathText text={line} />
                                       </span>
                                     </div>
                                   );
