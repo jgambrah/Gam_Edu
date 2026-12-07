@@ -213,12 +213,31 @@ service cloud.firestore {
                 : '')));
     }
 
+    function isAdminRole(r) {
+      return r in [
+        'Director', 'Administrator', 'Admin', 'administrator', 'director', 'admin',
+        'Principal', 'principal', 'Headmaster', 'headmaster', 'Headmistress', 'headmistress',
+        'Head Teacher', 'head teacher', 'Registrar', 'registrar', 'Admissions', 'admissions',
+        'Owner', 'owner', 'Deputy Head', 'deputy head', 'Vice Principal', 'vice principal'
+      ];
+    }
+
+    function isAcademicRole(r) {
+      return isAdminRole(r) || r in [
+        'Teacher', 'teacher', 'Subject Teacher', 'subject teacher', 'Class Teacher', 'class teacher',
+        'Form Teacher', 'form teacher', 'Instructor', 'instructor', 'Faculty', 'faculty',
+        'Head of Department', 'head of department', 'Tutor', 'tutor',
+        'Assistant Teacher', 'assistant teacher', 'Teaching Assistant', 'teaching assistant',
+        'Facilitator', 'facilitator', 'Academic Coordinator', 'academic coordinator'
+      ];
+    }
+
     function isAdmin() {
       return isSignedIn() && (
         isSuperAdmin() ||
         request.auth.uid == "7GVi5qCxC4YDnjKkjVwSjAYtQz73" ||
         (request.auth.token != null && 'email' in request.auth.token && request.auth.token.email == "atampokaadongo@gmail.com") ||
-        getUserRole() in ['Director', 'Administrator', 'Admin', 'administrator', 'director', 'admin', 'Principal', 'Headmaster', 'Headmistress', 'Head Teacher', 'Registrar', 'Admissions', 'Owner']
+        isAdminRole(getUserRole())
       );
     }
 
@@ -284,11 +303,7 @@ service cloud.firestore {
     function isAcademicStaff() {
       return isSignedIn() && (
         isSuperAdmin() ||
-        getUserRole() in [
-          'Director', 'Administrator', 'Admin', 'administrator', 'director', 'admin',
-          'Principal', 'Headmaster', 'Headmistress', 'Head Teacher', 'Registrar', 'Admissions', 'Owner',
-          'Teacher', 'teacher', 'Subject Teacher', 'Class Teacher', 'Instructor', 'Faculty', 'Head of Department', 'Tutor', 'instructor'
-        ]
+        isAcademicRole(getUserRole())
       );
     }
 
@@ -967,11 +982,54 @@ service cloud.firestore {
     }
 
      match /report-cards/{reportId} {
+      // Single-lookup helpers avoid exceeding Firestore's 10-call get()/exists() limit
+      // (and 20-call writeBatch limit) for teachers whose accounts do not yet carry custom claims.
+      function canCreateReportCard() {
+        let sid = getUserSchoolId();
+        let r = getUserRole();
+        return sid != '' &&
+          request.resource.data.schoolId == sid &&
+          (
+            isAdminRole(r) || (
+              isAcademicRole(r) &&
+              request.resource.data.get('status', 'Draft') == 'Draft' &&
+              request.resource.data.get('headmasterSignedAt', null) == null &&
+              request.resource.data.get('digitalFingerprint', null) == null &&
+              request.resource.data.get('headmasterComment', '') in ['', null]
+            )
+          );
+      }
+
+      function canUpdateReportCard() {
+        let sid = getUserSchoolId();
+        let r = getUserRole();
+        let existingSid = resource.data.get('schoolId', sid);
+        let nextSid = request.resource.data.get('schoolId', existingSid);
+        return sid != '' &&
+          existingSid == sid &&
+          nextSid == existingSid &&
+          (resource.data.get('isArchived', false) != true || isAdminRole(r)) &&
+          (
+            isAdminRole(r) || (
+              isAcademicRole(r) &&
+              resource.data.get('status', 'Draft') != 'Published' &&
+              request.resource.data.get('status', 'Draft') == 'Draft' &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'headmasterSignedAt',
+                'digitalFingerprint',
+                'headmasterSignatureUrl',
+                'headmasterName',
+                'headmasterComment'
+              ])
+            )
+          );
+      }
+
       allow get: if isSignedIn() && (
         isSuperAdmin() ||
-        (resource == null && (isAdmin() || isAcademicStaff())) ||
+        (resource == null && isAcademicStaff()) ||
         (inMySchool() && (
-          isAdmin() || isAcademicStaff() ||
+          isAcademicStaff() ||
           (resource.data.get('status', '') == 'Published' && (
             resource.data.studentId == request.auth.uid ||
             parentOwnsStudent(resource.data.studentId)
@@ -979,40 +1037,14 @@ service cloud.firestore {
         ))
       );
       allow list: if isSuperAdmin() || (inMySchool() && (
-        isAdmin() || isAcademicStaff() ||
+        isAcademicStaff() ||
         (resource.data.get('status', '') == 'Published' && (
           resource.data.studentId == request.auth.uid ||
           parentOwnsStudent(resource.data.studentId)
         ))
       ));
-      allow create: if isSuperAdmin() || (
-        getUserSchoolId() != '' &&
-        request.resource.data.schoolId == getUserSchoolId() &&
-        (isAdmin() || (
-          isAcademicStaff() &&
-          request.resource.data.get('status', 'Draft') == 'Draft' &&
-          request.resource.data.get('headmasterSignedAt', null) == null &&
-          request.resource.data.get('digitalFingerprint', null) == null &&
-          request.resource.data.get('headmasterComment', '') == ''
-        ))
-      );
-      allow update: if isSuperAdmin() || (
-        getUserSchoolId() != '' &&
-        docInMySchool() &&
-        notArchivedOrAdmin() &&
-        (isAdmin() || (
-          isAcademicStaff() &&
-          resource.data.get('status', 'Draft') != 'Published' &&
-          request.resource.data.get('status', 'Draft') == 'Draft' &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'headmasterSignedAt',
-            'digitalFingerprint',
-            'headmasterSignatureUrl',
-            'headmasterName',
-            'headmasterComment'
-          ])
-        ))
-      );
+      allow create: if isSuperAdmin() || (isSignedIn() && canCreateReportCard());
+      allow update: if isSuperAdmin() || (isSignedIn() && canUpdateReportCard());
       allow delete: if (isSuperAdmin() || (isAdmin() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -1039,8 +1071,14 @@ service cloud.firestore {
     }
 
     match /report_card_remarks/{id} {
+      function canWriteRemark() {
+        let sid = getUserSchoolId();
+        return sid != '' &&
+          request.resource.data.schoolId == sid &&
+          isAcademicRole(getUserRole());
+      }
       allow read, list: if isSignedIn();
-      allow create, update: if isSuperAdmin() || ((isTeacher() || isAdmin()) && getUserSchoolId() == request.resource.data.schoolId);
+      allow create, update: if isSuperAdmin() || (isSignedIn() && canWriteRemark());
       allow delete: if isSuperAdmin() || isAdmin();
     }
 

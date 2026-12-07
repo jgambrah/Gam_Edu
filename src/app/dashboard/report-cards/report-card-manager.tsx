@@ -288,7 +288,20 @@ export default function ReportCardManager() {
         'admissions',
         'owner',
     ].includes(role?.toLowerCase() || '');
-    const isTeacher = role?.toLowerCase() === 'teacher';
+    const isTeacher = [
+        'teacher',
+        'subject teacher',
+        'class teacher',
+        'form teacher',
+        'instructor',
+        'faculty',
+        'head of department',
+        'tutor',
+        'assistant teacher',
+        'teaching assistant',
+        'facilitator',
+        'academic coordinator',
+    ].includes(role?.toLowerCase() || '');
 
     // Data Fetching
     // READ COST: everything below is read ONCE per browser session (no live listeners). Switching students,
@@ -1405,7 +1418,11 @@ export default function ReportCardManager() {
             });
         } catch (e: any) {
             console.error(e);
-            toast({ variant: 'destructive', title: "Database Error", description: "Could not write draft to Firestore." });
+            toast({
+                variant: 'destructive',
+                title: "Database Error",
+                description: e?.message ? `Could not write draft to Firestore: ${e.message}` : "Could not write draft to Firestore.",
+            });
         } finally {
             setIsSaving(false);
         }
