@@ -45,6 +45,13 @@ const getGradeForScore = (score: number | null | undefined, hasMark: boolean = t
     return 'N/A';
 };
 
+const isActiveStudentRecord = (s: any): boolean => {
+    if (!s) return false;
+    if (s.isArchived === true) return false;
+    const rawStatus = String(s.enrollmentStatus ?? s.status ?? 'Active').trim().toLowerCase();
+    return !rawStatus || rawStatus === 'active';
+};
+
 const getStatusBadge = (score: number) => {
     if (score >= 80) return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">Honor Roll</Badge>;
     if (score >= 50) return <Badge className="bg-blue-100 text-blue-800 border-blue-200">Passing</Badge>;
@@ -374,6 +381,7 @@ export default function AcademicReportsPage() {
     const students = useMemo(() => {
         if (!rawStudents) return [];
         return rawStudents.filter((s: any) => {
+            if (!isActiveStudentRecord(s)) return false;
             if (selectedClassId && selectedClassId !== 'all') {
                 const targetClassName = selectedClass?.name?.toLowerCase().trim();
                 const sClassId = String(s.classId || '').toLowerCase().trim();
@@ -1059,10 +1067,10 @@ export default function AcademicReportsPage() {
                         weightsMatch;
 
                     if (
-                        data.calcVersion === 2 &&
                         snapSeries === targetSeries &&
                         data.classId === selectedClassId &&
-                        (data.isArchived === true || isFreshActiveSnapshot)
+                        ((data.isArchived === true && (data.calcVersion === 2 || data.calcVersion === 3)) ||
+                            (data.calcVersion === 3 && isFreshActiveSnapshot))
                     ) {
                         setActiveSnapshot(data);
                         setIsReportRequested(true);
@@ -1218,6 +1226,8 @@ export default function AcademicReportsPage() {
         seriesAssessments.forEach((a: any) => {
             const matched = resolveStudentForMark(a);
             if (matched) {
+                // For the current active session, exclude inactive/withdrawn/graduated/archived students
+                if (isCurrentSession && !isActiveStudentRecord(matched)) return;
                 const pid = getStudentId(matched);
                 if (pid && !studentMap.has(pid)) {
                     studentMap.set(pid, matched);
@@ -1236,9 +1246,10 @@ export default function AcademicReportsPage() {
             }
         });
 
-        // 2. Include current class roster students if it is the CURRENT active session
+        // 2. Include active current class roster students if it is the CURRENT active session
         if (isCurrentSession || seriesAssessments.length === 0) {
             (students || []).forEach(s => {
+                if (!isActiveStudentRecord(s)) return;
                 const pid = getStudentId(s);
                 if (pid && !studentMap.has(pid)) {
                     studentMap.set(pid, s);
@@ -1790,7 +1801,7 @@ export default function AcademicReportsPage() {
             const builtAtMs = Math.max(Date.now(), lastMarkWriteAtMs);
             const snapshotPayload: AcademicReportSnapshotDoc = {
                 id: snapshotDocId,
-                calcVersion: 2,
+                calcVersion: 3,
                 builtAt: builtAtMs,
                 markVersion,
                 caWeight: currentCaWeight,
