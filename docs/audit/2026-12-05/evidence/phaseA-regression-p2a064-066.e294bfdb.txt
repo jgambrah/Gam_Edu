@@ -1,0 +1,6 @@
+FAIL R64 no element beyond the viewport at 320px :: {"vw":320,"count":76,"sample":["DIV.space-y-3 lg:col-span-5:383","DIV.rounded-2xl border border-slat:383","P.mb-2 text-xs font-extrabold up:370"]}
+FAIL R64 no element beyond the viewport at 360px :: {"vw":360,"count":53,"sample":["DIV.space-y-3 lg:col-span-5:383","DIV.rounded-2xl border border-slat:383","P.mb-2 text-xs font-extrabold up:370"]}
+FAIL R66a preview page does not claim "Zero-auth" while a signed-out visitor is blocked by the construction gate :: {"gated":true,"claimsZeroAuth":true}
+FAIL R66b cultural claims carry a named source (6 items mention Ghanaian designs) :: ["art-jhs-hexagon-kente","art-primary-adinkra-cross","art-jhs-kente-band","art-advanced-adinkra-sunburst","kente-motif","adinkra-star"]
+FAIL R65 cancelling the active run by its own id leaves queued runs B and C executing :: {"mode":"no-id-available","a":{"stopped":true},"b":{"ok":false,"out":"","stopped":true},"c":{"ok":false,"out":"","stopped":true}}
+tally fails=5

@@ -1,0 +1,16 @@
+﻿sha256 aa920641c032c3db42eb1fb018eec611dbef96f0fa4dbdfa6fe3cb1b335aed3c bytes 9002149
+{
+ "importedMemory": {
+  "module": "env",
+  "field": "memory",
+  "flag": 1,
+  "minPages": 320,
+  "maxPages": 32768,
+  "shared": false,
+  "minMiB": 20,
+  "maxMiB": 2048
+ },
+ "definedMemory": null,
+ "exportedMemoryAs": false
+}
+RESULT: memory is IMPORTED -> a host-supplied WebAssembly.Memory({maximum}) can cap it (Option A viable if the loader lets us pass it).
