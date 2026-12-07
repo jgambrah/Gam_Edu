@@ -5,6 +5,7 @@ import { useFirestore, useMemoFirebase, useDoc, useUser } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { logAuditEvent } from '@/lib/audit';
+import { stripUndefinedDeep } from '@/lib/firestore-sanitize';
 import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId } from 'firebase/firestore';
 import { useOnceQuery, readOnceCached, peekOnceCache } from '@/lib/firestore-once';
 import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
@@ -1319,7 +1320,7 @@ export default function ReportCardManager() {
             for (let i = 0; i < docsToWrite.length; i += 400) {
                 const batch = writeBatch(firestore);
                 docsToWrite.slice(i, i + 400).forEach(item => {
-                    batch.set(doc(firestore, 'report-cards', item.id), item.payload, { merge: true });
+                    batch.set(doc(firestore, 'report-cards', item.id), stripUndefinedDeep(item.payload), { merge: true });
                 });
                 await batch.commit();
             }
@@ -1404,7 +1405,7 @@ export default function ReportCardManager() {
                 delete rawDbData.headmasterSignedAt;
                 delete rawDbData.digitalFingerprint;
             }
-            await setDoc(doc(firestore!, 'report-cards', cardId), rawDbData, { merge: true });
+            await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
             upsertLocalReportCards([{ id: cardId, data: { ...rawDbData, updatedAt: new Date() } }]);
             setProcessedReport(finalData);
             toast({ title: alreadyPublished ? "Published Report Updated" : "Draft Report Saved" });
@@ -1468,7 +1469,7 @@ export default function ReportCardManager() {
             };
 
             const { logoBase64, teacherSigBase64, headmasterSigBase64, _unsavedCompile, _col, ...dbFriendlyData } = finalData as any;
-            await setDoc(doc(firestore!, 'report-cards', finalData.id), dbFriendlyData, { merge: true });
+            await setDoc(doc(firestore!, 'report-cards', finalData.id), stripUndefinedDeep(dbFriendlyData), { merge: true });
             upsertLocalReportCards([{ id: finalData.id, data: { ...dbFriendlyData, status: 'Published', publishedAt: new Date(), updatedAt: new Date() } }]);
             setProcessedReport(finalData);
             toast({ title: `${activeSeriesOption.shortLabel} Report Published! 🎓`, description: "Parents and students can now view the official transcript." });
@@ -1522,14 +1523,14 @@ export default function ReportCardManager() {
                     const stuKey = student.uid || student.id || report.studentId;
                     const reportRef = doc(firestore, 'report-cards', targetCardId);
                     const fingerprint = `AUTH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-                    batch.update(reportRef, {
+                    batch.update(reportRef, stripUndefinedDeep({
                         status: 'Published',
                         publishedAt: serverTimestamp(),
                         headmasterName,
                         headmasterSignatureUrl,
                         headmasterSignedAt: serverTimestamp(),
                         digitalFingerprint: fingerprint
-                    });
+                    }));
                     localUpdates.push({
                         id: targetCardId,
                         data: {
