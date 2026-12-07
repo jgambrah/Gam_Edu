@@ -1,0 +1,6 @@
+﻿import { createRequire } from 'node:module'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'); const require = createRequire(path.join(repo,'x.js')); const pw = require('playwright');
+for (const bn of ['chromium','webkit']) { const b = await pw[bn].launch(); const p = await (await b.newContext()).newPage(); await p.goto('http://localhost:3103/audit-embed-fs',{waitUntil:'load',timeout:120000});
+  let f=null; for (let i=0;i<40&&!f;i++){ f=p.frames().find(x=>/turbowarp\.org/.test(x.url())); if(!f) await p.waitForTimeout(1000);} await p.waitForTimeout(6000);
+  const r = await f.evaluate(async()=>{ const o={fullscreenEnabled:document.fullscreenEnabled}; try{ o.cam = document.featurePolicy? document.featurePolicy.allowsFeature('camera'):'n/a'; o.mic = document.featurePolicy? document.featurePolicy.allowsFeature('microphone'):'n/a'; o.midi=document.featurePolicy? document.featurePolicy.allowsFeature('midi'):'n/a'; o.geo=document.featurePolicy? document.featurePolicy.allowsFeature('geolocation'):'n/a'; }catch(e){} try{ window.top.location.href='https://example.invalid/'; o.topNav='NOT BLOCKED'; }catch(e){ o.topNav='blocked:'+e.name; } return o; });
+  console.log(bn+' fullscreen-variant '+JSON.stringify(r)); await b.close(); }

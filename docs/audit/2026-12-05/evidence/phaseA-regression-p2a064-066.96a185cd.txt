@@ -1,0 +1,9 @@
+PASS R64 no element beyond the viewport at 320x640px :: {"vw":320,"count":0,"sample":[]}
+PASS R64 no element beyond the viewport at 360x640px :: {"vw":360,"count":0,"sample":[]}
+PASS R64 no element beyond the viewport at 390x844px :: {"vw":390,"count":0,"sample":[]}
+PASS R64 no element beyond the viewport at 768x1024px :: {"vw":768,"count":0,"sample":[]}
+PASS R64 no element beyond the viewport at 1280x800px :: {"vw":1280,"count":0,"sample":[]}
+PASS R66a preview page does not claim "Zero-auth" while a signed-out visitor is blocked by the construction gate :: {"gated":true,"claimsZeroAuth":false}
+FAIL R66b cultural claims carry a named source (4 items mention Ghanaian designs) :: ["art-jhs-hexagon-kente","art-primary-adinkra-cross","art-jhs-kente-band","art-advanced-adinkra-sunburst"]
+PASS R65 cancelling the active run by its own id leaves queued runs B and C executing :: {"mode":"run-id","a":{"stopped":true},"b":{"ok":true,"out":"B\n","stopped":false},"c":{"ok":true,"out":"C\n","stopped":false}}
+tally fails=1

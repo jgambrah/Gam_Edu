@@ -1,0 +1,15 @@
+INFO         chromium M0 total browser working set after boot (MiB, all Playwright browser processes) :: 220
+PASS         chromium M1 100 MiB bytearray succeeds below the ceiling :: {"ok":true,"out":"104857600\n","err":"","ms":2284,"img":false}
+PASS         chromium M2 300 MiB bytearray (above 256 MiB) fails cleanly :: {"ok":false,"out":"","err":"MemoryError (line 1)","ms":2446,"img":false}
+PASS         chromium M3 next run succeeds after the refused allocation (worker recycled) :: {"ok":true,"out":"after-oom\n","err":"","ms":4235,"img":false}
+PASS         chromium M4 many 1 MiB allocations (400 MiB total) end cleanly (success below ceiling is not expected) :: {"ok":false,"out":"","err":"MemoryError (line 3)","ms":4460,"img":false}
+PASS         chromium M4b recovery after incremental allocation :: {"ok":true,"out":"after-m4\n","err":"","ms":4082,"img":false}
+INFO         chromium M5a js.Uint8Array 260 MiB (outside WASM linear memory) - observed outcome :: {"ok":true,"out":"js-alloc-ok 272629760\n","err":"","ms":4843,"img":false}
+INFO         chromium M5b js.WebAssembly.Memory 260 MiB (a second, uncapped memory) - observed outcome :: {"ok":true,"out":"wasm-mem-ok 272629760\n","err":"","ms":3824,"img":false}
+PASS         chromium M5c recovery after bridge probes :: {"ok":true,"out":"after-bridge\n","err":"","ms":2950,"img":false}
+PASS         chromium M6a NumPy 1M-element sum under the ceiling :: {"ok":true,"out":"499999500000\n","err":"","ms":6069,"img":false}
+PASS         chromium M6b Matplotlib plot under the ceiling (image returned: true) :: {"ok":true,"out":"plotted\n","err":"","ms":12487,"img":true}
+PASS         chromium M7 20 sequential runs all succeed (median 2488 ms, max 6962 ms) :: {"times":[6610,6962,5061,2631,3132,2907,3852,2429,2659,2997,2141,2124,2156,2488,2203,2120,2110,2195,2128,2275]}
+INFO         chromium M8 total browser working set (MiB): after boot 220, after 100 MiB run 226, after 20 more runs 264 (drift 44); this is process memory, not WASM linear memory :: {"rss0":220,"rssPeak":226,"rssAfter":264}
+INFO         chromium M9 working-set trend over 60 more trivial runs (MiB at run 0, 15, 30, 45, 60) :: [264,266,271,275,274]
+tally fails=0 inconclusive=0

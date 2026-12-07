@@ -1,0 +1,15 @@
+INFO         webkit M0 total browser working set after boot (MiB, all Playwright browser processes) :: 293
+PASS         webkit M1 100 MiB bytearray succeeds below the ceiling :: {"ok":true,"out":"104857600\n","err":"","ms":2090,"img":false}
+PASS         webkit M2 300 MiB bytearray (above 256 MiB) fails cleanly :: {"ok":false,"out":"","err":"MemoryError (line 1)","ms":2288,"img":false}
+PASS         webkit M3 next run succeeds after the refused allocation (worker recycled) :: {"ok":true,"out":"after-oom\n","err":"","ms":2613,"img":false}
+PASS         webkit M4 many 1 MiB allocations (400 MiB total) end cleanly (success below ceiling is not expected) :: {"ok":false,"out":"","err":"MemoryError (line 3)","ms":2930,"img":false}
+PASS         webkit M4b recovery after incremental allocation :: {"ok":true,"out":"after-m4\n","err":"","ms":3745,"img":false}
+INFO         webkit M5a js.Uint8Array 260 MiB (outside WASM linear memory) - observed outcome :: {"ok":true,"out":"js-alloc-ok 272629760\n","err":"","ms":4874,"img":false}
+INFO         webkit M5b js.WebAssembly.Memory 260 MiB (a second, uncapped memory) - observed outcome :: {"ok":true,"out":"wasm-mem-ok 272629760\n","err":"","ms":3542,"img":false}
+PASS         webkit M5c recovery after bridge probes :: {"ok":true,"out":"after-bridge\n","err":"","ms":4310,"img":false}
+PASS         webkit M6a NumPy 1M-element sum under the ceiling :: {"ok":true,"out":"499999500000\n","err":"","ms":6261,"img":false}
+PASS         webkit M6b Matplotlib plot under the ceiling (image returned: true) :: {"ok":true,"out":"plotted\n","err":"","ms":13731,"img":true}
+PASS         webkit M7 20 sequential runs all succeed (median 2495 ms, max 3157 ms) :: {"times":[2614,3010,2509,2574,2507,3157,2384,2174,2243,2219,2221,2179,2495,2497,2495,2413,2445,2531,2345,2446]}
+INFO         webkit M8 total browser working set (MiB): after boot 293, after 100 MiB run 330, after 20 more runs 606 (drift 313); this is process memory, not WASM linear memory :: {"rss0":293,"rssPeak":330,"rssAfter":606}
+INFO         webkit M9 working-set trend over 60 more trivial runs (MiB at run 0, 15, 30, 45, 60) :: [606,617,646,669,652]
+tally fails=0 inconclusive=0

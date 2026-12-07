@@ -1,0 +1,37 @@
+﻿import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+
+let mockRole: string | null = 'student';
+vi.mock('@/context/role-context', () => ({ useRole: () => ({ role: mockRole }) }));
+vi.mock('@/components/CreditBalance', () => ({ default: () => null }));
+vi.mock('next/dynamic', () => ({ default: () => () => null }));
+
+import CodingClubPage from './page';
+
+function openScratchTab() {
+  const trig = screen.queryAllByRole('tab').find((t) => /scratch|game|create|visual/i.test(t.textContent || ''));
+  if (trig) { fireEvent.mouseDown(trig); fireEvent.click(trig); fireEvent.keyDown(trig, { key: 'Enter' }); }
+  return trig?.textContent;
+}
+
+describe('AUDIT role enforcement on the Coding Club Scratch embed (rendered component, mocked role)', () => {
+  for (const role of ['student', 'parent', null, 'teacher', 'admin']) {
+    it(`role=${String(role)}`, () => {
+      mockRole = role as any; cleanup(); render(<CodingClubPage />);
+      const tab = openScratchTab();
+      const iframe = document.querySelector('iframe');
+      const hasTeacherInput = !!screen.queryByPlaceholderText(/HTTPS Scratch link or ID/i);
+      const safe = !!screen.queryByText(/Safe Classroom Mode/i);
+      console.log('ROLE', String(role), JSON.stringify({ tab, iframe: !!iframe, sandbox: iframe?.getAttribute('sandbox'), allow: iframe?.getAttribute('allow'), teacherInput: hasTeacherInput, safeMode: safe, tabs: screen.queryAllByRole('tab').map((x) => (x.textContent || '').trim().slice(0, 20)) }));
+      if (hasTeacherInput) {
+        const input = screen.getByPlaceholderText(/HTTPS Scratch link or ID/i) as HTMLInputElement;
+        for (const v of ['987654321', 'http://turbowarp.org/12345', 'javascript:alert(1)', 'https://evil.example/1234567', 'https://turbowarp.org/555666/embed']) {
+          fireEvent.change(input, { target: { value: v } }); fireEvent.click(screen.getByText('Show'));
+          console.log('  TEACHER-INPUT', v, '=>', document.querySelector('iframe')?.getAttribute('src'), '|', (document.querySelector('p.text-rose-400') as any)?.textContent || '');
+        }
+      }
+      expect(true).toBe(true);
+    });
+  }
+});
