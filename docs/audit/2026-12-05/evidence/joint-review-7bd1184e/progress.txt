@@ -1,0 +1,8 @@
+secure chromium exit 0
+secure webkit exit 2
+vuln-A-forged-result chromium exit 1
+vuln-B-no-recycle chromium exit 1
+vuln-C-token-leak chromium exit 1
+secure firefox exit 0
+ALLDONE
+secure2 webkit exit 0

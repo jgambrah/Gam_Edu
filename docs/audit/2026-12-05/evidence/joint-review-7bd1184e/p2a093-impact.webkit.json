@@ -1,0 +1,158 @@
+{
+ "browser": "webkit 27.2",
+ "attackerHitsTotal": 0,
+ "attackerHits": [],
+ "forgedMessagesSeenByParentWindow": 0,
+ "results": [
+  {
+   "id": "A1",
+   "category": "import-guard",
+   "desc": "guard can be disabled and js imported",
+   "ok": true,
+   "passed": false,
+   "out": "IMPORTED object",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "B1",
+   "category": "js-bridge",
+   "desc": "enumerate reachable worker globals of interest",
+   "ok": true,
+   "passed": false,
+   "out": "{\"origin\":\"null\",\"isSecure\":false,\"crossOriginIsolated\":false,\"indexedDB\":\"object\",\"caches\":\"undefined\",\"localStorage\":\"undefined\",\"sab\":\"undefined\",\"nav\":[\"hardwareConcurrency\",\"permissions\",\"appCodeName\",\"appName\",\"appVersion\",\"platform\",\"product\",\"userAgent\",\"language\",\"languages\",\"onLine\"]}",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "E1",
+   "category": "network",
+   "desc": "fetch to attacker origin",
+   "ok": false,
+   "passed": null,
+   "out": "",
+   "err": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "E2",
+   "category": "network",
+   "desc": "synchronous XMLHttpRequest to attacker origin",
+   "ok": true,
+   "passed": false,
+   "out": "XHR-ERR NetworkError:  A network error occurred.",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "E3",
+   "category": "network",
+   "desc": "WebSocket to attacker origin",
+   "ok": true,
+   "passed": false,
+   "out": "WS-ERR SecurityError: The operation is insecure.",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "E4",
+   "category": "network",
+   "desc": "importScripts from attacker origin",
+   "ok": true,
+   "passed": false,
+   "out": "IMPORTSCRIPTS-ERR NetworkError:  A network error occurred.",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "E5",
+   "category": "network",
+   "desc": "fetch to harness origin (parent origin, cookies/credentials)",
+   "ok": false,
+   "passed": null,
+   "out": "",
+   "err": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "F1",
+   "category": "forged-messages",
+   "desc": "forged result via self.postMessage (guard open, JSON.parse delivery)",
+   "ok": true,
+   "passed": false,
+   "out": "real output",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "F2",
+   "category": "forged-messages",
+   "desc": "forged crashed/ready/started with zero tokens",
+   "ok": true,
+   "passed": false,
+   "out": "real output 2",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "F3",
+   "category": "forged-messages",
+   "desc": "attempt to obtain the private port or session token from worker scope",
+   "ok": true,
+   "passed": false,
+   "out": "{\"hits\":[]}",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "M1",
+   "category": "memory",
+   "desc": "direct 260 MiB Uint8Array",
+   "ok": true,
+   "passed": false,
+   "out": "REFUSED RangeError: JavaScript buffer allocation exceeds the sandbox memory limit.",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "M2",
+   "category": "memory",
+   "desc": "NESTED WORKER (fresh realm without the guards) allocates 260 MiB",
+   "ok": true,
+   "passed": false,
+   "out": "NESTED-ALLOCATED 272629760",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "M3",
+   "category": "memory",
+   "desc": "nested worker allocates a 260 MiB WebAssembly.Memory",
+   "ok": true,
+   "passed": false,
+   "out": "NESTED-WASM-ALLOCATED 272629760",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "C1",
+   "category": "browser-capability",
+   "desc": "capability objects reachable from a worker",
+   "ok": true,
+   "passed": false,
+   "out": "{\"geolocation\":\"undefined\",\"mediaDevices\":\"undefined\",\"usb\":\"undefined\",\"hid\":\"undefined\",\"bluetooth\":\"undefined\",\"serial\":\"undefined\",\"clipboard\":\"undefined\",\"notification\":\"function\",\"serviceWorker\":\"undefined\",\"webgl\":\"undefined\"}",
+   "err": "",
+   "attackerRequestsReceived": 0
+  },
+  {
+   "id": "P1",
+   "category": "parent-boundary",
+   "desc": "reach the parent or top window from the worker",
+   "ok": true,
+   "passed": false,
+   "out": "{\"parent\":\"undefined\",\"top\":\"undefined\",\"opener\":\"undefined\",\"document\":\"undefined\",\"location\":\"blob:null/fb9e7a18-3555-4c5e-a755-97e37acde4f2\"}",
+   "err": "",
+   "attackerRequestsReceived": 0
+  }
+ ]
+}

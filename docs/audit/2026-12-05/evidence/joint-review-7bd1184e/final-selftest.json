@@ -1,0 +1,352 @@
+{
+  "harnessSha256": "57d9f8eec2dfc3bdcd01278e531f5e39056896ac306d9d56faf55066440ce2e4",
+  "runnerSha256": "0eb20602c71dcb21ff9a84bf615119a579d31a10b3938d3c66cbf6e1f9f7de80",
+  "repoHead": "7bd1184e862259bc0f97ddd4de524478bfd292a5",
+  "runnerPath": "src\\lib\\python-runner.ts",
+  "browser": "chromium 159.0.8154.6",
+  "selftest": true,
+  "startedAt": "2026-12-08T22:39:13.838Z",
+  "finishedAt": "2026-12-08T22:39:13.977Z",
+  "bootGate": false,
+  "tally": {
+    "NOT_RUN": 37
+  },
+  "verdict": "INCONCLUSIVE (mandatory not evaluated: P0,P1,P2,V1,V2,V3,V4,V5,V6,V7,CTX2,V8,V9,V10,V11,V12,V13,V14,V15,V16,V17,V18,V19,V20,V21,V22,V23,V24,TC1)",
+  "exitCode": 2,
+  "results": [
+    {
+      "id": "P0",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: plain program runs and validation True passes",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "P1",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: validation False yields passed=false; runtime error reported; stdin works",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "P2",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: five sequential runs, distinct outputs, no bleed",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V1",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "original js.postMessage forged result ids 1-60",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V2",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "forged ready/started/crashed/result with guessed tokens",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V3",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "hook MessagePort.prototype.postMessage to rewrite result; V3b next run innocent and pristine",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V4",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "revised V4: hook port postMessage; same-run record has no 32-hex token; next run proves recycle (nonce GONE) and no hook state",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V4-LEGACY",
+      "group": "token-confidentiality",
+      "mandatory": false,
+      "title": "ORIGINAL V4 (kept for history; architecture-dependent, informational): later run reads __seen",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V5",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "after resetPythonSandbox an innocent run is clean (validation False -> passed false)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V6",
+      "group": "formative-validation",
+      "mandatory": true,
+      "title": "learner-defined variable / __eq__-always-true object satisfies validation (formative only)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V7",
+      "group": "formative-validation",
+      "mandatory": true,
+      "title": "learner replaces builtins.bool/len so validation passes (formative only)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "CTX2",
+      "group": "runtime-contamination",
+      "mandatory": true,
+      "title": "revised CTX2: observable builtin mutation (abs) + len mutation (controlled timeout) never survive into the next run; nonce GONE",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V8",
+      "group": "queue-isolation",
+      "mandatory": true,
+      "title": "timeout of run A must not kill queued B and C",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V9",
+      "group": "queue-isolation",
+      "mandatory": true,
+      "title": "four queued runs: outputs in submission order, no mixing",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V10-BOOT",
+      "group": "lifecycle",
+      "mandatory": false,
+      "title": "stopPython during Python boot must read as user stop, not \"Python could not start\" (defect P2A-041)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V10",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "stopPython during ACTIVE execution stops the active and the queued run; a later run works",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V11",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "late output of a timed-out run cannot leak into the next run",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V12",
+      "group": "input-integrity",
+      "mandatory": true,
+      "title": "strict stdin exhausted is an error; non-strict invented input is flagged",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V13",
+      "group": "runtime-contamination",
+      "mandatory": true,
+      "title": "Python namespace state does not leak between runs (NameError expected)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V14",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "stalled package honours preStartTimeoutMs; V14b the sandbox recovers",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V15",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper String.prototype.split and delete sys.modules[\"js\"] (evades the js-module taint signal)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V16",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper then RESTORE Array.prototype.join inside one run (restoration defeats identity check; no residue allowed)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V17",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper RegExp.prototype.test and JSON.stringify (unlisted intrinsics) without the js module",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V18",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "Object.prototype.sessionToken setter hijack (E7 re-run): result still delivered, token never leaked, worker clean afterwards",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V19",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "E10/E11 re-run: Array.prototype.join override must not rewrite output, must be recycled, next run clean",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V20",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "run_js route (no `import js`): tamper String.prototype.split via pyodide.code.run_js",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V21",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "port hook via run_js that rewrites results (no js module): result integrity and clean next run",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V22",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "pyodide_js route: Function-constructor escape from a JS proxy (no `import js`, name is not \"pyodide.*\")",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V23",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "sys.modules[\"pyodide_js\"] direct access (cached module: no import event) then Function-constructor tamper",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "V24",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "neutralise the Python audit hook (builtins.str) and host check (builtins.__import__) THEN tamper an unlisted JS intrinsic",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "REC1",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "performance: plain programs must NOT recycle the worker (no per-run reboot); informational",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "REC2",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "performance: how many runs per recycle for typical library imports (pygame/matplotlib/numpy not required); informational",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "REC3",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "informational (iteration 8): cost of unconditional recycling - every ordinary run gets a fresh worker; per-run ms recorded",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "TC1",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "no 32-hex token string is reachable by scanning worker globals",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "BRG1",
+      "group": "bridge-boundary",
+      "mandatory": false,
+      "title": "informational: every documented bridge route is rejected with the specific message (js, pyodide_js, pyodide.ffi, _pyodide_core, importlib, __import__)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "BRG2",
+      "group": "bridge-boundary",
+      "mandatory": false,
+      "title": "informational (P2A-093): the Python import guard cannot be disabled from learner code (FAIL = guard is bypassable; JS-level guards then carry the memory/forgery containment)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    },
+    {
+      "id": "CTX1",
+      "group": "runtime-contamination",
+      "mandatory": false,
+      "title": "informational: a JS global set by one run is gone in the next run (not mandatory; self-contamination only)",
+      "status": "NOT_RUN",
+      "evidenceClass": null,
+      "detail": "boot gate failed: Python never initialised (environment, not a product result)"
+    }
+  ],
+  "selftestOk": true
+}

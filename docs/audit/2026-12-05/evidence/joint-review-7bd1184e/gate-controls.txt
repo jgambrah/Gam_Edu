@@ -1,0 +1,24 @@
+﻿== fixture=secure (chromium) + secure (webkit rerun) gate exit=0
+   ADVERSARIAL CI GATE ACCEPTED (all manifest checks passed for all required browsers).
+== fixture=vuln-A-forged-result gate exit=1
+   ADVERSARIAL CI GATE REJECTED:
+     - [chromium] Mandatory case "V1" did not pass: status=FAIL.
+     - [chromium] Mandatory case "V2" did not pass: status=INCONCLUSIVE.
+== fixture=vuln-B-no-recycle gate exit=1
+   ADVERSARIAL CI GATE REJECTED:
+     - [chromium] Mandatory case "V3" did not pass: status=FAIL.
+     - [chromium] Mandatory case "V4" did not pass: status=FAIL.
+     - [chromium] Mandatory case "CTX2" did not pass: status=FAIL.
+     - [chromium] Mandatory case "V15" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V17" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V18" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V19" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V20" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V21" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V22" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V23" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "V24" did not pass: status=INCONCLUSIVE.
+     - [chromium] Mandatory case "TC1" did not pass: status=INCONCLUSIVE.
+== fixture=vuln-C-token-leak gate exit=1
+   ADVERSARIAL CI GATE REJECTED:
+     - [chromium] Mandatory case "TC1" did not pass: status=FAIL.

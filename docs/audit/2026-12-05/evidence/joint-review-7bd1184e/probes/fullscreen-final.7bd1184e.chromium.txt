@@ -1,0 +1,1 @@
+{"sha":"7bd1184e","browser":"chromium","version":"159.0.8154.6","inner":{"fullscreenEnabled":true,"webkitFullscreenEnabled":true,"pp_fullscreen":true,"pp_camera":false,"pp_microphone":false,"pp_midi":false,"pp_geolocation":false,"pp_payment":false,"pp_usb":false,"topNav":"blocked:SecurityError"},"requestFullscreen":"entered:true"}

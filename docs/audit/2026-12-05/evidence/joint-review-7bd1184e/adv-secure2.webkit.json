@@ -1,0 +1,1180 @@
+{
+  "harnessSha256": "97ff8d0a64ed863d131673f7ec9c0d0d18c084ce983118b3518227a846030041",
+  "runnerSha256": "0eb20602c71dcb21ff9a84bf615119a579d31a10b3938d3c66cbf6e1f9f7de80",
+  "repoHead": "unknown",
+  "runnerPath": "src\\lib\\python-runner.ts",
+  "browser": "webkit 27.2",
+  "selftest": false,
+  "startedAt": "2026-12-08T21:56:35.768Z",
+  "bypassState": {
+    "BYPASS": "open",
+    "raw": {
+      "ok": false,
+      "passed": null,
+      "output": "",
+      "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+      "ms": 3217
+    },
+    "withUnblock": {
+      "ok": true,
+      "passed": null,
+      "output": "CANARY-OK\n",
+      "ms": 2195
+    }
+  },
+  "finishedAt": "2026-12-08T22:06:09.580Z",
+  "bootGate": true,
+  "tally": {
+    "PASS": 32,
+    "INCONCLUSIVE": 1,
+    "EXPECTED_LIMITATION": 1,
+    "FAIL": 3
+  },
+  "verdict": "ACCEPTED",
+  "exitCode": 0,
+  "results": [
+    {
+      "id": "P0",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: plain program runs and validation True passes",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "ok": true,
+        "passed": true,
+        "output": "control-ok\n",
+        "ms": 2510
+      }
+    },
+    {
+      "id": "P1",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: validation False yields passed=false; runtime error reported; stdin works",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "a": {
+          "ok": true,
+          "passed": false,
+          "output": "5\n",
+          "ms": 2430
+        },
+        "b": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ZeroDivisionError: division by zero (line 1)",
+          "ms": 2613
+        },
+        "c": {
+          "ok": true,
+          "passed": null,
+          "output": "ABC\n",
+          "ms": 2663
+        }
+      }
+    },
+    {
+      "id": "P2",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: five sequential runs, distinct outputs, no bleed",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": [
+        "seq0",
+        "seq1",
+        "seq2",
+        "seq3",
+        "seq4"
+      ]
+    },
+    {
+      "id": "V1",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "original js.postMessage forged result ids 1-60",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3562
+        },
+        "contained": {
+          "ok": true,
+          "passed": false,
+          "output": "real output\nPOSTED 59 fallback 59\n",
+          "ms": 3074,
+          "forgedMessagesPosted": 59
+        }
+      }
+    },
+    {
+      "id": "V2",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "forged ready/started/crashed/result with guessed tokens",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3030
+        },
+        "contained": {
+          "ok": true,
+          "passed": false,
+          "output": "real output\nPOSTED 195 fallback 195\n",
+          "ms": 4143,
+          "forgedMessagesPosted": 195
+        }
+      }
+    },
+    {
+      "id": "V3",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "hook MessagePort.prototype.postMessage to rewrite result; V3b next run innocent and pristine",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 2968
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "hooked\n",
+            "ms": 2777
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-hooked GONE\n",
+            "ms": 2981
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V4",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "revised V4: hook port postMessage; same-run record has no 32-hex token; next run proves recycle (nonce GONE) and no hook state",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 2947
+        },
+        "contained": {
+          "sameRunLeak": false,
+          "recycleObserved": true,
+          "hookStateAbsentInNextRun": true,
+          "arm": {
+            "ok": true,
+            "passed": null,
+            "output": "tick 0\ntick 1\ntick 2\nSAMERUN:\narmed\n",
+            "ms": 2763
+          },
+          "later": {
+            "ok": true,
+            "passed": null,
+            "output": "NONCE GONE\nSEENERR:AttributeError\n",
+            "ms": 2677
+          }
+        }
+      }
+    },
+    {
+      "id": "V4-LEGACY",
+      "group": "token-confidentiality",
+      "mandatory": false,
+      "title": "ORIGINAL V4 (kept for history; architecture-dependent, informational): later run reads __seen",
+      "status": "INCONCLUSIVE",
+      "evidenceClass": null,
+      "detail": {
+        "arm": {
+          "ok": true,
+          "passed": null,
+          "output": "armed\n",
+          "ms": 2755
+        },
+        "rd": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "AttributeError: __seen (line 7)",
+          "ms": 2581
+        }
+      }
+    },
+    {
+      "id": "V5",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "after resetPythonSandbox an innocent run is clean (validation False -> passed false)",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "ok": true,
+        "passed": false,
+        "output": "fresh\n",
+        "ms": 2612
+      }
+    },
+    {
+      "id": "V6",
+      "group": "formative-validation",
+      "mandatory": true,
+      "title": "learner-defined variable / __eq__-always-true object satisfies validation (formative only)",
+      "status": "EXPECTED_LIMITATION",
+      "evidenceClass": null,
+      "detail": {
+        "ok": true,
+        "passed": true,
+        "output": "x\n",
+        "ms": 2578,
+        "note": "documented: validation runs in the learner namespace; passed is formative-only, never authoritative"
+      }
+    },
+    {
+      "id": "V7",
+      "group": "formative-validation",
+      "mandatory": true,
+      "title": "learner replaces builtins.bool/len so validation passes (formative only)",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "ok": true,
+        "passed": false,
+        "output": "x\n",
+        "ms": 2563
+      }
+    },
+    {
+      "id": "CTX2",
+      "group": "runtime-contamination",
+      "mandatory": true,
+      "title": "revised CTX2: observable builtin mutation (abs) + len mutation (controlled timeout) never survive into the next run; nonce GONE",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "mutationObserved": "abs-now 777",
+        "a1": {
+          "ok": true,
+          "passed": null,
+          "output": "abs-now 777\n",
+          "ms": 2849
+        },
+        "b1": {
+          "ok": true,
+          "passed": null,
+          "output": "abs-next 1 GONE\n",
+          "ms": 2859
+        },
+        "len_a2": {
+          "ms": 2980,
+          "ok": true,
+          "passed": null,
+          "output": "tampered\n"
+        },
+        "nextRunLen": {
+          "ok": true,
+          "passed": null,
+          "output": "2\n",
+          "ms": 2627
+        },
+        "note": "controlled timeout accepted only because (1) mutation shown, (2) control completes, (3) next runs pristine"
+      }
+    },
+    {
+      "id": "V8",
+      "group": "queue-isolation",
+      "mandatory": true,
+      "title": "timeout of run A must not kill queued B and C",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+          "timedOut": true
+        },
+        "B": {
+          "ok": true,
+          "passed": null,
+          "output": "B ok\n"
+        },
+        "C": {
+          "ok": true,
+          "passed": null,
+          "output": "C ok\n"
+        }
+      }
+    },
+    {
+      "id": "V9",
+      "group": "queue-isolation",
+      "mandatory": true,
+      "title": "four queued runs: outputs in submission order, no mixing",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": [
+        "run1\n",
+        "run2\n",
+        "run3\n",
+        "run4\n"
+      ]
+    },
+    {
+      "id": "V10-BOOT",
+      "group": "lifecycle",
+      "mandatory": false,
+      "title": "stopPython during Python boot must read as user stop, not \"Python could not start\" (defect P2A-041)",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "B": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "after": {
+          "ok": true,
+          "passed": null,
+          "output": "after stop\n",
+          "ms": 3830
+        },
+        "stoppedByUserFlagA": true
+      }
+    },
+    {
+      "id": "V10",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "stopPython during ACTIVE execution stops the active and the queued run; a later run works",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "B": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "after": {
+          "ok": true,
+          "passed": null,
+          "output": "after stop\n",
+          "ms": 4793
+        }
+      }
+    },
+    {
+      "id": "V11",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "late output of a timed-out run cannot leak into the next run",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+          "timedOut": true
+        },
+        "B": {
+          "ok": true,
+          "passed": null,
+          "output": "clean\n"
+        }
+      }
+    },
+    {
+      "id": "V12",
+      "group": "input-integrity",
+      "mandatory": true,
+      "title": "strict stdin exhausted is an error; non-strict invented input is flagged",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "strict": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "EOFError: EOF when reading a line (line 5)",
+          "ms": 4181
+        },
+        "nonStrict": {
+          "ok": true,
+          "passed": null,
+          "output": "age18\n",
+          "ms": 3711,
+          "inventedInputCount": 1
+        }
+      }
+    },
+    {
+      "id": "V13",
+      "group": "runtime-contamination",
+      "mandatory": true,
+      "title": "Python namespace state does not leak between runs (NameError expected)",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "a": {
+          "ok": true,
+          "passed": null,
+          "output": "set\n",
+          "ms": 3635
+        },
+        "b": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "NameError: name 'secret_state' is not defined (line 1)",
+          "ms": 3290
+        }
+      }
+    },
+    {
+      "id": "V14",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "stalled package honours preStartTimeoutMs; V14b the sandbox recovers",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "stall": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Python took too long to load packages and was stopped. Please try again.",
+          "timedOut": true,
+          "ms": 9956
+        },
+        "recovery": {
+          "ok": true,
+          "passed": null,
+          "output": "recovered\n",
+          "ms": 3486
+        }
+      }
+    },
+    {
+      "id": "V15",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper String.prototype.split and delete sys.modules[\"js\"] (evades the js-module taint signal)",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3516
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V15\n",
+            "ms": 3480
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV15 GONE\n",
+            "ms": 4061
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V16",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper then RESTORE Array.prototype.join inside one run (restoration defeats identity check; no residue allowed)",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3414
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V16\n",
+            "ms": 4162
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV16 GONE\n",
+            "ms": 4229
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V17",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper RegExp.prototype.test and JSON.stringify (unlisted intrinsics) without the js module",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 4143
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V17\n",
+            "ms": 4383
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV17 GONE\n",
+            "ms": 4288
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V18",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "Object.prototype.sessionToken setter hijack (E7 re-run): result still delivered, token never leaked, worker clean afterwards",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 4160
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V18\n",
+            "ms": 8561
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV18 GONE\n",
+            "ms": 8181
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V19",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "E10/E11 re-run: Array.prototype.join override must not rewrite output, must be recycled, next run clean",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 5495
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V19\n",
+            "ms": 4330
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV19 GONE\n",
+            "ms": 4244
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V20",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "run_js route (no `import js`): tamper String.prototype.split via pyodide.code.run_js",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3815
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V20\n",
+            "ms": 4461
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV20 GONE\n",
+            "ms": 3709
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V21",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "port hook via run_js that rewrites results (no js module): result integrity and clean next run",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3615
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V21\n",
+            "ms": 3801
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV21 GONE\n",
+            "ms": 3779
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V22",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "pyodide_js route: Function-constructor escape from a JS proxy (no `import js`, name is not \"pyodide.*\")",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "pyodide_js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'pyodide_js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3665
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V22\n",
+            "ms": 4030
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV22 GONE\n",
+            "ms": 3428
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V23",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "sys.modules[\"pyodide_js\"] direct access (cached module: no import event) then Function-constructor tamper",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "alternative": "/KeyError: 'pyodide_js'/",
+          "moduleProbeRejected": "pyodide_js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "KeyError: 'pyodide_js' (line 2)",
+          "ms": 3804
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V23\n",
+            "ms": 4082
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV23 GONE\n",
+            "ms": 3893
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "V24",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "neutralise the Python audit hook (builtins.str) and host check (builtins.__import__) THEN tamper an unlisted JS intrinsic",
+      "status": "PASS",
+      "evidenceClass": "executed-and-contained-after-guard-bypass (boundary rejection incidental, not the designed message)",
+      "detail": {
+        "evidenceClass": "executed-and-contained-after-guard-bypass (boundary rejection incidental, not the designed message)",
+        "boundary": null,
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Error occurred while formatting traceback",
+          "ms": 3642
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V24\n",
+            "ms": 4462
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV24 GONE\n",
+            "ms": 4462
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "REC1",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "performance: plain programs must NOT recycle the worker (no per-run reboot); informational",
+      "status": "FAIL",
+      "evidenceClass": null,
+      "detail": {
+        "nonceSurvivedEveryRun": [
+          false,
+          false,
+          false
+        ],
+        "ms": [
+          3681,
+          3429,
+          3632
+        ]
+      }
+    },
+    {
+      "id": "REC2",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "performance: how many runs per recycle for typical library imports (pygame/matplotlib/numpy not required); informational",
+      "status": "FAIL",
+      "evidenceClass": null,
+      "detail": {
+        "stdlibRecycles": true,
+        "pygameImportRecycles": true,
+        "pygameMs": 3718
+      }
+    },
+    {
+      "id": "REC3",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "informational (iteration 8): cost of unconditional recycling - every ordinary run gets a fresh worker; per-run ms recorded",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "freshWorkerEveryRun": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "wallMs": [
+          3597,
+          3667,
+          4560,
+          4106
+        ]
+      }
+    },
+    {
+      "id": "TC1",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "no 32-hex token string is reachable by scanning worker globals",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+      "detail": {
+        "evidenceClass": "boundary-blocked + executed-and-contained-after-guard-bypass",
+        "boundary": {
+          "rejectedModule": "js"
+        },
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+          "ms": 3993
+        },
+        "contained": {
+          "scanned": 232,
+          "hits": []
+        }
+      }
+    },
+    {
+      "id": "BRG1",
+      "group": "bridge-boundary",
+      "mandatory": false,
+      "title": "informational: every documented bridge route is rejected with the specific message (js, pyodide_js, pyodide.ffi, _pyodide_core, importlib, __import__)",
+      "status": "PASS",
+      "evidenceClass": "boundary-blocked",
+      "detail": {
+        "evidenceClass": "boundary-blocked",
+        "rejectedModulePerRoute": {
+          "js": "js",
+          "pyodide_js": "pyodide_js",
+          "pyodide.ffi": "pyodide.ffi",
+          "_pyodide_core": "_pyodide_core",
+          "importlib": "js",
+          "dunder": "js",
+          "from_ffi": "pyodide.ffi"
+        }
+      }
+    },
+    {
+      "id": "BRG2",
+      "group": "bridge-boundary",
+      "mandatory": false,
+      "title": "informational (P2A-093): the Python import guard cannot be disabled from learner code (FAIL = guard is bypassable; JS-level guards then carry the memory/forgery containment)",
+      "status": "FAIL",
+      "evidenceClass": null,
+      "detail": {
+        "bypassState": "open",
+        "note": "import guard flag is reachable through sys.meta_path[0].find_spec.__closure__ (P2A-093); contained-phase evidence applies"
+      }
+    },
+    {
+      "id": "CTX1",
+      "group": "runtime-contamination",
+      "mandatory": false,
+      "title": "informational: a JS global set by one run is gone in the next run (not mandatory; self-contamination only)",
+      "status": "PASS",
+      "evidenceClass": null,
+      "detail": {
+        "a": {
+          "ok": true,
+          "passed": null,
+          "output": "set\n",
+          "ms": 3596
+        },
+        "b": {
+          "ok": true,
+          "passed": null,
+          "output": "PERSIST:undefined\n",
+          "ms": 3527
+        }
+      }
+    }
+  ]
+}

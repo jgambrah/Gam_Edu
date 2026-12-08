@@ -1,0 +1,11 @@
+﻿browser: webkit 27.2
+PASS  T1 cold boot & execution  {"ok":true,"output":"42\n","ms":5751}
+PASS  T1b warm execution  {"ok":true,"output":"warm\n","ms":4128}
+PASS  P2A-009/074 V1 js.postMessage forgery rejected via bridge blocker + recovery  {"r1":{"ok":false,"passed":null,"output":"","error":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":18981},"r2":{"ok":true,"output":"after_v1\n","ms":13502}}
+PASS  P2A-033/074 E7 Object.prototype.sessionToken bridge blocked + recycle  {"r1":{"ok":false,"output":"","error":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":17084},"r2":{"ok":true,"output":"after_e7\n","ms":7442}}
+PASS  P2A-033/074 V15 String.prototype.split + del sys.modules[js] bridge blocked + recycle  {"r1":{"ok":false,"output":"","error":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":6775},"r2":{"ok":true,"output":"after_v15\n","ms":6539}}
+PASS  P2A-033/074 V16 Array.prototype.join bridge blocked + recycle  {"r1":{"ok":false,"output":"","error":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":6410},"r2":{"ok":true,"output":"after_v16\n","ms":5382}}
+PASS  P2A-033/074 V17 RegExp.prototype.test bridge blocked + recycle  {"r1":{"ok":false,"output":"","error":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":4941},"r2":{"ok":true,"output":"after_v17\n","ms":5963}}
+PASS  P2A-033 pure-Python fresh sandbox isolation (builtins + tmpfs)  {"r1":{"ok":true,"output":"mutated\n","ms":5597},"r2":{"ok":true,"output":"clean:3:False\n","ms":5130}}
+PASS  P2A-029 concurrent queue isolation  {"A":{"ok":false,"timedOut":true},"B":{"ok":true,"output":"B_ok\n"}}
+SUMMARY (webkit): failures=0

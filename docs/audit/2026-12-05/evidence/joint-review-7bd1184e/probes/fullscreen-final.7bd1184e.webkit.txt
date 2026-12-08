@@ -1,0 +1,1 @@
+{"sha":"7bd1184e","browser":"webkit","version":"27.2","inner":{"fullscreenEnabled":true,"webkitFullscreenEnabled":true,"permissionsPolicyApi":"unsupported","topNav":"blocked:SecurityError"},"requestFullscreen":"entered:true"}
