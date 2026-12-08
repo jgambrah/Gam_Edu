@@ -347,3 +347,16 @@ Future lesson authoring and content upgrades should explicitly classify each act
 - **Verified Project Inventory (`src/lib/art-studio/pilot-projects.ts`):** `9` deterministic guided creative coding projects (`3` Primary, `3` JHS, `3` Advanced) — including `3` Ghanaian cultural/geometric projects (`Adinkra Four-Way Symmetry Cross`, `Ashanti Kente Woven Tile Band`, `Golden Sunburst Adinkra Octagram`) — plus `3` Free Draw starter templates (`Blank Canvas`, `Kente Diamond Motif`, `Adinkra Starburst`).
 - **Guided Discovery & Synchronized Execution (`ArtCodingStudio.tsx`):** Supports Guided Projects vs Free Draw mode, interactive learner prediction input (`Predict -> Execute -> Observe -> Modify -> Experiment`), synchronized `"Active"` command-block highlighting + golden active-segment canvas highlight during animated/step playback, specific geometric diagnostic details per criterion, and a zero-auth owner preview route at `/narrated-lessons/art-studio-pilot-preview`.
 - **Python Loading Feedback (`P2A-060`):** `PythonRuntimeStatusBanner` subscribes to `onPythonStatus()` in Python Academy, Logic Lab, and `CodingPilotChallengesPanel` to show live MB download progress, automatic retry status, and an immediate 44px `Cancel` button.
+
+---
+
+## Reusable Curriculum Alignment Metadata (Cumulative Authoring Kit Extension)
+
+To maintain verifiable curriculum alignment across all GAM EDU modules **without breaking existing published lesson JSONs** (`slide.interactive` strict field allowlist remains 100% backward-compatible):
+1. **Versioned Reference Register:** Every cited indicator MUST resolve to an **Authoritative Curriculum** entry in [`docs/CURRICULUM_REFERENCE_REGISTER.md`](./CURRICULUM_REFERENCE_REGISTER.md) with both printed document page (`docPage`) and 1-based PDF page (`pdfPage`). Never cite historical drafts (`NACCA-JHS-COMP-DRAFT-2020-02`) as live alignment, never cite supplementary teaching manuals (`MOE-SHS-COMP-TM-Y1B1-2024`) as authoritative syllabus coverage, and never invent codes for unsupplied frameworks (`NACCA-PRI-*`, `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-*`).
+2. **Reusable Metadata Contract:** Author lesson-pack and module alignment metadata using `CurriculumMetadataV1` (`curriculum-metadata/1.0`) defined in [`docs/CURRICULUM_METADATA_SCHEMA.md`](./CURRICULUM_METADATA_SCHEMA.md), preserving explicit separation between `curriculumRequiredScope` and `beyondCurriculumEnrichment`.
+3. **Module Alignment Matrices & Roadmap:**
+   - Nine-project Art Studio verified matrix & partial-coverage strengthening opportunities: [`docs/ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md`](./ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md).
+   - Proposed module roadmap (Python Academy, Logic Lab, Grid Navigator, Coding Club, Game Zone): [`docs/CURRICULUM_ALIGNMENT_ROADMAP.md`](./CURRICULUM_ALIGNMENT_ROADMAP.md).
+4. **Copyright Boundary:** Original curriculum PDFs and full-page verbatim curriculum excerpts MUST NOT be committed to the repository.
+
