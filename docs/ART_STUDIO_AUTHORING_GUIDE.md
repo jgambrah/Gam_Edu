@@ -30,7 +30,7 @@ Every guided project in `ART_STUDIO_PILOT_PROJECTS` must implement the **Predict
 | `independentChallenge` | Open-ended creative transfer task (typically in Free Draw) with no single prescribed answer. |
 | `explainPrompt` | Reflection question requiring the learner to explain *why* the geometry/algorithm works (must not give away its own answer). |
 | `masterExtension` | Mathematically verified extension activity. |
-| `curriculumAlignment` | `{ status: 'pending-verification' | 'verified', framework, topicArea, note }`. **Never invent curriculum indicator codes**; mark `'pending-verification'` until official NaCCA / Cambridge documents are supplied (`P2A-070`). |
+| `curriculumAlignment` | `{ status: 'pending-verification' | 'verified', framework, topicArea, note }`. **Never invent curriculum indicator codes**; mark `'pending-verification'` until official NaCCA / Cambridge documents are supplied (`P2A-070`). For verified projects, attach the backward-compatible `CurriculumMetadataV1` contract defined in `docs/CURRICULUM_METADATA_SCHEMA.md` and cite only authoritative entries from `docs/CURRICULUM_REFERENCE_REGISTER.md`. |
 | `culturalNote` *(optional)* | Required on any culturally inspired pattern (`kind: 'original-geometric-inspired'`). Must accurately describe original geometric designs without claiming historical Adinkra/Kente authenticity unless verified by a named authoritative source (`P2A-066`, `P2A-068`). |
 | `starterProgram` | Must be genuinely incomplete/buggy and **FAIL** `gradeArtProgram` on open (`P2A-002`), and be solvable in **3 edits or fewer**. |
 | `solutionProgram` | Must **PASS 100%** of deterministic checks in `gradeArtProgram`. |
@@ -46,3 +46,14 @@ Every guided project in `ART_STUDIO_PILOT_PROJECTS` must implement the **Predict
 2. **Command Progression (`P2A-073`):** Ordered across Primary → JHS → Advanced, each non-baseline project introduces **at most 1 new command type** vs earlier projects (`penDown` -> `backward` -> `penUp` -> `goto` -> `turnRight`).
 3. **Mathematical & Arithmetic Accuracy (`P2A-067`, `P2A-069`):** Every numerical span, turn sum, and geometric statement in learner text must match the deterministic engine output (e.g., three 70-unit tiles starting at `-120`, `-40`, `40` span `-120` to `+110`).
 4. **No Spoiler Hints (`P2A-072`) & Assisted vs Independent Mastery:** `experimentHint` must never state exact fix values (e.g. "Change ... from 3 to 4" or "Fix ... to 144°"); exact steps belong exclusively in `progressiveHints[2]` (Hint 3). Completing a challenge after revealing Hint 3 is explicitly labeled **Assisted Completion** (`data-completion-tier="assisted"`), whereas solving without Hint 3 earns **Independent Mastery** (`data-completion-tier="independent"`).
+
+---
+
+## 4. Reusable Curriculum Alignment Metadata Standard (`v1.0.0`)
+
+All future Art Studio project metadata updates and Phase B expansions MUST follow the versioned curriculum foundation:
+1. **Authoritative Source Register:** Cite only verified indicator codes from **Authoritative Curricula** in [`docs/CURRICULUM_REFERENCE_REGISTER.md`](./CURRICULUM_REFERENCE_REGISTER.md) (`NACCA-JHS-COMP-2020-09`, `NACCA-JHS-MATH-2020-09`, `NACCA-SHS-MATH-2023-09`). Never cite historical drafts (`NACCA-JHS-COMP-DRAFT-2020-02`) or treat supplementary teacher manuals (`MOE-SHS-COMP-TM-Y1B1-2024`) as complete curricula.
+2. **Dual Page Provenance & Coverage Classification:** Follow [`docs/CURRICULUM_METADATA_SCHEMA.md`](./CURRICULUM_METADATA_SCHEMA.md) (`curriculum-metadata/1.0`), recording both printed page (`docPage`) and PDF page (`pdfPage`), exact coverage (`direct`, `partial`, `foundational-readiness`, `beyond-curriculum-enrichment`, or `pending-source-verification`), and deterministic assessment evidence.
+3. **Curriculum-Required vs Beyond-Curriculum Enrichment:** Clearly separate syllabus-required outcomes from high-ceiling enrichment (e.g. $\gcd(n,k)=1$ star-polygon theorem, nested-loop complexity, live Python AST transpilation).
+4. **Nine-Project Reference Matrix:** See [`docs/ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md`](./ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md) for the complete verified mapping of all 9 Phase A projects and the 7 partial-coverage strengthening opportunities.
+
