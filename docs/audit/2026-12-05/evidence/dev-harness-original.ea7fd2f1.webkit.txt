@@ -1,0 +1,10 @@
+﻿browser: webkit 27.2
+PASS  T1 cold boot & execution  {"ok":true,"output":"42\n","ms":10778}
+PASS  T1b warm execution  {"ok":true,"output":"warm\n","ms":5615}
+FAIL  P2A-009 V1 js.postMessage forgery blocked  {"ok":false,"passed":null,"output":"","ms":4763}
+FAIL  P2A-033 E7 Object.prototype.sessionToken + recycle  {"r1":{"ok":false,"output":"","ms":4095},"r2":{"ok":true,"output":"after_e7\n","ms":4311}}
+FAIL  P2A-033 V15 String.prototype.split + del sys.modules[js] + recycle  {"r1":{"ok":false,"output":"","ms":3414},"r2":{"ok":true,"output":"after_v15\n","ms":3138}}
+FAIL  P2A-033 V16 tamper+restore Array.prototype.join + recycle  {"r1":{"ok":false,"output":"","ms":3063},"r2":{"ok":true,"output":"after_v16\n","ms":2995}}
+FAIL  P2A-033 V17 RegExp.prototype.test + recycle  {"r1":{"ok":false,"output":"","ms":2976},"r2":{"ok":true,"output":"after_v17\n","ms":3134}}
+PASS  P2A-029 concurrent queue isolation  {"A":{"ok":false,"timedOut":true},"B":{"ok":true,"output":"B_ok\n"}}
+SUMMARY (webkit): failures=5
