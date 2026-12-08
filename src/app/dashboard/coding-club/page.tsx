@@ -177,6 +177,7 @@ export default function CodingClubPage() {
                     className="w-full flex-grow border-none bg-slate-950"
                     sandbox={SCRATCH_EMBED_SANDBOX}
                     allow={SCRATCH_EMBED_ALLOW}
+                    allowFullScreen
                     referrerPolicy="no-referrer"
                     title={previewTitle}
                     style={{ minHeight: '400px' }}

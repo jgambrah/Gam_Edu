@@ -2,12 +2,18 @@
  * P2A-061: Least-privilege Scratch / TurboWarp embed policy for Coding Club.
  *
  * Security controls:
- *  - Explicitly denies camera, microphone, MIDI, geolocation, payment, and USB permissions.
+ *  - Explicitly allows `fullscreen` (P2A-071) while denying camera, microphone, MIDI, geolocation, payment, and USB.
  *  - Applies a least-privilege iframe sandbox (`allow-scripts allow-same-origin` only; excludes
  *    `allow-top-navigation`, `allow-popups`, `allow-forms`, `allow-modals`, `allow-pointer-lock`).
- *  - Restricts students/minors to the curated allowlist (`CURATED_SCRATCH_PROJECTS`) so unmoderated
- *    third-party Scratch projects cannot be embedded by minors.
- *  - Allows verified teacher/admin roles to preview teacher-reviewed Scratch project IDs.
+ *  - Restricts students/minors to the curated allowlist (`CURATED_SCRATCH_PROJECTS`) in the UI so unmoderated
+ *    third-party Scratch projects cannot be embedded by minors during normal classroom use.
+ *  - Allows teacher/admin roles to preview teacher-reviewed Scratch project IDs.
+ *
+ * Authorization boundary note (P2A-071):
+ *  - `canPreviewCustomScratchProject` and `resolveAllowedScratchEmbed` enforce a **client-side UI role gate**,
+ *    NOT server-side authorization. Because TurboWarp embeds are public cross-origin URLs loaded directly by the
+ *    browser, a technical user with DevTools could still open turbowarp.org in another tab; true server-side
+ *    enforcement requires network/proxy policy or authenticated backend gating.
  */
 
 export interface CuratedScratchProject {
@@ -31,9 +37,12 @@ const CURATED_IDS = new Set(CURATED_SCRATCH_PROJECTS.map((p) => p.id));
  */
 export const SCRATCH_EMBED_SANDBOX = 'allow-scripts allow-same-origin';
 
-/** Explicitly denies camera, microphone, MIDI, geolocation, payment, and USB inside the embed. */
+/**
+ * Explicitly enables `fullscreen` (P2A-071) while denying camera, microphone, MIDI, geolocation,
+ * payment, and USB inside the TurboWarp embed.
+ */
 export const SCRATCH_EMBED_ALLOW =
-  "camera 'none'; microphone 'none'; midi 'none'; geolocation 'none'; payment 'none'; usb 'none'";
+  "fullscreen; camera 'none'; microphone 'none'; midi 'none'; geolocation 'none'; payment 'none'; usb 'none'";
 
 const TEACHER_ADMIN_ROLES = new Set([
   'teacher',

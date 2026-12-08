@@ -71,14 +71,14 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptFocus: 'Steps in order, 90° turns, and Repeat loops',
     learningObjectives: [
       'Use a Repeat loop to draw 4 equal sides without writing the same blocks 4 times.',
-      'Explain why four 90° turns make one full 360° turn and close a square.',
+      'Distinguish positional closure (4 sides returning to the start point) from heading/rotational completion (four 90° turns totaling 360° so the turtle faces its original direction).',
     ],
     prerequisites: [
       'Know what a square looks like (4 equal sides and 4 square corners).',
       'Know that a full turn all the way around is 360°.',
     ],
     understand:
-      'A square has 4 equal sides and 4 square corners. Each corner is a 90° turn, and 4 turns of 90° make 360°.',
+      'A square has 4 equal sides and 4 square corners. The 4th side brings the turtle back to the start spot (closes the shape). The 4th 90° turn finishes the full 360° turn so the turtle faces the same way again.',
     predictPrompt:
       'The starter repeats 3 times. Before you click Run, how many sides will it draw, and will the fence close?',
     experimentHint:
@@ -98,12 +98,12 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Round 1 draws the bottom edge and faces up (90°).',
         'Round 2 draws the right edge and faces left (180°).',
       ],
-      takeaway: 'Each repeat adds 1 side and 90° of turning. Two repeats give 180°; a closed square needs a full 360°.',
+      takeaway: 'Each repeat adds 1 side and 90° of turning. The 4th side closes the square’s position, and the 4th 90° turn completes the full 360° heading rotation.',
     },
     independentChallenge:
       'Switch to Free Draw and build a giant square garden with side length 140 in your favourite colour, then add a smaller square path inside it.',
     explainPrompt:
-      'Why does turning 90° four times bring the turtle back to its starting spot and direction?',
+      'Which step brings the turtle back to the start spot, and why do we still need the 4th 90° turn to face the start way again?',
     masterExtension:
       'Make the garden bigger with side length 120, pick Emerald green, and test whether turning right 90° also draws a closed square.',
     curriculumAlignment: {
@@ -240,14 +240,14 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptFocus: 'Four matching arms, Backward steps, and Repeat loops',
     learningObjectives: [
       'Use Forward and Backward steps of the same length so the turtle returns to the center.',
-      'Build a 4-way balanced cross using Repeat loops and 2 colours.',
+      'Build a 4-arm cross using Repeat loops and 2 colours, distinguishing 4-way geometric symmetry from colour symmetry.',
     ],
     prerequisites: [
       'Completed Square Garden Path and Two-Colour Triangle Pennant.',
       'Know that 4 quarter-turns of 90° make a full 360° circle.',
     ],
     understand:
-      'A 4-way cross has 4 equal arms that point right, up, left, and down. Going Forward 80 and then Backward 80 brings the turtle back to the center.',
+      'A 4-way cross has 4 equal arms that point right, up, left, and down. Going Forward 80 then Backward 80 brings the turtle back to the center. The shape has 4-way turn symmetry, but because two next-door arms are amber and two are green, the colour pattern has only 1 mirror line.',
     predictPrompt:
       'The starter draws 3 arms in amber and stops early. Before you click Run, which direction will be missing an arm?',
     experimentHint:
@@ -272,7 +272,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Create an 8-arm star in Free Draw by changing the turn to 45° and repeating 8 times in two alternating colours.',
     explainPrompt:
-      'Why does going Forward 80 and then Backward 80 keep the turtle centered at (0, 0)?',
+      'Why does Forward 80 then Backward 80 keep the turtle at (0, 0)? How is the shape symmetry (4 equal arms) different from the colour symmetry (2 amber arms, 2 green arms)?',
     masterExtension:
       'Add a shorter inner cross with 40-step arms in a third colour by turning 45° first.',
     curriculumAlignment: {
@@ -284,7 +284,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     culturalNote: {
       kind: 'original-geometric-inspired',
       statement:
-        'Original geometric cross pattern inspired broadly by four-way balance in Ghanaian textile and stamp design; not a historical Adinkra symbol.',
+        'Original geometric cross pattern created for coding practice; not a historical Adinkra symbol and no specific cultural source is claimed.',
     },
     starterProgram: [
       { id: 'ad-1', type: 'setColor', color: '#D97706' },
@@ -395,7 +395,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     explainPrompt:
       'Compare the Visual blocks with the Python preview: how does Repeat 6 map to `for _ in range(6):`?',
     masterExtension:
-      'Wrap your hexagon in an outer Repeat 6 loop with a 60° turn to create an overlapping 6-petal flower pattern. (For a true non-overlapping honeycomb, you must translate each hexagon with Pen Up and Go To rather than rotating around one vertex!)',
+      'Wrap your hexagon in an outer Repeat 6 loop with a 60° turn to make an overlapping 6-petal flower. To translate each hexagon into a true honeycomb with no gaps or overlaps, random shifts will not work: shift the next column right by 1.5 × side (112.5) and stagger up or down by (√3 ÷ 2) × side (≈ 65), and shift vertical neighbours by √3 × side (≈ 130).',
     curriculumAlignment: {
       status: 'pending-verification',
       framework: 'NaCCA JHS Computing (Basic 7–9) & JHS Mathematics',
@@ -448,7 +448,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     title: 'Four-Quadrant Coordinate Diamond',
     conceptFocus: 'Cartesian Go To (x, y), negative coordinates, and Lift-Move-Draw pen control',
     learningObjectives: [
-      'Plot points across all four quadrants using positive and negative (x, y) coordinates.',
+      'Distinguish vertices lying ON the x- and y-axes ((0, 100), (100, 0), (0, -100), (-100, 0)) from the diagonal edges and interior regions that pass through all four quadrants (I–IV).',
       'Combine Pen Up, Go To (x, y), and Pen Down ("Lift → Move → Draw") to start a shape away from the origin.',
     ],
     prerequisites: [
@@ -456,7 +456,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Basic Cartesian plane: x runs left (−) to right (+); y runs down (−) to up (+).',
     ],
     understand:
-      'Go To (x, y) moves the turtle directly to a coordinate on the grid. Using Pen Up → Go To → Pen Down lets you jump to a starting vertex without drawing an extra line from (0, 0).',
+      'Go To (x, y) moves the turtle right to a grid point. The 4 corners lie ON the x- and y-axes (not inside a quadrant), while the 4 slanted sides and inside area cross all four quadrants. Use Pen Up → Go To → Pen Down to jump without leaving a line from (0, 0).',
     predictPrompt:
       'The starter plots (0, 100) → (100, 0) → (0, -100) → (-100, 0) and stops. Before clicking Run, which coordinate must you visit last to close the diamond?',
     experimentHint:
@@ -481,7 +481,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Draw two nested diamonds centered at (0, 0) using coordinates (±100, 0)/(0, ±100) and (±50, 0)/(0, ±50) in contrasting colours without any connecting line between them.',
     explainPrompt:
-      'Why did we use Pen Up before the first Go To (0, 100), and what unwanted line would appear if we removed Pen Up?',
+      'Why use Pen Up before Go To (0, 100)? Why are the 4 corners ON the axes instead of inside the quadrants, even though the sides cross all four quadrants?',
     masterExtension:
       'Add horizontal and vertical axis diagonals inside the diamond using Pen Up, Go To, and Pen Down.',
     curriculumAlignment: {
@@ -577,7 +577,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     culturalNote: {
       kind: 'original-geometric-inspired',
       statement:
-        'Original geometric strip layout inspired broadly by Ghanaian woven-strip cloth traditions; not a historical Kente pattern.',
+        'Original geometric strip layout created for coding practice; not a historical Kente weave and no specific cultural source is claimed.',
     },
     starterProgram: [
       { id: 'kt-1', type: 'setWidth', width: 4 },
@@ -680,21 +680,21 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
   {
     id: 'art-advanced-rosette-mandala',
     tier: 'advanced',
-    tierLabel: 'Advanced (SHS / IGCSE)',
+    tierLabel: 'Advanced (SHS / 0478 & 9618)',
     title: 'Nested-Loop Geometric Rosette',
-    conceptFocus: 'Nested repetition, rotational symmetry (360° ÷ k), and decomposition',
+    conceptFocus: 'Nested repetition, rotational completion (360° ÷ k), and decomposition',
     learningObjectives: [
       'Decompose a complex rosette into an inner polygon loop and an outer rotation loop.',
-      'Compute total segments (outer × inner) and outer rotation angle (360° ÷ k) for full symmetry.',
+      'Distinguish positional closure (each inner square already returns to (0, 0)) from full 360° heading and rotational completion (outer repeats × outer turn = 360°).',
     ],
     prerequisites: [
       'Mastery of single Repeat loops and regular polygons (360° ÷ n).',
       'Understanding of nested `for` loops in Python or pseudocode.',
     ],
     understand:
-      'A nested loop draws one complete inner shape (4-sided square) and then rotates the turtle by 30° before repeating, building rotational symmetry around the origin.',
+      'Each inner square loop already returns to (0, 0) (position closed) and turns 4 × 90° = 360° (heading restored). The outer loop then turns 30° before the next square, so 12 repeats (12 × 30° = 360°) finish a full turn around the center.',
     predictPrompt:
-      'The starter runs the outer loop 6 times with a 30° rotation (180° total, 24 lines). How many outer repeats of 30° are needed to close a full 360° rosette?',
+      'The starter runs the outer loop 6 times with a 30° turn (180° total, 24 lines). Each square already ends back at (0, 0). How many outer repeats of 30° finish a full 360° turn?',
     experimentHint:
       'Run the starter and observe the half-rosette. Use the rule outer repeats × outer turn = 360° to adjust the outer Repeat count.',
     progressiveHints: [
@@ -722,7 +722,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Inspect the generated Python code to see how nested indentation corresponds to the outer and inner Repeat blocks, then test a 18-fold rosette with 20° turns.',
     curriculumAlignment: {
       status: 'pending-verification',
-      framework: 'NaCCA SHS Computing & Cambridge IGCSE 0478 / 9618 (Algorithmic Decomposition & Nested Loops)',
+      framework: 'NaCCA SHS Computing; Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level',
       topicArea: 'Nested iteration, rotational symmetry, and loop-count complexity (outer × inner)',
       note: 'Pending verification against official NaCCA and Cambridge syllabus documents; no indicator codes claimed.',
     },
@@ -780,12 +780,12 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
   {
     id: 'art-advanced-star-polygon',
     tier: 'advanced',
-    tierLabel: 'Advanced (SHS / IGCSE)',
+    tierLabel: 'Advanced (SHS / 0478 & 9618)',
     title: 'Five-Pointed Star Polygon',
-    conceptFocus: 'Self-intersecting star polygons (144° × 5 = 720° = 2 full turns) and Turn Right',
+    conceptFocus: 'Self-intersecting star polygons (144° × 5 = 720°), gcd(n, k), and Turn Right',
     learningObjectives: [
       'Generalise the polygon turning theorem to star polygons: turn = (k × 360°) ÷ n.',
-      'Use Turn Right inside a loop to trace a self-intersecting 5-pointed star ({5/2}).',
+      'Explain why gcd(n, k) = 1 visits all n distinct vertices in one continuous star, whereas gcd(n, k) = d > 1 closes early after n ÷ d vertices and retraces repeated vertices d times.',
     ],
     prerequisites: [
       'Regular polygon turning theorem (360° ÷ n).',
@@ -812,18 +812,18 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Compute turn angle: 1080° ÷ 8 = 135°.',
         'Repeat 8 { Forward 110; Turn Right 135° } traces an 8-pointed star in one continuous path.',
       ],
-      takeaway: 'Any {n/k} star polygon (with gcd(n, k) = 1) turns by (k × 360°) ÷ n degrees at each vertex.',
+      takeaway: 'When gcd(n, k) = 1 (with 1 < k < n/2), turning (k × 360°) ÷ n visits all n distinct vertices in one continuous {n/k} star. When gcd(n, k) = d > 1, the path closes after n ÷ d vertices and repeats those same vertices d times.',
     },
     independentChallenge:
       'In Free Draw, draw a crimson 5-pointed star inside a sky-blue regular pentagon, or test a 9-pointed star using k = 2 (80°) vs k = 4 (160°).',
     explainPrompt:
       'For a 7-pointed star, 2 full turns give 720° ÷ 7 ≈ 102.9° ({7/2}) and 3 full turns give 1080° ÷ 7 ≈ 154.3° ({7/3}). Why are there two distinct 7-pointed stars?',
     masterExtension:
-      'Explore what happens when gcd(n, k) > 1 (for example n = 6, k = 2 -> 120°): why does the turtle trace a triangle twice instead of a 6-pointed star?',
+      'Test gcd(n, k) > 1 with n = 6, k = 2 (turn = 120°): since gcd(6, 2) = 2, the turtle visits only 6 ÷ 2 = 3 distinct vertices and retraces the same triangle twice (repeated vertices) instead of drawing a 6-pointed star. To draw a compound {6/2} hexagram, lift the pen and draw 2 rotated triangles.',
     curriculumAlignment: {
       status: 'pending-verification',
-      framework: 'NaCCA SHS Mathematics / Computing & Cambridge IGCSE 0478 / 9618',
-      topicArea: 'Generalised turning angles (k × 360° ÷ n), coprime ratios, and iterative geometry',
+      framework: 'NaCCA SHS Mathematics / Computing; Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level',
+      topicArea: 'Generalised turning angles (k × 360° ÷ n), coprime ratios gcd(n, k) = 1, and iterative geometry',
       note: 'Pending verification against official NaCCA and Cambridge syllabus documents; no indicator codes claimed.',
     },
     starterProgram: [
@@ -873,21 +873,21 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
   {
     id: 'art-advanced-adinkra-sunburst',
     tier: 'advanced',
-    tierLabel: 'Advanced (SHS / IGCSE)',
+    tierLabel: 'Advanced (SHS / 0478 & 9618)',
     title: 'Golden Sunburst Rosette',
-    conceptFocus: 'Nested triangle loops, 12-fold symmetry (30°), and scaling',
+    conceptFocus: 'Nested triangle loops, 12-fold rotational completion (30°), and scaling',
     learningObjectives: [
       'Compose an equilateral triangle loop (Repeat 3, 120°) inside a 12-fold outer rotation loop (30°).',
-      'Verify segment count (12 × 3 = 36) and full 360° angular closure across nested loops.',
+      'Distinguish positional closure at (0, 0) (achieved after every single triangle) from full 360° heading and rotational completion (12 × 30° = 360°, 36 total segments).',
     ],
     prerequisites: [
       'Completed Nested-Loop Geometric Rosette.',
       'Equilateral triangle exterior angle (120°) and 360° rotational symmetry.',
     ],
     understand:
-      'This sunburst nests a triangle (Repeat 3, 120°) inside an outer 30° turn loop. Together they build a balanced 36-line rosette.',
+      'Each inner triangle (Repeat 3, 120°) already ends back at (0, 0) and completes a 360° turn. The outer loop turns 30° after each triangle, so 12 repeats (12 × 30° = 360°) finish a full turn with 36 lines.',
     predictPrompt:
-      'The starter turns 6 times by 30° (180°, 18 lines). Before you run, how many outer repeats finish 360°, and how many lines will draw?',
+      'The starter runs 6 outer repeats of 30° (180°, 18 lines). Each triangle already closes at (0, 0). How many outer repeats finish a full 360° turn, and how many lines draw?',
     experimentHint:
       'Run the starter and inspect the half-sunburst. Adjust the outer Repeat count so the triangles wrap all the way around 360°.',
     progressiveHints: [
@@ -915,14 +915,14 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Swap the inner triangle for a pentagon (Repeat 5, 72°). Predict the new total line count before you click Run.',
     curriculumAlignment: {
       status: 'pending-verification',
-      framework: 'NaCCA SHS Computing & Cambridge IGCSE 0478 / 9618',
+      framework: 'NaCCA SHS Computing; Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level',
       topicArea: 'Nested iteration, rotational composition, and quantitative trace prediction',
       note: 'Pending verification against official NaCCA and Cambridge syllabus documents; no indicator codes claimed.',
     },
     culturalNote: {
       kind: 'original-geometric-inspired',
       statement:
-        'Original geometric sunburst pattern inspired broadly by radial motifs in Ghanaian visual design; not a historical Adinkra symbol.',
+        'Original geometric sunburst pattern created for coding practice; not a historical Adinkra symbol and no specific cultural source is claimed.',
     },
     starterProgram: [
       { id: 'sb-1', type: 'setColor', color: '#D97706' },

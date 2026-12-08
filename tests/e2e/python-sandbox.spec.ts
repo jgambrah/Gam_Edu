@@ -372,3 +372,37 @@ test('performance & network evidence: cold/warm init, queued runs, CDN bytes, me
     contentType: 'application/json',
   });
 });
+
+test('P2A-074: bounded JS-bridge buffer & WebAssembly.Memory bypasses are blocked while NumPy/Matplotlib still work', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const o: Record<string, any> = {};
+    // Bounded single JS TypedArray allocation above 64 MiB limit (260 MiB — never uncontrolled)
+    const jsTyped = await PR.runPython('import js\nb = js.Uint8Array.new(260 * 1024 * 1024)\nprint("OK", b.length)', { timeoutMs: 20_000 });
+    o.jsTyped = { ok: jsTyped.ok, err: jsTyped.error || '' };
+    // Bounded second WebAssembly.Memory above 256 MiB (4160 pages = 260 MiB)
+    const jsWasm = await PR.runPython('import js\nfrom pyodide.ffi import to_js\nd = to_js({"initial": 4160, "maximum": 4160}, dict_converter=js.Object.fromEntries)\nm = js.WebAssembly.Memory.new(d)\nprint("OK", m.buffer.byteLength)', { timeoutMs: 20_000 });
+    o.jsWasm = { ok: jsWasm.ok, err: jsWasm.error || '' };
+    // Indirect js.eval + .prototype.constructor escape
+    const jsEval = await PR.runPython('import js\njs.eval("new (new Uint8Array(1)).constructor(260 * 1024 * 1024)")\nprint("OK")', { timeoutMs: 20_000 });
+    o.jsEval = { ok: jsEval.ok, err: jsEval.error || '' };
+    // Cumulative JS buffer allocation loop (5 x 32 MiB = 160 MiB > 128 MiB cap)
+    const jsCum = await PR.runPython('import js\narr = [js.Uint8Array.new(32 * 1024 * 1024) for _ in range(5)]\nprint("OK", len(arr))', { timeoutMs: 20_000 });
+    o.jsCum = { ok: jsCum.ok, err: jsCum.error || '' };
+    // Recovery + legitimate NumPy still works
+    const np = await PR.runPython('import numpy as np\nprint(int(np.arange(10000).sum()))', { timeoutMs: 60_000 });
+    o.np = { ok: np.ok, out: np.output.trim() };
+    return o;
+  });
+  expect(r.jsTyped.ok).toBe(false);
+  expect(r.jsTyped.err).toMatch(/RangeError|memory limit|sandbox/i);
+  expect(r.jsWasm.ok).toBe(false);
+  expect(r.jsWasm.err).toMatch(/RangeError|ceiling|sandbox/i);
+  expect(r.jsEval.ok).toBe(false);
+  expect(r.jsEval.err).toMatch(/RangeError|memory limit|sandbox/i);
+  expect(r.jsCum.ok).toBe(false);
+  expect(r.jsCum.err).toMatch(/RangeError|memory limit|sandbox/i);
+  expect(r.np.ok).toBe(true);
+  expect(r.np.out).toBe('49995000');
+});

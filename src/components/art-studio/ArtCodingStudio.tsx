@@ -150,6 +150,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const [predictionNote, setPredictionNote] = useState<string>('');
   const [showDebugTip, setShowDebugTip] = useState<boolean>(false);
   const [revealedHintCount, setRevealedHintCount] = useState<number>(0);
+  const [usedExactHint, setUsedExactHint] = useState<boolean>(false);
   const [showWorkedExample, setShowWorkedExample] = useState<boolean>(false);
   const [showObjectives, setShowObjectives] = useState<boolean>(false);
   const [program, setProgram] = useState<ArtCommandNode[]>(() =>
@@ -229,6 +230,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setPredictionNote('');
     setShowDebugTip(false);
     setRevealedHintCount(0);
+    setUsedExactHint(false);
     setShowWorkedExample(false);
     setShowObjectives(false);
     setUndoStack([]);
@@ -316,6 +318,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const handleRestoreStarter = () => {
     stopPlayback();
     setInputError(null);
+    setRevealedHintCount(0);
+    setUsedExactHint(false);
     commitProgram(() => cloneProgram(selectedProject.starterProgram));
     setStatusMessage(`Restored starter blocks for ${selectedProject.title}.`);
   };
@@ -477,6 +481,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     [execResult, selectedProject.goal],
   );
   const showMastered = hasExecuted && visibleSteps > 0 && grade.passed;
+  const completionTier: 'independent' | 'assisted' | null = showMastered
+    ? usedExactHint
+      ? 'assisted'
+      : 'independent'
+    : null;
 
   const pythonPreview = useMemo(() => emitPythonTurtleCode(program), [program]);
   const pseudocodePreview = useMemo(() => emitPseudocodeTurtle(program), [program]);
@@ -895,9 +904,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 <button
                   type="button"
                   onClick={() =>
-                    setRevealedHintCount((c) =>
-                      c >= selectedProject.progressiveHints.length ? 0 : c + 1,
-                    )
+                    setRevealedHintCount((c) => {
+                      const next = c >= selectedProject.progressiveHints.length ? 0 : c + 1;
+                      if (next >= selectedProject.progressiveHints.length) {
+                        setUsedExactHint(true);
+                      }
+                      return next;
+                    })
                   }
                   className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
                 >
@@ -1310,20 +1323,30 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   Challenge Check (Deterministic)
                 </p>
                 <span
+                  data-completion-tier={completionTier ?? 'in-progress'}
                   className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${!hasExecuted || visibleSteps === 0
                     ? 'bg-slate-100 text-slate-700'
-                    : showMastered
+                    : completionTier === 'independent'
                       ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
+                      : completionTier === 'assisted'
+                        ? 'bg-sky-100 text-sky-900'
+                        : 'bg-amber-100 text-amber-800'
                     }`}
                 >
                   {!hasExecuted || visibleSteps === 0
                     ? 'Reset — click Run to check'
-                    : showMastered
-                      ? 'Challenge Mastered!'
-                      : 'In Progress'}
+                    : completionTier === 'independent'
+                      ? 'Independent Mastery!'
+                      : completionTier === 'assisted'
+                        ? 'Assisted Completion'
+                        : 'In Progress'}
                 </span>
               </div>
+              {completionTier === 'assisted' && (
+                <p className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-medium text-sky-950">
+                  Completed with Hint 3 (exact fix revealed). Click <strong>Restore Starter</strong> and solve without Hint 3 to earn <strong>Independent Mastery</strong>.
+                </p>
+              )}
               <ul className="mt-2 space-y-1.5 text-xs">
                 {grade.checks.map((chk, idx) => (
                   <li key={idx} className="flex items-start gap-1.5">

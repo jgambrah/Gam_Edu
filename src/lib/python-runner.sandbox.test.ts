@@ -93,4 +93,14 @@ describe('Python bootstrap text sent into the runtime (audit: strict-input bug)'
       expect(quotes % 2, `unbalanced quotes in Python line: ${line}`).toBe(0);
     }
   });
+
+  it('P2A-062 & P2A-074: permanently clamps WebAssembly.Memory (initial & maximum) and seals JS buffer constructors', () => {
+    const src = PYTHON_WORKER_SOURCE_FOR_TESTS;
+    expect(src).toContain('if (init > _MAX_WASM_PAGES)');
+    expect(src).not.toContain('if (_OrigWasmMemory) WebAssembly.Memory = _OrigWasmMemory;');
+    expect(src).toContain('installJsBufferGuards()');
+    expect(src).toContain("guardCtor('Uint8Array', 1)");
+    expect(src).toContain("guardCtor('ArrayBuffer', 1)");
+    expect(src).toContain("_defProp(Orig.prototype, 'constructor'");
+  });
 });

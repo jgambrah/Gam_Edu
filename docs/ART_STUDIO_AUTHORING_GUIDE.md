@@ -42,7 +42,7 @@ Every guided project in `ART_STUDIO_PILOT_PROJECTS` must implement the **Predict
 1. **Reading-Level Ceilings (Flesch-Kincaid proxy across learner-facing text):**
    - **Primary (Basic 4–6):** `< 6.0` (avoid unexplained jargon like "exterior angles" or "rotational symmetry").
    - **JHS (Basic 7–9):** `< 8.0`.
-   - **Advanced (SHS / IGCSE):** `< 10.0`.
+   - **Advanced (SHS / Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level):** `< 10.0`.
 2. **Command Progression (`P2A-073`):** Ordered across Primary → JHS → Advanced, each non-baseline project introduces **at most 1 new command type** vs earlier projects (`penDown` -> `backward` -> `penUp` -> `goto` -> `turnRight`).
 3. **Mathematical & Arithmetic Accuracy (`P2A-067`, `P2A-069`):** Every numerical span, turn sum, and geometric statement in learner text must match the deterministic engine output (e.g., three 70-unit tiles starting at `-120`, `-40`, `40` span `-120` to `+110`).
-4. **No Spoiler Hints (`P2A-072`):** `experimentHint` must never state exact fix values (e.g. "Change ... from 3 to 4" or "Fix ... to 144°"); exact steps belong exclusively in `progressiveHints[2]`.
+4. **No Spoiler Hints (`P2A-072`) & Assisted vs Independent Mastery:** `experimentHint` must never state exact fix values (e.g. "Change ... from 3 to 4" or "Fix ... to 144°"); exact steps belong exclusively in `progressiveHints[2]` (Hint 3). Completing a challenge after revealing Hint 3 is explicitly labeled **Assisted Completion** (`data-completion-tier="assisted"`), whereas solving without Hint 3 earns **Independent Mastery** (`data-completion-tier="independent"`).

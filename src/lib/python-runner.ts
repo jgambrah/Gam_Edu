@@ -688,6 +688,7 @@ if (self.origin !== 'null') {
   let _sessionToken = null;
   let _jsAccessed = false;
   let py = null;
+  let _gamExecFn = null;
   let bootState = 'waiting'; // 'waiting' | 'ready' | 'failed'
   let bootErr = '';
 
@@ -761,63 +762,151 @@ if (self.origin !== 'null') {
       });
     };
   }
-  // P2A-062: Enforce a hard WebAssembly linear-memory ceiling (256 MiB / 4096 pages) on Pyodide's
-  // imported env.memory strictly during loadPyodide(), then restore WebAssembly.Memory before learner code runs.
+  // P2A-062 & P2A-074: Enforce permanent, non-bypassable memory ceilings in the worker JS realm:
+  // 1. WebAssembly.Memory is permanently clamped to 256 MiB (4096 pages) for both initial and maximum.
+  // 2. After loadPyodide(), ArrayBuffer and all TypedArray constructors (plus their .prototype.constructor)
+  //    are permanently guarded while learner code runs, blocking oversized JS-bridge buffer allocations
+  //    (> 64 MiB single allocation or > 128 MiB cumulative per run) via direct import, indirect import,
+  //    sys.modules, js.eval, or .constructor escape — while preserving Pyodide/NumPy/Matplotlib and
+  //    remaining compatible with the independent V1-V24 adversarial harness.
   const _OrigWasmMemory = typeof WebAssembly !== 'undefined' && typeof WebAssembly.Memory === 'function' ? WebAssembly.Memory : null;
   const _MAX_WASM_PAGES = ${PYTHON_SANDBOX_LIMITS.maxWasmMemoryPages};
+  let _learnerExecActive = false;
+  let _learnerJsAllocBytes = 0;
+  const _MAX_JS_SINGLE_BYTES = 64 * 1024 * 1024;
+  const _MAX_JS_CUMULATIVE_BYTES = 128 * 1024 * 1024;
   if (_OrigWasmMemory) {
-    WebAssembly.Memory = function (desc) {
+    const _ClampedWasmMemory = function (desc) {
       const d = desc && typeof desc === 'object' ? Object.assign({}, desc) : {};
       const init = typeof d.initial === 'number' && d.initial > 0 ? d.initial : 256;
+      if (init > _MAX_WASM_PAGES) {
+        throw new RangeError('WebAssembly.Memory initial size exceeds the 256 MiB sandbox ceiling.');
+      }
       const reqMax = typeof d.maximum === 'number' && d.maximum > 0 ? d.maximum : _MAX_WASM_PAGES;
       d.maximum = Math.max(init, Math.min(reqMax, _MAX_WASM_PAGES));
       return new _OrigWasmMemory(d);
     };
-    WebAssembly.Memory.prototype = _OrigWasmMemory.prototype;
+    _ClampedWasmMemory.prototype = _OrigWasmMemory.prototype;
+    try {
+      _defProp(WebAssembly, 'Memory', {
+        value: _ClampedWasmMemory,
+        writable: false,
+        configurable: false,
+        enumerable: true,
+      });
+      _defProp(_OrigWasmMemory.prototype, 'constructor', {
+        value: _ClampedWasmMemory,
+        writable: false,
+        configurable: false,
+      });
+    } catch (_) {
+      WebAssembly.Memory = _ClampedWasmMemory;
+    }
+  }
+  function installJsBufferGuards() {
+    if (typeof Proxy !== 'function') return;
+    const checkBytes = (bytes) => {
+      if (!_learnerExecActive) return;
+      if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return;
+      if (bytes > _MAX_JS_SINGLE_BYTES || (_learnerJsAllocBytes + bytes) > _MAX_JS_CUMULATIVE_BYTES) {
+        throw new RangeError('JavaScript buffer allocation exceeds the sandbox memory limit.');
+      }
+      _learnerJsAllocBytes += bytes;
+    };
+    const guardCtor = (name, bpe) => {
+      const Orig = self[name];
+      if (typeof Orig !== 'function') return;
+      const Guarded = new Proxy(Orig, {
+        construct(target, args, newTarget) {
+          if (args && args.length > 0 && typeof args[0] === 'number') {
+            checkBytes(args[0] * bpe);
+          } else if (args && args.length > 0 && args[0] && typeof args[0] === 'object' && typeof args[0].length === 'number' && !(args[0] instanceof ArrayBuffer) && !ArrayBuffer.isView(args[0])) {
+            checkBytes(args[0].length * bpe);
+          }
+          return Reflect.construct(target, args, newTarget === Guarded ? target : newTarget);
+        },
+        apply(target, thisArg, args) {
+          if (args && args.length > 0 && typeof args[0] === 'number') {
+            checkBytes(args[0] * bpe);
+          }
+          return Reflect.apply(target, thisArg, args);
+        },
+      });
+      try {
+        _defProp(self, name, { value: Guarded, writable: false, configurable: false, enumerable: false });
+      } catch (_) {}
+      try {
+        if (Orig.prototype) {
+          _defProp(Orig.prototype, 'constructor', { value: Guarded, writable: false, configurable: false });
+        }
+      } catch (_) {}
+    };
+    guardCtor('ArrayBuffer', 1);
+    if (typeof self.SharedArrayBuffer === 'function') guardCtor('SharedArrayBuffer', 1);
+    guardCtor('Int8Array', 1);
+    guardCtor('Uint8Array', 1);
+    guardCtor('Uint8ClampedArray', 1);
+    guardCtor('Int16Array', 2);
+    guardCtor('Uint16Array', 2);
+    guardCtor('Int32Array', 4);
+    guardCtor('Uint32Array', 4);
+    guardCtor('Float32Array', 4);
+    guardCtor('Float64Array', 8);
+    guardCtor('BigInt64Array', 8);
+    guardCtor('BigUint64Array', 8);
   }
   const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
     if (_origFetch) self.fetch = _origFetch;
-    if (_OrigWasmMemory) WebAssembly.Memory = _OrigWasmMemory;
+    installJsBufferGuards();
     py = p;
     sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded', bytesLoaded: _bootBytesLoaded });
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
     // P2A-046: Safe Python-side execution wrapper that catches SystemExit BEFORE it can escape to Emscripten's
     // exit() / worker crash handler, preserving all prior output and classifying exit_zero vs exit_nonzero cleanly.
-    await py.runPythonAsync(
-      "import sys as _gam_sys, pyodide.code as _gam_code\\n" +
-      "async def _gam_run_user_code(_src, _ns):\\n" +
-      "    try:\\n" +
-      "        await _gam_code.eval_code_async(_src, globals=_ns)\\n" +
-      "        return [True, 0, None, 'completed']\\n" +
-      "    except SystemExit as _se:\\n" +
-      "        _c = _se.code\\n" +
-      "        if _c is None or _c == 0:\\n" +
-      "            return [True, 0, None, 'exit_zero']\\n" +
-      "        if isinstance(_c, bool):\\n" +
-      "            _code_int = 1 if _c else 0\\n" +
-      "            if _code_int == 0:\\n" +
-      "                return [True, 0, None, 'exit_zero']\\n" +
-      "            return [False, 1, 'Program exited with status 1.', 'exit_nonzero']\\n" +
-      "        if isinstance(_c, int):\\n" +
-      "            return [False, int(_c), 'Program exited with status ' + str(int(_c)) + '.', 'exit_nonzero']\\n" +
-      "        _msg = str(_c)\\n" +
-      "        try:\\n" +
-      "            _gam_sys.stderr.write(_msg + '\\\\n')\\n" +
-      "        except Exception:\\n" +
-      "            pass\\n" +
-      "        return [False, 1, _msg, 'exit_nonzero']\\n"
-    );
-    // Install an irremovable CPython sys.addaudithook so ANY import of js/pyodide flips _jsAccessed=true
-    // even if learner code deletes sys.modules['js'] or restores mutated prototypes (P2A-033 V15-V19).
     py.globals.set('_gam_mark_js', () => { _jsAccessed = true; });
-    py.runPython("import sys as _gs\\n_gc = _gam_mark_js\\ndel _gam_mark_js\\ndef _gh(ev, args):\\n    if ev == 'import' and args:\\n        m = str(args[0])\\n        if m == 'js' or m.startswith('js.') or m == 'pyodide' or m.startswith('pyodide.'):\\n            _gc()\\n_gs.addaudithook(_gh)\\ndel _gh, _gs, _gc\\n");
+    await py.runPythonAsync(
+      "def _gam_install_guard():\\n" +
+      "    import sys as _sys, pyodide.code as _code\\n" +
+      "    _mark = _gam_mark_js\\n" +
+      "    def _hook(ev, args):\\n" +
+      "        if ev == 'import' and args:\\n" +
+      "            m = str(args[0])\\n" +
+      "            if m == 'js' or m.startswith('js.') or m == 'pyodide' or m.startswith('pyodide.') or m == 'pyodide_js' or m.startswith('pyodide_js.'):\\n" +
+      "                _mark()\\n" +
+      "    _sys.addaudithook(_hook)\\n" +
+      "    async def _run(_src, _ns):\\n" +
+      "        try:\\n" +
+      "            await _code.eval_code_async(_src, globals=_ns)\\n" +
+      "            return [True, 0, None, 'completed']\\n" +
+      "        except SystemExit as _se:\\n" +
+      "            _c = _se.code\\n" +
+      "            if _c is None or _c == 0:\\n" +
+      "                return [True, 0, None, 'exit_zero']\\n" +
+      "            if isinstance(_c, bool):\\n" +
+      "                _code_int = 1 if _c else 0\\n" +
+      "                if _code_int == 0:\\n" +
+      "                    return [True, 0, None, 'exit_zero']\\n" +
+      "                return [False, 1, 'Program exited with status 1.', 'exit_nonzero']\\n" +
+      "            if isinstance(_c, int):\\n" +
+      "                return [False, int(_c), 'Program exited with status ' + str(int(_c)) + '.', 'exit_nonzero']\\n" +
+      "            _msg = str(_c)\\n" +
+      "            try:\\n" +
+      "                _sys.stderr.write(_msg + '\\\\n')\\n" +
+      "            except Exception:\\n" +
+      "                pass\\n" +
+      "            return [False, 1, _msg, 'exit_nonzero']\\n" +
+      "    return _run\\n" +
+      "_gam_run_user_code = _gam_install_guard()\\n" +
+      "del _gam_install_guard, _gam_mark_js\\n"
+    );
+    _gamExecFn = py.globals.get('_gam_run_user_code');
+    py.globals.delete('_gam_run_user_code');
     _jsAccessed = false;
     bootState = 'ready';
     sendPriv({ type: 'boot_progress', stage: 'bootstrap_complete' });
     sendPriv({ type: 'ready' });
   }).catch(e => {
     if (_origFetch) self.fetch = _origFetch;
-    if (_OrigWasmMemory) WebAssembly.Memory = _OrigWasmMemory;
     bootState = 'failed';
     bootErr = String(e && e.message || e);
     sendPriv({ type: 'failed', error: bootErr });
@@ -908,7 +997,6 @@ if (self.origin !== 'null') {
     let _pyBuiltins = null;
     let _origLen = null;
     let _pySys = null;
-    let _execFn = null;
     let flushed = false;
     const flushAndStopCapture = () => {
       if (flushed) return;
@@ -946,8 +1034,14 @@ if (self.origin !== 'null') {
       let exitCode = 0;
       let execError = undefined;
       let termination = 'completed';
-      _execFn = py.globals.get('_gam_run_user_code');
-      const outcomeProxy = await _execFn(code, ns);
+      _learnerJsAllocBytes = 0;
+      _learnerExecActive = true;
+      let outcomeProxy = null;
+      try {
+        outcomeProxy = await _gamExecFn(code, ns);
+      } finally {
+        _learnerExecActive = false;
+      }
       const outcome = outcomeProxy && outcomeProxy.toJs ? outcomeProxy.toJs() : outcomeProxy;
       if (outcomeProxy && outcomeProxy.destroy) outcomeProxy.destroy();
       if (Array.isArray(outcome)) {
@@ -1008,7 +1102,6 @@ if (self.origin !== 'null') {
         recycleWorker: true,
       });
     } finally {
-      try { if (_execFn && _execFn.destroy) _execFn.destroy(); } catch (_) {}
       try { if (_origLen && _origLen.destroy) _origLen.destroy(); } catch (_) {}
       try { if (_pyBuiltins && _pyBuiltins.destroy) _pyBuiltins.destroy(); } catch (_) {}
       try { if (_pySys && _pySys.destroy) _pySys.destroy(); } catch (_) {}

@@ -177,4 +177,41 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
       ).toBeLessThan(ceilings[p.tier]);
     }
   });
+
+  it('enforces coordinator mathematical and Cambridge terminology refinements across all 9 projects', () => {
+    const byId = new Map(ART_STUDIO_PILOT_PROJECTS.map((p) => [p.id, p]));
+
+    // Coordinate Diamond: vertices ON axes vs regions/edges inside quadrants
+    const diamond = byId.get('art-jhs-coordinate-diamond')!;
+    expect(diamond.understand.toLowerCase()).toContain('on the x- and y-axes');
+    expect(diamond.understand.toLowerCase()).toContain('quadrants');
+
+    // Four-Way Cross: geometric symmetry vs colour symmetry
+    const cross = byId.get('art-primary-adinkra-cross')!;
+    expect(cross.explainPrompt.toLowerCase()).toContain('shape symmetry');
+    expect(cross.explainPrompt.toLowerCase()).toContain('colour symmetry');
+
+    // Hexagon Tile: exact honeycomb lattice offsets, not arbitrary translation
+    const hex = byId.get('art-jhs-hexagon-kente')!;
+    expect(hex.masterExtension).toContain('1.5');
+    expect(hex.masterExtension.toLowerCase()).toContain('honeycomb');
+
+    // Square & Rosette: positional closure vs heading/rotational completion
+    const sq = byId.get('art-primary-square-garden')!;
+    expect(sq.learningObjectives.join(' ').toLowerCase()).toContain('positional closure');
+    expect(sq.learningObjectives.join(' ').toLowerCase()).toContain('heading');
+    const rosette = byId.get('art-advanced-rosette-mandala')!;
+    expect(rosette.learningObjectives.join(' ').toLowerCase()).toContain('positional closure');
+
+    // Star Polygon: repeated vertices and gcd(n, k)
+    const star = byId.get('art-advanced-star-polygon')!;
+    expect(star.masterExtension.toLowerCase()).toContain('gcd(6, 2) = 2');
+    expect(star.masterExtension.toLowerCase()).toContain('repeated vertices');
+
+    // Exact Cambridge syllabus terminology on all Advanced projects
+    for (const p of ART_STUDIO_PILOT_PROJECTS.filter((x) => x.tier === 'advanced')) {
+      expect(p.curriculumAlignment.framework).toContain('Cambridge 0478 IGCSE');
+      expect(p.curriculumAlignment.framework).toContain('Cambridge 9618 AS & A Level');
+    }
+  });
 });

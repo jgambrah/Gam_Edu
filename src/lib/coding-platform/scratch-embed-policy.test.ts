@@ -9,11 +9,15 @@ import {
 } from './scratch-embed-policy';
 
 describe('P2A-061: Scratch / TurboWarp embed security policy', () => {
-  it('explicitly denies camera, microphone, MIDI, geolocation, payment, and USB', () => {
+  it('restores fullscreen safely (P2A-071) while explicitly denying camera, microphone, MIDI, geolocation, payment, and USB', () => {
+    expect(SCRATCH_EMBED_ALLOW).toContain('fullscreen');
     expect(SCRATCH_EMBED_ALLOW).toContain("camera 'none'");
     expect(SCRATCH_EMBED_ALLOW).toContain("microphone 'none'");
     expect(SCRATCH_EMBED_ALLOW).toContain("midi 'none'");
-    expect(SCRATCH_EMBED_ALLOW).not.toMatch(/camera;|microphone;|midi;/);
+    expect(SCRATCH_EMBED_ALLOW).toContain("geolocation 'none'");
+    expect(SCRATCH_EMBED_ALLOW).toContain("payment 'none'");
+    expect(SCRATCH_EMBED_ALLOW).toContain("usb 'none'");
+    expect(SCRATCH_EMBED_ALLOW).not.toMatch(/camera;|microphone;|midi;|geolocation;|payment;|usb;/);
   });
 
   it('uses a least-privilege iframe sandbox excluding top-navigation, popups, forms, and modals', () => {

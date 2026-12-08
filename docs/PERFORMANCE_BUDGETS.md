@@ -7,12 +7,15 @@
 
 ## 1. Bundle Size & Selective Loading Budgets
 
+*Methodology note: Bundle budgets are measured from production `next build` / `next start` gzipped wire transfers with cache disabled. Separate budgets govern (a) the largest individual lazy chunk and (b) total additional lazy module scripts. A `+0.0 kB` delta on core routes is NOT claimed without a comparable pre-change baseline build; instead, core-route isolation is enforced via zero direct/transitive imports (`architecture-boundaries.test.ts`).*
+
 | Metric | Budget | Verification Method |
 |---|---|---|
-| Core school management routes (`/dashboard`, `/dashboard/accounts`, `/dashboard/academics`, `/dashboard/students-v3`) | **`+0.0 kB`** shared JS regression; zero enrichment/Pyodide/Art Studio imports | `npm run build` route table comparison |
-| Shared `First Load JS` chunk | **`<= 105 kB`** gzipped (current: `103 kB`) | `npm run build` output |
+| Core school management routes (`/dashboard`, `/dashboard/accounts`, `/dashboard/academics`, `/dashboard/students-v3`) | **Zero** direct or transitive imports of enrichment / Pyodide / Art Studio modules *(no numerical `+0.0 kB` delta claimed without a comparable pre-change baseline build)* | `architecture-boundaries.test.ts` & `npm run build` route table |
+| Shared `First Load JS` chunk | **`<= 105 kB`** gzipped (measured on `96a185cd`: `103 kB`) | `npm run build` output |
 | Lazy-loaded preview route shell (`/narrated-lessons/art-studio-pilot-preview`) | **`<= 10 kB`** route JS, **`<= 120 kB`** First Load JS (measured on `96a185cd`: `2.79 kB` / `110 kB`) | `npm run build` output |
-| Dynamically imported `ArtCodingStudio` client lazy chunk (`next/dynamic`, `ssr: false`) | **`<= 35 kB`** gzipped client chunk (loaded only on Art Studio / Coding Hub tab activation; `0 B` on core routes) | `npm run build` chunk manifest / browser Network tab |
+| **Largest individual lazy chunk** (`ArtCodingStudio` via `next/dynamic`, `ssr: false`) | **`<= 35 KiB`** gzipped (measured on `96a185cd`: `23.8 KiB` gzip / `20.3 KiB` brotli) | `npm run build` chunk manifest / browser Network tab |
+| **Total additional lazy module scripts** (Art Studio page delta over baseline shell) | **`<= 175 KiB`** gzipped additional scripts (measured on `96a185cd`: `154.3 KiB` gzip over `354.6 KiB` baseline; `507.5 KiB` total; `55.1 KiB` CSS) | Production `next start` Network waterfall (cache disabled) |
 | Inactive Coding Hub tabs (`Art Studio`, `Guided Pilots`, `Logic Lab`, `Python Academy`, `SQL Lab`) | **`0 bytes`** downloaded until tab activated (`next/dynamic` `ssr: false`) | Network waterfall / code-split check |
 
 ---
@@ -31,12 +34,16 @@
 
 ---
 
-## 3. Interaction Responsiveness Budgets
+## 3. Interaction Responsiveness Budgets (Reconciled Methodology)
 
-| Metric | Budget | Target |
+*Measurement methodology: We separate (a) **synchronous engine compute** (`executeArtProgram` + `gradeArtProgram` wall time in JS) from (b) **end-to-end UI interaction-to-two-frames latency** (click/tap -> React state commit -> two `requestAnimationFrame` paints at `360×640` touch emulation in Chromium Playwright, which inherently includes 2 frame intervals ≈ 33 ms at 60 Hz plus DOM reconciliation).*
+
+| Metric | Budget | Measured (`96a185cd`) / Target |
 |---|---|---|
-| Art Studio block edit / Undo / Redo / Step response | **`<= 50 ms`** per interaction | 60 fps visual feedback; deterministic AST execution |
-| Art Studio pathological AST guard (`360^4` nested empty repeat) | **`<= 100 ms`** termination with explicit error | `turtle-engine.test.ts` (`P2A-001`) |
+| Art Studio synchronous engine compute (`executeArtProgram` + `gradeArtProgram`, up to 2,000 steps) | **`<= 50 ms`** per run | `3.4 ms` median for 2,000-step nested loop (deterministic AST) |
+| Art Studio end-to-end UI interaction-to-two-frames (`360×640` touch, **1× CPU**) | **`<= 100 ms` median** | `~65 ms` median across add/move/undo/redo/switch/step/run |
+| Art Studio end-to-end UI interaction-to-two-frames (`360×640` touch, **4× CPU throttle**) | **`<= 250 ms` median** (`<= 300 ms` max) | `145–242 ms` median, `255 ms` max |
+| Art Studio pathological AST guard (`360^4` nested empty repeat) | **`<= 100 ms`** termination with explicit error | `1.5 ms` (`turtle-engine.test.ts`, `P2A-001`) |
 | Python user cancellation (`stopPython(runId)` during boot, active run, or queued run) | **`<= 100 ms`** promise resolution to `stoppedByUser: true` without aborting sibling queued runs (`P2A-065`) | `python-lifecycle.test.ts` & real-browser `C1-C9` |
 
 ---
@@ -49,7 +56,7 @@
 | Python code / stdin / validation input lengths | `100,000` / `50,000` / `20,000` chars | `PYTHON_SANDBOX_LIMITS` in `python-runner.ts` |
 | Python output accumulation (`stdout`, `stderr`, `consoleOutput`) | **`<= 200,100` chars per stream** (with single truncation marker) | Worker byte-stream writers + host `cleanResult` |
 | Python execution timeout / package pre-start timeout | `8,000 ms` default execution / `25,000 ms` pre-start | Host timers + worker destruction |
-| Python WebAssembly linear memory ceiling (`P2A-062`) | **`<= 256 MiB`** (`4096` WASM pages; Stage 1 proven via `env.memory` import on Pyodide `0.25.1`) | Worker `WebAssembly.Memory` max pages clamp during `loadPyodide()` (NOT JS heap / timeout) |
+| Python WebAssembly linear memory ceiling (`P2A-062`) & JS-bridge buffer ceiling (`P2A-074`) | **`<= 256 MiB`** WASM linear memory (`4096` pages, permanent non-writable clamp) + **`<= 64 MiB`** single / **`<= 128 MiB`** cumulative JS `ArrayBuffer`/TypedArray allocation per learner run | Permanent `WebAssembly.Memory` clamp + sealed `ArrayBuffer`/TypedArray constructor proxies (plus `.prototype.constructor` sealing). *Residual risk: plain JS heap strings/objects have no browser `RLIMIT_AS` and remain bounded by `timeoutMs`, unconditional worker recycling, and browser process limits; OS-level hard RAM isolation requires a server-side containerized runner.* |
 
 ---
 

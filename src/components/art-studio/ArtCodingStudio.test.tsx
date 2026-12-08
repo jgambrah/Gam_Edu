@@ -103,4 +103,23 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Rotated Square Rosette/i }));
     expect(screen.getByRole('status').textContent).toMatch(/Rotated Square Rosette/i);
   });
+
+  it('distinguishes Independent Mastery from Assisted Completion when Hint 3 (exact fix) is revealed', () => {
+    render(<ArtCodingStudio />);
+
+    // Solve Square Garden Path independently without revealing Hint 3 (change Repeat 3 -> 4)
+    const repeatInput = screen.getByLabelText(/Repeat count for block 3/i) as HTMLInputElement;
+    fireEvent.change(repeatInput, { target: { value: '4' } });
+    expect(screen.getByText(/Independent Mastery!/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Assisted Completion/i)).not.toBeInTheDocument();
+
+    // Restore starter, reveal all 3 progressive hints (including Hint 3 exact fix), then solve
+    fireEvent.click(screen.getByRole('button', { name: /Restore Starter/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Show Hint \(1\/3\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Next Hint \(2\/3\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Next Hint \(3\/3\)/i }));
+    fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '4' } });
+    expect(screen.getByText(/Assisted Completion/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Independent Mastery!/i)).not.toBeInTheDocument();
+  });
 });
