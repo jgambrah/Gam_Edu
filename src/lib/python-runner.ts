@@ -931,6 +931,13 @@ if (self.origin !== 'null') {
       "                if _block_bridge[0]:\\n" +
       "                    raise ImportError(\\\"JavaScript bridge module '\\\" + m + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
       "    _sys.addaudithook(_hook)\\n" +
+      "    class _GamBridgeBlocker:\\n" +
+      "        def find_spec(self, fullname, path=None, target=None):\\n" +
+      "            if _block_bridge[0] and _is_bridge_mod(str(fullname)):\\n" +
+      "                _mark()\\n" +
+      "                raise ImportError(\\\"JavaScript bridge module '\\\" + str(fullname) + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
+      "            return None\\n" +
+      "    _sys.meta_path.insert(0, _GamBridgeBlocker())\\n" +
       "    async def _run(_src, _ns):\\n" +
       "        _stashed = {}\\n" +
       "        for _k in list(_sys.modules.keys()):\\n" +
