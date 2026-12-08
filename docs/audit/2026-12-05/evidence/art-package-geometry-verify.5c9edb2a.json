@@ -1,0 +1,130 @@
+[
+ {
+  "id": "art-primary-square-garden",
+  "segs": 4,
+  "net": 360,
+  "bw": 100,
+  "bh": 100,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 4
+  }
+ },
+ {
+  "id": "art-primary-colourful-triangle",
+  "segs": 3,
+  "net": 360,
+  "bw": 120,
+  "bh": 103.9,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 3
+  }
+ },
+ {
+  "id": "art-primary-adinkra-cross",
+  "segs": 8,
+  "net": 360,
+  "bw": 160,
+  "bh": 160,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 8
+  }
+ },
+ {
+  "id": "art-jhs-hexagon-kente",
+  "segs": 6,
+  "net": 360,
+  "bw": 150,
+  "bh": 129.9,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 6
+  }
+ },
+ {
+  "id": "art-jhs-coordinate-diamond",
+  "segs": 4,
+  "net": 0,
+  "bw": 200,
+  "bh": 200,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 4
+  }
+ },
+ {
+  "id": "art-jhs-kente-band",
+  "segs": 12,
+  "net": 1080,
+  "bw": 230,
+  "bh": 70,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 12
+  }
+ },
+ {
+  "id": "art-advanced-rosette-mandala",
+  "segs": 48,
+  "net": 4680,
+  "bw": 204.9,
+  "bh": 204.9,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 48
+  }
+ },
+ {
+  "id": "art-advanced-star-polygon",
+  "segs": 5,
+  "net": -720,
+  "bw": 150,
+  "bh": 142.7,
+  "solutionFails": [
+   "netTurn"
+  ],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 5
+  }
+ },
+ {
+  "id": "art-advanced-adinkra-sunburst",
+  "segs": 36,
+  "net": 4680,
+  "bw": 190,
+  "bh": 190,
+  "solutionFails": [],
+  "starterFailsGoal": true,
+  "claimed": {
+   "starterPassed": false,
+   "solutionPassed": true,
+   "solutionSegments": 36
+  }
+ }
+]
