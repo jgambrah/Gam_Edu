@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gam-edu.local/schemas/curriculum-metadata-v1.schema.json",
+  "title": "GAM EDU CurriculumMetadataV1",
+  "description": "Machine-readable contract for backward-compatible curriculum alignment metadata (curriculum-metadata/1.0).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "metadataSchemaVersion",
+    "verifiedAlignments",
+    "curriculumRequiredScope"
+  ],
+  "properties": {
+    "metadataSchemaVersion": {
+      "const": "curriculum-metadata/1.0"
+    },
+    "verifiedAlignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceRefId",
+          "indicatorCode",
+          "docPage",
+          "pdfPage",
+          "coverage",
+          "alignmentSummary",
+          "assessmentEvidence"
+        ],
+        "properties": {
+          "sourceRefId": {
+            "type": "string",
+            "enum": [
+              "NACCA-JHS-COMP-2020-09",
+              "NACCA-JHS-MATH-2020-09",
+              "NACCA-SHS-MATH-2023-09"
+            ]
+          },
+          "indicatorCode": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 64
+          },
+          "docPage": {
+            "type": "string",
+            "pattern": "^p\\.\\d+(?:[-–]\\d+)?$"
+          },
+          "pdfPage": {
+            "type": "string",
+            "pattern": "^pdf p\\.\\d+(?:[-–]\\d+)?$"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "partial",
+              "foundational-readiness",
+              "beyond-curriculum-enrichment"
+            ]
+          },
+          "alignmentSummary": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "assessmentEvidence": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "pendingFrameworks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pendingRefId",
+          "frameworkLabel",
+          "status",
+          "topicArea"
+        ],
+        "properties": {
+          "pendingRefId": {
+            "type": "string",
+            "pattern": "^[A-Z0-9-]+-PENDING$"
+          },
+          "frameworkLabel": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 160
+          },
+          "status": {
+            "const": "pending-source-verification"
+          },
+          "topicArea": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 240
+          }
+        }
+      }
+    },
+    "curriculumRequiredScope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 300
+      }
+    },
+    "beyondCurriculumEnrichment": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 300
+      }
+    },
+    "supplementaryManualRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceRefId",
+          "sectionRef",
+          "docPage",
+          "pdfPage",
+          "note"
+        ],
+        "properties": {
+          "sourceRefId": {
+            "const": "MOE-SHS-COMP-TM-Y1B1-2024"
+          },
+          "sectionRef": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "docPage": {
+            "type": "string",
+            "pattern": "^p\\.\\d+(?:[-–]\\d+)?$"
+          },
+          "pdfPage": {
+            "type": "string",
+            "pattern": "^pdf p\\.\\d+(?:[-–]\\d+)?$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 400
+          }
+        }
+      }
+    }
+  }
+}
