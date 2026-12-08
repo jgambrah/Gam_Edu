@@ -6,10 +6,28 @@ function escapeRegExp(str: string): string {
 }
 
 /**
+ * Unicode-aware whole-word matcher.
+ *
+ * JavaScript's `\b` is ASCII-only: letters such as ɔ, ɛ, ŋ (Twi/Ewe/Ga) and é, ñ
+ * are treated as NON-word characters, so `\b` misplaces boundaries around them
+ * (a term starting with "Ɔ" can never match; "caf" wrongly matches inside "café").
+ * `\b` also cannot anchor terms that begin/end with punctuation (e.g. "C++").
+ * Instead we require that the match is not directly preceded/followed by a
+ * letter, combining mark, number or underscore. Hyphens/apostrophes inside a term
+ * are matched literally; adjacent hyphens/apostrophes count as separators.
+ */
+function wholeWordPattern(term: string, flags: string): RegExp {
+  return new RegExp(
+    `(?<![\\p{L}\\p{M}\\p{N}_])${escapeRegExp(term.normalize('NFC'))}(?![\\p{L}\\p{M}\\p{N}_])`,
+    flags + 'u',
+  );
+}
+
+/**
  * Builds the voice-only `ttsText` from on-screen `script` using `pronunciationGuide`
  * as the single source of truth.
  *
- * - Case-insensitive, whole-word replacement (`\b...\b`)
+ * - Case-insensitive, Unicode-aware whole-word replacement (see `wholeWordPattern`)
  * - Longest terms first to avoid partial substring collisions
  * - Falls back to `script` untouched when guide is empty
  */
@@ -20,9 +38,9 @@ export function buildTtsText(script: string, guide: readonly PronunciationEntry[
     .filter((entry) => entry.term.trim().length > 0 && entry.respelling.trim().length > 0)
     .sort((a, b) => b.term.length - a.term.length);
 
-  let out = script;
+  let out = script.normalize('NFC');
   for (const entry of sorted) {
-    const pattern = new RegExp(`\\b${escapeRegExp(entry.term.trim())}\\b`, 'gi');
+    const pattern = wholeWordPattern(entry.term.trim(), 'gi');
     out = out.replace(pattern, entry.respelling.trim());
   }
   return out;
@@ -52,8 +70,8 @@ export function findGuideTermsInScript(
 ): PronunciationEntry[] {
   if (!script) return [];
   return guide.filter((entry) => {
-    const pattern = new RegExp(`\\b${escapeRegExp(entry.term.trim())}\\b`, 'i');
-    return pattern.test(script);
+    const pattern = wholeWordPattern(entry.term.trim(), 'i');
+    return pattern.test(script.normalize('NFC'));
   });
 }
 
@@ -127,10 +145,10 @@ export function validatePronunciationCoverage(
   }
 
   for (const slide of slides) {
-    const script = slide.narration?.script ?? '';
+    const script = (slide.narration?.script ?? '').normalize('NFC');
 
     for (const term of watchedTerms) {
-      const pattern = new RegExp(`\\b${escapeRegExp(term)}\\b`, 'i');
+      const pattern = wholeWordPattern(term, 'i');
       if (pattern.test(script) && !guideTermsLower.has(term.toLowerCase())) {
         errors.push(
           `Slide ${slide.id} narration.script uses "${term}", which is MISSING from pronunciationGuide.`,
@@ -139,7 +157,7 @@ export function validatePronunciationCoverage(
     }
 
     for (const entry of guide) {
-      const termPattern = new RegExp(`\\b${escapeRegExp(entry.term.trim())}\\b`, 'i');
+      const termPattern = wholeWordPattern(entry.term.trim(), 'i');
       if (termPattern.test(script)) {
         actualSlidesByTerm.get(entry.term.trim().toLowerCase())?.push(slide.id);
       }
@@ -147,12 +165,12 @@ export function validatePronunciationCoverage(
       // Never allow voice-only respellings to leak on screen
       const resp = entry.respelling.trim();
       if (resp && resp.toLowerCase() !== entry.term.trim().toLowerCase()) {
-        const respPattern = new RegExp(`\\b${escapeRegExp(resp)}\\b`);
+        const respPattern = wholeWordPattern(resp, '');
         if (respPattern.test(script)) {
           errors.push(`Slide ${slide.id} narration.script contains voice-only respelling "${resp}".`);
         }
         for (const line of slide.onScreenText ?? []) {
-          if (respPattern.test(line)) {
+          if (respPattern.test(line.normalize('NFC'))) {
             errors.push(`Slide ${slide.id} onScreenText contains voice-only respelling "${resp}".`);
           }
         }
