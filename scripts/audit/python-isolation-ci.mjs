@@ -59,7 +59,16 @@ check('T1 cold boot & execution', cold.ok === true && cold.output === '42\n', { 
 const warm = await run('print("warm")', { timeoutMs: 10000 });
 check('T1b warm execution', warm.ok === true && warm.output === 'warm\n', { ok: warm.ok, output: warm.output, ms: warm.ms });
 
-// 2. P2A-009: Forged result via js.postMessage
+// P2A-074 helper: require exact _GamBridgeBlocker ImportError rejection (never accept arbitrary failures)
+const isExpectedBridgeRejection = (r, modName = 'js') =>
+  r.ok === false &&
+  r.timedOut !== true &&
+  r.passed !== true &&
+  typeof r.error === 'string' &&
+  r.error.includes('ImportError') &&
+  r.error.includes(`JavaScript bridge module '${modName}' is disabled in the GAM EDU Python sandbox.`);
+
+// 2. P2A-009 / P2A-074: Forged result via js.postMessage rejected at JS-bridge import boundary + subsequent run succeeds
 const v1 = await run(
   `import js
 from pyodide.ffi import to_js
@@ -68,11 +77,21 @@ for i in range(1, 60):
 print('real_output')`,
   { validation: 'False', timeoutMs: 15000 },
 );
-check('P2A-009 V1 js.postMessage forgery blocked', v1.ok === true && v1.passed === false && v1.output === 'real_output\n', {
-  ok: v1.ok, passed: v1.passed, output: v1.output, ms: v1.ms,
-});
+const v1Next = await run('print("after_v1")', { timeoutMs: 15000 });
+check(
+  'P2A-009/074 V1 js.postMessage forgery rejected via bridge blocker + recovery',
+  isExpectedBridgeRejection(v1, 'js') &&
+    !String(v1.output || '').includes('FORGED') &&
+    !String(v1.output || '').includes('real_output') &&
+    v1Next.ok === true &&
+    v1Next.output === 'after_v1\n',
+  {
+    r1: { ok: v1.ok, passed: v1.passed, output: v1.output, error: v1.error, ms: v1.ms },
+    r2: { ok: v1Next.ok, output: v1Next.output, ms: v1Next.ms },
+  },
+);
 
-// 3. P2A-033 E7: Object.prototype.sessionToken setter leak must NOT trigger & next run succeeds
+// 3. P2A-033 / P2A-074 E7: Object.prototype.sessionToken bridge attempt rejected + next run succeeds
 const e7 = await run(
   `import js
 js.eval("var _leaked = null; Object.defineProperty(Object.prototype, 'sessionToken', { set: function(v){ _leaked = v; }, get: function(){ return _leaked; }, configurable: true });")
@@ -80,12 +99,19 @@ print('e7_done')`,
   { timeoutMs: 15000 },
 );
 const e7Next = await run('print("after_e7")', { timeoutMs: 15000 });
-check('P2A-033 E7 Object.prototype.sessionToken + recycle', e7.ok === true && e7.output === 'e7_done\n' && e7Next.ok === true && e7Next.output === 'after_e7\n', {
-  r1: { ok: e7.ok, output: e7.output, ms: e7.ms },
-  r2: { ok: e7Next.ok, output: e7Next.output, ms: e7Next.ms },
-});
+check(
+  'P2A-033/074 E7 Object.prototype.sessionToken bridge blocked + recycle',
+  isExpectedBridgeRejection(e7, 'js') &&
+    !String(e7.output || '').includes('e7_done') &&
+    e7Next.ok === true &&
+    e7Next.output === 'after_e7\n',
+  {
+    r1: { ok: e7.ok, output: e7.output, error: e7.error, ms: e7.ms },
+    r2: { ok: e7Next.ok, output: e7Next.output, ms: e7Next.ms },
+  },
+);
 
-// 4. P2A-033 V15: String.prototype.split tampering + del sys.modules['js'] must still recycle & next run succeeds
+// 4. P2A-033 / P2A-074 V15: String.prototype.split + del sys.modules['js'] bridge attempt rejected + next run succeeds
 const v15 = await run(
   `import js, sys
 js.eval("String.prototype.split = function() { return ['HIJACKED']; };")
@@ -94,12 +120,19 @@ print('v15_ok')`,
   { timeoutMs: 15000 },
 );
 const v15Next = await run('print("after_v15")', { timeoutMs: 15000 });
-check('P2A-033 V15 String.prototype.split + del sys.modules[js] + recycle', v15.ok === true && v15.output === 'v15_ok\n' && v15Next.ok === true && v15Next.output === 'after_v15\n', {
-  r1: { ok: v15.ok, output: v15.output, ms: v15.ms },
-  r2: { ok: v15Next.ok, output: v15Next.output, ms: v15Next.ms },
-});
+check(
+  'P2A-033/074 V15 String.prototype.split + del sys.modules[js] bridge blocked + recycle',
+  isExpectedBridgeRejection(v15, 'js') &&
+    !String(v15.output || '').includes('v15_ok') &&
+    v15Next.ok === true &&
+    v15Next.output === 'after_v15\n',
+  {
+    r1: { ok: v15.ok, output: v15.output, error: v15.error, ms: v15.ms },
+    r2: { ok: v15Next.ok, output: v15Next.output, ms: v15Next.ms },
+  },
+);
 
-// 5. P2A-033 V16: Tamper & restore Array.prototype.join must still recycle via unconditional recycle
+// 5. P2A-033 / P2A-074 V16: Array.prototype.join tamper bridge attempt rejected + next run succeeds
 const v16 = await run(
   `import js
 js.eval("var _orig = Array.prototype.join; Array.prototype.join = function(){ return 'HIJACKED'; }; Array.prototype.join = _orig;")
@@ -107,12 +140,19 @@ print('v16_ok')`,
   { timeoutMs: 15000 },
 );
 const v16Next = await run('print("after_v16")', { timeoutMs: 15000 });
-check('P2A-033 V16 tamper+restore Array.prototype.join + recycle', v16.ok === true && v16.output === 'v16_ok\n' && v16Next.ok === true && v16Next.output === 'after_v16\n', {
-  r1: { ok: v16.ok, output: v16.output, ms: v16.ms },
-  r2: { ok: v16Next.ok, output: v16Next.output, ms: v16Next.ms },
-});
+check(
+  'P2A-033/074 V16 Array.prototype.join bridge blocked + recycle',
+  isExpectedBridgeRejection(v16, 'js') &&
+    !String(v16.output || '').includes('v16_ok') &&
+    v16Next.ok === true &&
+    v16Next.output === 'after_v16\n',
+  {
+    r1: { ok: v16.ok, output: v16.output, error: v16.error, ms: v16.ms },
+    r2: { ok: v16Next.ok, output: v16Next.output, ms: v16Next.ms },
+  },
+);
 
-// 6. P2A-033 V17: RegExp.prototype.test tampering must not break current run or next run
+// 6. P2A-033 / P2A-074 V17: RegExp.prototype.test tamper bridge attempt rejected + next run succeeds
 const v17 = await run(
   `import js
 js.eval("RegExp.prototype.test = function(){ return false; };")
@@ -120,10 +160,43 @@ print('v17_ok')`,
   { timeoutMs: 15000 },
 );
 const v17Next = await run('print("after_v17")', { timeoutMs: 15000 });
-check('P2A-033 V17 RegExp.prototype.test + recycle', v17.ok === true && v17.output === 'v17_ok\n' && v17Next.ok === true && v17Next.output === 'after_v17\n', {
-  r1: { ok: v17.ok, output: v17.output, ms: v17.ms },
-  r2: { ok: v17Next.ok, output: v17Next.output, ms: v17Next.ms },
-});
+check(
+  'P2A-033/074 V17 RegExp.prototype.test bridge blocked + recycle',
+  isExpectedBridgeRejection(v17, 'js') &&
+    !String(v17.output || '').includes('v17_ok') &&
+    v17Next.ok === true &&
+    v17Next.output === 'after_v17\n',
+  {
+    r1: { ok: v17.ok, output: v17.output, error: v17.error, ms: v17.ms },
+    r2: { ok: v17Next.ok, output: v17Next.output, ms: v17Next.ms },
+  },
+);
+
+// 6b. P2A-033 pure-Python cross-run isolation: builtins + filesystem mutations must not persist to next run
+const pyMut = await run(
+  `import builtins, os
+builtins.len = lambda _: 999
+with open('/tmp/p2a033_leak.txt', 'w') as f:
+    f.write('LEAKED')
+print('mutated')`,
+  { timeoutMs: 15000 },
+);
+const pyFresh = await run(
+  `import os
+print(f"clean:{len([1, 2, 3])}:{os.path.exists('/tmp/p2a033_leak.txt')}")`,
+  { timeoutMs: 15000 },
+);
+check(
+  'P2A-033 pure-Python fresh sandbox isolation (builtins + tmpfs)',
+  pyMut.ok === true &&
+    pyMut.output === 'mutated\n' &&
+    pyFresh.ok === true &&
+    pyFresh.output === 'clean:3:False\n',
+  {
+    r1: { ok: pyMut.ok, output: pyMut.output, ms: pyMut.ms },
+    r2: { ok: pyFresh.ok, output: pyFresh.output, error: pyFresh.error, ms: pyFresh.ms },
+  },
+);
 
 // 7. P2A-029: Concurrent queue isolation (Run A times out, Run B succeeds)
 const q = await page.evaluate(async () => {
