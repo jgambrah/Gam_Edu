@@ -94,13 +94,24 @@ describe('Python bootstrap text sent into the runtime (audit: strict-input bug)'
     }
   });
 
-  it('P2A-062 & P2A-074: permanently clamps WebAssembly.Memory (initial & maximum) and seals JS buffer constructors', () => {
+  it('P2A-062 & P2A-074: enforces hybrid bridge capability restriction, aggregate WebAssembly accounting, and resizable/transferable buffer caps', () => {
     const src = PYTHON_WORKER_SOURCE_FOR_TESTS;
-    expect(src).toContain('if (init > _MAX_WASM_PAGES)');
+    // Aggregate WebAssembly.Memory ceiling + .grow() sealing
+    expect(src).toContain('if (init > _MAX_WASM_PAGES || (_totalWasmPages + init) > _MAX_WASM_PAGES)');
+    expect(src).toContain("_defProp(_OrigWasmMemory.prototype, 'grow'");
     expect(src).not.toContain('if (_OrigWasmMemory) WebAssembly.Memory = _OrigWasmMemory;');
+    // Resizable & transferable ArrayBuffer + SharedArrayBuffer + TypedArray sealing
     expect(src).toContain('installJsBufferGuards()');
+    expect(src).toContain("guardProtoMethod(ArrayBuffer.prototype, 'resize'");
+    expect(src).toContain("guardProtoMethod(ArrayBuffer.prototype, 'transfer'");
+    expect(src).toContain("guardProtoMethod(ArrayBuffer.prototype, 'transferToFixedLength'");
+    expect(src).toContain('maxByteLength > _MAX_JS_SINGLE_BYTES');
     expect(src).toContain("guardCtor('Uint8Array', 1)");
     expect(src).toContain("guardCtor('ArrayBuffer', 1)");
     expect(src).toContain("_defProp(Orig.prototype, 'constructor'");
+    // Layer 1: Python-to-JS bridge capability restriction during learner execution
+    expect(src).toContain("_BLOCKED_PREFIXES = ('js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi')");
+    expect(src).toContain('_sys.modules.pop(_k, None)');
+    expect(src).toContain('JavaScript bridge module');
   });
 });

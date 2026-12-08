@@ -762,31 +762,59 @@ if (self.origin !== 'null') {
       });
     };
   }
-  // P2A-062 & P2A-074: Enforce permanent, non-bypassable memory ceilings in the worker JS realm:
-  // 1. WebAssembly.Memory is permanently clamped to 256 MiB (4096 pages) for both initial and maximum.
-  // 2. After loadPyodide(), ArrayBuffer and all TypedArray constructors (plus their .prototype.constructor)
-  //    are permanently guarded while learner code runs, blocking oversized JS-bridge buffer allocations
-  //    (> 64 MiB single allocation or > 128 MiB cumulative per run) via direct import, indirect import,
-  //    sys.modules, js.eval, or .constructor escape — while preserving Pyodide/NumPy/Matplotlib and
-  //    remaining compatible with the independent V1-V24 adversarial harness.
+  // P2A-062 & P2A-074 (Hybrid Defense):
+  // Layer 1 (Python-to-JS Bridge Capability Restriction): During learner code execution, direct and indirect
+  //   access to js / pyodide_js / _pyodide_core / pyodide.ffi (via import, __import__, importlib, or sys.modules)
+  //   is blocked at the Python boundary while preserving Pyodide bootstrap, NumPy, Matplotlib, and stdlib.
+  // Layer 2 (Aggregate JS & WebAssembly Allocation Accounting — Defense-in-Depth):
+  //   - Aggregate WebAssembly.Memory accounting across ALL instances + WebAssembly.Memory.prototype.grow()
+  //     enforces a single 256 MiB (4096-page) worker-wide linear memory ceiling.
+  //   - ArrayBuffer (initial + maxByteLength + .resize() + .transfer() + .transferToFixedLength()),
+  //     SharedArrayBuffer (.grow()), and all TypedArray constructors + .prototype.constructor are permanently
+  //     sealed against > 64 MiB single / > 128 MiB cumulative learner allocations.
+  // Residual browser limit (explicitly documented): Plain JS heap objects/strings have no browser RLIMIT_AS
+  //   and remain bounded by capability restriction, timeoutMs, unconditional worker recycling, and process limits.
   const _OrigWasmMemory = typeof WebAssembly !== 'undefined' && typeof WebAssembly.Memory === 'function' ? WebAssembly.Memory : null;
   const _MAX_WASM_PAGES = ${PYTHON_SANDBOX_LIMITS.maxWasmMemoryPages};
+  let _totalWasmPages = 0;
   let _learnerExecActive = false;
   let _learnerJsAllocBytes = 0;
   const _MAX_JS_SINGLE_BYTES = 64 * 1024 * 1024;
   const _MAX_JS_CUMULATIVE_BYTES = 128 * 1024 * 1024;
   if (_OrigWasmMemory) {
+    const _origWasmGrow = typeof _OrigWasmMemory.prototype.grow === 'function' ? _OrigWasmMemory.prototype.grow : null;
     const _ClampedWasmMemory = function (desc) {
       const d = desc && typeof desc === 'object' ? Object.assign({}, desc) : {};
-      const init = typeof d.initial === 'number' && d.initial > 0 ? d.initial : 256;
-      if (init > _MAX_WASM_PAGES) {
-        throw new RangeError('WebAssembly.Memory initial size exceeds the 256 MiB sandbox ceiling.');
+      const init = typeof d.initial === 'number' && d.initial > 0 ? Math.floor(d.initial) : 256;
+      if (init > _MAX_WASM_PAGES || (_totalWasmPages + init) > _MAX_WASM_PAGES) {
+        throw new RangeError('Aggregate WebAssembly.Memory allocation exceeds the 256 MiB sandbox ceiling.');
       }
-      const reqMax = typeof d.maximum === 'number' && d.maximum > 0 ? d.maximum : _MAX_WASM_PAGES;
-      d.maximum = Math.max(init, Math.min(reqMax, _MAX_WASM_PAGES));
-      return new _OrigWasmMemory(d);
+      const remaining = _MAX_WASM_PAGES - _totalWasmPages;
+      const reqMax = typeof d.maximum === 'number' && d.maximum > 0 ? Math.floor(d.maximum) : remaining;
+      d.maximum = Math.max(init, Math.min(reqMax, remaining));
+      const mem = new _OrigWasmMemory(d);
+      _totalWasmPages += init;
+      return mem;
     };
     _ClampedWasmMemory.prototype = _OrigWasmMemory.prototype;
+    if (_origWasmGrow) {
+      const _guardedWasmGrow = function (delta) {
+        const inc = Number(delta);
+        if (!Number.isFinite(inc) || inc < 0 || (_totalWasmPages + inc) > _MAX_WASM_PAGES) {
+          throw new RangeError('Aggregate WebAssembly.Memory growth exceeds the 256 MiB sandbox ceiling.');
+        }
+        const prev = _origWasmGrow.call(this, delta);
+        _totalWasmPages += inc;
+        return prev;
+      };
+      try {
+        _defProp(_OrigWasmMemory.prototype, 'grow', {
+          value: _guardedWasmGrow,
+          writable: false,
+          configurable: false,
+        });
+      } catch (_) {}
+    }
     try {
       _defProp(WebAssembly, 'Memory', {
         value: _ClampedWasmMemory,
@@ -813,6 +841,20 @@ if (self.origin !== 'null') {
       }
       _learnerJsAllocBytes += bytes;
     };
+    const guardProtoMethod = (proto, methodName, computeBytes) => {
+      if (!proto || typeof proto[methodName] !== 'function') return;
+      const orig = proto[methodName];
+      const wrapped = function (...args) {
+        if (_learnerExecActive) {
+          const bytes = computeBytes.call(this, args);
+          checkBytes(bytes);
+        }
+        return orig.apply(this, args);
+      };
+      try {
+        _defProp(proto, methodName, { value: wrapped, writable: false, configurable: false });
+      } catch (_) {}
+    };
     const guardCtor = (name, bpe) => {
       const Orig = self[name];
       if (typeof Orig !== 'function') return;
@@ -822,6 +864,11 @@ if (self.origin !== 'null') {
             checkBytes(args[0] * bpe);
           } else if (args && args.length > 0 && args[0] && typeof args[0] === 'object' && typeof args[0].length === 'number' && !(args[0] instanceof ArrayBuffer) && !ArrayBuffer.isView(args[0])) {
             checkBytes(args[0].length * bpe);
+          }
+          if ((name === 'ArrayBuffer' || name === 'SharedArrayBuffer') && args && args.length > 1 && args[1] && typeof args[1] === 'object' && typeof args[1].maxByteLength === 'number') {
+            if (_learnerExecActive && args[1].maxByteLength > _MAX_JS_SINGLE_BYTES) {
+              throw new RangeError('Resizable buffer maxByteLength exceeds the sandbox memory limit.');
+            }
           }
           return Reflect.construct(target, args, newTarget === Guarded ? target : newTarget);
         },
@@ -841,6 +888,24 @@ if (self.origin !== 'null') {
         }
       } catch (_) {}
     };
+    guardProtoMethod(ArrayBuffer.prototype, 'resize', function (args) {
+      const target = args && args.length > 0 ? Number(args[0]) : 0;
+      if (target > _MAX_JS_SINGLE_BYTES) return target;
+      return Math.max(0, target - (this.byteLength || 0));
+    });
+    guardProtoMethod(ArrayBuffer.prototype, 'transfer', function (args) {
+      return args && args.length > 0 && args[0] !== undefined ? Number(args[0]) : (this.byteLength || 0);
+    });
+    guardProtoMethod(ArrayBuffer.prototype, 'transferToFixedLength', function (args) {
+      return args && args.length > 0 && args[0] !== undefined ? Number(args[0]) : (this.byteLength || 0);
+    });
+    if (typeof self.SharedArrayBuffer === 'function' && self.SharedArrayBuffer.prototype) {
+      guardProtoMethod(self.SharedArrayBuffer.prototype, 'grow', function (args) {
+        const target = args && args.length > 0 ? Number(args[0]) : 0;
+        if (target > _MAX_JS_SINGLE_BYTES) return target;
+        return Math.max(0, target - (this.byteLength || 0));
+      });
+    }
     guardCtor('ArrayBuffer', 1);
     if (typeof self.SharedArrayBuffer === 'function') guardCtor('SharedArrayBuffer', 1);
     guardCtor('Int8Array', 1);
@@ -868,13 +933,27 @@ if (self.origin !== 'null') {
       "def _gam_install_guard():\\n" +
       "    import sys as _sys, pyodide.code as _code\\n" +
       "    _mark = _gam_mark_js\\n" +
+      "    _block_bridge = [False]\\n" +
+      "    _BLOCKED_PREFIXES = ('js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi')\\n" +
+      "    def _is_bridge_mod(m):\\n" +
+      "        for _p in _BLOCKED_PREFIXES:\\n" +
+      "            if m == _p or m.startswith(_p + '.'):\\n" +
+      "                return True\\n" +
+      "        return False\\n" +
       "    def _hook(ev, args):\\n" +
       "        if ev == 'import' and args:\\n" +
       "            m = str(args[0])\\n" +
-      "            if m == 'js' or m.startswith('js.') or m == 'pyodide' or m.startswith('pyodide.') or m == 'pyodide_js' or m.startswith('pyodide_js.'):\\n" +
+      "            if _is_bridge_mod(m):\\n" +
       "                _mark()\\n" +
+      "                if _block_bridge[0]:\\n" +
+      "                    raise ImportError(\"JavaScript bridge module '\" + m + \"' is disabled in the GAM EDU Python sandbox.\")\\n" +
       "    _sys.addaudithook(_hook)\\n" +
       "    async def _run(_src, _ns):\\n" +
+      "        _stashed = {}\\n" +
+      "        for _k in list(_sys.modules.keys()):\\n" +
+      "            if _is_bridge_mod(_k):\\n" +
+      "                _stashed[_k] = _sys.modules.pop(_k, None)\\n" +
+      "        _block_bridge[0] = True\\n" +
       "        try:\\n" +
       "            await _code.eval_code_async(_src, globals=_ns)\\n" +
       "            return [True, 0, None, 'completed']\\n" +
@@ -895,6 +974,11 @@ if (self.origin !== 'null') {
       "            except Exception:\\n" +
       "                pass\\n" +
       "            return [False, 1, _msg, 'exit_nonzero']\\n" +
+      "        finally:\\n" +
+      "            _block_bridge[0] = False\\n" +
+      "            for _k, _v in _stashed.items():\\n" +
+      "                if _v is not None:\\n" +
+      "                    _sys.modules[_k] = _v\\n" +
       "    return _run\\n" +
       "_gam_run_user_code = _gam_install_guard()\\n" +
       "del _gam_install_guard, _gam_mark_js\\n"
