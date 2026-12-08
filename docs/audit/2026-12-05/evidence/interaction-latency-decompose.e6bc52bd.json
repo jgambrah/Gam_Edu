@@ -1,0 +1,258 @@
+{
+ "sha": "e6bc52bd",
+ "machine": {
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+  "cpus": 12,
+  "ramGiB": 16
+ },
+ "results": {
+  "x1": {
+   "control_inert_click": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 53,
+     "p95": 91
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 27.5,
+     "p95": 30.3
+    },
+    "eventTimingProcessingMs": {
+     "n": 6,
+     "p50": 0.1,
+     "p95": 0.1
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 6,
+     "p50": 16,
+     "p95": 16
+    }
+   },
+   "addForward": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 67,
+     "p95": 118
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 30.1,
+     "p95": 33.4
+    },
+    "eventTimingProcessingMs": {
+     "n": 19,
+     "p50": 2.9,
+     "p95": 4.5
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 19,
+     "p50": 16,
+     "p95": 24
+    }
+   },
+   "undo": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 67,
+     "p95": 84
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 29.5,
+     "p95": 30.6
+    },
+    "eventTimingProcessingMs": {
+     "n": 20,
+     "p50": 2.1,
+     "p95": 2.9
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 20,
+     "p50": 16,
+     "p95": 16
+    }
+   },
+   "step": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 77,
+     "p95": 93
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 27.3,
+     "p95": 29.1
+    },
+    "eventTimingProcessingMs": {
+     "n": 19,
+     "p50": 1.5,
+     "p95": 2.9
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 19,
+     "p50": 16,
+     "p95": 16
+    }
+   },
+   "run": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 54,
+     "p95": 74
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 25.9,
+     "p95": 28.1
+    },
+    "eventTimingProcessingMs": {
+     "n": 18,
+     "p50": 1.4,
+     "p95": 1.8
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 18,
+     "p50": 16,
+     "p95": 16
+    }
+   },
+   "selectProject": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 54,
+     "p95": 78
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 28.7,
+     "p95": 30.3
+    },
+    "eventTimingProcessingMs": {
+     "n": 18,
+     "p50": 1.6,
+     "p95": 5.1
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 18,
+     "p50": 16,
+     "p95": 24
+    }
+   }
+  },
+  "x4": {
+   "control_inert_click": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 71,
+     "p95": 112
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 18.6,
+     "p95": 26
+    },
+    "eventTimingProcessingMs": "below 16 ms threshold (no entries)",
+    "eventTimingDurationToPaintMs": "below 16 ms threshold (no entries)"
+   },
+   "addForward": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 220,
+     "p95": 267
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 49.4,
+     "p95": 91.8
+    },
+    "eventTimingProcessingMs": {
+     "n": 20,
+     "p50": 17.2,
+     "p95": 34.3
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 20,
+     "p50": 56,
+     "p95": 72
+    }
+   },
+   "undo": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 196,
+     "p95": 250
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 30.9,
+     "p95": 53.9
+    },
+    "eventTimingProcessingMs": {
+     "n": 19,
+     "p50": 12.4,
+     "p95": 20.1
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 19,
+     "p50": 40,
+     "p95": 64
+    }
+   },
+   "step": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 135,
+     "p95": 187
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 35,
+     "p95": 41.5
+    },
+    "eventTimingProcessingMs": {
+     "n": 19,
+     "p50": 9.3,
+     "p95": 14.4
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 19,
+     "p50": 40,
+     "p95": 48
+    }
+   },
+   "run": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 160,
+     "p95": 279
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 24.7,
+     "p95": 44.1
+    },
+    "eventTimingProcessingMs": {
+     "n": 20,
+     "p50": 7.6,
+     "p95": 18.2
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 20,
+     "p50": 32,
+     "p95": 48
+    }
+   },
+   "selectProject": {
+    "n": 20,
+    "harnessWallMs": {
+     "p50": 119,
+     "p95": 246
+    },
+    "inPageClickToSecondRafMs": {
+     "p50": 19.8,
+     "p95": 138.4
+    },
+    "eventTimingProcessingMs": {
+     "n": 16,
+     "p50": 10,
+     "p95": 32.7
+    },
+    "eventTimingDurationToPaintMs": {
+     "n": 16,
+     "p50": 16,
+     "p95": 128
+    }
+   }
+  }
+ }
+}

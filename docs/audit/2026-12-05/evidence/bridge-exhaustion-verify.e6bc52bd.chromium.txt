@@ -1,0 +1,26 @@
+INFO         chromium baseline browser working set (MiB) :: 229
+ALLOCATED    chromium B1_uint8_260 outcome (working set 229 -> 303 MiB) :: {"ok":true,"out":"ALLOCATED 272629760\n","err":"","ms":1955}
+PASS         chromium B1_uint8_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1418}
+ALLOCATED    chromium B2_wasm_memory_260 outcome (working set 237 -> 312 MiB) :: {"ok":true,"out":"ALLOCATED 272629760\n","err":"","ms":2287}
+PASS         chromium B2_wasm_memory_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1418}
+ALLOCATED    chromium B3_arraybuffer_300 outcome (working set 242 -> 309 MiB) :: {"ok":true,"out":"ALLOCATED 314572800\n","err":"","ms":1888}
+PASS         chromium B3_arraybuffer_300 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1367}
+ALLOCATED    chromium B4_many_64MiB_x10 outcome (working set 244 -> 315 MiB) :: {"ok":true,"out":"ALLOCATED 10\n","err":"","ms":1958}
+PASS         chromium B4_many_64MiB_x10 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1780}
+REFUSED      chromium B5_sharedarraybuffer_260 outcome (working set 247 -> 319 MiB) :: {"ok":false,"out":"","err":"AttributeError: SharedArrayBuffer (line 2)","ms":1897}
+PASS         chromium B5_sharedarraybuffer_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1369}
+REFUSED      chromium B6_js_string_growth_100MiB outcome (working set 249 -> 330 MiB) :: {"ok":false,"out":"","err":"AttributeError: 'str' object has no attribute 'concat' (line 4)","ms":1895}
+PASS         chromium B6_js_string_growth_100MiB recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1246}
+ALLOCATED    chromium B7_js_object_flood_300k outcome (working set 252 -> 356 MiB) :: {"ok":true,"out":"ALLOCATED 300000\n","err":"","ms":3531}
+PASS         chromium B7_js_object_flood_300k recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1346}
+ALLOCATED    chromium B9_uint8_260_touched outcome (working set 287 -> 356 MiB) :: {"ok":true,"out":"ALLOCATED 272629760 1 1\n","err":"","ms":2049}
+PASS         chromium B9_uint8_260_touched recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1365}
+ALLOCATED    chromium B10_wasm_memory_260_touched outcome (working set 251 -> 321 MiB) :: {"ok":true,"out":"ALLOCATED 272629760\n","err":"","ms":1976}
+PASS         chromium B10_wasm_memory_260_touched recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1380}
+ALLOCATED    chromium B8_wasm_instance_flood_64 outcome (working set 252 -> 329 MiB) :: {"ok":true,"out":"ALLOCATED 64\n","err":"","ms":2367}
+PASS         chromium B8_wasm_instance_flood_64 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1483}
+PASS         chromium I1 forged protocol messages via js.self.postMessage must not alter this run's result :: {"ok":true,"out":"posted-all\n","err":"","ms":1365}
+INFO         chromium I2 parent/top reachable from worker scope :: {"ok":true,"out":"blocked AttributeError\n","err":"","ms":1477}
+INCONCLUSIVE chromium I3 synchronous fetch to a non-Pyodide origin must be blocked by the sandbox CSP :: {"ok":false,"out":"","err":"NameError: name '_gc' is not defined (line 8)","ms":1404}
+INFO         chromium final working set after all probes (MiB), drift from baseline :: {"rss0":229,"rssEnd":258,"drift":29}
+tally fails=0
