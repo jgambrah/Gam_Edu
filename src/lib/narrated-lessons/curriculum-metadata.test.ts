@@ -174,7 +174,7 @@ describe('CurriculumMetadataV1 validator & machine-readable schema parity', () =
       const items = Array.isArray(value) ? value : [value];
       for (const item of items) {
         if (!item || typeof item !== 'object' || !('engine' in item)) continue;
-        const result = validateSlideInteractiveConfig(item, { mode: 'runtime' });
+        const result = validateSlideInteractiveConfig(item);
         expect(result.ok, `Legacy example ${key} failed: ${result.errors.join('; ')}`).toBe(true);
         validatedCount += 1;
       }
