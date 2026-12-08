@@ -164,11 +164,16 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const [statusMessage, setStatusMessage] = useState<string>('Ready. Click Run or Step to draw.');
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
 
-  const [execResult, setExecResult] = useState<ArtExecutionResult>(() =>
-    executeArtProgram(initialProject.starterProgram),
-  );
-  const [visibleSteps, setVisibleSteps] = useState<number>(0);
-  const [hasExecuted, setHasExecuted] = useState<boolean>(false);
+  // U1: Pure, deterministic, synchronous execution-result derivation (eliminates useEffect double-render cascade)
+  const execResult: ArtExecutionResult = useMemo(() => executeArtProgram(program), [program]);
+  const [stepOverride, setStepOverride] = useState<number | null>(null);
+  const [hasExecutedOverride, setHasExecutedOverride] = useState<boolean | null>(null);
+  const visibleSteps =
+    stepOverride === null ? execResult.trace.length : Math.min(stepOverride, execResult.trace.length);
+  const hasExecuted =
+    hasExecutedOverride === null ? execResult.trace.length > 0 : hasExecutedOverride;
+  const effectiveStatusMessage =
+    !execResult.ok && execResult.error ? execResult.error : statusMessage;
   const [isPlaying, setIsPlaying] = useState(false);
   const playTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -182,19 +187,10 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
   useEffect(() => stopPlayback, [stopPlayback]);
 
-  // Stop active playback and re-evaluate deterministic AST whenever program changes (P2A-018)
-  useEffect(() => {
-    stopPlayback();
-    const res = executeArtProgram(program);
-    setExecResult(res);
-    setVisibleSteps(res.trace.length);
-    setHasExecuted(res.trace.length > 0);
-    if (!res.ok && res.error) {
-      setStatusMessage(res.error);
-    }
-  }, [program, stopPlayback]);
-
   const commitProgram = (updater: (prev: ArtCommandNode[]) => ArtCommandNode[]) => {
+    stopPlayback();
+    setStepOverride(null);
+    setHasExecutedOverride(null);
     setProgram((prev) => {
       const next = updater(prev);
       setUndoStack((u) => [...u.slice(-(MAX_UNDO_HISTORY - 1)), cloneProgram(prev)]);
@@ -205,9 +201,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
   const handleUndo = () => {
     if (undoStack.length === 0) return;
+    stopPlayback();
     const prevSnap = undoStack[undoStack.length - 1];
     setRedoStack((r) => [...r.slice(-(MAX_UNDO_HISTORY - 1)), cloneProgram(program)]);
     setUndoStack((u) => u.slice(0, -1));
+    setStepOverride(null);
+    setHasExecutedOverride(null);
     setProgram(cloneProgram(prevSnap));
     setInputError(null);
     setStatusMessage('Undid last block change.');
@@ -215,9 +214,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
   const handleRedo = () => {
     if (redoStack.length === 0) return;
+    stopPlayback();
     const nextSnap = redoStack[redoStack.length - 1];
     setUndoStack((u) => [...u.slice(-(MAX_UNDO_HISTORY - 1)), cloneProgram(program)]);
     setRedoStack((r) => r.slice(0, -1));
+    setStepOverride(null);
+    setHasExecutedOverride(null);
     setProgram(cloneProgram(nextSnap));
     setInputError(null);
     setStatusMessage('Redid block change.');
@@ -237,6 +239,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setRedoStack([]);
     setInputError(null);
     setExportFeedback(null);
+    setStepOverride(null);
+    setHasExecutedOverride(null);
     setProgram(cloneProgram(proj.starterProgram));
     setStatusMessage(`Loaded project: ${proj.title}. Predict the result, then click Run or Step.`);
   };
@@ -248,22 +252,23 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setRedoStack([]);
     setInputError(null);
     setExportFeedback(null);
+    setStepOverride(null);
+    setHasExecutedOverride(null);
     setProgram(cloneProgram(tpl.program));
     setStatusMessage(`Free Draw: loaded "${tpl.label}". Edit blocks, Step, or Run to experiment freely.`);
   };
 
   const handleRunAnimated = () => {
     stopPlayback();
-    const res = executeArtProgram(program);
-    setExecResult(res);
-    setHasExecuted(true);
+    const res = execResult;
+    setHasExecutedOverride(true);
     if (!res.ok) {
       setStatusMessage(res.error ?? 'Program hit a safe resource limit.');
-      setVisibleSteps(res.trace.length);
+      setStepOverride(res.trace.length);
       return;
     }
     if (res.trace.length === 0) {
-      setVisibleSteps(0);
+      setStepOverride(0);
       setStatusMessage('Add at least one drawing command, then click Run.');
       return;
     }
@@ -272,18 +277,18 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced || res.trace.length > 180) {
-      setVisibleSteps(res.trace.length);
+      setStepOverride(res.trace.length);
       setStatusMessage(`Completed ${res.executedSteps} steps (${res.segments.length} lines drawn).`);
       return;
     }
 
-    setVisibleSteps(0);
+    setStepOverride(0);
     setIsPlaying(true);
     setStatusMessage('Running drawing commands...');
     let current = 0;
     playTimerRef.current = setInterval(() => {
       current += 1;
-      setVisibleSteps(current);
+      setStepOverride(current);
       if (current >= res.trace.length) {
         stopPlayback();
         setStatusMessage(`Completed ${res.executedSteps} steps (${res.segments.length} lines drawn).`);
@@ -294,9 +299,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const handleStep = () => {
     stopPlayback();
     if (execResult.trace.length === 0) return;
-    setHasExecuted(true);
+    setHasExecutedOverride(true);
     const next = visibleSteps >= execResult.trace.length ? 1 : visibleSteps + 1;
-    setVisibleSteps(next);
+    setStepOverride(next);
     const step = execResult.trace[next - 1];
     if (step) {
       setStatusMessage(`Step ${next}/${execResult.trace.length}: ${step.label}${step.detail ? ` — ${step.detail}` : ''}`);
@@ -310,8 +315,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
 
   const handleReset = () => {
     stopPlayback();
-    setVisibleSteps(0);
-    setHasExecuted(false);
+    setStepOverride(0);
+    setHasExecutedOverride(false);
     setStatusMessage('Canvas reset to origin (0, 0). Click Run or Step to draw.');
   };
 
@@ -487,8 +492,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       : 'independent'
     : null;
 
-  const pythonPreview = useMemo(() => emitPythonTurtleCode(program), [program]);
-  const pseudocodePreview = useMemo(() => emitPseudocodeTurtle(program), [program]);
+  // U2: Lazy active-tab visual-to-text emission (only formats the visible language tab)
+  const emittedCode = useMemo(
+    () => (codeTab === 'python' ? emitPythonTurtleCode(program) : emitPseudocodeTurtle(program)),
+    [program, codeTab],
+  );
 
   const filteredProjects = useMemo(
     () =>
@@ -1271,7 +1279,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
             aria-live="polite"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           >
-            <span className="font-medium text-slate-700">{statusMessage}</span>
+            <span className="font-medium text-slate-700">{effectiveStatusMessage}</span>
             <span className="font-mono text-xs text-slate-600">
               Pos: ({currentTurtle.x}, {currentTurtle.y}) • Heading: {currentTurtle.heading}° • Pen:{' '}
               {currentTurtle.penDown ? 'Down' : 'Up'}
@@ -1417,7 +1425,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               aria-label="Generated code preview"
               className="max-h-44 min-w-0 max-w-full overflow-auto rounded-xl bg-slate-950 p-2.5 font-mono text-xs leading-relaxed text-emerald-300 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
-              {codeTab === 'python' ? pythonPreview : pseudocodePreview}
+              {emittedCode}
             </pre>
           </div>
         </div>
