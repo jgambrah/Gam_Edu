@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gam-edu.local/schemas/curriculum-metadata-v1.schema.json",
-  "title": "GAM EDU CurriculumMetadataV1",
-  "description": "Machine-readable contract for backward-compatible curriculum alignment metadata (curriculum-metadata/1.0).",
+  "title": "GAM EDU CurriculumMetadataV1 (P2A-076 Reconciled)",
+  "description": "Machine-readable contract for backward-compatible curriculum alignment metadata (curriculum-metadata/1.0). Strictly separates verified citation provenance from verified coverage, validates registered document editions/digests/page bounds, and keeps beyond-curriculum enrichment outside verifiedAlignments.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,10 @@
     "metadataSchemaVersion": {
       "const": "curriculum-metadata/1.0"
     },
+    "coverageScope": {
+      "type": "string",
+      "enum": ["activity", "module", "platform-cumulative"]
+    },
     "verifiedAlignments": {
       "type": "array",
       "items": {
@@ -21,10 +25,15 @@
         "additionalProperties": false,
         "required": [
           "sourceRefId",
+          "documentEdition",
+          "documentSha256",
           "indicatorCode",
           "docPage",
           "pdfPage",
           "coverage",
+          "citationVerificationStatus",
+          "coverageVerificationStatus",
+          "coverageJustification",
           "alignmentSummary",
           "assessmentEvidence"
         ],
@@ -35,6 +44,18 @@
               "NACCA-JHS-COMP-2020-09",
               "NACCA-JHS-MATH-2020-09",
               "NACCA-SHS-MATH-2023-09"
+            ]
+          },
+          "documentEdition": {
+            "type": "string",
+            "enum": ["September 2020", "September 2023"]
+          },
+          "documentSha256": {
+            "type": "string",
+            "enum": [
+              "4d157e4ed4acf74879a0b8f7378319221ee639f42ce0d3b5eb820029210253fe",
+              "220a7c1d435ecb4d81bd90bd081c44038aeab3a28a5e9f888128a4b450ef4bd2",
+              "6c0b53dc3c8b58a0743e3c9883578291f2b01d6f6072e352014f30eb4c6c2cfa"
             ]
           },
           "indicatorCode": {
@@ -52,12 +73,19 @@
           },
           "coverage": {
             "type": "string",
-            "enum": [
-              "direct",
-              "partial",
-              "foundational-readiness",
-              "beyond-curriculum-enrichment"
-            ]
+            "enum": ["direct", "partial", "foundational-readiness"]
+          },
+          "citationVerificationStatus": {
+            "const": "verified-against-source"
+          },
+          "coverageVerificationStatus": {
+            "type": "string",
+            "enum": ["verified-coverage", "provisional-pending-independent-review"]
+          },
+          "coverageJustification": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 500
           },
           "alignmentSummary": {
             "type": "string",
@@ -128,6 +156,8 @@
         "additionalProperties": false,
         "required": [
           "sourceRefId",
+          "documentEdition",
+          "documentSha256",
           "sectionRef",
           "docPage",
           "pdfPage",
@@ -136,6 +166,12 @@
         "properties": {
           "sourceRefId": {
             "const": "MOE-SHS-COMP-TM-Y1B1-2024"
+          },
+          "documentEdition": {
+            "const": "2024"
+          },
+          "documentSha256": {
+            "const": "223f140b87ff2b53009eac39b305e051f24222efc44f4fdb4086f07f9a6da836"
           },
           "sectionRef": {
             "type": "string",

@@ -37,6 +37,7 @@ import {
 } from '../../src/lib/narrated-lessons/pronunciation';
 import { assertSafeSvg } from '../../src/lib/narrated-lessons/svg-sanitizer';
 import { assertValidLessonInteractives } from '../../src/lib/narrated-lessons/interactive-schema';
+import { assertValidLessonCurriculumMetadata } from '../../src/lib/narrated-lessons/curriculum-metadata';
 import {
   normalizeCambridgeLevel,
   normalizeClassLevel,
@@ -454,6 +455,7 @@ async function main() {
     }
   }
   assertValidLessonInteractives(lesson);
+  assertValidLessonCurriculumMetadata(lesson);
   assertPronunciationCoverage(lesson.slides, lesson.pronunciationGuide ?? []);
   for (const slide of lesson.slides) {
     slide.narration.audioSource = slide.narration.audioSource ?? 'tts';

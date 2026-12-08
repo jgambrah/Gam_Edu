@@ -17,6 +17,7 @@
     "story:media": "tsx scripts/library/seed-batch-media.ts",
     "story:publish": "tsx scripts/library/publish-to-storage.ts",
     "lesson:publish": "tsx scripts/lessons/publish-lesson.ts",
+    "validate:curriculum-metadata": "tsx scripts/lessons/validate-curriculum-metadata.ts",
     "lesson:publish-notes": "tsx scripts/lessons/publish-notes.ts"
   },
   "dependencies": {
