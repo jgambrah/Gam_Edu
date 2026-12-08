@@ -106,19 +106,14 @@ export type PythonRunResult = {
 };
 
 const PYODIDE_BOOTSTRAP = `
-import os, sys, json, unittest
+import os, sys, json, unittest, importlib.abc as _iabc, importlib.machinery as _imach
 
 os.makedirs('/home/pyodide/text_files', exist_ok=True)
 os.makedirs('/home/pyodide/images', exist_ok=True)
-os.makedirs('/home/pyodide/pygal/maps', exist_ok=True)
-os.makedirs('/home/pyodide/pygame', exist_ok=True)
-os.makedirs('/home/pyodide/django/db', exist_ok=True)
-os.makedirs('/home/pyodide/django/conf', exist_ok=True)
-os.makedirs('/home/pyodide/django/contrib/auth', exist_ok=True)
 if '/home/pyodide' not in sys.path:
     sys.path.insert(0, '/home/pyodide')
 
-# 1. Sample text & JSON files from Python Crash Course Cheat Sheet
+# 1. Sample text & JSON files from Python Crash Course Cheat Sheet (7 tiny files, < 1 KB total)
 with open('/home/pyodide/siddhartha.txt', 'w') as _f:
     _f.write("The river is everywhere at the same time.\\nSiddhartha listened to the water.\\nWisdom cannot be imparted.\\n")
 with open('/home/pyodide/alice.txt', 'w') as _f:
@@ -134,18 +129,32 @@ with open('/home/pyodide/numbers.json', 'w') as _f:
 with open('/home/pyodide/students.csv', 'w') as _f:
     _f.write("name,subject,score\\nAma,Math,92\\nKofi,Science,88\\nEsi,Coding,97\\nYaw,Math,85\\n")
 
-# 2. Helper modules from Cheat Sheet (pizza.py, car.py, full_names.py, accountant.py)
-with open('/home/pyodide/pizza.py', 'w') as _f:
-    _f.write('''def make_pizza(size, *toppings):
+# 2. Patch unittest.main so student TestCase classes in exec globals run cleanly without SystemExit
+def _gam_unittest_main(*args, **kwargs):
+    caller_globals = sys._getframe(1).f_globals
+    suite = unittest.TestSuite()
+    loader = unittest.TestLoader()
+    for _val in list(caller_globals.values()):
+        if isinstance(_val, type) and issubclass(_val, unittest.TestCase) and _val is not unittest.TestCase:
+            suite.addTests(loader.loadTestsFromTestCase(_val))
+    runner = unittest.TextTestRunner(stream=sys.stdout, verbosity=2)
+    result = runner.run(suite)
+    return result
+
+unittest.main = _gam_unittest_main
+
+# 3. P2 Lazy Shim Loader via sys.meta_path (zero MEMFS writes on boot, zero fragile regex source sniffing).
+# Educational helper modules (pizza, car, full_names, accountant) and lightweight practice shims
+# (pygal, pygame, django) are compiled & executed ONLY when actually imported by learner code.
+_GAM_LAZY_SHIMS = {
+    'pizza': (False, '''def make_pizza(size, *toppings):
     """Make a pizza."""
     print("\\\\nMaking a " + str(size) + " pizza.")
     print("Toppings:")
     for topping in toppings:
         print("- " + str(topping))
-''')
-
-with open('/home/pyodide/car.py', 'w') as _f:
-    _f.write('''"""Represent gas and electric cars."""
+'''),
+    'car': (False, '''"""Represent gas and electric cars."""
 class Car:
     """A simple attempt to model a car."""
     def __init__(self, make, model, year):
@@ -193,20 +202,16 @@ class ElectricCar(Car):
         print("The vehicle is fully charged.")
     def fill_tank(self):
         print("This car has no fuel tank!")
-''')
-
-with open('/home/pyodide/full_names.py', 'w') as _f:
-    _f.write('''def get_full_name(first, last, middle=''):
+'''),
+    'full_names': (False, '''def get_full_name(first, last, middle=''):
     """Return a full name."""
     if middle:
         full_name = "{0} {1} {2}".format(first, middle, last)
     else:
         full_name = "{0} {1}".format(first, last)
     return full_name.title()
-''')
-
-with open('/home/pyodide/accountant.py', 'w') as _f:
-    _f.write('''class Accountant:
+'''),
+    'accountant': (False, '''class Accountant:
     """Manage a bank account."""
     def __init__(self, balance=0):
         self.balance = balance
@@ -214,25 +219,8 @@ with open('/home/pyodide/accountant.py', 'w') as _f:
         self.balance += amount
     def withdraw(self, amount):
         self.balance -= amount
-''')
-
-# 3. Patch unittest.main so student TestCase classes in exec globals run cleanly without SystemExit
-def _gam_unittest_main(*args, **kwargs):
-    caller_globals = sys._getframe(1).f_globals
-    suite = unittest.TestSuite()
-    loader = unittest.TestLoader()
-    for _val in list(caller_globals.values()):
-        if isinstance(_val, type) and issubclass(_val, unittest.TestCase) and _val is not unittest.TestCase:
-            suite.addTests(loader.loadTestsFromTestCase(_val))
-    runner = unittest.TextTestRunner(stream=sys.stdout, verbosity=2)
-    result = runner.run(suite)
-    return result
-
-unittest.main = _gam_unittest_main
-
-# 4. Lightweight Pygal shim (renders Line, Bar, XY, World charts via matplotlib & writes SVG)
-with open('/home/pyodide/pygal/__init__.py', 'w') as _f:
-    _f.write('''class Config:
+'''),
+    'pygal': (True, '''class Config:
     def __init__(self, **kw):
         self.show_y_guides = True
         self.width = 800
@@ -297,10 +285,8 @@ class XY(_BaseChart):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.kind = 'xy'
-''')
-
-with open('/home/pyodide/pygal/style.py', 'w') as _f:
-    _f.write('''class Style:
+'''),
+    'pygal.style': (False, '''class Style:
     def __init__(self, **kw):
         self.colors = []
         self.plot_background = '#ffffff'
@@ -311,13 +297,9 @@ class LightenStyle(Style):
     def __init__(self, color='#336688', **kw):
         super().__init__(**kw)
         self.base_color = color
-''')
-
-with open('/home/pyodide/pygal/maps/__init__.py', 'w') as _f:
-    _f.write('')
-
-with open('/home/pyodide/pygal/maps/world.py', 'w') as _f:
-    _f.write('''from pygal import _BaseChart
+'''),
+    'pygal.maps': (True, ''''''),
+    'pygal.maps.world': (False, '''from pygal import _BaseChart
 COUNTRIES = {'ca': 'Canada', 'mx': 'Mexico', 'us': 'United States', 'gh': 'Ghana', 'ng': 'Nigeria', 'gb': 'United Kingdom', 'fr': 'France', 'de': 'Germany'}
 class World(_BaseChart):
     def __init__(self, *a, **kw):
@@ -328,11 +310,8 @@ class World(_BaseChart):
             super().add(label, {c: 1 for c in data}, **kw)
         else:
             super().add(label, data, **kw)
-''')
-
-# 5. Lightweight Pygame shim for browser practice (Rects, Sprites, Collisions, Drawing)
-with open('/home/pyodide/pygame/__init__.py', 'w') as _f:
-    _f.write('''QUIT = 256
+'''),
+    'pygame': (True, '''QUIT = 256
 KEYDOWN = 768
 KEYUP = 769
 MOUSEBUTTONDOWN = 1025
@@ -505,21 +484,15 @@ class _SpriteMod:
         return hits
 
 sprite = _SpriteMod()
-''')
-
-with open('/home/pyodide/pygame/sprite.py', 'w') as _f:
-    _f.write('''from pygame import sprite as _s
+'''),
+    'pygame.sprite': (False, '''from pygame import sprite as _s
 Sprite = _s.Sprite
 Group = _s.Group
 spritecollideany = _s.spritecollideany
 groupcollide = _s.groupcollide
-''')
-
-# 6. Lightweight Django shim for practicing Models, Views, and URLs in the browser
-with open('/home/pyodide/django/__init__.py', 'w') as _f:
-    _f.write('')
-with open('/home/pyodide/django/db/__init__.py', 'w') as _f:
-    _f.write('''class _Field:
+'''),
+    'django': (True, ''''''),
+    'django.db': (True, '''class _Field:
     def __init__(self, *a, **kw):
         self.args = a
         self.kwargs = kw
@@ -571,51 +544,61 @@ class models:
                 self.__class__.objects._rows.append(self)
         def __repr__(self):
             return f"<{self.__class__.__name__}: {self.__str__()}>"
-''')
-with open('/home/pyodide/django/shortcuts.py', 'w') as _f:
-    _f.write('''def render(request, template_name, context=None):
+'''),
+    'django.shortcuts': (False, '''def render(request, template_name, context=None):
     return {'template': template_name, 'context': context or {}}
-''')
-with open('/home/pyodide/django/http.py', 'w') as _f:
-    _f.write('''class Http404(Exception): pass
+'''),
+    'django.http': (False, '''class Http404(Exception): pass
 class HttpResponseRedirect(dict):
     def __init__(self, url):
         super().__init__(redirect=url)
-''')
-with open('/home/pyodide/django/conf/__init__.py', 'w') as _f:
-    _f.write('')
-with open('/home/pyodide/django/conf/urls.py', 'w') as _f:
-    _f.write('''def url(pattern, view, kwargs=None, name=None):
+'''),
+    'django.conf': (True, ''''''),
+    'django.conf.urls': (False, '''def url(pattern, view, kwargs=None, name=None):
     return {'pattern': pattern, 'view': view, 'name': name}
 def include(arg, namespace=None):
     return {'include': arg, 'namespace': namespace}
-''')
-with open('/home/pyodide/django/contrib/__init__.py', 'w') as _f:
-    _f.write('')
-with open('/home/pyodide/django/contrib/admin.py', 'w') as _f:
-    _f.write('''class _AdminSite:
+'''),
+    'django.contrib': (True, ''''''),
+    'django.contrib.admin': (False, '''class _AdminSite:
     def __init__(self):
         self.registered = []
         self.urls = []
     def register(self, model):
         self.registered.append(model)
 site = _AdminSite()
-''')
-with open('/home/pyodide/django/contrib/auth/__init__.py', 'w') as _f:
-    _f.write('''def login(request, user): return True
+'''),
+    'django.contrib.auth': (True, '''def login(request, user): return True
 def logout(request): return True
 def authenticate(username=None, password=None): return {'username': username}
-''')
-with open('/home/pyodide/django/contrib/auth/models.py', 'w') as _f:
-    _f.write('''from django.db import models
+'''),
+    'django.contrib.auth.models': (False, '''from django.db import models
 class User(models.Model):
     pass
-''')
-with open('/home/pyodide/django/contrib/auth/decorators.py', 'w') as _f:
-    _f.write('''def login_required(fn):
+'''),
+    'django.contrib.auth.decorators': (False, '''def login_required(fn):
     fn._login_required = True
     return fn
-''')
+'''),
+}
+
+class _GamLazyLoader(_iabc.Loader):
+    def __init__(self, src):
+        self._src = src
+    def create_module(self, spec):
+        return None
+    def exec_module(self, module):
+        exec(compile(self._src, '<gam_shim:' + module.__name__ + '>', 'exec'), module.__dict__)
+
+class _GamLazyFinder(_iabc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        entry = _GAM_LAZY_SHIMS.get(fullname)
+        if entry is None:
+            return None
+        is_pkg, src = entry
+        return _imach.ModuleSpec(fullname, _GamLazyLoader(src), is_package=is_pkg)
+
+sys.meta_path.append(_GamLazyFinder())
 `;
 
 /**
@@ -1110,7 +1093,7 @@ if (self.origin !== 'null') {
       _pySys = py.pyimport('sys');
       ns = py.globals.get('dict')();
       if (usesPlot) await py.runPythonAsync("import matplotlib\\nmatplotlib.use('Agg')\\nimport matplotlib.pyplot as plt\\nplt.close('all')\\nplt.show = lambda *a, **k: None", { globals: ns });
-      py.runPython('import os, pygame\\npygame._event_calls = 0\\ntry:\\n    os.chdir(' + _jsonStringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
+      py.runPython('import os, sys\\nif "pygame" in sys.modules:\\n    sys.modules["pygame"]._event_calls = 0\\ntry:\\n    os.chdir(' + _jsonStringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
       if (strictInput) {
         py.runPython('import sys\\ndef input(prompt=""):\\n    line = sys.stdin.readline()\\n    if line == "":\\n        raise EOFError("EOF when reading a line")\\n    return line.rstrip("\\\\r\\\\n")\\n', { globals: ns });
       }
@@ -1252,6 +1235,121 @@ let bootingRun: { id: number; resolve: (r: PythonRunResult) => void; cancelled: 
 const runQueue: QueuedRun[] = [];
 let draining = false;
 
+// P1: Single-slot clean standby sandbox state (never reused after learner execution; opt-in after explicit coding-route use).
+let standbyFrame: HTMLIFrameElement | null = null;
+let standbySessionToken: string | null = null;
+let standbyMessageListener: ((e: MessageEvent) => void) | null = null;
+let standbyReadyPromise: Promise<void> | null = null;
+let standbyAbortBoot: (() => void) | null = null;
+let standbyReady = false;
+let standbyDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let standbyIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let standbyPrewarmEnabled = true;
+let standbyLifecycleAttached = false;
+const STANDBY_DEBOUNCE_MS = 250;
+const STANDBY_IDLE_TTL_MS = 300_000;
+
+/**
+ * Controls whether single-slot clean standby pre-warming is enabled (P1).
+ * Disabling tears down any idle standby immediately.
+ */
+export function setStandbyPrewarmEnabled(enabled: boolean): void {
+  standbyPrewarmEnabled = enabled;
+  if (!enabled) destroyStandbySandbox();
+}
+
+/**
+ * Returns true when the current browser/device context is eligible for single-slot standby pre-warming:
+ * - Explicitly enabled (`standbyPrewarmEnabled`).
+ * - Real sandboxed browser context (`canRunPythonSafely()`).
+ * - Visible tab (`document.visibilityState !== 'hidden'`).
+ * - Not a low-memory device (`navigator.deviceMemory <= 2`) and not in Save-Data mode (`connection.saveData`).
+ */
+export function isStandbyPrewarmEligible(): boolean {
+  if (!standbyPrewarmEnabled) return false;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (!canRunPythonSafely()) return false;
+  if (document.visibilityState === 'hidden') return false;
+  const nav = typeof navigator !== 'undefined' ? (navigator as unknown as {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean };
+  }) : undefined;
+  if (typeof nav?.deviceMemory === 'number' && nav.deviceMemory <= 2) return false;
+  if (nav?.connection?.saveData === true) return false;
+  return true;
+}
+
+function attachStandbyLifecycleListeners(): void {
+  if (standbyLifecycleAttached || typeof window === 'undefined' || typeof document === 'undefined') return;
+  standbyLifecycleAttached = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') destroyStandbySandbox();
+  });
+  window.addEventListener('pagehide', () => {
+    destroyStandbySandbox();
+  });
+}
+
+function destroyStandbySandbox(): void {
+  if (standbyDebounceTimer) {
+    clearTimeout(standbyDebounceTimer);
+    standbyDebounceTimer = null;
+  }
+  if (standbyIdleTimer) {
+    clearTimeout(standbyIdleTimer);
+    standbyIdleTimer = null;
+  }
+  if (standbyMessageListener && typeof window !== 'undefined') {
+    window.removeEventListener('message', standbyMessageListener);
+  }
+  standbyMessageListener = null;
+  try { standbyFrame?.remove(); } catch {}
+  standbyFrame = null;
+  standbySessionToken = null;
+  standbyReadyPromise = null;
+  standbyReady = false;
+  const abort = standbyAbortBoot;
+  standbyAbortBoot = null;
+  if (abort) abort();
+}
+
+function promoteStandbyToActive(): boolean {
+  if (!standbyFrame || !standbySessionToken || !standbyReadyPromise) return false;
+  if (standbyIdleTimer) {
+    clearTimeout(standbyIdleTimer);
+    standbyIdleTimer = null;
+  }
+  frame = standbyFrame;
+  activeSessionToken = standbySessionToken;
+  messageListener = standbyMessageListener;
+  readyPromise = standbyReadyPromise;
+  abortPendingBoot = standbyAbortBoot;
+  const wasReady = standbyReady;
+  standbyFrame = null;
+  standbySessionToken = null;
+  standbyMessageListener = null;
+  standbyReadyPromise = null;
+  standbyAbortBoot = null;
+  standbyReady = false;
+  if (wasReady) {
+    emitStatus({ phase: 'ready', attempt: currentBootAttempt, runId: currentBootRunId, message: 'Python ready.' });
+  }
+  return true;
+}
+
+function scheduleStandbyPrewarm(): void {
+  if (!isStandbyPrewarmEligible()) return;
+  if (standbyFrame || frame || activeRun || bootingRun || runQueue.length > 0) return;
+  if (standbyDebounceTimer) clearTimeout(standbyDebounceTimer);
+  standbyDebounceTimer = setTimeout(() => {
+    standbyDebounceTimer = null;
+    if (!isStandbyPrewarmEligible()) return;
+    if (standbyFrame || frame || activeRun || bootingRun || runQueue.length > 0) return;
+    attachStandbyLifecycleListeners();
+    startSandbox(DEFAULT_BOOT_HARD_MS, DEFAULT_BOOT_INACTIVITY_MS, true);
+  }, STANDBY_DEBOUNCE_MS);
+}
+
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
 function generateToken(): string {
@@ -1304,6 +1402,7 @@ export const PYTHON_WORKER_SOURCE_FOR_TESTS = WORKER_SOURCE;
 export function resetPythonSandbox() {
   failActiveAndQueued('Stopped.');
   destroySandbox();
+  destroyStandbySandbox();
 }
 
 let abortPendingBoot: (() => void) | null = null;
@@ -1438,28 +1537,38 @@ export function onPythonStatus(fn: (ev: PythonStatusEvent) => void) {
   return () => { statusListeners = statusListeners.filter((f) => f !== fn); };
 }
 
-function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFAULT_BOOT_INACTIVITY_MS) {
+function startSandbox(
+  bootHardMs = DEFAULT_BOOT_HARD_MS,
+  bootInactivityMs = DEFAULT_BOOT_INACTIVITY_MS,
+  asStandby = false,
+) {
   const sessionToken = generateToken();
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-scripts'); // deliberately WITHOUT allow-same-origin
   iframe.setAttribute('referrerpolicy', 'no-referrer');
   iframe.setAttribute('aria-hidden', 'true');
   iframe.setAttribute('tabindex', '-1');
-  iframe.setAttribute('title', 'Python sandbox');
+  iframe.setAttribute('title', asStandby ? 'Python sandbox (standby)' : 'Python sandbox');
   iframe.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none';
   iframe.srcdoc = buildSandboxDocument(sessionToken);
 
-  emitStatus({
-    phase: 'downloading',
-    bytesLoaded: 0,
-    attempt: currentBootAttempt,
-    runId: currentBootRunId,
-    message: 'Loading Python runtime...',
-  });
+  if (!asStandby) {
+    emitStatus({
+      phase: 'downloading',
+      bytesLoaded: 0,
+      attempt: currentBootAttempt,
+      runId: currentBootRunId,
+      message: 'Loading Python runtime...',
+    });
+  }
 
-  readyPromise = new Promise<void>((resolve, reject) => {
+  let localAbort: (() => void) | null = null;
+  let localListener: ((e: MessageEvent) => void) | null = null;
+  const bootPromise = new Promise<void>((resolve, reject) => {
     let settled = false;
     let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+    const isActiveSlot = () => frame === iframe;
+    const isStandbySlot = () => standbyFrame === iframe;
     const clearBootTimers = () => {
       clearTimeout(hardTimer);
       if (inactivityTimer) clearTimeout(inactivityTimer);
@@ -1469,10 +1578,14 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
       if (settled) return;
       settled = true;
       clearBootTimers();
-      if (frame === iframe) destroySandbox();
-      emitStatus({ phase: 'failed', attempt: currentBootAttempt, runId: currentBootRunId, message: errMsg });
+      if (isActiveSlot()) {
+        destroySandbox();
+        emitStatus({ phase: 'failed', attempt: currentBootAttempt, runId: currentBootRunId, message: errMsg });
+        readyListeners.forEach(f => f(false));
+      } else if (isStandbySlot()) {
+        destroyStandbySandbox();
+      }
       reject(new Error(errMsg));
-      readyListeners.forEach(f => f(false));
     };
     // P2A-052: Genuine progress-aware initialization policy.
     // Resets the bounded inactivity timer on real streaming fetch byte-progress heartbeats from inside
@@ -1488,7 +1601,7 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
       failBoot('Python runtime took too long to load. Check your internet connection and try again.');
     }, Math.max(5_000, bootHardMs));
     armInactivity();
-    abortPendingBoot = () => {
+    localAbort = () => {
       if (settled) return;
       settled = true;
       clearBootTimers();
@@ -1496,31 +1609,41 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
     };
 
     const listener = (e: MessageEvent) => {
-      // Only accept messages from OUR sandbox frame and matching the current sessionToken (P2A-009).
-      if (!frame || frame !== iframe || e.source !== iframe.contentWindow) return;
+      // Only accept messages from OUR sandbox frame (active or standby) and matching sessionToken (P2A-009).
+      const inActive = isActiveSlot();
+      const inStandby = isStandbySlot();
+      if ((!inActive && !inStandby) || e.source !== iframe.contentWindow) return;
       const m = e.data;
       if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
       if (m.sessionToken !== sessionToken) return;
       if (m.type === 'boot_progress') {
         armInactivity();
-        const bytes = typeof m.bytesLoaded === 'number' && Number.isFinite(m.bytesLoaded) ? m.bytesLoaded : undefined;
-        const mb = bytes && bytes > 0 ? ` (${(bytes / (1024 * 1024)).toFixed(1)} MB)` : '';
-        emitStatus({
-          phase: m.stage === 'downloading' ? 'downloading' : 'initializing',
-          bytesLoaded: bytes,
-          attempt: currentBootAttempt,
-          runId: currentBootRunId,
-          message: m.stage === 'downloading' ? `Downloading Python runtime${mb}...` : 'Initializing Python environment...',
-        });
+        if (inActive) {
+          const bytes = typeof m.bytesLoaded === 'number' && Number.isFinite(m.bytesLoaded) ? m.bytesLoaded : undefined;
+          const mb = bytes && bytes > 0 ? ` (${(bytes / (1024 * 1024)).toFixed(1)} MB)` : '';
+          emitStatus({
+            phase: m.stage === 'downloading' ? 'downloading' : 'initializing',
+            bytesLoaded: bytes,
+            attempt: currentBootAttempt,
+            runId: currentBootRunId,
+            message: m.stage === 'downloading' ? `Downloading Python runtime${mb}...` : 'Initializing Python environment...',
+          });
+        }
         return;
       }
       if (m.type === 'ready') {
         if (!settled) {
           settled = true;
           clearBootTimers();
-          emitStatus({ phase: 'ready', attempt: currentBootAttempt, runId: currentBootRunId, message: 'Python ready.' });
+          if (inStandby) {
+            standbyReady = true;
+            if (standbyIdleTimer) clearTimeout(standbyIdleTimer);
+            standbyIdleTimer = setTimeout(() => destroyStandbySandbox(), STANDBY_IDLE_TTL_MS);
+          } else if (inActive) {
+            emitStatus({ phase: 'ready', attempt: currentBootAttempt, runId: currentBootRunId, message: 'Python ready.' });
+            readyListeners.forEach(f => f(true));
+          }
           resolve();
-          readyListeners.forEach(f => f(true));
         }
         return;
       }
@@ -1529,6 +1652,10 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
         return;
       }
       if (m.type === 'crashed') {
+        if (inStandby) {
+          destroyStandbySandbox();
+          return;
+        }
         // The worker died (for example it ran out of memory): resolve ONLY the active run, destroy sandbox, and continue queue.
         const cur = activeRun;
         activeRun = null;
@@ -1547,7 +1674,7 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
         void drainQueue();
         return;
       }
-      if (!activeRun) return;
+      if (!inActive || !activeRun) return;
       if (m.id !== activeRun.id || m.runToken !== activeRun.runToken) return;
       if (m.type === 'started') {
         if (activeRun.state !== 'starting') return; // Enforce one-way lifecycle transition
@@ -1563,19 +1690,35 @@ function startSandbox(bootHardMs = DEFAULT_BOOT_HARD_MS, bootInactivityMs = DEFA
         if (cur.timer) clearTimeout(cur.timer);
         // P2A-033 Architectural Fix: Unconditionally recycle the sandboxed iframe/worker after EVERY completed
         // run so NO Python builtins tampering (CTX2), cached pyodide_js escape (V22/V23), audit-hook bypass (V24),
-        // or JS prototype mutation can EVER persist into a subsequent run. Immutable Pyodide CDN assets remain
-        // cached in the browser HTTP cache for fast warm re-initialization.
+        // or JS prototype mutation can EVER persist into a subsequent run.
         destroySandbox();
         cur.resolve(cleanResult(m));
-        void drainQueue();
+        if (runQueue.length > 0) {
+          void drainQueue();
+        } else {
+          // P1: Proactively warm a single clean standby sandbox in the background while the learner edits code.
+          scheduleStandbyPrewarm();
+        }
       }
     };
-    messageListener = listener;
+    localListener = listener;
     window.addEventListener('message', listener);
   });
-  readyPromise.catch(() => {});
-  frame = iframe;
-  activeSessionToken = sessionToken;
+  bootPromise.catch(() => {});
+  if (asStandby) {
+    standbyFrame = iframe;
+    standbySessionToken = sessionToken;
+    standbyMessageListener = localListener;
+    standbyReadyPromise = bootPromise;
+    standbyAbortBoot = localAbort;
+    standbyReady = false;
+  } else {
+    frame = iframe;
+    activeSessionToken = sessionToken;
+    messageListener = localListener;
+    readyPromise = bootPromise;
+    abortPendingBoot = localAbort;
+  }
   document.body.appendChild(iframe);
 }
 
@@ -1697,7 +1840,11 @@ export function preparePython(opts?: { bootTimeoutMs?: number; bootInactivityMs?
   if (!canRunPythonSafely()) {
     return Promise.reject(new Error('Python is disabled on this browser because it cannot be run safely.'));
   }
-  if (!frame || !readyPromise) startSandbox(opts?.bootTimeoutMs, opts?.bootInactivityMs);
+  if (!frame || !readyPromise) {
+    if (!promoteStandbyToActive()) {
+      startSandbox(opts?.bootTimeoutMs, opts?.bootInactivityMs, false);
+    }
+  }
   return readyPromise!;
 }
 
@@ -1799,9 +1946,13 @@ export function stopPython(runId?: number): void {
     }
     return;
   }
-  if (!activeRun && !bootingRun && runQueue.length === 0) return;
+  if (!activeRun && !bootingRun && runQueue.length === 0) {
+    destroyStandbySandbox();
+    return;
+  }
   failActiveAndQueued('Program stopped by user.', true);
   destroySandbox();
+  destroyStandbySandbox();
 }
 
 export type OutputMatchPolicy =

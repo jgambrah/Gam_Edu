@@ -9,9 +9,11 @@ import {
   PYTHON_SANDBOX_LIMITS,
   PYTHON_WORKER_SOURCE_FOR_TESTS,
   canRunPythonSafely,
+  isStandbyPrewarmEligible,
   preparePython,
   resetPythonSandbox,
   runPython,
+  setStandbyPrewarmEnabled,
 } from './python-runner';
 
 afterEach(() => {
@@ -113,5 +115,49 @@ describe('Python bootstrap text sent into the runtime (audit: strict-input bug)'
     expect(src).toContain("_BLOCKED_PREFIXES = ('js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi')");
     expect(src).toContain('_sys.modules.pop(_k, None)');
     expect(src).toContain('JavaScript bridge module');
+  });
+
+  it('P2: registers lazy sys.meta_path finder for educational shims and avoids unconditional pygame import', () => {
+    const src = PYTHON_WORKER_SOURCE_FOR_TESTS;
+    expect(src).toContain('class _GamLazyFinder');
+    expect(src).toContain('sys.meta_path.append(_GamLazyFinder())');
+    expect(src).not.toContain("open('/home/pyodide/pygame/__init__.py'");
+    expect(src).not.toContain('import os, pygame');
+    expect(src).toContain('if "pygame" in sys.modules:');
+  });
+
+  it('P1: respects low-memory, saveData, visibility, and explicit opt-out for single-slot standby pre-warming', () => {
+    vi.stubGlobal('Worker', class {});
+    const proto = HTMLIFrameElement.prototype as any;
+    if (!('sandbox' in proto)) {
+      Object.defineProperty(proto, 'sandbox', { configurable: true, get() { return this.getAttribute('sandbox') ?? ''; } });
+    }
+    if (!('srcdoc' in proto)) {
+      Object.defineProperty(proto, 'srcdoc', {
+        configurable: true,
+        get() { return this.getAttribute('srcdoc') ?? ''; },
+        set(v: string) { this.setAttribute('srcdoc', v); },
+      });
+    }
+    setStandbyPrewarmEnabled(true);
+    expect(isStandbyPrewarmEligible()).toBe(true);
+    setStandbyPrewarmEnabled(false);
+    expect(isStandbyPrewarmEligible()).toBe(false);
+    setStandbyPrewarmEnabled(true);
+
+    // Low-memory device (<= 2 GB) disables standby pre-warming
+    Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 2 });
+    expect(isStandbyPrewarmEligible()).toBe(false);
+    Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: 8 });
+    expect(isStandbyPrewarmEligible()).toBe(true);
+
+    // Save-Data disables standby pre-warming
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
+    expect(isStandbyPrewarmEligible()).toBe(false);
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: false } });
+    expect(isStandbyPrewarmEligible()).toBe(true);
+
+    // Never auto-prewarms any iframe on module import without explicit coding-route call
+    expect(document.querySelectorAll('iframe').length).toBe(0);
   });
 });
