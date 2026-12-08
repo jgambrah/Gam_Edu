@@ -38,6 +38,32 @@ export interface ArtCulturalNote {
   statement: string;
 }
 
+/** Layer B (P2A-081): Deterministic conceptual understanding check separate from construction grading. */
+export interface ArtConceptualCheck {
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+  /** Zero-based indices into `learningObjectives` deterministically assessed by this check. */
+  assessesObjectives: number[];
+}
+
+/** Layer C (P2A-081): Fresh equivalent transfer challenge (distinct values/orientation) graded without disclosure. */
+export interface ArtTransferChallenge {
+  title: string;
+  prompt: string;
+  starterProgram: ArtCommandNode[];
+  solutionProgram: ArtCommandNode[];
+  goal: ArtChallengeGoal;
+  assessesObjectives: number[];
+}
+
+export interface ArtObjectiveAssessmentMap {
+  objectiveIndex: number;
+  objectiveText: string;
+  evidenceLayers: Array<'construction' | 'conceptual' | 'transfer' | 'formative-reflection'>;
+}
+
 export interface ArtPilotProject {
   id: string;
   tier: LearnerTier;
@@ -53,10 +79,13 @@ export interface ArtPilotProject {
   debugTip: string;
   workedExample: ArtWorkedExample;
   independentChallenge: string;
+  /** Open-ended formative reflection prompt (explicitly non-auto-scored; self-check / teacher discussion). */
   explainPrompt: string;
   masterExtension: string;
   curriculumAlignment: ArtCurriculumAlignment;
   culturalNote?: ArtCulturalNote;
+  conceptualCheck: ArtConceptualCheck;
+  transferChallenge: ArtTransferChallenge;
   starterProgram: ArtCommandNode[];
   solutionProgram: ArtCommandNode[];
   goal: ArtChallengeGoal;
@@ -71,7 +100,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptFocus: 'Steps in order, 90° turns, and Repeat loops',
     learningObjectives: [
       'Use a Repeat loop to draw 4 equal sides without writing the same blocks 4 times.',
-      'Distinguish positional closure (4 sides returning to the start point) from heading/rotational completion (four 90° turns totaling 360° so the turtle faces its original direction).',
+      'Explain how the 4th side brings the turtle back to the start spot (closes the shape) while the 4th 90° turn makes it face the same way again (360° full turn).',
     ],
     prerequisites: [
       'Know what a square looks like (4 equal sides and 4 square corners).',
@@ -98,7 +127,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Round 1 draws the bottom edge and faces up (90°).',
         'Round 2 draws the right edge and faces left (180°).',
       ],
-      takeaway: 'Each repeat adds 1 side and 90° of turning. The 4th side closes the square’s position, and the 4th 90° turn completes the full 360° heading rotation.',
+      takeaway: 'Each repeat adds 1 side and 90° of turning. The 4th side brings the turtle back to the start spot, and the 4th 90° turn makes it face the same way again (360°).',
     },
     independentChallenge:
       'Switch to Free Draw and build a giant square garden with side length 140 in your favourite colour, then add a smaller square path inside it.',
@@ -111,6 +140,60 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       framework: 'NaCCA Primary Computing (Basic 4–6) & Primary Mathematics',
       topicArea: 'Sequencing, repetition loops, and properties of squares (90° right angles)',
       note: 'Pending verification against official NaCCA syllabus documents; no indicator codes claimed.',
+    },
+    conceptualCheck: {
+      question: 'After drawing the 4th side of the square, why does the turtle still make a 4th 90° turn?',
+      options: [
+        'Because the 4th side has not reached the start spot yet.',
+        'To finish the full 360° turn so the turtle faces the same way it started.',
+        'To draw a 5th side around the garden.',
+        'Because Repeat loops only work with odd numbers.',
+      ],
+      correctIndex: 1,
+      explanation: 'The 4th side already brings the turtle back to the start spot; the 4th 90° turn finishes 4 × 90° = 360° so the turtle faces the same way again.',
+      assessesObjectives: [1],
+    },
+    transferChallenge: {
+      title: 'Right-Turn Mini Square (Side 70)',
+      prompt: 'Build a closed 70-unit square turning RIGHT 90° using a Repeat loop, without using Hint 3.',
+      starterProgram: [
+        { id: 'sqt-1', type: 'setColor', color: '#16A34A' },
+        { id: 'sqt-2', type: 'setWidth', width: 4 },
+        {
+          id: 'sqt-3',
+          type: 'repeat',
+          times: 2,
+          body: [
+            { id: 'sqt-4', type: 'forward', steps: 70 },
+            { id: 'sqt-5', type: 'turnRight', degrees: 90 },
+          ],
+        },
+      ],
+      solutionProgram: [
+        { id: 'sqt-1', type: 'setColor', color: '#16A34A' },
+        { id: 'sqt-2', type: 'setWidth', width: 4 },
+        {
+          id: 'sqt-3',
+          type: 'repeat',
+          times: 4,
+          body: [
+            { id: 'sqt-4', type: 'forward', steps: 70 },
+            { id: 'sqt-5', type: 'turnRight', degrees: 90 },
+          ],
+        },
+      ],
+      goal: {
+        minSegments: 4,
+        maxSegments: 4,
+        requireRepeat: true,
+        requireClosedShape: true,
+        expectedNetTurnDegrees: 360,
+        requireEqualSides: true,
+        requireEqualTurns: true,
+        minBoundingWidth: 65,
+        minBoundingHeight: 65,
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'sq-1', type: 'setColor', color: '#4F46E5' },
@@ -176,16 +259,16 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Change both 60° turns to 120°, add a final 120° turn if you want the turtle to face right again, and change the second Set Colour block from red to amber.',
     ],
     debugTip:
-      'If the shape looks like half a stop sign, your turn is too small. Try 180° minus 60° for each corner turn.',
+      'If the 3 sides look like half a regular hexagon instead of a closed triangle, each corner turn is too small. Watch the Net Turn readout and check how much turning is still missing from 360°.',
     workedExample: {
-      title: 'Why 60° Turns Draw Half a Hexagon',
-      description: 'Compare turning 60° vs turning 120° at a corner:',
+      title: 'Inside Corners vs Outside Turtle Turns (Square & Pentagon)',
+      description: 'Compare inside corners and outside turtle turns on two different closed shapes:',
       steps: [
-        'Start facing right and go Forward 80.',
-        'If you turn left 60°, you only bend slightly (180° − 60° = 120° inside corner).',
-        'To make a sharp 60° inside corner, you must turn 180° − 60° = 120° outside.',
+        'Square (4 sides): each inside corner is 90°, so the turtle turns 180° − 90° = 90° outside (4 × 90° = 360°).',
+        'Regular pentagon (5 sides): each inside corner is 108°, so the turtle turns 180° − 108° = 72° outside.',
+        'Five turns of 72° add up to 5 × 72° = 360°, closing the pentagon cleanly.',
       ],
-      takeaway: 'The turtle always turns the outside angle. Smaller inside corners need bigger turtle turns!',
+      takeaway: 'The turtle always turns the outside angle (180° minus the inside corner). Sharper inside corners need bigger turtle turns!',
     },
     independentChallenge:
       'Draw a colourful flag banner made of 3 triangles in a row, each using a different pair of colours.',
@@ -198,6 +281,55 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       framework: 'NaCCA Primary Computing (Basic 4–6) & Primary Mathematics',
       topicArea: 'Angles on a straight line (180°), full turns (360°), and properties of triangles',
       note: 'Pending verification against official NaCCA syllabus documents; no indicator codes claimed.',
+    },
+    conceptualCheck: {
+      question: 'An equal-sided triangle has 60° inside corners. Why must the turtle turn 120° at each corner instead of 60°?',
+      options: [
+        'Because turning 60° three times only turns 180° (half a hexagon); the turtle turns the outside angle 180° − 60° = 120° so 3 turns reach 360°.',
+        'Because a triangle has 6 sides.',
+        'Because the turtle can only turn in steps of 100°.',
+        'Because 60° turns draw a closed square.',
+      ],
+      correctIndex: 0,
+      explanation: 'At every corner, inside angle + outside turn = 180°. For a 60° inside corner, the outside turn is 120°, and 3 × 120° = 360°.',
+      assessesObjectives: [0],
+    },
+    transferChallenge: {
+      title: 'Right-Turn Two-Colour Triangle (Side 100)',
+      prompt: 'Draw a closed 3-sided equal triangle of side 100 turning RIGHT in 2 colours, without using Hint 3.',
+      starterProgram: [
+        { id: 'trt-0', type: 'penDown' },
+        { id: 'trt-1', type: 'setColor', color: '#0284C7' },
+        { id: 'trt-2', type: 'setWidth', width: 4 },
+        { id: 'trt-3', type: 'forward', steps: 100 },
+        { id: 'trt-4', type: 'turnRight', degrees: 90 },
+        { id: 'trt-5', type: 'forward', steps: 100 },
+        { id: 'trt-6', type: 'turnRight', degrees: 90 },
+        { id: 'trt-7', type: 'setColor', color: '#16A34A' },
+        { id: 'trt-8', type: 'forward', steps: 100 },
+      ],
+      solutionProgram: [
+        { id: 'trt-0', type: 'penDown' },
+        { id: 'trt-1', type: 'setColor', color: '#0284C7' },
+        { id: 'trt-2', type: 'setWidth', width: 4 },
+        { id: 'trt-3', type: 'forward', steps: 100 },
+        { id: 'trt-4', type: 'turnRight', degrees: 120 },
+        { id: 'trt-5', type: 'forward', steps: 100 },
+        { id: 'trt-6', type: 'turnRight', degrees: 120 },
+        { id: 'trt-7', type: 'setColor', color: '#16A34A' },
+        { id: 'trt-8', type: 'forward', steps: 100 },
+        { id: 'trt-9', type: 'turnRight', degrees: 120 },
+      ],
+      goal: {
+        minSegments: 3,
+        maxSegments: 3,
+        minDistinctColors: 2,
+        requireClosedShape: true,
+        requireEqualSides: true,
+        requireEqualTurns: true,
+        minBoundingWidth: 90,
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'tr-0', type: 'penDown' },
@@ -240,7 +372,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptFocus: 'Four matching arms, Backward steps, and Repeat loops',
     learningObjectives: [
       'Use Forward and Backward steps of the same length so the turtle returns to the center.',
-      'Build a 4-arm cross using Repeat loops and 2 colours, distinguishing 4-way geometric symmetry from colour symmetry.',
+      'Build a 4-arm cross with Repeat loops and 2 colours, and tell apart 4-way shape symmetry from 2-colour symmetry.',
     ],
     prerequisites: [
       'Completed Square Garden Path and Two-Colour Triangle Pennant.',
@@ -258,7 +390,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Change the second Set Colour block to Emerald green and change the second Repeat count from 1 to 2.',
     ],
     debugTip:
-      'Each arm uses Forward 80 then Backward 80 (2 lines). Four arms make 8 lines and 4 turns of 90° make 360°.',
+      'Count the lines on the canvas: each arm needs one step out and one matching step back, and 4 quarter-turns complete 360°.',
     workedExample: {
       title: 'Two-Arm Straight Bar',
       description: 'See how Forward and Backward draw two opposite arms from the center (0, 0):',
@@ -272,7 +404,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Create an 8-arm star in Free Draw by changing the turn to 45° and repeating 8 times in two alternating colours.',
     explainPrompt:
-      'Why does Forward 80 then Backward 80 keep the turtle at (0, 0)? How is the shape symmetry (4 equal arms) different from the colour symmetry (2 amber arms, 2 green arms)?',
+      'Look at your finished 4-arm cross. If you fold it across a mirror line, do the shape symmetry and the colour symmetry match along the same number of fold lines? Why or why not?',
     masterExtension:
       'Add a shorter inner cross with 40-step arms in a third colour by turning 45° first.',
     curriculumAlignment: {
@@ -285,6 +417,88 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       kind: 'original-geometric-inspired',
       statement:
         'Original geometric cross pattern created for coding practice; not a historical Adinkra symbol and no specific cultural source is claimed.',
+    },
+    conceptualCheck: {
+      question: 'Why does the 4-arm cross have 4-way shape symmetry, but only 1 mirror line when you also match its colours (right & up amber; left & down green)?',
+      options: [
+        'Because the 4 arms have different lengths.',
+        'Because turning by 90° keeps the cross outline identical, but moves amber arms onto green arms; only the diagonal fold swaps amber with amber and green with green.',
+        'Because Backward steps erase colour.',
+        'Because a cross has no mirror lines at all.',
+      ],
+      correctIndex: 1,
+      explanation: 'All 4 arms have equal length (4-way shape symmetry), but two next-door amber arms and two next-door green arms only match across one diagonal fold line (y = x).',
+      assessesObjectives: [1],
+    },
+    transferChallenge: {
+      title: 'Compact 4-Way Cross (Arm Length 60, Right Turns)',
+      prompt: 'Draw a 4-arm cross of arm length 60 turning RIGHT 90° in 2 colours using Repeat loops, without Hint 3.',
+      starterProgram: [
+        { id: 'adt-1', type: 'setColor', color: '#4F46E5' },
+        { id: 'adt-2', type: 'setWidth', width: 5 },
+        {
+          id: 'adt-3',
+          type: 'repeat',
+          times: 2,
+          body: [
+            { id: 'adt-4', type: 'forward', steps: 60 },
+            { id: 'adt-5', type: 'backward', steps: 60 },
+            { id: 'adt-6', type: 'turnRight', degrees: 90 },
+          ],
+        },
+        { id: 'adt-7', type: 'setColor', color: '#E11D48' },
+        {
+          id: 'adt-8',
+          type: 'repeat',
+          times: 1,
+          body: [
+            { id: 'adt-9', type: 'forward', steps: 60 },
+            { id: 'adt-10', type: 'backward', steps: 60 },
+            { id: 'adt-11', type: 'turnRight', degrees: 90 },
+          ],
+        },
+      ],
+      solutionProgram: [
+        { id: 'adt-1', type: 'setColor', color: '#4F46E5' },
+        { id: 'adt-2', type: 'setWidth', width: 5 },
+        {
+          id: 'adt-3',
+          type: 'repeat',
+          times: 2,
+          body: [
+            { id: 'adt-4', type: 'forward', steps: 60 },
+            { id: 'adt-5', type: 'backward', steps: 60 },
+            { id: 'adt-6', type: 'turnRight', degrees: 90 },
+          ],
+        },
+        { id: 'adt-7', type: 'setColor', color: '#E11D48' },
+        {
+          id: 'adt-8',
+          type: 'repeat',
+          times: 2,
+          body: [
+            { id: 'adt-9', type: 'forward', steps: 60 },
+            { id: 'adt-10', type: 'backward', steps: 60 },
+            { id: 'adt-11', type: 'turnRight', degrees: 90 },
+          ],
+        },
+      ],
+      goal: {
+        minSegments: 8,
+        maxSegments: 8,
+        requireRepeat: true,
+        minDistinctColors: 2,
+        expectedNetTurnDegrees: 360,
+        minBoundingWidth: 110,
+        minBoundingHeight: 110,
+        targetPoints: [
+          { x: 60, y: 0 },
+          { x: 0, y: -60 },
+          { x: -60, y: 0 },
+          { x: 0, y: 60 },
+        ],
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'ad-1', type: 'setColor', color: '#D97706' },
@@ -402,6 +616,62 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       topicArea: 'Exterior angles of regular polygons (360° ÷ n) and counted iteration loops',
       note: 'Pending verification against official NaCCA syllabus documents; no indicator codes claimed.',
     },
+    conceptualCheck: {
+      question: 'In Python, `for _ in range(6):` matches `Repeat 6`. Why is `t.penup()` placed AFTER the loop rather than inside it?',
+      options: [
+        'Placing Pen Up inside the loop would lift the pen after the 1st side so sides 2–6 would not draw; placing it after the loop lifts the pen cleanly once all 6 sides finish.',
+        'Because Python does not allow Pen Up inside loops.',
+        'Because Pen Up changes the turn angle from 45° to 60°.',
+        'Because hexagons only have 5 sides.',
+      ],
+      correctIndex: 0,
+      explanation: 'Placing Pen Up after the Repeat 6 loop ensures all 6 sides draw while lifting the pen cleanly before any future move.',
+      assessesObjectives: [0, 1, 2],
+    },
+    transferChallenge: {
+      title: 'Regular Octagon Tile (n = 8) with Clean Pen Up',
+      prompt: 'Apply 360° ÷ n to close a regular 8-sided octagon (side 55) and lift the pen cleanly at the end, without Hint 3.',
+      starterProgram: [
+        { id: 'hxt-1', type: 'setColor', color: '#0284C7' },
+        { id: 'hxt-2', type: 'setWidth', width: 3 },
+        {
+          id: 'hxt-3',
+          type: 'repeat',
+          times: 8,
+          body: [
+            { id: 'hxt-4', type: 'forward', steps: 55 },
+            { id: 'hxt-5', type: 'turnLeft', degrees: 60 },
+          ],
+        },
+        { id: 'hxt-6', type: 'penUp' },
+      ],
+      solutionProgram: [
+        { id: 'hxt-1', type: 'setColor', color: '#0284C7' },
+        { id: 'hxt-2', type: 'setWidth', width: 3 },
+        {
+          id: 'hxt-3',
+          type: 'repeat',
+          times: 8,
+          body: [
+            { id: 'hxt-4', type: 'forward', steps: 55 },
+            { id: 'hxt-5', type: 'turnLeft', degrees: 45 },
+          ],
+        },
+        { id: 'hxt-6', type: 'penUp' },
+      ],
+      goal: {
+        minSegments: 8,
+        maxSegments: 8,
+        recommendedRepeat: true,
+        requireClosedShape: true,
+        expectedNetTurnDegrees: 360,
+        requireEqualSides: true,
+        requireEqualTurns: true,
+        requirePenUpAtEnd: true,
+        minBoundingWidth: 110,
+      },
+      assessesObjectives: [0, 1, 2],
+    },
     starterProgram: [
       { id: 'hx-1', type: 'setColor', color: '#D97706' },
       { id: 'hx-2', type: 'setWidth', width: 3 },
@@ -438,6 +708,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       expectedNetTurnDegrees: 360,
       requireEqualSides: true,
       requireEqualTurns: true,
+      requirePenUpAtEnd: true,
       minBoundingWidth: 120,
     },
   },
@@ -448,15 +719,15 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     title: 'Four-Quadrant Coordinate Diamond',
     conceptFocus: 'Cartesian Go To (x, y), negative coordinates, and Lift-Move-Draw pen control',
     learningObjectives: [
-      'Distinguish vertices lying ON the x- and y-axes ((0, 100), (100, 0), (0, -100), (-100, 0)) from the diagonal edges and interior regions that pass through all four quadrants (I–IV).',
+      'Distinguish the 4 vertices lying ON the x- and y-axes ((0, 100), (100, 0), (0, -100), (-100, 0)) from the 4 slanted sides whose interiors lie one in each quadrant (I–IV), so the full diamond spans all four quadrants.',
       'Combine Pen Up, Go To (x, y), and Pen Down ("Lift → Move → Draw") to start a shape away from the origin.',
     ],
     prerequisites: [
-      'Familiar with Pen Down (Primary 2) and Pen Up (JHS 1).',
+      'Completed Two-Colour Triangle Pennant (Pen Down) and Regular Hexagon Tile (Pen Up).',
       'Basic Cartesian plane: x runs left (−) to right (+); y runs down (−) to up (+).',
     ],
     understand:
-      'Go To (x, y) moves the turtle right to a grid point. The 4 corners lie ON the x- and y-axes (not inside a quadrant), while the 4 slanted sides and inside area cross all four quadrants. Use Pen Up → Go To → Pen Down to jump without leaving a line from (0, 0).',
+      'Go To (x, y) moves the turtle right to a grid point. The 4 corners lie ON the x- and y-axes (not inside any quadrant). Each slanted side joins two axis corners so its interior lies inside one quadrant, and together the 4 sides enclose an area spanning all four quadrants. Use Pen Up → Go To → Pen Down to jump without leaving a line from (0, 0).',
     predictPrompt:
       'The starter plots (0, 100) → (100, 0) → (0, -100) → (-100, 0) and stops. Before clicking Run, which coordinate must you visit last to close the diamond?',
     experimentHint:
@@ -467,7 +738,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Click "+ Go To (x,y)" and set x = 0, y = 100 so the fourth side connects (-100, 0) back to (0, 100).',
     ],
     debugTip:
-      'Verify all four corners are visited in order: (0, 100), (100, 0), (0, -100), (-100, 0), then back to (0, 100).',
+      'Step through your Go To blocks and check the Pos (x, y) readout: to close a polygon plotted by coordinates, the last point visited must match the first vertex where Pen Down started.',
     workedExample: {
       title: 'Lift → Move → Draw: A Horizontal Line Above the Origin',
       description: 'How the 3-step pen pattern moves without leaving a stray line from (0, 0):',
@@ -481,7 +752,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Draw two nested diamonds centered at (0, 0) using coordinates (±100, 0)/(0, ±100) and (±50, 0)/(0, ±50) in contrasting colours without any connecting line between them.',
     explainPrompt:
-      'Why use Pen Up before Go To (0, 100)? Why are the 4 corners ON the axes instead of inside the quadrants, even though the sides cross all four quadrants?',
+      'Why use Pen Up before the first Go To? Why do the 4 corners lie ON the axes instead of inside a quadrant, while each slanted side’s interior lies inside a single quadrant?',
     masterExtension:
       'Add horizontal and vertical axis diagonals inside the diamond using Pen Up, Go To, and Pen Down.',
     curriculumAlignment: {
@@ -489,6 +760,57 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       framework: 'NaCCA JHS Computing (Basic 7–9) & JHS Mathematics',
       topicArea: 'Four-quadrant Cartesian coordinates and absolute positioning commands',
       note: 'Pending verification against official NaCCA syllabus documents; no indicator codes claimed.',
+    },
+    conceptualCheck: {
+      question: 'Which statement accurately describes the vertex (0, 100) and the slanted side connecting (0, 100) to (100, 0)?',
+      options: [
+        'Both the vertex and the side lie strictly inside Quadrant I.',
+        'The vertex (0, 100) lies ON the positive y-axis (not inside any quadrant), while the interior of the slanted side from (0, 100) to (100, 0) lies inside Quadrant I.',
+        'The slanted side crosses all four quadrants by itself.',
+        'The vertex (0, 100) lies on the x-axis.',
+      ],
+      correctIndex: 1,
+      explanation: 'Points with x = 0 or y = 0 lie ON the axes. Each slanted side connects two adjacent axis vertices, so its interior lies in one quadrant (I, II, III, or IV).',
+      assessesObjectives: [0, 1],
+    },
+    transferChallenge: {
+      title: 'Compact Coordinate Diamond (±60)',
+      prompt: 'Close a smaller four-quadrant diamond with axis vertices at ±60 using Lift → Move → Draw, without Hint 3.',
+      starterProgram: [
+        { id: 'dmt-1', type: 'setColor', color: '#7C3AED' },
+        { id: 'dmt-2', type: 'setWidth', width: 3 },
+        { id: 'dmt-3', type: 'penUp' },
+        { id: 'dmt-4', type: 'goto', x: 0, y: 60 },
+        { id: 'dmt-5', type: 'penDown' },
+        { id: 'dmt-6', type: 'goto', x: 60, y: 0 },
+        { id: 'dmt-7', type: 'goto', x: 0, y: -60 },
+        { id: 'dmt-8', type: 'goto', x: -60, y: 0 },
+      ],
+      solutionProgram: [
+        { id: 'dmt-1', type: 'setColor', color: '#7C3AED' },
+        { id: 'dmt-2', type: 'setWidth', width: 3 },
+        { id: 'dmt-3', type: 'penUp' },
+        { id: 'dmt-4', type: 'goto', x: 0, y: 60 },
+        { id: 'dmt-5', type: 'penDown' },
+        { id: 'dmt-6', type: 'goto', x: 60, y: 0 },
+        { id: 'dmt-7', type: 'goto', x: 0, y: -60 },
+        { id: 'dmt-8', type: 'goto', x: -60, y: 0 },
+        { id: 'dmt-9', type: 'goto', x: 0, y: 60 },
+      ],
+      goal: {
+        minSegments: 4,
+        maxSegments: 4,
+        requireClosedShape: true,
+        requireEqualSides: true,
+        requireEqualTurns: true,
+        targetPoints: [
+          { x: 0, y: 60 },
+          { x: 60, y: 0 },
+          { x: 0, y: -60 },
+          { x: -60, y: 0 },
+        ],
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'dm-1', type: 'setColor', color: '#0284C7' },
@@ -551,7 +873,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'In Tile 3’s blocks, change Go To (0, -35) to Go To (40, -35) and change its Set Colour from Emerald to Crimson (#DC2626).',
     ],
     debugTip:
-      'Each 70×70 square draws 4 lines. Three non-overlapping tiles need 12 lines, 3 distinct colours, and starting points (-120, -35), (-40, -35), and (40, -35).',
+      'Each square tile draws 4 lines. Check that your band draws 12 lines in 3 distinct colours and that each new tile shifts right by tile width + gap without overlapping.',
     workedExample: {
       title: 'Two Spaced 50-Unit Tiles',
       description: 'Calculate the starting x-coordinate for two 50-unit tiles with a 10-unit gap:',
@@ -578,6 +900,93 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       kind: 'original-geometric-inspired',
       statement:
         'Original geometric strip layout created for coding practice; not a historical Kente weave and no specific cultural source is claimed.',
+    },
+    conceptualCheck: {
+      question: 'Three 70-unit square tiles start at x = -120 with a 10-unit gap between tiles. Why does the right edge of the 3rd tile land at +110 rather than +120?',
+      options: [
+        'Because each stride is 70 + 10 = +80, so Tile 3 starts at -120 + 160 = +40, and its right edge is 40 + 70 = +110 (the trailing 10-unit gap is after Tile 3).',
+        'Because 3 × 70 = 240.',
+        'Because Pen Up shrinks each square by 10 pixels.',
+        'Because negative x-coordinates double the gap.',
+      ],
+      correctIndex: 0,
+      explanation: 'Stride = width + gap = 80. Tile 1 spans [-120, -50], Tile 2 spans [-40, +30], and Tile 3 spans [+40, +110] — total width 230 (3 × 70 + 2 × 10).',
+      assessesObjectives: [0, 1],
+    },
+    transferChallenge: {
+      title: 'Two-Tile Spaced Band (60-Unit Tiles, 20-Unit Gap)',
+      prompt: 'Shift the second 60-unit tile cleanly to leave a 20-unit gap (stride = +80) in 2 distinct colours, without Hint 3.',
+      starterProgram: [
+        { id: 'ktt-1', type: 'setWidth', width: 4 },
+        { id: 'ktt-2', type: 'penUp' },
+        { id: 'ktt-3', type: 'goto', x: -80, y: -30 },
+        { id: 'ktt-4', type: 'penDown' },
+        { id: 'ktt-5', type: 'setColor', color: '#4F46E5' },
+        {
+          id: 'ktt-6',
+          type: 'repeat',
+          times: 4,
+          body: [
+            { id: 'ktt-7', type: 'forward', steps: 60 },
+            { id: 'ktt-8', type: 'turnLeft', degrees: 90 },
+          ],
+        },
+        { id: 'ktt-9', type: 'penUp' },
+        { id: 'ktt-10', type: 'goto', x: -40, y: -30 },
+        { id: 'ktt-11', type: 'penDown' },
+        { id: 'ktt-12', type: 'setColor', color: '#D97706' },
+        {
+          id: 'ktt-13',
+          type: 'repeat',
+          times: 4,
+          body: [
+            { id: 'ktt-14', type: 'forward', steps: 60 },
+            { id: 'ktt-15', type: 'turnLeft', degrees: 90 },
+          ],
+        },
+      ],
+      solutionProgram: [
+        { id: 'ktt-1', type: 'setWidth', width: 4 },
+        { id: 'ktt-2', type: 'penUp' },
+        { id: 'ktt-3', type: 'goto', x: -80, y: -30 },
+        { id: 'ktt-4', type: 'penDown' },
+        { id: 'ktt-5', type: 'setColor', color: '#4F46E5' },
+        {
+          id: 'ktt-6',
+          type: 'repeat',
+          times: 4,
+          body: [
+            { id: 'ktt-7', type: 'forward', steps: 60 },
+            { id: 'ktt-8', type: 'turnLeft', degrees: 90 },
+          ],
+        },
+        { id: 'ktt-9', type: 'penUp' },
+        { id: 'ktt-10', type: 'goto', x: 0, y: -30 },
+        { id: 'ktt-11', type: 'penDown' },
+        { id: 'ktt-12', type: 'setColor', color: '#D97706' },
+        {
+          id: 'ktt-13',
+          type: 'repeat',
+          times: 4,
+          body: [
+            { id: 'ktt-14', type: 'forward', steps: 60 },
+            { id: 'ktt-15', type: 'turnLeft', degrees: 90 },
+          ],
+        },
+      ],
+      goal: {
+        minSegments: 8,
+        maxSegments: 8,
+        requireRepeat: true,
+        minDistinctColors: 2,
+        minBoundingWidth: 135,
+        minBoundingHeight: 55,
+        targetPoints: [
+          { x: -80, y: -30 },
+          { x: 0, y: -30 },
+        ],
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'kt-1', type: 'setWidth', width: 4 },
@@ -689,7 +1098,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     ],
     prerequisites: [
       'Mastery of single Repeat loops and regular polygons (360° ÷ n).',
-      'Understanding of nested `for` loops in Python or pseudocode.',
+      'Completed Regular Hexagon Tile and Woven Geometric Tile Band.',
     ],
     understand:
       'Each inner square loop already returns to (0, 0) (position closed) and turns 4 × 90° = 360° (heading restored). The outer loop then turns 30° before the next square, so 12 repeats (12 × 30° = 360°) finish a full turn around the center.',
@@ -725,6 +1134,73 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       framework: 'NaCCA SHS Computing; Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level',
       topicArea: 'Nested iteration, rotational symmetry, and loop-count complexity (outer × inner)',
       note: 'Pending verification against official NaCCA and Cambridge syllabus documents; no indicator codes claimed.',
+    },
+    conceptualCheck: {
+      question: 'After 6 outer repeats of 30°, the turtle is already back at (0, 0). Why is the rosette still incomplete?',
+      options: [
+        'Because each square returns to (0, 0) (positional closure), but 6 × 30° = 180° covers only half a full 360° rotational turn.',
+        'Because the inner square did not close.',
+        'Because nested loops always draw 100 lines.',
+        'Because 30° cannot divide 360° evenly.',
+      ],
+      correctIndex: 0,
+      explanation: 'Positional closure at (0, 0) happens after every single inner square; full rotational symmetry requires outer repeats × outer turn = 360° (12 × 30°).',
+      assessesObjectives: [0, 1],
+    },
+    transferChallenge: {
+      title: '8-Fold Square Rosette (45° Outer Turn)',
+      prompt: 'Complete an 8-fold square rosette (outer turn 45°, 32 total segments) so outer repeats × 45° = 360°, without Hint 3.',
+      starterProgram: [
+        { id: 'rst-1', type: 'setColor', color: '#0284C7' },
+        { id: 'rst-2', type: 'setWidth', width: 2 },
+        {
+          id: 'rst-3',
+          type: 'repeat',
+          times: 4,
+          body: [
+            {
+              id: 'rst-4',
+              type: 'repeat',
+              times: 4,
+              body: [
+                { id: 'rst-5', type: 'forward', steps: 65 },
+                { id: 'rst-6', type: 'turnLeft', degrees: 90 },
+              ],
+            },
+            { id: 'rst-7', type: 'turnLeft', degrees: 45 },
+          ],
+        },
+      ],
+      solutionProgram: [
+        { id: 'rst-1', type: 'setColor', color: '#0284C7' },
+        { id: 'rst-2', type: 'setWidth', width: 2 },
+        {
+          id: 'rst-3',
+          type: 'repeat',
+          times: 8,
+          body: [
+            {
+              id: 'rst-4',
+              type: 'repeat',
+              times: 4,
+              body: [
+                { id: 'rst-5', type: 'forward', steps: 65 },
+                { id: 'rst-6', type: 'turnLeft', degrees: 90 },
+              ],
+            },
+            { id: 'rst-7', type: 'turnLeft', degrees: 45 },
+          ],
+        },
+      ],
+      goal: {
+        minSegments: 32,
+        requireRepeat: true,
+        requireRosettePattern: true,
+        minDistinctVertices: 16,
+        minBoundingWidth: 120,
+        minBoundingHeight: 120,
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'rs-1', type: 'setColor', color: '#7C3AED' },
@@ -803,7 +1279,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Change Turn Right 72° inside the Repeat 5 block to Turn Right 144° (5 × 144° = 720°).',
     ],
     debugTip:
-      'Verify the Net Turn readout reaches 720° and the 5 edges intersect cleanly to form the star.',
+      'Turn Right records a negative signed Net Turn (starter shows −360°). Verify the Net Turn readout reaches −720° (magnitude 720°, two full clockwise turns) and that all 5 edges cross cleanly.',
     workedExample: {
       title: 'Eight-Pointed Star Polygon ({8/3})',
       description: 'Apply the star-polygon formula (k × 360°) ÷ n with n = 8 points and k = 3 full rotations:',
@@ -825,6 +1301,66 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       framework: 'NaCCA SHS Mathematics / Computing; Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level',
       topicArea: 'Generalised turning angles (k × 360° ÷ n), coprime ratios gcd(n, k) = 1, and iterative geometry',
       note: 'Pending verification against official NaCCA and Cambridge syllabus documents; no indicator codes claimed.',
+    },
+    conceptualCheck: {
+      question: 'Why does Repeat 6 with Turn Right 120° (k = 2, n = 6) fail to draw a single 6-pointed star, whereas {5/2} draws a complete 5-pointed star?',
+      options: [
+        'Because gcd(6, 2) = 2 > 1, so the path closes early after 6 ÷ 2 = 3 distinct vertices and retraces the same triangle twice; gcd(5, 2) = 1 visits all 5 distinct vertices.',
+        'Because 120° is not an integer.',
+        'Because Turn Right cannot draw stars.',
+        'Because 6-sided shapes cannot cross themselves.',
+      ],
+      correctIndex: 0,
+      explanation: 'When gcd(n, k) = d > 1, the loop closes after n ÷ d vertices and retraces them d times. Coprime pairs gcd(n, k) = 1 visit all n distinct vertices in one continuous star.',
+      assessesObjectives: [0, 1],
+    },
+    transferChallenge: {
+      title: 'Left-Turn Five-Pointed Star (+720° Anticlockwise)',
+      prompt: 'Draw a 5-pointed star (side 130) turning LEFT so signed Net Turn reaches +720°, without Hint 3.',
+      starterProgram: [
+        { id: 'stt-1', type: 'setColor', color: '#4F46E5' },
+        { id: 'stt-2', type: 'setWidth', width: 3 },
+        { id: 'stt-3', type: 'penUp' },
+        { id: 'stt-4', type: 'goto', x: -65, y: -20 },
+        { id: 'stt-5', type: 'penDown' },
+        {
+          id: 'stt-6',
+          type: 'repeat',
+          times: 5,
+          body: [
+            { id: 'stt-7', type: 'forward', steps: 130 },
+            { id: 'stt-8', type: 'turnLeft', degrees: 72 },
+          ],
+        },
+      ],
+      solutionProgram: [
+        { id: 'stt-1', type: 'setColor', color: '#4F46E5' },
+        { id: 'stt-2', type: 'setWidth', width: 3 },
+        { id: 'stt-3', type: 'penUp' },
+        { id: 'stt-4', type: 'goto', x: -65, y: -20 },
+        { id: 'stt-5', type: 'penDown' },
+        {
+          id: 'stt-6',
+          type: 'repeat',
+          times: 5,
+          body: [
+            { id: 'stt-7', type: 'forward', steps: 130 },
+            { id: 'stt-8', type: 'turnLeft', degrees: 144 },
+          ],
+        },
+      ],
+      goal: {
+        minSegments: 5,
+        maxSegments: 5,
+        recommendedRepeat: true,
+        requireClosedShape: true,
+        expectedNetTurnDegrees: 720,
+        requireEqualSides: true,
+        requireEqualTurns: true,
+        requireStarCrossing: true,
+        minBoundingWidth: 120,
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'st-1', type: 'setColor', color: '#E11D48' },
@@ -875,7 +1411,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     tier: 'advanced',
     tierLabel: 'Advanced (SHS / 0478 & 9618)',
     title: 'Golden Sunburst Rosette',
-    conceptFocus: 'Nested triangle loops, 12-fold rotational completion (30°), and scaling',
+    conceptFocus: 'Nested equilateral-triangle loops, 12-fold rotational completion (30°), and trace prediction',
     learningObjectives: [
       'Compose an equilateral triangle loop (Repeat 3, 120°) inside a 12-fold outer rotation loop (30°).',
       'Distinguish positional closure at (0, 0) (achieved after every single triangle) from full 360° heading and rotational completion (12 × 30° = 360°, 36 total segments).',
@@ -923,6 +1459,73 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       kind: 'original-geometric-inspired',
       statement:
         'Original geometric sunburst pattern created for coding practice; not a historical Adinkra symbol and no specific cultural source is claimed.',
+    },
+    conceptualCheck: {
+      question: 'In Golden Sunburst Rosette, each inner triangle returns to (0, 0) in 3 segments. How many total segments are drawn when 12 triangles rotate by 30° each to complete 360°?',
+      options: [
+        '15 segments (12 + 3).',
+        '36 segments (12 outer repeats × 3 inner triangle sides = 36, with 12 × 30° = 360° outer rotation).',
+        '18 segments (6 × 3).',
+        '48 segments (12 × 4).',
+      ],
+      correctIndex: 1,
+      explanation: 'Nested loop count multiplies: 12 outer rotations × 3 inner triangle sides = 36 segments, while 12 × 30° = 360° completes the full sunburst ring.',
+      assessesObjectives: [0, 1],
+    },
+    transferChallenge: {
+      title: '9-Fold Triangle Sunburst (40° Outer Turn)',
+      prompt: 'Compose a 9-fold equilateral-triangle sunburst (outer turn 40°, 27 segments total) so outer repeats × 40° = 360°, without Hint 3.',
+      starterProgram: [
+        { id: 'sbt-1', type: 'setColor', color: '#16A34A' },
+        { id: 'sbt-2', type: 'setWidth', width: 2 },
+        {
+          id: 'sbt-3',
+          type: 'repeat',
+          times: 4,
+          body: [
+            {
+              id: 'sbt-4',
+              type: 'repeat',
+              times: 3,
+              body: [
+                { id: 'sbt-5', type: 'forward', steps: 80 },
+                { id: 'sbt-6', type: 'turnLeft', degrees: 120 },
+              ],
+            },
+            { id: 'sbt-7', type: 'turnLeft', degrees: 40 },
+          ],
+        },
+      ],
+      solutionProgram: [
+        { id: 'sbt-1', type: 'setColor', color: '#16A34A' },
+        { id: 'sbt-2', type: 'setWidth', width: 2 },
+        {
+          id: 'sbt-3',
+          type: 'repeat',
+          times: 9,
+          body: [
+            {
+              id: 'sbt-4',
+              type: 'repeat',
+              times: 3,
+              body: [
+                { id: 'sbt-5', type: 'forward', steps: 80 },
+                { id: 'sbt-6', type: 'turnLeft', degrees: 120 },
+              ],
+            },
+            { id: 'sbt-7', type: 'turnLeft', degrees: 40 },
+          ],
+        },
+      ],
+      goal: {
+        minSegments: 27,
+        requireRepeat: true,
+        requireRosettePattern: true,
+        minDistinctVertices: 10,
+        minBoundingWidth: 120,
+        minBoundingHeight: 120,
+      },
+      assessesObjectives: [0, 1],
     },
     starterProgram: [
       { id: 'sb-1', type: 'setColor', color: '#D97706' },
@@ -989,12 +1592,8 @@ export const ART_FREE_DRAW_TEMPLATES: ArtFreeDrawTemplate[] = [
   {
     id: 'blank',
     label: 'Blank Canvas',
-    description: 'Start from origin (0, 0) with a clean pen and invent your own pattern.',
-    program: [
-      { id: 'fd-1', type: 'setColor', color: '#4F46E5' },
-      { id: 'fd-2', type: 'setWidth', width: 3 },
-      { id: 'fd-3', type: 'forward', steps: 80 },
-    ],
+    description: 'Start from origin (0, 0) with a completely blank canvas and invent your own pattern.',
+    program: [],
   },
   {
     id: 'kente-motif',

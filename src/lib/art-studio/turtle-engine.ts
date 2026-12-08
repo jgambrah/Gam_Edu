@@ -136,6 +136,8 @@ export interface ArtChallengeGoal {
   minDistinctVertices?: number;
   minBoundingWidth?: number;
   minBoundingHeight?: number;
+  /** Require the turtle pen to be lifted (penDown === false) at program end (P2A-083 P4 Pen Up objective). */
+  requirePenUpAtEnd?: boolean;
   targetPoints?: Array<{ x: number; y: number; tolerance?: number }>;
 }
 
@@ -999,6 +1001,16 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
         detail: `Height is ${h} px.`,
       });
     }
+  }
+  if (goal.requirePenUpAtEnd) {
+    const ok = result.finalState.penDown === false;
+    checks.push({
+      label: 'Pen lifted cleanly at end (Pen Up)',
+      passed: ok,
+      detail: ok
+        ? 'Pen is lifted (Pen Up) at the end of the program.'
+        : 'Pen is still down at the end; add a Pen Up block after finishing the shape.',
+    });
   }
   if (goal.targetPoints && goal.targetPoints.length > 0) {
     for (const target of goal.targetPoints) {

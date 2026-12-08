@@ -150,9 +150,17 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const [predictionNote, setPredictionNote] = useState<string>('');
   const [showDebugTip, setShowDebugTip] = useState<boolean>(false);
   const [revealedHintCount, setRevealedHintCount] = useState<number>(0);
-  const [usedExactHint, setUsedExactHint] = useState<boolean>(false);
+  // P2A-078: Persist exact-answer disclosure per project so Restore Starter / Reset on the same project
+  // cannot clear disclosure and award Independent Mastery; learners earn Independent Transfer Mastery on the fresh transfer challenge.
+  const [disclosedProjectIds, setDisclosedProjectIds] = useState<string[]>([]);
+  const usedExactHint = disclosedProjectIds.includes(selectedProject.id);
   const [showWorkedExample, setShowWorkedExample] = useState<boolean>(false);
   const [showObjectives, setShowObjectives] = useState<boolean>(false);
+  // P2A-081: Lightweight 3-layer deterministic assessment state (Layer B Conceptual + Layer C Transfer)
+  const [conceptChoice, setConceptChoice] = useState<number | null>(null);
+  const [conceptChecked, setConceptChecked] = useState<boolean>(false);
+  const [inTransferMode, setInTransferMode] = useState<boolean>(false);
+  const [masteredTransferIds, setMasteredTransferIds] = useState<string[]>([]);
   const [program, setProgram] = useState<ArtCommandNode[]>(() =>
     cloneProgram(initialProject.starterProgram),
   );
@@ -232,9 +240,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setPredictionNote('');
     setShowDebugTip(false);
     setRevealedHintCount(0);
-    setUsedExactHint(false);
     setShowWorkedExample(false);
     setShowObjectives(false);
+    setConceptChoice(null);
+    setConceptChecked(false);
+    setInTransferMode(false);
     setUndoStack([]);
     setRedoStack([]);
     setInputError(null);
@@ -324,9 +334,41 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     stopPlayback();
     setInputError(null);
     setRevealedHintCount(0);
-    setUsedExactHint(false);
-    commitProgram(() => cloneProgram(selectedProject.starterProgram));
-    setStatusMessage(`Restored starter blocks for ${selectedProject.title}.`);
+    // Note (P2A-078): Do NOT clear disclosedProjectIds on Restore Starter; resetting after seeing Hint 3
+    // does not retroactively grant Independent Mastery on the same project.
+    const starter = inTransferMode ? selectedProject.transferChallenge.starterProgram : selectedProject.starterProgram;
+    commitProgram(() => cloneProgram(starter));
+    setStatusMessage(
+      inTransferMode
+        ? `Restored transfer starter blocks for ${selectedProject.transferChallenge.title}.`
+        : `Restored starter blocks for ${selectedProject.title}.`,
+    );
+  };
+
+  const handleEnterTransferMode = () => {
+    stopPlayback();
+    setInTransferMode(true);
+    setRevealedHintCount(0);
+    setShowDebugTip(false);
+    setUndoStack([]);
+    setRedoStack([]);
+    setInputError(null);
+    setStepOverride(null);
+    setHasExecutedOverride(null);
+    setProgram(cloneProgram(selectedProject.transferChallenge.starterProgram));
+    setStatusMessage(`Independent Transfer: ${selectedProject.transferChallenge.title}. Solve without hints!`);
+  };
+
+  const handleExitTransferMode = () => {
+    stopPlayback();
+    setInTransferMode(false);
+    setUndoStack([]);
+    setRedoStack([]);
+    setInputError(null);
+    setStepOverride(null);
+    setHasExecutedOverride(null);
+    setProgram(cloneProgram(selectedProject.starterProgram));
+    setStatusMessage(`Returned to guided project: ${selectedProject.title}.`);
   };
 
   const handleExportPng = () => {
@@ -481,16 +523,42 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
       ? execResult.trace[visibleSteps - 1].commandId
       : undefined;
 
+  const activeGoal = inTransferMode ? selectedProject.transferChallenge.goal : selectedProject.goal;
   const grade = useMemo(
-    () => gradeArtProgram(execResult, selectedProject.goal),
-    [execResult, selectedProject.goal],
+    () => gradeArtProgram(execResult, activeGoal),
+    [execResult, activeGoal],
   );
   const showMastered = hasExecuted && visibleSteps > 0 && grade.passed;
-  const completionTier: 'independent' | 'assisted' | null = showMastered
-    ? usedExactHint
-      ? 'assisted'
-      : 'independent'
-    : null;
+  const completionTier: 'independent' | 'assisted' | null =
+    !inTransferMode && showMastered
+      ? usedExactHint
+        ? 'assisted'
+        : 'independent'
+      : null;
+
+  const conceptualStatus: 'unanswered' | 'not-yet' | 'mastered' = !conceptChecked
+    ? 'unanswered'
+    : conceptChoice === selectedProject.conceptualCheck.correctIndex
+      ? 'mastered'
+      : 'not-yet';
+
+  const transferMastered =
+    masteredTransferIds.includes(selectedProject.id) || (inTransferMode && showMastered);
+
+  useEffect(() => {
+    if (inTransferMode && showMastered && !masteredTransferIds.includes(selectedProject.id)) {
+      setMasteredTransferIds((prev) =>
+        prev.includes(selectedProject.id) ? prev : [...prev, selectedProject.id],
+      );
+    }
+  }, [inTransferMode, showMastered, selectedProject.id, masteredTransferIds]);
+
+  const formatSignedNetTurn = (deg: number): string => {
+    const rounded = Math.round(deg);
+    if (rounded === 0) return '0°';
+    if (rounded < 0) return `−${Math.abs(rounded)}° (${Math.abs(rounded)}° right)`;
+    return `+${rounded}° (${rounded}° left)`;
+  };
 
   // U2: Lazy active-tab visual-to-text emission (only formats the visible language tab)
   const emittedCode = useMemo(
@@ -909,25 +977,29 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 >
                   {showWorkedExample ? 'Hide Example' : 'Worked Example'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRevealedHintCount((c) => {
-                      const next = c >= selectedProject.progressiveHints.length ? 0 : c + 1;
-                      if (next >= selectedProject.progressiveHints.length) {
-                        setUsedExactHint(true);
-                      }
-                      return next;
-                    })
-                  }
-                  className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
-                >
-                  {revealedHintCount === 0
-                    ? 'Show Hint (1/3)'
-                    : revealedHintCount < selectedProject.progressiveHints.length
-                      ? `Next Hint (${revealedHintCount + 1}/${selectedProject.progressiveHints.length})`
-                      : 'Hide Hints'}
-                </button>
+                {!inTransferMode && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRevealedHintCount((c) => {
+                        const next = c >= selectedProject.progressiveHints.length ? 0 : c + 1;
+                        if (next >= selectedProject.progressiveHints.length) {
+                          setDisclosedProjectIds((prev) =>
+                            prev.includes(selectedProject.id) ? prev : [...prev, selectedProject.id],
+                          );
+                        }
+                        return next;
+                      })
+                    }
+                    className="min-h-[44px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                  >
+                    {revealedHintCount === 0
+                      ? 'Show Hint (1/3)'
+                      : revealedHintCount < selectedProject.progressiveHints.length
+                        ? `Next Hint (${revealedHintCount + 1}/${selectedProject.progressiveHints.length})`
+                        : 'Hide Hints'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowDebugTip((v) => !v)}
@@ -1319,40 +1391,57 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   <p className="text-sm font-extrabold text-slate-900">{execResult.distinctColors.length}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2">
-                  <p className="text-[11px] text-slate-500">Net Turn</p>
-                  <p className="text-sm font-extrabold text-slate-900">{Math.round(execResult.netTurnDegrees)}°</p>
+                  <p className="text-[11px] text-slate-500">Net Turn (Signed)</p>
+                  <p className="text-sm font-extrabold text-slate-900">{formatSignedNetTurn(execResult.netTurnDegrees)}</p>
                 </div>
               </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-200 bg-white p-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                  Challenge Check (Deterministic)
+                  {inTransferMode
+                    ? `Layer C — Independent Transfer: ${selectedProject.transferChallenge.title}`
+                    : 'Layer A — Construction Check (Deterministic)'}
                 </p>
-                <span
-                  data-completion-tier={completionTier ?? 'in-progress'}
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${!hasExecuted || visibleSteps === 0
-                    ? 'bg-slate-100 text-slate-700'
-                    : completionTier === 'independent'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : completionTier === 'assisted'
-                        ? 'bg-sky-100 text-sky-900'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                >
-                  {!hasExecuted || visibleSteps === 0
-                    ? 'Reset — click Run to check'
-                    : completionTier === 'independent'
-                      ? 'Independent Mastery!'
-                      : completionTier === 'assisted'
-                        ? 'Assisted Completion'
-                        : 'In Progress'}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                    Net Turn: {formatSignedNetTurn(execResult.netTurnDegrees)}
+                  </span>
+                  <span
+                    data-completion-tier={
+                      inTransferMode
+                        ? transferMastered
+                          ? 'transfer-mastered'
+                          : 'in-progress'
+                        : completionTier ?? 'in-progress'
+                    }
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${!hasExecuted || visibleSteps === 0
+                      ? 'bg-slate-100 text-slate-700'
+                      : inTransferMode && transferMastered
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : completionTier === 'independent'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : completionTier === 'assisted'
+                            ? 'bg-sky-100 text-sky-900'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                  >
+                    {!hasExecuted || visibleSteps === 0
+                      ? 'Reset — click Run to check'
+                      : inTransferMode && transferMastered
+                        ? 'Independent Transfer Mastered!'
+                        : completionTier === 'independent'
+                          ? 'Independent Mastery!'
+                          : completionTier === 'assisted'
+                            ? 'Assisted Completion'
+                            : 'In Progress'}
+                  </span>
+                </div>
               </div>
-              {completionTier === 'assisted' && (
+              {!inTransferMode && completionTier === 'assisted' && (
                 <p className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-medium text-sky-950">
-                  Completed with Hint 3 (exact fix revealed). Click <strong>Restore Starter</strong> and solve without Hint 3 to earn <strong>Independent Mastery</strong>.
+                  Great work completing this with guided help (Hint 3 disclosed). To demonstrate independent mastery without hints, try the fresh <strong>Independent Transfer Challenge</strong> below!
                 </p>
               )}
               <ul className="mt-2 space-y-1.5 text-xs">
@@ -1387,8 +1476,104 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ))}
                 </div>
               )}
+              {/* Layer B: Deterministic Conceptual Understanding Check (P2A-081) */}
+              <div
+                className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5 text-xs"
+                data-conceptual-status={conceptualStatus}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <p className="font-extrabold text-indigo-950">Layer B — Conceptual Check (Deterministic)</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      conceptualStatus === 'mastered'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : conceptualStatus === 'not-yet'
+                          ? 'bg-amber-100 text-amber-900'
+                          : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {conceptualStatus === 'mastered'
+                      ? 'Conceptual Understanding Mastered'
+                      : conceptualStatus === 'not-yet'
+                        ? 'Not yet — review and retry'
+                        : 'Unanswered'}
+                  </span>
+                </div>
+                <p className="mt-1 font-medium text-slate-800">{selectedProject.conceptualCheck.question}</p>
+                <div className="mt-1.5 space-y-1">
+                  {selectedProject.conceptualCheck.options.map((opt, idx) => (
+                    <label
+                      key={idx}
+                      className="flex min-h-[36px] cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-800 hover:border-indigo-300"
+                    >
+                      <input
+                        type="radio"
+                        name={`concept-${selectedProject.id}`}
+                        checked={conceptChoice === idx}
+                        onChange={() => {
+                          setConceptChoice(idx);
+                          setConceptChecked(false);
+                        }}
+                        className="mt-0.5"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={conceptChoice === null}
+                    onClick={() => setConceptChecked(true)}
+                    className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    Check Concept
+                  </button>
+                  {conceptChecked && (
+                    <span className="text-[11px] font-medium text-slate-700">
+                      {conceptualStatus === 'mastered'
+                        ? selectedProject.conceptualCheck.explanation
+                        : 'Not quite — check the geometry/angles and try another option.'}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Layer C: Independent Transfer Challenge Launcher (P2A-081) */}
+              <div
+                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5 text-xs"
+                data-transfer-status={transferMastered ? 'mastered' : 'in-progress'}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-extrabold text-emerald-950">
+                    Layer C — Independent Transfer: {selectedProject.transferChallenge.title}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-700">{selectedProject.transferChallenge.prompt}</p>
+                </div>
+                {inTransferMode ? (
+                  <button
+                    type="button"
+                    onClick={handleExitTransferMode}
+                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    Back to Guided Project
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleEnterTransferMode}
+                    className="min-h-[44px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    {transferMastered ? 'Replay Transfer Challenge' : 'Try Transfer Challenge'}
+                  </button>
+                )}
+              </div>
+
               <div className="mt-2.5 space-y-1.5 border-t border-slate-100 pt-2 text-xs text-slate-600">
-                <p><strong>Explain:</strong> {selectedProject.explainPrompt}</p>
+                <p>
+                  <strong>Formative Reflection (Self-Check / Teacher Discussion — Not Auto-Scored):</strong>{' '}
+                  {selectedProject.explainPrompt}
+                </p>
                 <p><strong>Independent Creative Challenge:</strong> {selectedProject.independentChallenge}</p>
                 <p><strong>Master Extension:</strong> {selectedProject.masterExtension}</p>
               </div>

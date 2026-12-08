@@ -104,8 +104,8 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.getByRole('status').textContent).toMatch(/Rotated Square Rosette/i);
   });
 
-  it('distinguishes Independent Mastery from Assisted Completion when Hint 3 (exact fix) is revealed', () => {
-    render(<ArtCodingStudio />);
+  it('P2A-078 & P2A-081: persists Hint 3 disclosure across Restore Starter, separates Layer A/B/C mastery, and grades conceptual & transfer checks deterministically', () => {
+    const { container } = render(<ArtCodingStudio />);
 
     // Solve Square Garden Path independently without revealing Hint 3 (change Repeat 3 -> 4)
     const repeatInput = screen.getByLabelText(/Repeat count for block 3/i) as HTMLInputElement;
@@ -113,13 +113,35 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.getByText(/Independent Mastery!/i)).toBeInTheDocument();
     expect(screen.queryByText(/Assisted Completion/i)).not.toBeInTheDocument();
 
-    // Restore starter, reveal all 3 progressive hints (including Hint 3 exact fix), then solve
+    // Layer A construction mastery alone MUST NOT award Layer B conceptual or Layer C transfer mastery
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('unanswered');
+    expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('in-progress');
+
+    // Wrong conceptual answer MUST NOT award conceptual mastery
+    const radios = screen.getAllByRole('radio');
+    fireEvent.click(radios[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Check Concept/i }));
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('not-yet');
+
+    // Correct conceptual answer (index 1 for Square Garden Path) awards Layer B conceptual mastery
+    fireEvent.click(radios[1]);
+    fireEvent.click(screen.getByRole('button', { name: /Check Concept/i }));
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('mastered');
+
+    // Reveal Hint 3, then Restore Starter and solve again: P2A-078 requires Assisted Completion (NOT Independent Mastery)
     fireEvent.click(screen.getByRole('button', { name: /Restore Starter/i }));
     fireEvent.click(screen.getByRole('button', { name: /Show Hint \(1\/3\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Next Hint \(2\/3\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Next Hint \(3\/3\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Restore Starter/i }));
     fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '4' } });
     expect(screen.getByText(/Assisted Completion/i)).toBeInTheDocument();
     expect(screen.queryByText(/Independent Mastery!/i)).not.toBeInTheDocument();
+
+    // Enter Layer C Independent Transfer Challenge (Hint 3 button hidden) and solve fresh challenge (Repeat 2 -> 4)
+    fireEvent.click(screen.getByRole('button', { name: /Try Transfer Challenge/i }));
+    expect(screen.queryByRole('button', { name: /Show Hint/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '4' } });
+    expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('mastered');
   });
 });

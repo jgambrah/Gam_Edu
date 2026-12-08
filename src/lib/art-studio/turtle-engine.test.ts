@@ -135,7 +135,11 @@ describe('Art Studio deterministic turtle engine (Step 5H-R1)', () => {
     for (const tpl of ART_FREE_DRAW_TEMPLATES) {
       const res = executeArtProgram(tpl.program);
       expect(res.ok, `Free Draw template ${tpl.id} must execute cleanly`).toBe(true);
-      expect(res.segments.length, `Free Draw template ${tpl.id} must draw segments`).toBeGreaterThan(0);
+      if (tpl.id === 'blank') {
+        expect(res.segments.length, 'Blank Canvas template must start genuinely blank (P2A-083)').toBe(0);
+      } else {
+        expect(res.segments.length, `Free Draw template ${tpl.id} must draw segments`).toBeGreaterThan(0);
+      }
     }
 
     for (const proj of ART_STUDIO_PILOT_PROJECTS) {

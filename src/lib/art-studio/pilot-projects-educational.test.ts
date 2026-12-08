@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ART_FREE_DRAW_TEMPLATES,
@@ -125,14 +127,24 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     }
   });
 
-  it('P2A-072: experimentHint withholds exact fix values (discovery, not direct instruction)', () => {
+  it('P2A-072 & P2A-078: experimentHint, debugTip, and workedExample withhold exact fix values across all 9 projects', () => {
     const spoilerPattern =
-      /(change .{0,35} from \d+ to \d+|fix .{0,35} from \d+ to \d+|change .{0,25} to (4|60|120|144|12|40)\b|add a final go to \(0,\s*100\))/i;
+      /(change .{0,35} from \d+ to \d+|fix .{0,35} from \d+ to \d+|change .{0,25} to (4|60|120|144|12|40)\b|add a final go to \(0,\s*100\)|then back to \(0,\s*100\)|starting points \(-120,\s*-35\)|try 180° minus 60°)/i;
     for (const p of ART_STUDIO_PILOT_PROJECTS) {
       expect(p.experimentHint, `experimentHint in ${p.id} must not spoil exact answer`).not.toMatch(
         spoilerPattern,
       );
+      expect(p.debugTip, `debugTip in ${p.id} must not spoil exact answer`).not.toMatch(
+        spoilerPattern,
+      );
+      const workedText = [p.workedExample.title, p.workedExample.description, ...p.workedExample.steps, p.workedExample.takeaway].join(' ');
+      expect(workedText, `workedExample in ${p.id} must not spoil exact answer`).not.toMatch(spoilerPattern);
     }
+    // P2A-077: P2 Triangle workedExample uses a different shape and never reveals 120°
+    const tri = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-primary-colourful-triangle')!;
+    expect(tri.debugTip.toLowerCase()).not.toContain('stop sign');
+    expect(tri.debugTip.toLowerCase()).toContain('hexagon');
+    expect([tri.workedExample.description, ...tri.workedExample.steps].join(' ')).not.toContain('120°');
   });
 
   it('P2A-073: command progression introduces at most 1 new command type per non-baseline project', () => {
@@ -196,22 +208,74 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     expect(hex.masterExtension).toContain('1.5');
     expect(hex.masterExtension.toLowerCase()).toContain('honeycomb');
 
-    // Square & Rosette: positional closure vs heading/rotational completion
+    // Square & Rosette: P2A-082 protects meaning in Primary wording (back to start spot / face same way again)
     const sq = byId.get('art-primary-square-garden')!;
-    expect(sq.learningObjectives.join(' ').toLowerCase()).toContain('positional closure');
-    expect(sq.learningObjectives.join(' ').toLowerCase()).toContain('heading');
+    expect(sq.learningObjectives.join(' ').toLowerCase()).toContain('back to the start spot');
+    expect(sq.learningObjectives.join(' ').toLowerCase()).toContain('face the same way again');
     const rosette = byId.get('art-advanced-rosette-mandala')!;
     expect(rosette.learningObjectives.join(' ').toLowerCase()).toContain('positional closure');
 
-    // Star Polygon: repeated vertices and gcd(n, k)
+    // P2A-079: Diamond states each slanted side's interior lies in one quadrant and uses project names in prereqs
+    expect(diamond.understand.toLowerCase()).not.toContain('sides and inside area cross all four');
+    expect(diamond.understand.toLowerCase()).toContain('interior lies inside one quadrant');
+    expect(diamond.prerequisites.join(' ')).not.toMatch(/Primary 2|JHS 1/);
+
+    // P2A-080: Star Polygon Debug Tip states signed -720° and magnitude 720°
     const star = byId.get('art-advanced-star-polygon')!;
+    expect(star.debugTip).toMatch(/−720°|-720°/);
+    expect(star.debugTip).toContain('720°');
     expect(star.masterExtension.toLowerCase()).toContain('gcd(6, 2) = 2');
     expect(star.masterExtension.toLowerCase()).toContain('repeated vertices');
+
+    // P2A-083: P7 prereq does not require nested loops, P9 drops unassessed scaling, P4 enforces Pen Up, Blank Canvas is blank
+    expect(rosette.prerequisites.join(' ').toLowerCase()).not.toContain('nested');
+    const sunburst = byId.get('art-advanced-adinkra-sunburst')!;
+    expect(sunburst.conceptFocus.toLowerCase()).not.toContain('scaling');
+    expect(hex.goal.requirePenUpAtEnd).toBe(true);
+    const blank = ART_FREE_DRAW_TEMPLATES.find((t) => t.id === 'blank')!;
+    expect(blank.program).toHaveLength(0);
+    expect(executeArtProgram(blank.program).segments).toHaveLength(0);
 
     // Exact Cambridge syllabus terminology on all Advanced projects
     for (const p of ART_STUDIO_PILOT_PROJECTS.filter((x) => x.tier === 'advanced')) {
       expect(p.curriculumAlignment.framework).toContain('Cambridge 0478 IGCSE');
       expect(p.curriculumAlignment.framework).toContain('Cambridge 9618 AS & A Level');
+    }
+  });
+
+  it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
+    const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.2');
+    expect(pkg.projects).toHaveLength(9);
+    expect(pkg.freeDrawTemplates).toHaveLength(3);
+
+    for (let i = 0; i < ART_STUDIO_PILOT_PROJECTS.length; i++) {
+      const p = ART_STUDIO_PILOT_PROJECTS[i];
+      // Layer B conceptual check validity
+      expect(p.conceptualCheck.options).toHaveLength(4);
+      expect(p.conceptualCheck.correctIndex).toBeGreaterThanOrEqual(0);
+      expect(p.conceptualCheck.correctIndex).toBeLessThanOrEqual(3);
+      expect(p.conceptualCheck.assessesObjectives.length).toBeGreaterThanOrEqual(1);
+
+      // Layer C transfer challenge validity: starter MUST fail, solution MUST pass 100%
+      const tStarter = gradeArtProgram(executeArtProgram(p.transferChallenge.starterProgram), p.transferChallenge.goal);
+      expect(tStarter.passed, `Transfer starter for ${p.id} must fail on open`).toBe(false);
+      const tSolExec = executeArtProgram(p.transferChallenge.solutionProgram);
+      const tSolGrade = gradeArtProgram(tSolExec, p.transferChallenge.goal);
+      expect(tSolExec.ok, `Transfer solution for ${p.id} must execute cleanly`).toBe(true);
+      expect(tSolGrade.passed, `Transfer solution for ${p.id} must pass 100%`).toBe(true);
+
+      // Package export parity (including culturalNote for P3, P6, P9!)
+      const exported = pkg.projects[i];
+      expect(exported.id).toBe(p.id);
+      expect(exported.understand).toBe(p.understand);
+      expect(exported.debugTip).toBe(p.debugTip);
+      expect(exported.explainPrompt).toBe(p.explainPrompt);
+      if (p.culturalNote) {
+        expect(exported.culturalNote).toEqual(p.culturalNote);
+      }
+      expect(exported.objectiveAssessmentMap).toHaveLength(p.learningObjectives.length);
     }
   });
 });
