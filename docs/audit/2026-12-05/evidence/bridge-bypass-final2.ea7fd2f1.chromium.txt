@@ -1,0 +1,39 @@
+INFO         chromium baseline browser working set (MiB) :: 229
+REFUSED      chromium E1_unblock_js_uint8_260 outcome (working set 229 -> 302 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":2591}
+PASS         chromium E1_unblock_js_uint8_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2410}
+REFUSED      chromium E2_unblock_js_wasm_260 outcome (working set 236 -> 324 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: TypeError: WebAssembly.Memory(): Property 'initial' is required (line 10)","ms":3477}
+PASS         chromium E2_unblock_js_wasm_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2295}
+REFUSED      chromium E3_unblock_wasm_agg_3x200 outcome (working set 239 -> 308 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: TypeError: WebAssembly.Memory(): Property 'initial' is required (line 12)","ms":2561}
+PASS         chromium E3_unblock_wasm_agg_3x200 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2260}
+REFUSED      chromium E4_unblock_wasm_grow outcome (working set 243 -> 320 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: TypeError: WebAssembly.Memory(): Property 'initial' is required (line 10)","ms":2716}
+PASS         chromium E4_unblock_wasm_grow recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2002}
+REFUSED      chromium E5_resizable_resize outcome (working set 245 -> 321 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 10)","ms":2674}
+PASS         chromium E5_resizable_resize recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2106}
+REFUSED      chromium E6_transfer outcome (working set 245 -> 321 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 10)","ms":2880}
+PASS         chromium E6_transfer recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2198}
+REFUSED      chromium E7_run_js_uint8 outcome (working set 249 -> 334 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":3201}
+PASS         chromium E7_run_js_uint8 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2359}
+REFUSED      chromium E8_run_js_wasm_agg outcome (working set 249 -> 316 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: Aggregate WebAssembly.Memory allocation exceeds the 256 MiB sandbox ceiling. (line 9)","ms":2723}
+PASS         chromium E8_run_js_wasm_agg recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1868}
+REFUSED      chromium E9_run_js_resizable outcome (working set 249 -> 321 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: Resizable buffer maxByteLength exceeds the sandbox memory limit. (line 9)","ms":2841}
+PASS         chromium E9_run_js_resizable recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2110}
+REFUSED      chromium E10_run_js_transfer outcome (working set 251 -> 327 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":2856}
+PASS         chromium E10_run_js_transfer recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2252}
+ALLOCATED    chromium E11_run_js_objflood outcome (working set 244 -> 333 MiB) :: {"ok":true,"out":"ALLOCATED 3000000\n","err":"","ms":3013}
+PASS         chromium E11_run_js_objflood recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2424}
+ALLOCATED    chromium E12_run_js_string outcome (working set 338 -> 424 MiB) :: {"ok":true,"out":"ALLOCATED 134217728\n","err":"","ms":3165}
+PASS         chromium E12_run_js_string recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2284}
+REFUSED      chromium E13_run_js_cached_proto_ctor outcome (working set 340 -> 429 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: TypeError: Abstract class TypedArray not directly constructable (line 9)","ms":2621}
+PASS         chromium E13_run_js_cached_proto_ctor recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2213}
+REFUSED      chromium E14_run_js_ab_subclass outcome (working set 250 -> 344 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":2784}
+PASS         chromium E14_run_js_ab_subclass recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2275}
+REFUSED      chromium E15_run_js_reflect outcome (working set 251 -> 332 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":2847}
+PASS         chromium E15_run_js_reflect recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2275}
+OTHER        chromium E16_run_js_realm_iframe outcome (working set 247 -> 324 MiB) :: {"ok":true,"out":"NONE undefined\n","err":"","ms":2926}
+PASS         chromium E16_run_js_realm_iframe recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2184}
+ALLOCATED    chromium E17_numpy_ok outcome (working set 251 -> 383 MiB) :: {"ok":true,"out":"NUMPY 45\n","err":"","ms":6081}
+PASS         chromium E17_numpy_ok recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2498}
+ALLOCATED    chromium E18_mpl_ok outcome (working set 255 -> 477 MiB) :: {"ok":true,"out":"MPL 1\n","err":"","ms":8856}
+PASS         chromium E18_mpl_ok recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2251}
+INFO         chromium final working set after all probes (MiB), drift from baseline :: {"rss0":229,"rssEnd":712,"drift":483}
+tally fails=0

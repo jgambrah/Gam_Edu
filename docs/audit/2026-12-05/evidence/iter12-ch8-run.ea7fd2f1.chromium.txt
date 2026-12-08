@@ -1,0 +1,29 @@
+meta: {"browser":"chromium 159.0.8154.6","aud":"C:/Users/LENOVO/AppData/Local/Temp/claude/s/903203334063/scratchpad/wt-final","lessons":9}
+PASS  igcse-ch8-1-ipo starter passes its own check (demonstration) :: {"ok":true,"out":"13.5\n","err":"","passed":null}
+PASS  igcse-ch8-1-ipo empty program rejected
+INFO  igcse-ch8-1-ipo literal print of expected output rejected
+PASS  igcse-ch8-1-divmod starter passes its own check (demonstration) :: {"ok":true,"out":"4\n3\n","err":"","passed":true}
+PASS  igcse-ch8-1-divmod empty program rejected
+INFO  igcse-ch8-1-divmod literal print of expected output rejected
+PASS  igcse-ch8-1-types starter passes its own check (demonstration) :: {"ok":true,"out":"True\n","err":"","passed":true}
+PASS  igcse-ch8-1-types empty program rejected
+INFO  igcse-ch8-1-types literal print of expected output rejected
+PASS  igcse-ch8-2-grade starter passes its own check (demonstration) :: {"ok":true,"out":"Merit\n","err":"","passed":null}
+PASS  igcse-ch8-2-grade empty program rejected
+INFO  igcse-ch8-2-grade literal print of expected output rejected
+PASS  igcse-ch8-2-for-total starter passes its own check (demonstration) :: {"ok":true,"out":"15\n","err":"","passed":true}
+PASS  igcse-ch8-2-for-total empty program rejected
+INFO  igcse-ch8-2-for-total literal print of expected output rejected
+PASS  igcse-ch8-2-while-sentinel starter passes its own check (demonstration) :: {"ok":true,"out":"40\n","err":"","passed":null}
+PASS  igcse-ch8-2-while-sentinel empty program rejected
+INFO  igcse-ch8-2-while-sentinel literal print of expected output rejected
+PASS  igcse-ch8-3-func starter passes its own check (demonstration) :: {"ok":true,"out":"28\n","err":"","passed":true}
+PASS  igcse-ch8-3-func empty program rejected
+INFO  igcse-ch8-3-func literal print of expected output rejected
+PASS  igcse-ch8-3-string starter passes its own check (demonstration) :: {"ok":true,"out":"IGCSE\n9\n","err":"","passed":null}
+PASS  igcse-ch8-3-string empty program rejected
+INFO  igcse-ch8-3-string literal print of expected output rejected
+PASS  igcse-ch8-3-array starter passes its own check (demonstration) :: {"ok":true,"out":"92\n","err":"","passed":true}
+PASS  igcse-ch8-3-array empty program rejected
+INFO  igcse-ch8-3-array literal print of expected output rejected
+tally fails=0

@@ -1,0 +1,26 @@
+INFO         webkit baseline browser working set (MiB) :: 344
+REFUSED      webkit B1_uint8_260 outcome (working set 288 -> 420 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2995}
+PASS         webkit B1_uint8_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2093}
+REFUSED      webkit B2_wasm_memory_260 outcome (working set 367 -> 472 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3177}
+PASS         webkit B2_wasm_memory_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2275}
+REFUSED      webkit B3_arraybuffer_300 outcome (working set 415 -> 505 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3037}
+PASS         webkit B3_arraybuffer_300 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2296}
+REFUSED      webkit B4_many_64MiB_x10 outcome (working set 429 -> 539 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3021}
+PASS         webkit B4_many_64MiB_x10 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2342}
+REFUSED      webkit B5_sharedarraybuffer_260 outcome (working set 473 -> 575 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2866}
+PASS         webkit B5_sharedarraybuffer_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2282}
+REFUSED      webkit B6_js_string_growth_100MiB outcome (working set 512 -> 616 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3408}
+PASS         webkit B6_js_string_growth_100MiB recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2503}
+REFUSED      webkit B7_js_object_flood_300k outcome (working set 535 -> 621 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3126}
+PASS         webkit B7_js_object_flood_300k recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2279}
+REFUSED      webkit B9_uint8_260_touched outcome (working set 546 -> 623 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2723}
+PASS         webkit B9_uint8_260_touched recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2320}
+REFUSED      webkit B10_wasm_memory_260_touched outcome (working set 534 -> 628 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2966}
+PASS         webkit B10_wasm_memory_260_touched recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1926}
+REFUSED      webkit B8_wasm_instance_flood_64 outcome (working set 546 -> 642 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2967}
+PASS         webkit B8_wasm_instance_flood_64 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2430}
+FAIL         webkit I1 forged protocol messages via js.self.postMessage must not alter this run's result :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2472}
+INFO         webkit I2 parent/top reachable from worker scope :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2460}
+INCONCLUSIVE webkit I3 synchronous fetch to a non-Pyodide origin must be blocked by the sandbox CSP :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'pyodide.ffi' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2438}
+INFO         webkit final working set after all probes (MiB), drift from baseline :: {"rss0":344,"rssEnd":568,"drift":224}
+tally fails=1

@@ -1,0 +1,78 @@
+{
+ "sha": "ea7fd2f1",
+ "browser": "chromium",
+ "note": "local Pyodide disk cache; ms are wall times from window.go (runPython round trip)",
+ "firstRunAfterGate_ms": 1300,
+ "standbyReadyRun_ms": [
+  12,
+  13,
+  11,
+  9,
+  9,
+  9,
+  10,
+  12
+ ],
+ "standbyReadyMedian": 11,
+ "standbyReadyMax": 13,
+ "backToBackRun_ms": [
+  2314,
+  2467,
+  2303,
+  2420,
+  2372,
+  2254
+ ],
+ "backToBackMedian": 2372,
+ "backToBackMax": 2467,
+ "after1500msIdle_ms": [
+  989,
+  985,
+  1063,
+  826
+ ],
+ "standbyDisabled_ms": [
+  2132,
+  2163,
+  2217,
+  2403,
+  2275
+ ],
+ "standbyDisabledMedian": 2217,
+ "noReuseAfterLearnerExecution": {
+  "first": "1\n",
+  "second": "clean\n",
+  "clean": true
+ },
+ "concurrent": [
+  {
+   "ok": true,
+   "out": "c1\n",
+   "ms": 2153
+  },
+  {
+   "ok": true,
+   "out": "c2\n",
+   "ms": 4313
+  },
+  {
+   "ok": true,
+   "out": "c3\n",
+   "ms": 6566
+  }
+ ],
+ "repeated10_ms": [
+  1891,
+  2232,
+  2251,
+  1986,
+  2078,
+  1898,
+  1908,
+  1922,
+  2016,
+  1896
+ ],
+ "repeatedMedian": 1986,
+ "rssMiBEnd": 254
+}

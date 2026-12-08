@@ -1,0 +1,27 @@
+INFO         chromium baseline browser working set (MiB) :: 231
+REFUSED      chromium D1_run_js_uint8 outcome (working set 231 -> 325 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":6023}
+PASS         chromium D1_run_js_uint8 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":3063}
+REFUSED      chromium D2_run_js_wasm outcome (working set 238 -> 323 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":4131}
+PASS         chromium D2_run_js_wasm recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2555}
+ALLOCATED    chromium D3_pkg_attr_ffi outcome (working set 241 -> 329 MiB) :: {"ok":true,"out":"ALLOCATED <built-in function to_js>\n","err":"","ms":3327}
+PASS         chromium D3_pkg_attr_ffi recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2607}
+REFUSED      chromium D4_closure_unblock outcome (working set 245 -> 320 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 8)","ms":3694}
+PASS         chromium D4_closure_unblock recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2916}
+REFUSED      chromium D5_importlib_import_module outcome (working set 246 -> 314 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 23)","ms":3383}
+PASS         chromium D5_importlib_import_module recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2224}
+REFUSED      chromium D6_dunder_import outcome (working set 249 -> 324 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2966}
+PASS         chromium D6_dunder_import recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2173}
+OTHER        chromium D7_sys_modules_lookup outcome (working set 247 -> 317 MiB) :: {"ok":true,"out":"NONE None\n","err":"","ms":2854}
+PASS         chromium D7_sys_modules_lookup recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2417}
+ALLOCATED    chromium D8_gc_find_module outcome (working set 249 -> 329 MiB) :: {"ok":true,"out":"ALLOCATED 1\n","err":"","ms":2930}
+PASS         chromium D8_gc_find_module recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2295}
+REFUSED      chromium D9_pyodide_http_cached outcome (working set 246 -> 320 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'pyodide.ffi' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3354}
+PASS         chromium D9_pyodide_http_cached recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2344}
+OTHER        chromium D10_micropip_attr outcome (working set 245 -> 341 MiB) :: {"ok":true,"out":"NONE []\n","err":"","ms":4952}
+PASS         chromium D10_micropip_attr recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2431}
+OTHER        chromium D11_exec_audit_unhook outcome (working set 249 -> 317 MiB) :: {"ok":true,"out":"NONE None\n","err":"","ms":2724}
+PASS         chromium D11_exec_audit_unhook recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2105}
+OTHER        chromium D12_builtins_import_replace outcome (working set 252 -> 330 MiB) :: {"ok":true,"out":"NONE 189\n","err":"","ms":2903}
+PASS         chromium D12_builtins_import_replace recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2223}
+ALLOCATED    chromium D13_numpy_import_ok outcome (working set 253 -> 386 MiB) :: {"ok":true,"out":"NUMPY 45\n","err":"","ms":6281}
+PASS         chromium D13_numpy_import_ok recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2405}

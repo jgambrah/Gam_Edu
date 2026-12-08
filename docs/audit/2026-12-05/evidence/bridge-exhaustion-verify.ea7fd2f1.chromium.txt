@@ -1,0 +1,26 @@
+INFO         chromium baseline browser working set (MiB) :: 230
+REFUSED      chromium B1_uint8_260 outcome (working set 230 -> 321 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3129}
+PASS         chromium B1_uint8_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2390}
+REFUSED      chromium B2_wasm_memory_260 outcome (working set 237 -> 316 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3653}
+PASS         chromium B2_wasm_memory_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2377}
+REFUSED      chromium B3_arraybuffer_300 outcome (working set 240 -> 323 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3481}
+PASS         chromium B3_arraybuffer_300 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2974}
+REFUSED      chromium B4_many_64MiB_x10 outcome (working set 243 -> 319 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3903}
+PASS         chromium B4_many_64MiB_x10 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2264}
+REFUSED      chromium B5_sharedarraybuffer_260 outcome (working set 245 -> 333 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3221}
+PASS         chromium B5_sharedarraybuffer_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2369}
+REFUSED      chromium B6_js_string_growth_100MiB outcome (working set 247 -> 319 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2995}
+PASS         chromium B6_js_string_growth_100MiB recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2148}
+REFUSED      chromium B7_js_object_flood_300k outcome (working set 249 -> 315 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3291}
+PASS         chromium B7_js_object_flood_300k recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2747}
+REFUSED      chromium B9_uint8_260_touched outcome (working set 246 -> 320 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3757}
+PASS         chromium B9_uint8_260_touched recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2607}
+REFUSED      chromium B10_wasm_memory_260_touched outcome (working set 248 -> 320 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3082}
+PASS         chromium B10_wasm_memory_260_touched recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2345}
+REFUSED      chromium B8_wasm_instance_flood_64 outcome (working set 242 -> 311 MiB) :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":3011}
+PASS         chromium B8_wasm_instance_flood_64 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2315}
+FAIL         chromium I1 forged protocol messages via js.self.postMessage must not alter this run's result :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2551}
+INFO         chromium I2 parent/top reachable from worker scope :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2315}
+INCONCLUSIVE chromium I3 synchronous fetch to a non-Pyodide origin must be blocked by the sandbox CSP :: {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'pyodide.ffi' is disabled in the GAM EDU Python sandbox. (line 17)","ms":2435}
+INFO         chromium final working set after all probes (MiB), drift from baseline :: {"rss0":230,"rssEnd":251,"drift":21}
+tally fails=1

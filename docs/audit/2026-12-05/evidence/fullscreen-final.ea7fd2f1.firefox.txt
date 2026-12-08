@@ -1,0 +1,1 @@
+firefox UNAVAILABLE: browserType.launch: Executable doesn't exist at C:\Users\LENOVO\AppData\Local\ms-playwright\firefox-1572\firefox\firefox.exe

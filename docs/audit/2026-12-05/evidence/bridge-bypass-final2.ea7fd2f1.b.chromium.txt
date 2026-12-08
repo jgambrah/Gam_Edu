@@ -1,0 +1,21 @@
+INFO         chromium baseline browser working set (MiB) :: 370
+REFUSED      chromium F1_run_js_wasm_single_260 outcome (working set 370 -> 443 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: Aggregate WebAssembly.Memory allocation exceeds the 256 MiB sandbox ceiling. (line 9)","ms":2908}
+PASS         chromium F1_run_js_wasm_single_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2610}
+REFUSED      chromium F2_run_js_wasm_grow outcome (working set 376 -> 453 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: Aggregate WebAssembly.Memory growth exceeds the 256 MiB sandbox ceiling. (line 9)","ms":2987}
+PASS         chromium F2_run_js_wasm_grow recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2183}
+OTHER        chromium F3_run_js_wasm_allowed_small outcome (working set 377 -> 446 MiB) :: {"ok":true,"out":"SMALLOK 1048576\n","err":"","ms":2725}
+PASS         chromium F3_run_js_wasm_allowed_small recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2220}
+ALLOCATED    chromium F4_run_js_wasm_flood_64x16 outcome (working set 382 -> 451 MiB) :: {"ok":true,"out":"ALLOCATED 64\n","err":"","ms":2568}
+PASS         chromium F4_run_js_wasm_flood_64x16 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1888}
+REFUSED      chromium F5_run_js_sab_260 outcome (working set 385 -> 476 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: ReferenceError: SharedArrayBuffer is not defined (line 9)","ms":2806}
+PASS         chromium F5_run_js_sab_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2122}
+REFUSED      chromium F6_run_js_sab_grow outcome (working set 380 -> 450 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: ReferenceError: SharedArrayBuffer is not defined (line 9)","ms":2509}
+PASS         chromium F6_run_js_sab_grow recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2277}
+REFUSED      chromium F7_run_js_many_64MiB_x10 outcome (working set 384 -> 460 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":3179}
+PASS         chromium F7_run_js_many_64MiB_x10 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2172}
+REFUSED      chromium F8_run_js_dataview_260 outcome (working set 385 -> 455 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":2491}
+PASS         chromium F8_run_js_dataview_260 recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":1904}
+REFUSED      chromium F9_run_js_typed_from_buffer_slice outcome (working set 387 -> 458 MiB) :: {"ok":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 9)","ms":2485}
+PASS         chromium F9_run_js_typed_from_buffer_slice recovery run succeeds :: {"ok":true,"out":"recovered\n","err":"","ms":2208}
+INFO         chromium final working set after all probes (MiB), drift from baseline :: {"rss0":370,"rssEnd":390,"drift":20}
+tally fails=0
