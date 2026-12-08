@@ -929,7 +929,7 @@ if (self.origin !== 'null') {
       "            if _is_bridge_mod(m):\\n" +
       "                _mark()\\n" +
       "                if _block_bridge[0]:\\n" +
-      "                    raise ImportError(\"JavaScript bridge module '\" + m + \"' is disabled in the GAM EDU Python sandbox.\")\\n" +
+      "                    raise ImportError(\\\"JavaScript bridge module '\\\" + m + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
       "    _sys.addaudithook(_hook)\\n" +
       "    async def _run(_src, _ns):\\n" +
       "        _stashed = {}\\n" +

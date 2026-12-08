@@ -66,7 +66,8 @@ describe('python sandbox isolation invariants', () => {
     expect(csp).toContain("base-uri 'none'");
   });
 
-  it('the worker refuses to start unless it has an opaque origin (fail closed)', () => {
+  it('the worker refuses to start unless it has an opaque origin (fail closed) and parses as valid JS', () => {
+    expect(() => new Function(PYTHON_WORKER_SOURCE_FOR_TESTS)).not.toThrow();
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toMatch(/if \(self\.origin !== 'null'\)/);
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS.indexOf("self.origin !== 'null'")).toBeLessThan(PYTHON_WORKER_SOURCE_FOR_TESTS.indexOf('importScripts('));
   });
