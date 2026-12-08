@@ -98,8 +98,8 @@ export interface CurriculumMetadataV1 {
       "indicatorCode": "B8.4.2.1.2",
       "docPage": "p.37",
       "pdfPage": "pdf p.66",
-      "coverage": "direct",
-      "alignmentSummary": "Uses counted iteration and ordered sequence statements to draw 3 repeated geometric tiles.",
+      "coverage": "partial",
+      "alignmentSummary": "Uses counted iteration and ordered sequence statements to draw 3 repeated geometric tiles; omits selection statements and variable/constant distinction.",
       "assessmentEvidence": "gradeArtProgram requires requireRepeat=true, 12 segments, and 3 distinct colours."
     },
     {
