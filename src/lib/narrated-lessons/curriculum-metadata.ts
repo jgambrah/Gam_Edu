@@ -76,6 +76,69 @@ export const VALID_COVERAGE_VERIFICATION_STATUSES = [
 ] as const;
 export type CoverageVerificationStatus = (typeof VALID_COVERAGE_VERIFICATION_STATUSES)[number];
 
+export interface RegisteredIndicatorEntry {
+  sourceRefId: AuthoritativeCurriculumRefId;
+  docPage: string;
+  pdfPage: string;
+  /** True when the indicator specifies multiple distinct sub-skills that a single narrow activity cannot satisfy alone. */
+  multiPartSkills: boolean;
+}
+
+/**
+ * Exact source-verified indicator membership & dual-page registry (P2A-076).
+ * Every entry is verified directly against the authoritative NaCCA PDFs listed in REGISTERED_CURRICULUM_DOCUMENTS.
+ */
+export const REGISTERED_INDICATORS: Record<string, RegisteredIndicatorEntry> = {
+  // NACCA-JHS-COMP-2020-09 (Sep 2020, 95 pp.)
+  'B7.4.1.1.1': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.20', pdfPage: 'pdf p.49', multiPartSkills: false },
+  'B7.4.1.1.2': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.20', pdfPage: 'pdf p.49', multiPartSkills: true },
+  'B7.4.1.1.3': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.20', pdfPage: 'pdf p.49', multiPartSkills: true },
+  'B7.4.2.1.1': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.21', pdfPage: 'pdf p.50', multiPartSkills: true },
+  'B7.4.2.1.2': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.21', pdfPage: 'pdf p.50', multiPartSkills: false },
+  'B8.4.1.1.1': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.36', pdfPage: 'pdf p.65', multiPartSkills: true },
+  'B8.4.2.1.1': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.37', pdfPage: 'pdf p.66', multiPartSkills: true },
+  'B8.4.2.1.2': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.37', pdfPage: 'pdf p.66', multiPartSkills: true },
+  'B9.4.1.1.1': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.53', pdfPage: 'pdf p.82', multiPartSkills: false },
+  'B9.4.1.1.2': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.53', pdfPage: 'pdf p.82', multiPartSkills: false },
+  'B9.4.2.1.1': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.54', pdfPage: 'pdf p.83', multiPartSkills: true },
+  'B9.4.2.1.2': { sourceRefId: 'NACCA-JHS-COMP-2020-09', docPage: 'p.54', pdfPage: 'pdf p.83', multiPartSkills: true },
+  // NACCA-JHS-MATH-2020-09 (Sep 2020, 259 pp.)
+  'B7.2.1.1.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.30', pdfPage: 'pdf p.60', multiPartSkills: true },
+  'B7.2.1.1.4': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.31', pdfPage: 'pdf p.61', multiPartSkills: true },
+  'B7.3.1.1.1': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.47', pdfPage: 'pdf p.77', multiPartSkills: true },
+  'B7.3.1.1.2': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.48', pdfPage: 'pdf p.78', multiPartSkills: true },
+  'B7.3.2.1.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.63', pdfPage: 'pdf p.93', multiPartSkills: true },
+  'B7.3.2.3.1': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.67', pdfPage: 'pdf p.97', multiPartSkills: false },
+  'B7.3.2.3.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.70', pdfPage: 'pdf p.100', multiPartSkills: true },
+  'B7.3.2.3.5': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.71', pdfPage: 'pdf p.101', multiPartSkills: false },
+  'B7.3.3.1.1': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.72', pdfPage: 'pdf p.102', multiPartSkills: false },
+  'B7.3.3.1.2': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.73', pdfPage: 'pdf p.103', multiPartSkills: true },
+  'B7.3.3.1.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.75', pdfPage: 'pdf p.105', multiPartSkills: true },
+  'B7.3.3.1.4': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.76', pdfPage: 'pdf p.106', multiPartSkills: true },
+  'B8.3.1.1.2': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.124', pdfPage: 'pdf p.154', multiPartSkills: false },
+  'B8.3.2.2.1': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.149', pdfPage: 'pdf p.179', multiPartSkills: true },
+  'B8.3.3.1.1': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.151', pdfPage: 'pdf p.181', multiPartSkills: true },
+  'B8.3.3.1.2': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.152', pdfPage: 'pdf p.182', multiPartSkills: true },
+  'B8.3.3.1.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.152', pdfPage: 'pdf p.182', multiPartSkills: false },
+  'B9.3.1.1.1': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.196', pdfPage: 'pdf p.226', multiPartSkills: true },
+  'B9.3.1.1.2': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.198', pdfPage: 'pdf p.228', multiPartSkills: true },
+  'B9.3.2.1.4': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.207', pdfPage: 'pdf p.237', multiPartSkills: false },
+  'B9.3.3.1.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.210', pdfPage: 'pdf p.240', multiPartSkills: true },
+  // NACCA-SHS-MATH-2023-09 (Sep 2023, 385 pp.)
+  '1.1.1.CS.2 / 1.1.1.LI.3': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.35', pdfPage: 'pdf p.37', multiPartSkills: true },
+  '1.3.1.CS.1 / 1.3.1.LI.3': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.93', pdfPage: 'pdf p.95', multiPartSkills: true },
+  '1.3.1.CS.1 / 1.3.1.LI.5': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.99', pdfPage: 'pdf p.101', multiPartSkills: true },
+  '1.3.2.CS.1 / 1.3.2.LI.2': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.111', pdfPage: 'pdf p.113', multiPartSkills: true },
+  '2.2.2.CS.1 / 2.2.2.LI.1': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.201', pdfPage: 'pdf p.203', multiPartSkills: true },
+  '2.2.2.CS.1 / 2.2.2.LI.2': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.202', pdfPage: 'pdf p.204', multiPartSkills: true },
+  '2.2.2.CS.1 / 2.2.2.LI.3': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.203', pdfPage: 'pdf p.205', multiPartSkills: true },
+  '2.3.1.CS.1 / 2.3.1.LI.1': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.211', pdfPage: 'pdf p.213', multiPartSkills: true },
+  '2.3.1.CS.1 / 2.3.1.LI.2': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.216', pdfPage: 'pdf p.218', multiPartSkills: true },
+  '2.3.1.CS.1 / 2.3.1.LI.3': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.221', pdfPage: 'pdf p.223', multiPartSkills: true },
+  '3.1.2.CS.1 / 3.1.2.LI.1': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.303', pdfPage: 'pdf p.305', multiPartSkills: true },
+  '3.1.2.CS.1 / 3.1.2.LI.2': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.303', pdfPage: 'pdf p.305', multiPartSkills: true },
+};
+
 export interface VerifiedIndicatorCitation {
   sourceRefId: AuthoritativeCurriculumRefId;
   documentEdition: 'September 2020' | 'September 2023';
@@ -86,6 +149,8 @@ export interface VerifiedIndicatorCitation {
   coverage: VerifiedCoverageClass;
   citationVerificationStatus: 'verified-against-source';
   coverageVerificationStatus: CoverageVerificationStatus;
+  /** Mandatory when coverageVerificationStatus === 'verified-coverage' (independent audit/rater record ref). */
+  independentVerificationRef?: string;
   coverageJustification: string;
   alignmentSummary: string;
   assessmentEvidence: string;
@@ -148,6 +213,7 @@ const ALIGNMENT_KEYS = new Set([
   'coverage',
   'citationVerificationStatus',
   'coverageVerificationStatus',
+  'independentVerificationRef',
   'coverageJustification',
   'alignmentSummary',
   'assessmentEvidence',
@@ -264,22 +330,48 @@ export function validateCurriculumMetadataV1(input: unknown): CurriculumMetadata
       }
 
       const code = item.indicatorCode;
-      if (typeof code !== 'string' || code.trim().length < 5) {
+      const normalizedCode = typeof code === 'string' ? code.trim().replace(/\s*\/\s*/g, ' / ') : '';
+      let regInd: RegisteredIndicatorEntry | null = null;
+      if (typeof code !== 'string' || normalizedCode.length < 5) {
         errors.push(`${p}.indicatorCode: must be a non-empty indicator code.`);
-      } else if (ref === 'NACCA-JHS-COMP-2020-09' || ref === 'NACCA-JHS-MATH-2020-09') {
-        if (!JHS_CODE_RE.test(code.trim())) {
-          errors.push(`${p}.indicatorCode: JHS code "${code}" must match B7–B9 indicator format (B[7-9].x.y.z.w).`);
+      } else {
+        if (ref === 'NACCA-JHS-COMP-2020-09' || ref === 'NACCA-JHS-MATH-2020-09') {
+          if (!JHS_CODE_RE.test(normalizedCode)) {
+            errors.push(`${p}.indicatorCode: JHS code "${code}" must match B7–B9 indicator format (B[7-9].x.y.z.w).`);
+          }
+        } else if (ref === 'NACCA-SHS-MATH-2023-09') {
+          if (!SHS_PAIRED_CODE_RE.test(normalizedCode)) {
+            errors.push(`${p}.indicatorCode: SHS Math code "${code}" must pair CS and LI (e.g. "2.3.1.CS.1 / 2.3.1.LI.3") to prevent sibling LI ambiguity.`);
+          }
         }
-      } else if (ref === 'NACCA-SHS-MATH-2023-09') {
-        if (!SHS_PAIRED_CODE_RE.test(code.trim())) {
-          errors.push(`${p}.indicatorCode: SHS Math code "${code}" must pair CS and LI (e.g. "2.3.1.CS.1 / 2.3.1.LI.3") to prevent sibling LI ambiguity.`);
+        // P2A-076: Check actual membership in REGISTERED_INDICATORS (not merely syntax!)
+        if (normalizedCode in REGISTERED_INDICATORS) {
+          regInd = REGISTERED_INDICATORS[normalizedCode];
+          if (registered && regInd.sourceRefId !== registered.refId) {
+            errors.push(
+              `${p}.indicatorCode: "${normalizedCode}" belongs to ${regInd.sourceRefId}, not ${registered.refId}.`,
+            );
+          }
+        } else if (registered) {
+          errors.push(
+            `${p}.indicatorCode: "${normalizedCode}" is not a verified registered indicator in ${registered.refId}.`,
+          );
         }
       }
 
       if (typeof item.docPage !== 'string' || !DOC_PAGE_RE.test(item.docPage)) {
         errors.push(`${p}.docPage: must match "p.<number>" (e.g. "p.75").`);
+      } else if (regInd && item.docPage !== regInd.docPage) {
+        errors.push(
+          `${p}.docPage: "${item.docPage}" does not match registered document page "${regInd.docPage}" for ${normalizedCode}.`,
+        );
       }
       validatePdfPageBounds(item.pdfPage, registered ? registered.maxPdfPage : 999, `${p}.pdfPage`, errors);
+      if (regInd && typeof item.pdfPage === 'string' && item.pdfPage !== regInd.pdfPage) {
+        errors.push(
+          `${p}.pdfPage: "${item.pdfPage}" does not match registered PDF page "${regInd.pdfPage}" for ${normalizedCode}.`,
+        );
+      }
 
       if (item.coverage === 'beyond-curriculum-enrichment') {
         errors.push(`${p}.coverage: beyond-curriculum enrichment must be recorded in beyondCurriculumEnrichment, not verifiedAlignments.`);
@@ -288,6 +380,14 @@ export function validateCurriculumMetadataV1(input: unknown): CurriculumMetadata
         !(VALID_VERIFIED_COVERAGES as readonly string[]).includes(item.coverage)
       ) {
         errors.push(`${p}.coverage: must be one of ${VALID_VERIFIED_COVERAGES.join(', ')}.`);
+      } else if (
+        item.coverage === 'direct' &&
+        regInd?.multiPartSkills &&
+        input.coverageScope !== 'platform-cumulative'
+      ) {
+        errors.push(
+          `${p}.coverage: "direct" full-coverage claim on multi-part indicator "${normalizedCode}" is unsupported at ${String(input.coverageScope ?? 'activity')} scope; use "partial" or "platform-cumulative" with independent verification.`,
+        );
       }
 
       if (item.citationVerificationStatus !== 'verified-against-source') {
@@ -298,6 +398,15 @@ export function validateCurriculumMetadataV1(input: unknown): CurriculumMetadata
         !(VALID_COVERAGE_VERIFICATION_STATUSES as readonly string[]).includes(item.coverageVerificationStatus)
       ) {
         errors.push(`${p}.coverageVerificationStatus: must be one of ${VALID_COVERAGE_VERIFICATION_STATUSES.join(', ')}.`);
+      } else if (item.coverageVerificationStatus === 'verified-coverage') {
+        if (
+          typeof item.independentVerificationRef !== 'string' ||
+          item.independentVerificationRef.trim().length < 8
+        ) {
+          errors.push(
+            `${p}.independentVerificationRef: provisional coverage cannot be marked "verified-coverage" without an independent audit/rater reference (min 8 chars).`,
+          );
+        }
       }
       if (typeof item.coverageJustification !== 'string' || item.coverageJustification.trim().length < 15) {
         errors.push(`${p}.coverageJustification: must provide at least 15 characters of evidence justifying the coverage classification.`);

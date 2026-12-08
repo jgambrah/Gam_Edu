@@ -82,6 +82,11 @@
             "type": "string",
             "enum": ["verified-coverage", "provisional-pending-independent-review"]
           },
+          "independentVerificationRef": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          },
           "coverageJustification": {
             "type": "string",
             "minLength": 15,

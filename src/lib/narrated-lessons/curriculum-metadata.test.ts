@@ -187,6 +187,65 @@ describe('CurriculumMetadataV1 validator, JSON Schema parity & authoring-time in
     expect(res.errors.some((e) => /unknown property "indicatorCode"/.test(e))).toBe(true);
   });
 
+  it('P2A-076 negative cases: rejects nonexistent indicator, wrong curriculum, wrong source page, unsupported direct full-coverage, unverified verified-coverage, and enrichment in verifiedAlignments', () => {
+    // 1. Syntactically valid but nonexistent indicator
+    const nonexistent = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [{ ...VALID_JHS_METADATA.verifiedAlignments[0], indicatorCode: 'B8.4.2.1.9' }],
+    });
+    expect(nonexistent.valid).toBe(false);
+    expect(nonexistent.errors.some((e) => /not a verified registered indicator/i.test(e))).toBe(true);
+
+    // 2. Valid indicator assigned to the wrong curriculum
+    const wrongCurr = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [
+        {
+          ...VALID_JHS_METADATA.verifiedAlignments[0],
+          sourceRefId: 'NACCA-JHS-MATH-2020-09',
+          documentSha256: REGISTERED_CURRICULUM_DOCUMENTS['NACCA-JHS-MATH-2020-09'].sha256,
+          indicatorCode: 'B8.4.2.1.2',
+        },
+      ],
+    });
+    expect(wrongCurr.valid).toBe(false);
+    expect(wrongCurr.errors.some((e) => /belongs to NACCA-JHS-COMP-2020-09/i.test(e))).toBe(true);
+
+    // 3. Valid indicator assigned to an incorrect source page (within PDF page count, but wrong page!)
+    const wrongPage = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [
+        {
+          ...VALID_JHS_METADATA.verifiedAlignments[0],
+          docPage: 'p.10',
+          pdfPage: 'pdf p.20',
+        },
+      ],
+    });
+    expect(wrongPage.valid).toBe(false);
+    expect(wrongPage.errors.some((e) => /does not match registered document page "p\.37"/i.test(e))).toBe(true);
+    expect(wrongPage.errors.some((e) => /does not match registered PDF page "pdf p\.66"/i.test(e))).toBe(true);
+
+    // 4. Unsupported full-coverage claim on multi-part indicator at activity scope (even with non-empty justification!)
+    const overclaim = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      coverageScope: 'activity',
+      verifiedAlignments: [{ ...VALID_JHS_METADATA.verifiedAlignments[0], coverage: 'direct' }],
+    });
+    expect(overclaim.valid).toBe(false);
+    expect(overclaim.errors.some((e) => /full-coverage claim on multi-part indicator/i.test(e))).toBe(true);
+
+    // 5. Provisional coverage falsely marked verified-coverage without independentVerificationRef
+    const fakeVerified = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [
+        { ...VALID_JHS_METADATA.verifiedAlignments[0], coverageVerificationStatus: 'verified-coverage' },
+      ],
+    });
+    expect(fakeVerified.valid).toBe(false);
+    expect(fakeVerified.errors.some((e) => /independentVerificationRef/i.test(e))).toBe(true);
+  });
+
   it('maintains exact 1:1 parity with docs/schemas/curriculum-metadata-v1.schema.json', () => {
     const schemaPath = path.resolve(process.cwd(), 'docs/schemas/curriculum-metadata-v1.schema.json');
     const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
