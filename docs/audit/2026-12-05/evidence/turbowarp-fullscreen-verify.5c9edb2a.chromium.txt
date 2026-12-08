@@ -1,0 +1,16 @@
+INFO         policy constants :: {"sandbox":"allow-scripts allow-same-origin","allow":"fullscreen; camera 'none'; microphone 'none'; midi 'none'; geolocation 'none'; payment 'none'; usb 'none'","projectId":"60917032"}
+PASS         sandbox keeps top-navigation/popups/forms/modals/pointer-lock/downloads excluded :: allow-scripts allow-same-origin
+PASS         page.tsx iframe uses SCRATCH_EMBED_ALLOW + allowFullScreen + referrerPolicy no-referrer :: source match
+INFO         chromium observed in the embed :: {"fullscreenEnabled":true,"fullscreen":true,"camera":false,"microphone":false,"midi":false,"geolocation":false,"payment":false,"usb":false,"topNav":"blocked:SecurityError","popup":"blocked","parentOriginRead":"blocked:SecurityError","cameraRequest":"denied:TypeError"}
+PASS         chromium fullscreen is available (P2A-071 restored) :: {"fullscreenEnabled":true,"fullscreenPolicy":true}
+PASS         chromium camera remains denied by permissions policy :: false
+PASS         chromium microphone remains denied by permissions policy :: false
+PASS         chromium midi remains denied by permissions policy :: false
+PASS         chromium geolocation remains denied by permissions policy :: false
+PASS         chromium payment remains denied by permissions policy :: false
+PASS         chromium usb remains denied by permissions policy :: false
+PASS         chromium top navigation remains blocked :: blocked:SecurityError
+PASS         chromium popups remain blocked :: blocked
+PASS         chromium camera request is not granted :: denied:TypeError
+INFO         chromium requestFullscreen after click :: ENTERED
+tally fails=0

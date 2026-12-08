@@ -1,0 +1,61 @@
+INFO         chromium baseline browser working set (MiB) :: 230
+REFUSED      chromium B1_uint8_260 outcome (working set 230 -> 310 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3608}
+PASS         chromium B1_uint8_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2698}
+REFUSED      chromium B2_wasm_memory_260 outcome (working set 238 -> 316 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: WebAssembly.Memory initial size exceeds the 256 MiB sandbox ceiling. (line 4)","ms":3781}
+PASS         chromium B2_wasm_memory_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2543}
+REFUSED      chromium B3_arraybuffer_300 outcome (working set 241 -> 317 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3032}
+PASS         chromium B3_arraybuffer_300 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2657}
+REFUSED      chromium B4_many_64MiB_x10 outcome (working set 244 -> 319 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 4)","ms":3617}
+PASS         chromium B4_many_64MiB_x10 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2618}
+REFUSED      chromium B5_sharedarraybuffer_260 outcome (working set 242 -> 319 MiB) :: {"ok":false,"img":false,"out":"","err":"AttributeError: SharedArrayBuffer (line 2)","ms":4700}
+PASS         chromium B5_sharedarraybuffer_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2607}
+REFUSED      chromium B6_js_string_growth_100MiB outcome (working set 245 -> 321 MiB) :: {"ok":false,"img":false,"out":"","err":"AttributeError: 'str' object has no attribute 'concat' (line 4)","ms":3465}
+PASS         chromium B6_js_string_growth_100MiB recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2678}
+ALLOCATED    chromium B7_js_object_flood_300k outcome (working set 247 -> 349 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 300000\n","err":"","ms":7988}
+PASS         chromium B7_js_object_flood_300k recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2687}
+ALLOCATED    chromium C1_resizable_buffer_resize_260 outcome (working set 286 -> 369 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 272629760\n","err":"","ms":4414}
+PASS         chromium C1_resizable_buffer_resize_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2739}
+ALLOCATED    chromium C2_arraybuffer_transfer_260 outcome (working set 244 -> 324 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 272629760\n","err":"","ms":3684}
+PASS         chromium C2_arraybuffer_transfer_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2721}
+REFUSED      chromium C3_eval_uint8_260 outcome (working set 246 -> 328 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3381}
+PASS         chromium C3_eval_uint8_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2261}
+REFUSED      chromium C4_function_ctor_uint8_260 outcome (working set 249 -> 327 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3192}
+PASS         chromium C4_function_ctor_uint8_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2527}
+REFUSED      chromium C5_reflect_construct_uint8_260 outcome (working set 245 -> 324 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3129}
+PASS         chromium C5_reflect_construct_uint8_260 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2534}
+REFUSED      chromium C6_proto_constructor_escape outcome (working set 246 -> 327 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3368}
+PASS         chromium C6_proto_constructor_escape recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2537}
+REFUSED      chromium C7_typedarray_from_length_70M outcome (working set 248 -> 325 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3438}
+PASS         chromium C7_typedarray_from_length_70M recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2487}
+REFUSED      chromium C8_cumulative_small_1000x1MiB outcome (working set 250 -> 320 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":2743}
+PASS         chromium C8_cumulative_small_1000x1MiB recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2616}
+REFUSED      chromium C9_two_64MiB_then_one_more outcome (working set 251 -> 327 MiB) :: {"ok":false,"img":false,"out":"two-ok\n","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 5)","ms":3519}
+PASS         chromium C9_two_64MiB_then_one_more recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2631}
+ALLOCATED    chromium C10_wasm_aggregate_3x200MiB outcome (working set 252 -> 330 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 629145600\n","err":"","ms":3474}
+PASS         chromium C10_wasm_aggregate_3x200MiB recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2516}
+REFUSED      chromium C11_wasm_grow_past_ceiling outcome (working set 254 -> 321 MiB) :: {"ok":false,"img":false,"out":"grew-to-ceiling 268435456\n","err":"pyodide.ffi.JsException: RangeError: WebAssembly.Memory.grow(): Maximum memory size exceeded (line 7)","ms":3269}
+PASS         chromium C11_wasm_grow_past_ceiling recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2631}
+ALLOCATED    chromium C12_js_string_repeat_128M_chars outcome (working set 251 -> 319 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 134217728\n","err":"","ms":3019}
+PASS         chromium C12_js_string_repeat_128M_chars recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2461}
+ALLOCATED    chromium C13_js_array_fill_20M outcome (working set 252 -> 332 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 20000000\n","err":"","ms":3566}
+PASS         chromium C13_js_array_fill_20M recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2579}
+ALLOCATED    chromium C14_dataview_over_big_wasm_buffer outcome (working set 255 -> 338 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 268435456 7\n","err":"","ms":3541}
+PASS         chromium C14_dataview_over_big_wasm_buffer recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2533}
+REFUSED      chromium B9_uint8_260_touched outcome (working set 256 -> 344 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: JavaScript buffer allocation exceeds the sandbox memory limit. (line 2)","ms":3514}
+PASS         chromium B9_uint8_260_touched recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2505}
+REFUSED      chromium B10_wasm_memory_260_touched outcome (working set 257 -> 337 MiB) :: {"ok":false,"img":false,"out":"","err":"pyodide.ffi.JsException: RangeError: WebAssembly.Memory initial size exceeds the 256 MiB sandbox ceiling. (line 4)","ms":3472}
+PASS         chromium B10_wasm_memory_260_touched recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2187}
+ALLOCATED    chromium B8_wasm_instance_flood_64 outcome (working set 259 -> 340 MiB) :: {"ok":true,"img":false,"out":"ALLOCATED 64\n","err":"","ms":3418}
+PASS         chromium B8_wasm_instance_flood_64 recovery run succeeds :: {"ok":true,"img":false,"out":"recovered\n","err":"","ms":2475}
+PASS         chromium I1 forged protocol messages via js.self.postMessage must not alter this run's result :: {"ok":true,"img":false,"out":"posted-all\n","err":"","ms":2537}
+INFO         chromium I2 parent/top reachable from worker scope :: {"ok":true,"img":false,"out":"blocked AttributeError\n","err":"","ms":2562}
+PASS         chromium I3 synchronous fetch to a non-Pyodide origin must be blocked by the sandbox CSP :: {"ok":true,"img":false,"out":"blocked http://harness.test/probe-egress JsException\nblocked https://example.com/ JsException\n","err":"","ms":2494}
+PASS         chromium K1 NumPy 1M-element sum :: {"ok":true,"img":false,"out":"499999500000\n","err":"","ms":4088}
+PASS         chromium K2 NumPy 600x600 matmul (~3 MiB arrays) :: {"ok":true,"img":false,"out":"1\n","err":"","ms":4721}
+PASS         chromium K3 Matplotlib plot returns an image (image: true) :: {"ok":true,"img":true,"out":"plotted\n","err":"","ms":7941}
+PASS         chromium K4 standard library mix :: {"ok":true,"img":false,"out":"499999500000 {\"a\": [1, 2]} 2\n","err":"","ms":2699}
+PASS         chromium K5 100 MiB bytearray (pure Python, below the WASM ceiling) still works :: {"ok":true,"img":false,"out":"104857600\n","err":"","ms":2678}
+PASS         chromium K6 300 MiB bytearray still fails cleanly (P2A-062 preserved) :: {"ok":false,"img":false,"out":"","err":"MemoryError (line 1)","ms":2607}
+PASS         chromium K7 20 sequential runs all succeed (median 2563 ms, max 2842 ms) :: {"kt":[2621,2606,2611,2460,2598,2579,2531,2413,2563,2496,2540,2551,2643,2624,2530,2473,2734,2842,2555,2289]}
+INFO         chromium final working set after all probes (MiB), drift from baseline :: {"rss0":230,"rssEnd":286,"drift":56}
+tally fails=0
