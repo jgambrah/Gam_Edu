@@ -146,12 +146,13 @@ export function validatePronunciationCoverage(
 
       // Never allow voice-only respellings to leak on screen
       const resp = entry.respelling.trim();
-      if (resp.toLowerCase() !== entry.term.trim().toLowerCase()) {
-        if (script.includes(resp)) {
+      if (resp && resp.toLowerCase() !== entry.term.trim().toLowerCase()) {
+        const respPattern = new RegExp(`\\b${escapeRegExp(resp)}\\b`);
+        if (respPattern.test(script)) {
           errors.push(`Slide ${slide.id} narration.script contains voice-only respelling "${resp}".`);
         }
         for (const line of slide.onScreenText ?? []) {
-          if (line.includes(resp)) {
+          if (respPattern.test(line)) {
             errors.push(`Slide ${slide.id} onScreenText contains voice-only respelling "${resp}".`);
           }
         }
