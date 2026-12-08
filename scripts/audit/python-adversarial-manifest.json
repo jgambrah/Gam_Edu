@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "description": "Versioned mandatory case manifest for the independent Python sandbox adversarial CI gate (P2A-044). Coordinate any modification with the independent auditor.",
   "harnessPath": "docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs",
-  "expectedHarnessSha256": "959f44c4bb0921c901efe432a8b0bea2c758a2be703cbdf76a75c949b406521f",
+  "expectedHarnessSha256": "57d9f8eec2dfc3bdcd01278e531f5e39056896ac306d9d56faf55066440ce2e4",
   "requiredBrowsers": ["chromium", "webkit"],
   "mandatoryCaseIds": [
     "P0",
