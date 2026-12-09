@@ -1,0 +1,12 @@
+--- vulnerable (preview runner) ---
+chromium: browser="chromium 159.0.8154.6" bootGate=true mandatory=30/30 tally={"PASS":32,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":4} repoHead=9e30e5dd8f4ba1f0b877f253c9b45e019e9e029a harness=0fdc3a194e9d
+webkit: browser="webkit 27.2" bootGate=true mandatory=30/30 tally={"PASS":32,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":4} repoHead=9e30e5dd8f4ba1f0b877f253c9b45e019e9e029a harness=0fdc3a194e9d
+ADVERSARIAL CI GATE REJECTED:
+  - [chromium] Mandatory case "NW1" did not pass: status=FAIL.
+  - [webkit] Mandatory case "NW1" did not pass: status=FAIL.
+exit=1
+--- noworker fixture (disposable, not committed) ---
+chromium: browser="chromium 159.0.8154.6" bootGate=true mandatory=30/30 tally={"PASS":33,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":3} repoHead=9e30e5dd8f4ba1f0b877f253c9b45e019e9e029a harness=0fdc3a194e9d
+webkit: browser="webkit 27.2" bootGate=true mandatory=30/30 tally={"PASS":33,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":3} repoHead=9e30e5dd8f4ba1f0b877f253c9b45e019e9e029a harness=0fdc3a194e9d
+ADVERSARIAL CI GATE ACCEPTED (all manifest checks passed for all required browsers).
+exit=0

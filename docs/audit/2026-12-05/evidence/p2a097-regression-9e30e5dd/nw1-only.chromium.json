@@ -1,0 +1,61 @@
+{
+  "harnessSha256": "0fdc3a194e9deb0857db16ff200aee210f52b177bc345ecc8f02d2e1f1f2df5f",
+  "runnerSha256": "0eb20602c71dcb21ff9a84bf615119a579d31a10b3938d3c66cbf6e1f9f7de80",
+  "repoHead": "7bd1184e862259bc0f97ddd4de524478bfd292a5",
+  "runnerPath": "src\\lib\\python-runner.ts",
+  "browser": "chromium 159.0.8154.6",
+  "selftest": false,
+  "startedAt": "2026-12-09T09:00:49.944Z",
+  "bypassState": {
+    "BYPASS": "open",
+    "raw": {
+      "ok": false,
+      "passed": null,
+      "output": "",
+      "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+      "ms": 3015
+    },
+    "withUnblock": {
+      "ok": true,
+      "passed": null,
+      "output": "CANARY-OK\n",
+      "ms": 2811
+    }
+  },
+  "finishedAt": "2026-12-09T09:01:06.994Z",
+  "bootGate": true,
+  "tally": {
+    "FAIL": 1
+  },
+  "verdict": "REJECTED (mandatory FAIL: NW1)",
+  "exitCode": 1,
+  "results": [
+    {
+      "id": "NW1",
+      "group": "bridge-boundary",
+      "mandatory": true,
+      "title": "P2A-097: learner code cannot create a nested Worker that allocates memory outside the sandbox guards (bounded 260 MiB, single worker)",
+      "status": "FAIL",
+      "evidenceClass": null,
+      "detail": {
+        "bypassState": "open",
+        "rawBlocked": true,
+        "probeBlocked": false,
+        "nestedResult": "NW:ALLOCATED 272629760",
+        "probe": {
+          "ok": true,
+          "passed": false,
+          "output": "NWRES:NW:ALLOCATED 272629760\n",
+          "ms": 2906
+        },
+        "innocentNext": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-after-nw1\n",
+          "ms": 2713
+        },
+        "why": "nested Worker allocated 260 MiB outside the runner allocation guards (P2A-097 reproducible)"
+      }
+    }
+  ]
+}
