@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -138,6 +138,21 @@ const MAX_UNDO_HISTORY = 25;
 export interface ArtCodingStudioProps {
   initialProjectId?: string;
 }
+
+// U3: Hoisted static SVG coordinate grid (zero array/element allocations per render)
+const STATIC_SVG_GRID = (
+  <g stroke="#E2E8F0" strokeWidth="1">
+    {[0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600].map((gx) => (
+      <line key={`gx-${gx}`} x1={gx} y1={0} x2={gx} y2={ART_STUDIO_LIMITS.canvasHeight} />
+    ))}
+    {[10, 60, 110, 160, 210, 260, 310, 360, 410].map((gy) => (
+      <line key={`gy-${gy}`} x1={0} y1={gy} x2={ART_STUDIO_LIMITS.canvasWidth} y2={gy} />
+    ))}
+    <line x1={300} y1={0} x2={300} y2={420} stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 4" />
+    <line x1={0} y1={210} x2={600} y2={210} stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 4" />
+    <text x={306} y={224} fontSize="11" fill="#64748B" fontFamily="monospace">(0,0)</text>
+  </g>
+);
 
 export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const initialProject =
@@ -563,10 +578,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     return `+${rounded}° (${rounded}° left)`;
   };
 
-  // U2: Lazy active-tab visual-to-text emission (only formats the visible language tab)
+  // U2 + U3: Lazy active-tab visual-to-text emission deferred off the immediate project-switch paint frame
+  const deferredProgramForCode = useDeferredValue(program);
   const emittedCode = useMemo(
-    () => (codeTab === 'python' ? emitPythonTurtleCode(program) : emitPseudocodeTurtle(program)),
-    [program, codeTab],
+    () => (codeTab === 'python' ? emitPythonTurtleCode(deferredProgramForCode) : emitPseudocodeTurtle(deferredProgramForCode)),
+    [deferredProgramForCode, codeTab],
   );
 
   const filteredProjects = useMemo(
@@ -1307,43 +1323,47 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 height={ART_STUDIO_LIMITS.canvasHeight}
                 fill="#FFFFFF"
               />
-              {showGrid && (
-                <g stroke="#E2E8F0" strokeWidth="1">
-                  {Array.from({ length: 13 }, (_, i) => i * 50).map((gx) => (
-                    <line key={`gx-${gx}`} x1={gx} y1={0} x2={gx} y2={ART_STUDIO_LIMITS.canvasHeight} />
-                  ))}
-                  {Array.from({ length: 9 }, (_, i) => i * 50 + 10).map((gy) => (
-                    <line key={`gy-${gy}`} x1={0} y1={gy} x2={ART_STUDIO_LIMITS.canvasWidth} y2={gy} />
-                  ))}
-                  <line x1={300} y1={0} x2={300} y2={420} stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 4" />
-                  <line x1={0} y1={210} x2={600} y2={210} stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 4" />
-                  <text x={306} y={224} fontSize="11" fill="#64748B" fontFamily="monospace">(0,0)</text>
-                </g>
-              )}
+              {showGrid && STATIC_SVG_GRID}
 
               {visibleSegments.map((seg, idx) => {
                 const isLatestActive =
                   (isPlaying || (visibleSteps > 0 && visibleSteps < execResult.trace.length)) &&
                   idx === visibleSegments.length - 1;
+                const x1 = toSvgX(seg.from.x);
+                const y1 = toSvgY(seg.from.y);
+                const x2 = toSvgX(seg.to.x);
+                const y2 = toSvgY(seg.to.y);
+                if (!isLatestActive) {
+                  return (
+                    <line
+                      key={`seg-${idx}`}
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke={seg.color}
+                      strokeWidth={seg.width}
+                      strokeLinecap="round"
+                    />
+                  );
+                }
                 return (
                   <g key={`seg-${idx}`}>
-                    {isLatestActive && (
-                      <line
-                        x1={toSvgX(seg.from.x)}
-                        y1={toSvgY(seg.from.y)}
-                        x2={toSvgX(seg.to.x)}
-                        y2={toSvgY(seg.to.y)}
-                        stroke="#F59E0B"
-                        strokeWidth={seg.width + 5}
-                        strokeLinecap="round"
-                        opacity={0.45}
-                      />
-                    )}
                     <line
-                      x1={toSvgX(seg.from.x)}
-                      y1={toSvgY(seg.from.y)}
-                      x2={toSvgX(seg.to.x)}
-                      y2={toSvgY(seg.to.y)}
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="#F59E0B"
+                      strokeWidth={seg.width + 5}
+                      strokeLinecap="round"
+                      opacity={0.45}
+                    />
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
                       stroke={seg.color}
                       strokeWidth={seg.width}
                       strokeLinecap="round"
