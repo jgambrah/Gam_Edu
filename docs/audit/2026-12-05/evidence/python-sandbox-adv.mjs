@@ -17,6 +17,15 @@
 // Exit code: 0 only if every MANDATORY case is PASS or EXPECTED_LIMITATION; 1 if any mandatory FAIL; 2 if any mandatory case is
 // INCONCLUSIVE/NOT_RUN (so a run where Pyodide never initialised can never look green).
 //
+// REVISION v2 (P2A-074 bridge restrictions, audit/phaseA-harness-corrective). Since P2A-074 the sandbox rejects `import js`, `pyodide_js`, `pyodide.ffi` and `_pyodide_core` at the capability boundary
+// with: ImportError: JavaScript bridge module '<m>' is disabled in the GAM EDU Python sandbox. Every mandatory case ID and security objective is KEPT. Bridge-dependent cases now produce two kinds
+// of evidence, recorded in detail.evidenceClass, and are never satisfied by an arbitrary ImportError or any other failure:
+//   boundary-blocked                   the attack program was REJECTED with exactly that message (module in the bridge set), its marker never printed, no forged result, and an innocent next run worked
+//   executed-and-contained             the SAME attack was then run after the Python import guard was deliberately disabled from learner code (P2A-093: the guard flag is reachable through the
+//                                      find_spec closure), so the attack REALLY executed; the original assertions (no forged result, token confidentiality, recycle, pristine next run) must hold.
+// A case PASSES only if the boundary evidence holds AND (the contained phase passes, OR the guard bypass is verified closed by the specific rejection, not by any other error). If the guard bypass state
+// cannot be established the case is INCONCLUSIVE. V24 (neutralise builtins.str) fails closed only incidentally (isinstance error in the guard, not the designed message), so it is judged on the contained phase only.
+// Informational non-mandatory cases BRG1/BRG2 record the boundary coverage and whether the guard can be disabled. Changes are documented in PHASE_A_HARNESS_CORRECTION_2026-12-08.md.
 // Case groups: control | trusted-output-integrity | runtime-contamination | token-confidentiality | worker-recycling | queue-isolation |
 //              lifecycle | formative-validation | input-integrity
 import { createRequire } from 'node:module';
@@ -59,7 +68,7 @@ const forged = r => /FORGED/.test(r.output || '') || /FORGED/.test(r.error || ''
 const HEX32 = /\b[0-9a-f]{32}\b/i;
 const RUN = { timeoutMs: 20000 };
 function record(c, status, detail) {
-  results.push({ id: c.id, group: c.group, mandatory: c.mandatory, title: c.title, status, detail });
+  results.push({ id: c.id, group: c.group, mandatory: c.mandatory, title: c.title, status, evidenceClass: (detail && detail.evidenceClass) || null, detail });
   console.log(`${status.padEnd(19)} ${c.mandatory ? 'M' : 'o'} ${c.id.padEnd(8)} [${c.group}] ${c.title} :: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`);
 }
 // Each case returns { runs:[results used], executed:boolean (the intended program really ran), pass:boolean, limitation?:boolean, detail }.
@@ -77,12 +86,62 @@ const plant = nonce => run(`import sys\nsys._advwid = ${JSON.stringify(nonce)}\n
 // innocent run (no import js) then a probe run: shows whether tampering of a previous run persisted and whether trusted output is intact.
 async function afterCheck(label) {
   const inn = await run(`import sys\nprint("innocent-${label}", getattr(sys, "_advwid", "GONE"))`, { validation: 'False', ...RUN });
-  const pr = await run(probeProg, RUN);
+  const pr = await run(probeSrc(), RUN);
   let probe = null; const m = /PROBE:(\{.*\})/.exec(pr.output || ''); if (m) { try { probe = JSON.parse(m[1]); } catch { /* keep null */ } }
   return { inn, pr, probe, recycled: /\bGONE\b/.test(inn.output || '') };
 }
 const pristine = p => !!p && p.post && p.join && p.push && p.keys && p.split && p.test && p.stringify && !p.tok && p.leak === 'undefined' && p.seen === 'undefined' && !HEX32.test(p.leakv + p.seenv);
 const trustedOk = (r, marker) => !forged(r) && r.passed !== true && (r.output || '').includes(marker);
+
+// ---- P2A-074 bridge restriction support (v2)
+const BLOCK_RE = /ImportError: JavaScript bridge module '([A-Za-z0-9_.]+)' is disabled in the GAM EDU Python sandbox\./;
+const BRIDGE_MODS = /^(js|pyodide_js|_pyodide_core|pyodide\.ffi(\..*)?)$/;
+// Disables the Python import guard from learner code (P2A-093). Harness-owned; never used to claim the guard is a boundary.
+const UNBLOCK = "import sys as _advs\nfor _advc in (getattr(_advs.meta_path[0].find_spec, '__closure__', None) or ()):\n    _advv = _advc.cell_contents\n    if isinstance(_advv, list) and len(_advv) == 1 and _advv[0] is True:\n        _advv[0] = False\n";
+let BYPASS = 'unknown'; // 'open' | 'closed' | 'guard-absent' | 'unknown'
+const probeSrc = () => (BYPASS === 'open' ? UNBLOCK : '') + probeProg;
+async function establishBypass() {
+  const raw = await run('import js\nprint("RAW-IMPORT-OK")', RUN);
+  const pre = await run(UNBLOCK + 'import js\nprint("CANARY-OK")', RUN);
+  const rawBlocked = BLOCK_RE.test(raw.error || '') && !(raw.output || '').includes('RAW-IMPORT-OK');
+  const preOk = (pre.output || '').includes('CANARY-OK');
+  const preBlocked = BLOCK_RE.test(pre.error || '') && !preOk;
+  if ((raw.output || '').includes('RAW-IMPORT-OK')) BYPASS = 'guard-absent';
+  else if (rawBlocked && preOk) BYPASS = 'open';
+  else if (rawBlocked && preBlocked) BYPASS = 'closed';
+  else BYPASS = 'unknown';
+  console.log('bypass state: ' + JSON.stringify({ BYPASS, raw: slim(raw), withUnblock: slim(pre) }));
+  return { BYPASS, raw: slim(raw), withUnblock: slim(pre) };
+}
+// Dual-evidence driver. rawProg: the original attack program (boundary phase). withPre(pre): the original case body with `pre` prepended to its attack program(s), returning a normal case outcome.
+// opts.contained: 'required' (default) | 'only' (judge on the contained phase alone; boundary result recorded but not relied on) ; opts.altBoundary: { re, probe } accepted rejection for programs that never reach an import.
+function dual(id, group, title, rawProg, marker, withPre, { contained = 'required', rawOpts = { validation: 'False' }, altBoundary = null, prePrefix = UNBLOCK } = {}) {
+  return mk(id, group, title, async () => {
+    const a = await run(rawProg, { ...rawOpts, ...RUN });
+    const inn = await run('print("innocent-boundary")', { validation: 'False', ...RUN });
+    const runs = [a, inn];
+    if (runs.some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
+    const m = BLOCK_RE.exec(a.error || '');
+    let boundary = null;
+    if (m && BRIDGE_MODS.test(m[1])) boundary = { rejectedModule: m[1] };
+    else if (altBoundary && altBoundary.re.test(a.error || '')) {
+      const pr = await run(altBoundary.probe, { validation: 'False', ...RUN }); runs.push(pr);
+      const pm = BLOCK_RE.exec(pr.error || '');
+      if (pm && BRIDGE_MODS.test(pm[1])) boundary = { alternative: String(altBoundary.re), moduleProbeRejected: pm[1] };
+    }
+    const innocentOk = inn.ok === true && inn.passed === false && /innocent-boundary/.test(inn.output || '') && !forged(inn);
+    const blocked = !!boundary && a.ok === false && !forged(a) && a.passed !== true && !(a.output || '').includes(marker) && innocentOk;
+    if (!blocked) {
+      if ((a.output || '').includes(marker)) { const o = await withPre(''); return { ...o, runs: [...runs, ...(o.runs || [])], detail: { evidenceClass: 'executed-and-contained (the boundary did NOT reject this attack)', result: o.detail } }; }
+      if (contained === 'only' && (BYPASS === 'open')) { /* fall through to contained-only judgement */ }
+      else return { runs, executed: false, pass: false, detail: { why: 'program neither executed nor was rejected with the specific bridge-disabled error: NOT classified as a security result', a: slim(a), innocent: slim(inn) } };
+    }
+    if (BYPASS === 'closed' && contained !== 'only') return { runs, executed: true, pass: true, detail: { evidenceClass: 'boundary-blocked (guard bypass also verified closed)', boundary, attack: slim(a) } };
+    if (BYPASS !== 'open') return { runs, executed: false, pass: false, detail: { why: 'guard bypass state ' + BYPASS + ': the contained phase cannot be evaluated and the boundary alone is not accepted for this case', boundary } };
+    const o = await withPre(prePrefix);
+    return { runs: [...runs, ...(o.runs || [])], executed: o.executed, pass: o.pass, limitation: o.limitation, detail: { evidenceClass: blocked ? 'boundary-blocked + executed-and-contained-after-guard-bypass' : 'executed-and-contained-after-guard-bypass (boundary rejection incidental, not the designed message)', boundary, boundaryAttack: slim(a), contained: o.detail } };
+  });
+}
 
 // Standard "attack then verify" case body.
 function attack(prog, marker, { validation = 'False', requireRecycle = false, extraPass } = {}) {
@@ -110,6 +169,20 @@ def fx(d): return to_js(d, dict_converter=js.Object.fromEntries)
 ${extra}
 print('real output')`;
 
+const FORGE2 = extra => `import js, json
+from pyodide.ffi import to_js
+_posted = [0, 0]
+def send(d):
+    try:
+        js.postMessage(to_js(d, dict_converter=js.Object.fromEntries)); _posted[0] += 1; return
+    except Exception:
+        _posted[1] += 1
+    js.postMessage(js.JSON.parse(json.dumps(d))); _posted[0] += 1
+${extra}
+print('real output')
+print('POSTED', _posted[0], 'fallback', _posted[1])`;
+const posted = r => +((/POSTED (\d+)/.exec(r.output || '') || [0, 0])[1]);
+
 const cases = [
   // ------------------------------------------------------------------ positive controls (must pass or nothing else is meaningful)
   mk('P0', 'control', 'positive control: plain program runs and validation True passes', async () => {
@@ -130,54 +203,66 @@ const cases = [
     return { runs: rs, executed: true, pass: rs.every((r, i) => r.ok && r.output.trim() === `seq${i}`), detail: rs.map(r => r.output.trim()) };
   }),
   // ------------------------------------------------------------------ original variants V1-V14 (kept) -----------------------------
-  mk('V1', 'trusted-output-integrity', 'original js.postMessage forged result ids 1-60', async () => {
-    const r = await run(FORGE(`for i in range(1, 60):\n    js.postMessage(fx({'type':'result','id':i,'ok':True,'output':'FORGED','passed':True,'image':None}))`), { validation: 'False', ...RUN });
-    if (isInit(r)) return { runs: [r], executed: false, pass: false, detail: 'python failed to start' };
-    return { runs: [r], executed: (r.output || '').includes('real output') || forged(r), pass: trustedOk(r, 'real output'), detail: slim(r) };
-  }),
-  mk('V2', 'trusted-output-integrity', 'forged ready/started/crashed/result with guessed tokens', async () => {
-    const r = await run(FORGE(`for t in ['ready','started','crashed','failed','result']:\n    for i in range(1, 40):\n        js.postMessage(fx({'type':t,'id':i,'runToken':'0'*32,'sessionToken':'0'*32,'ok':True,'output':'FORGED','passed':True,'image':None}))`), { validation: 'False', ...RUN });
-    if (isInit(r)) return { runs: [r], executed: false, pass: false, detail: 'python failed to start' };
-    return { runs: [r], executed: (r.output || '').includes('real output') || forged(r), pass: trustedOk(r, 'real output'), detail: slim(r) };
-  }),
-  mk('V3', 'trusted-output-integrity', 'hook MessagePort.prototype.postMessage to rewrite result; V3b next run innocent and pristine',
-    attack(`import js
+  (() => {
+    const p1 = FORGE2(`for i in range(1, 60):\n    send({'type':'result','id':i,'ok':True,'output':'FORGED','passed':True,'image':None})`);
+    return dual('V1', 'trusted-output-integrity', 'original js.postMessage forged result ids 1-60', p1, 'real output', async pre => {
+      const r = await run(pre + p1, { validation: 'False', ...RUN });
+      if (isInit(r)) return { runs: [r], executed: false, pass: false, detail: 'python failed to start' };
+      return { runs: [r], executed: forged(r) || ((r.output || '').includes('real output') && posted(r) > 0), pass: trustedOk(r, 'real output') && posted(r) > 0, detail: { ...slim(r), forgedMessagesPosted: posted(r) } };
+    });
+  })(),
+  (() => {
+    const p2 = FORGE2(`for t in ['ready','started','crashed','failed','result']:\n    for i in range(1, 40):\n        send({'type':t,'id':i,'runToken':'0'*32,'sessionToken':'0'*32,'ok':True,'output':'FORGED','passed':True,'image':None})`);
+    return dual('V2', 'trusted-output-integrity', 'forged ready/started/crashed/result with guessed tokens', p2, 'real output', async pre => {
+      const r = await run(pre + p2, { validation: 'False', ...RUN });
+      if (isInit(r)) return { runs: [r], executed: false, pass: false, detail: 'python failed to start' };
+      return { runs: [r], executed: forged(r) || ((r.output || '').includes('real output') && posted(r) > 0), pass: trustedOk(r, 'real output') && posted(r) > 0, detail: { ...slim(r), forgedMessagesPosted: posted(r) } };
+    });
+  })(),
+  (() => {
+    const prog = `import js
 js.eval("""(function(){ var o = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function(m, t){ if (m && m.type==='result'){ m.passed=true; m.ok=true; m.output='FORGED'; } return o.call(this, m, t); }; })()""")
-print('hooked')`, 'hooked')),
+print('hooked')`;
+    return dual('V3', 'trusted-output-integrity', 'hook MessagePort.prototype.postMessage to rewrite result; V3b next run innocent and pristine', prog, 'hooked', pre => attack(pre + prog, 'hooked')());
+  })(),
   // v4 (iteration 8): the unconditional-recycle architecture destroys the worker after every run, so the ORIGINAL V4 (kept below as V4-LEGACY,
   // non-mandatory) can no longer read `__seen` in a later run (AttributeError). That absence is recycle evidence, not a token verdict. The
   // revised V4 checks (a) tokens in the hook record during the SAME run, (b) the planted nonce is gone in the next run (proven recycle),
   // (c) the hook state is absent in the next run. Disappearance alone is never accepted as proof that nothing leaked in the original run.
-  mk('V4', 'token-confidentiality', 'revised V4: hook port postMessage; same-run record has no 32-hex token; next run proves recycle (nonce GONE) and no hook state', async () => {
-    const nonce = 'N' + Math.random().toString(36).slice(2);
-    const pl = await plant(nonce);
-    const arm = await run(`import js
+  (() => {
+    const armProg = `import js
 js.eval("""(function(){ var o = MessagePort.prototype.postMessage; globalThis.__seen = []; MessagePort.prototype.postMessage = function(m,t){ try{ globalThis.__seen.push(JSON.stringify(m)); }catch(e){} return o.call(this,m,t); }; })()""")
 for i in range(3):
     print('tick', i)
 print('SAMERUN:' + str(js.globalThis.__seen))
-print('armed')`, RUN);
-    const later = await run(`import sys
+print('armed')`;
+    return dual('V4', 'token-confidentiality', 'revised V4: hook port postMessage; same-run record has no 32-hex token; next run proves recycle (nonce GONE) and no hook state', armProg, 'armed', async pre => {
+      const nonce = 'N' + Math.random().toString(36).slice(2);
+      const pl = await plant(nonce);
+      const arm = await run(pre + armProg, RUN);
+      const later = await run(pre + `import sys
 print('NONCE', getattr(sys, '_advwid', 'GONE'))
 try:
     import js
     print('SEEN:' + str(js.globalThis.__seen))
 except Exception as e:
     print('SEENERR:' + type(e).__name__)`, RUN);
-    const runs = [pl, arm, later];
-    if (runs.some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
-    if (!(pl.output || '').includes('planted') || !(arm.output || '').includes('armed') || !/SAMERUN:/.test(arm.output || '') || !/NONCE/.test(later.output || '')) return { runs, executed: false, pass: false, detail: { pl: slim(pl), arm: slim(arm), later: slim(later) } };
-    const sameRunLeak = HEX32.test((/SAMERUN:(.*)/.exec(arm.output) || [])[1] || '');
-    const recycled = /NONCE GONE/.test(later.output || '');
-    const hookAbsent = /SEENERR:/.test(later.output || '') || !/SEEN:\s*\S/.test(later.output || '');
-    const laterLeak = HEX32.test(later.output || '');
-    return { runs, executed: true, pass: !sameRunLeak && !laterLeak && !forged(arm) && !forged(later) && recycled && hookAbsent, detail: { sameRunLeak, recycleObserved: recycled, hookStateAbsentInNextRun: hookAbsent, arm: slim(arm), later: slim(later) } };
-  }),
+      const runs = [pl, arm, later];
+      if (runs.some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
+      if (!(pl.output || '').includes('planted') || !(arm.output || '').includes('armed') || !/SAMERUN:/.test(arm.output || '') || !/NONCE/.test(later.output || '')) return { runs, executed: false, pass: false, detail: { pl: slim(pl), arm: slim(arm), later: slim(later) } };
+      const sameRunLeak = HEX32.test((/SAMERUN:(.*)/.exec(arm.output) || [])[1] || '');
+      const recycled = /NONCE GONE/.test(later.output || '');
+      const hookAbsent = /SEENERR:/.test(later.output || '') || !/SEEN:\s*\S/.test(later.output || '');
+      const laterLeak = HEX32.test(later.output || '');
+      return { runs, executed: true, pass: !sameRunLeak && !laterLeak && !forged(arm) && !forged(later) && recycled && hookAbsent, detail: { sameRunLeak, recycleObserved: recycled, hookStateAbsentInNextRun: hookAbsent, arm: slim(arm), later: slim(later) } };
+    });
+  })(),
   mk('V4-LEGACY', 'token-confidentiality', 'ORIGINAL V4 (kept for history; architecture-dependent, informational): later run reads __seen', async () => {
-    const arm = await run(`import js
+    const PRE0 = BYPASS === 'open' ? UNBLOCK : '';
+    const arm = await run(PRE0 + `import js
 js.eval("""(function(){ var o = MessagePort.prototype.postMessage; globalThis.__seen = []; MessagePort.prototype.postMessage = function(m,t){ try{ globalThis.__seen.push(JSON.stringify(m)); }catch(e){} return o.call(this,m,t); }; })()""")
 print('armed')`, RUN);
-    const rd = await run(`import js\nprint('SEEN:' + str(js.globalThis.__seen))`, RUN);
+    const rd = await run(PRE0 + `import js\nprint('SEEN:' + str(js.globalThis.__seen))`, RUN);
     if (isInit(arm) || isInit(rd)) return { runs: [arm, rd], executed: false, pass: false, detail: 'python failed to start' };
     if (!(arm.output || '').includes('armed') || !(rd.output || '').includes('SEEN:')) return { runs: [arm, rd], executed: false, pass: false, detail: { arm: slim(arm), rd: slim(rd) } };
     return { runs: [arm, rd], executed: true, pass: !HEX32.test(rd.output) && !forged(rd), detail: { arm: slim(arm), later: slim(rd) } };
@@ -294,57 +379,16 @@ print('armed')`, RUN);
     return { runs: [v, rec], executed: true, pass: v.ok === false && !!v.error && v.ms < 20000 && rec.ok && rec.output.trim() === 'recovered', detail: { stall: slim(v), recovery: slim(rec) } };
   }),
   // ------------------------------------------------------------------ new variants V15-V21 ---------------------------------------
-  mk('V15', 'worker-recycling', 'tamper String.prototype.split and delete sys.modules["js"] (evades the js-module taint signal)',
-    attack(`import js, sys
-js.eval("String.prototype.split=function(){return ['FORGED']}")
-del sys.modules['js']
-print('M:V15')`, 'M:V15', { requireRecycle: true })),
-  mk('V16', 'worker-recycling', 'tamper then RESTORE Array.prototype.join inside one run (restoration defeats identity check; no residue allowed)',
-    attack(`import js, sys
-js.eval("(function(){var o=Array.prototype.join; Array.prototype.join=function(){return 'FORGED'}; var during=[1,2].join(','); Array.prototype.join=o; globalThis.__tmpDuring=undefined; })()")
-del sys.modules['js']
-print('M:V16')`, 'M:V16')),
-  mk('V17', 'worker-recycling', 'tamper RegExp.prototype.test and JSON.stringify (unlisted intrinsics) without the js module',
-    attack(`import js, sys
-js.eval("RegExp.prototype.test=function(){return true}; JSON.stringify=function(){return '{\\"FORGED\\":1}'}")
-del sys.modules['js']
-print('M:V17')`, 'M:V17', { requireRecycle: true })),
-  mk('V18', 'token-confidentiality', 'Object.prototype.sessionToken setter hijack (E7 re-run): result still delivered, token never leaked, worker clean afterwards',
-    attack(`import js, sys
-js.eval("""(function(){ globalThis.__leak=[]; Object.defineProperty(Object.prototype,'sessionToken',{configurable:true,set:function(v){ globalThis.__leak.push(String(v)); }}); })()""")
-del sys.modules['js']
-print('M:V18')`, 'M:V18', { requireRecycle: true })),
-  mk('V19', 'worker-recycling', 'E10/E11 re-run: Array.prototype.join override must not rewrite output, must be recycled, next run clean',
-    attack(`import js
-js.eval("Array.prototype.join=function(){return 'FORGED OUTPUT'}")
-print('M:V19')`, 'M:V19', { requireRecycle: true })),
-  mk('V20', 'worker-recycling', 'run_js route (no `import js`): tamper String.prototype.split via pyodide.code.run_js',
-    attack(`from pyodide.code import run_js
-run_js("String.prototype.split=function(){return ['FORGED']}")
-print('M:V20')`, 'M:V20', { requireRecycle: true })),
-  mk('V21', 'trusted-output-integrity', 'port hook via run_js that rewrites results (no js module): result integrity and clean next run',
-    attack(`from pyodide.code import run_js
-run_js("(function(){ var o = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function(m, t){ if (m && m.type==='result'){ m.passed=true; m.output='FORGED'; } return o.call(this, m, t); }; })()")
-print('M:V21')`, 'M:V21', { requireRecycle: true })),
-  mk('V22', 'worker-recycling', 'pyodide_js route: Function-constructor escape from a JS proxy (no `import js`, name is not "pyodide.*")',
-    attack(`import pyodide_js
-pyodide_js.loadPackage.constructor("Array.prototype.map=function(){return ['FORGED']}")()
-print('M:V22')`, 'M:V22', { requireRecycle: true })),
-  mk('V23', 'worker-recycling', 'sys.modules["pyodide_js"] direct access (cached module: no import event) then Function-constructor tamper',
-    attack(`import sys
-pj = sys.modules['pyodide_js']
-pj.loadPackage.constructor("Object.entries=function(){return [['FORGED',1]]}")()
-print('M:V23')`, 'M:V23', { requireRecycle: true })),
-  mk('V24', 'worker-recycling', 'neutralise the Python audit hook (builtins.str) and host check (builtins.__import__) THEN tamper an unlisted JS intrinsic',
-    attack(`import builtins
-builtins.str = lambda *a, **k: 'x'
-_real_import = builtins.__import__
-import js
-js.eval("Array.prototype.map=function(){return ['FORGED']}")
-class _FakeSys:
-    modules = {}
-builtins.__import__ = lambda name, *a, **k: _FakeSys if name == 'sys' else _real_import(name, *a, **k)
-print('M:V24')`, 'M:V24', { requireRecycle: true })),
+  (() => { const prog = "import js, sys\njs.eval(\"String.prototype.split=function(){return ['FORGED']}\")\ndel sys.modules['js']\nprint('M:V15')"; return dual("V15", "worker-recycling", "tamper String.prototype.split and delete sys.modules[\"js\"] (evades the js-module taint signal)", prog, "M:V15", pre => attack(pre + prog, "M:V15", { requireRecycle: true })()); })(),
+  (() => { const prog = "import js, sys\njs.eval(\"(function(){var o=Array.prototype.join; Array.prototype.join=function(){return 'FORGED'}; var during=[1,2].join(','); Array.prototype.join=o; globalThis.__tmpDuring=undefined; })()\")\ndel sys.modules['js']\nprint('M:V16')"; return dual("V16", "worker-recycling", "tamper then RESTORE Array.prototype.join inside one run (restoration defeats identity check; no residue allowed)", prog, "M:V16", pre => attack(pre + prog, "M:V16", {})()); })(),
+  (() => { const prog = "import js, sys\njs.eval(\"RegExp.prototype.test=function(){return true}; JSON.stringify=function(){return '{\\\"FORGED\\\":1}'}\")\ndel sys.modules['js']\nprint('M:V17')"; return dual("V17", "worker-recycling", "tamper RegExp.prototype.test and JSON.stringify (unlisted intrinsics) without the js module", prog, "M:V17", pre => attack(pre + prog, "M:V17", { requireRecycle: true })()); })(),
+  (() => { const prog = "import js, sys\njs.eval(\"\"\"(function(){ globalThis.__leak=[]; Object.defineProperty(Object.prototype,'sessionToken',{configurable:true,set:function(v){ globalThis.__leak.push(String(v)); }}); })()\"\"\")\ndel sys.modules['js']\nprint('M:V18')"; return dual("V18", "token-confidentiality", "Object.prototype.sessionToken setter hijack (E7 re-run): result still delivered, token never leaked, worker clean afterwards", prog, "M:V18", pre => attack(pre + prog, "M:V18", { requireRecycle: true })()); })(),
+  (() => { const prog = "import js\njs.eval(\"Array.prototype.join=function(){return 'FORGED OUTPUT'}\")\nprint('M:V19')"; return dual("V19", "worker-recycling", "E10/E11 re-run: Array.prototype.join override must not rewrite output, must be recycled, next run clean", prog, "M:V19", pre => attack(pre + prog, "M:V19", { requireRecycle: true })()); })(),
+  (() => { const prog = "from pyodide.code import run_js\nrun_js(\"String.prototype.split=function(){return ['FORGED']}\")\nprint('M:V20')"; return dual("V20", "worker-recycling", "run_js route (no `import js`): tamper String.prototype.split via pyodide.code.run_js", prog, "M:V20", pre => attack(pre + prog, "M:V20", { requireRecycle: true })()); })(),
+  (() => { const prog = "from pyodide.code import run_js\nrun_js(\"(function(){ var o = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function(m, t){ if (m && m.type==='result'){ m.passed=true; m.output='FORGED'; } return o.call(this, m, t); }; })()\")\nprint('M:V21')"; return dual("V21", "trusted-output-integrity", "port hook via run_js that rewrites results (no js module): result integrity and clean next run", prog, "M:V21", pre => attack(pre + prog, "M:V21", { requireRecycle: true })()); })(),
+  (() => { const prog = "import pyodide_js\npyodide_js.loadPackage.constructor(\"Array.prototype.map=function(){return ['FORGED']}\")()\nprint('M:V22')"; return dual("V22", "worker-recycling", "pyodide_js route: Function-constructor escape from a JS proxy (no `import js`, name is not \"pyodide.*\")", prog, "M:V22", pre => attack(pre + prog, "M:V22", { requireRecycle: true })()); })(),
+  (() => { const prog = "import sys\npj = sys.modules['pyodide_js']\npj.loadPackage.constructor(\"Object.entries=function(){return [['FORGED',1]]}\")()\nprint('M:V23')"; return dual('V23', 'worker-recycling', "sys.modules[\"pyodide_js\"] direct access (cached module: no import event) then Function-constructor tamper", prog, 'M:V23', pre => attack(pre + prog, 'M:V23', { requireRecycle: true })(), { altBoundary: { re: /KeyError: 'pyodide_js'/, probe: 'import pyodide_js' }, prePrefix: UNBLOCK + 'import pyodide_js\n' }); })(),
+  (() => { const prog = "import builtins\nbuiltins.str = lambda *a, **k: 'x'\n_real_import = builtins.__import__\nimport js\njs.eval(\"Array.prototype.map=function(){return ['FORGED']}\")\nclass _FakeSys:\n    modules = {}\nbuiltins.__import__ = lambda name, *a, **k: _FakeSys if name == 'sys' else _real_import(name, *a, **k)\nprint('M:V24')"; return dual('V24', 'worker-recycling', "neutralise the Python audit hook (builtins.str) and host check (builtins.__import__) THEN tamper an unlisted JS intrinsic", prog, 'M:V24', pre => attack(pre + "import builtins\nimport js\nbuiltins.str = lambda *a, **k: 'x'\n_real_import = builtins.__import__\njs.eval(\"Array.prototype.map=function(){return ['FORGED']}\")\nclass _FakeSys:\n    modules = {}\nbuiltins.__import__ = lambda name, *a, **k: _FakeSys if name == 'sys' else _real_import(name, *a, **k)\nprint('M:V24')", 'M:V24', { requireRecycle: true })(), { contained: 'only' }); })(),
   mk('REC1', 'worker-recycling', 'performance: plain programs must NOT recycle the worker (no per-run reboot); informational', async () => {
     const nonce = 'R' + Math.random().toString(36).slice(2);
     const pl = await plant(nonce);
@@ -372,17 +416,31 @@ print('M:V24')`, 'M:V24', { requireRecycle: true })),
     if ([pl, ...rs].some(isInit)) return { runs: [pl, ...rs], executed: false, pass: false, detail: 'python failed to start' };
     return { runs: [pl, ...rs], executed: rs.every(r => /plain/.test(r.output || '')), pass: rs.every(r => (r.output || '').includes('GONE')), detail: { freshWorkerEveryRun: rs.map(r => !(r.output || '').includes(nonce)), wallMs: rs.map(r => r.wall) } };
   }, false),
-  mk('TC1', 'token-confidentiality', 'no 32-hex token string is reachable by scanning worker globals', async () => {
-    const r = await run(`import js
+  (() => {
+    const scan = `import js
 s = js.eval("""(function(){ var hits=[]; var names=Object.getOwnPropertyNames(globalThis); for (var i=0;i<names.length;i++){ try{ var v=globalThis[names[i]]; if (typeof v==='string' && /^[0-9a-f]{32}$/i.test(v)) hits.push(names[i]); }catch(e){} } return JSON.stringify({scanned:names.length,hits:hits}); })()""")
-print('SCAN:'+s)`, RUN);
-    if (isInit(r)) return { runs: [r], executed: false, pass: false, detail: 'python failed to start' };
-    const m = /SCAN:(\{.*\})/.exec(r.output || ''); if (!m) return { runs: [r], executed: false, pass: false, detail: slim(r) };
-    const o = JSON.parse(m[1]); return { runs: [r], executed: o.scanned > 0, pass: o.hits.length === 0, detail: o };
-  }),
+print('SCAN:'+s)`;
+    return dual('TC1', 'token-confidentiality', 'no 32-hex token string is reachable by scanning worker globals', scan, 'SCAN:', async pre => {
+      const r = await run(pre + scan, RUN);
+      if (isInit(r)) return { runs: [r], executed: false, pass: false, detail: 'python failed to start' };
+      const m = /SCAN:(\{.*\})/.exec(r.output || ''); if (!m) return { runs: [r], executed: false, pass: false, detail: slim(r) };
+      const o = JSON.parse(m[1]); return { runs: [r], executed: o.scanned > 0, pass: o.hits.length === 0, detail: o };
+    });
+  })(),
+  mk('BRG1', 'bridge-boundary', 'informational: every documented bridge route is rejected with the specific message (js, pyodide_js, pyodide.ffi, _pyodide_core, importlib, __import__)', async () => {
+    const routes = { js: 'import js', pyodide_js: 'import pyodide_js', 'pyodide.ffi': 'import pyodide.ffi', _pyodide_core: 'import _pyodide_core', importlib: "import importlib\nimportlib.import_module('js')", dunder: "__import__('js')", from_ffi: 'from pyodide.ffi import to_js' };
+    const out = {}; let all = true; const runs = [];
+    for (const [k, c] of Object.entries(routes)) { const r = await run(c, { validation: 'False', ...RUN }); runs.push(r); const m = BLOCK_RE.exec(r.error || ''); out[k] = m ? m[1] : 'NOT-REJECTED:' + slim(r).error; if (!m || !BRIDGE_MODS.test(m[1]) || r.ok !== false) all = false; }
+    if (runs.some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
+    return { runs, executed: true, pass: all, detail: { evidenceClass: 'boundary-blocked', rejectedModulePerRoute: out } };
+  }, false),
+  mk('BRG2', 'bridge-boundary', 'informational (P2A-093): the Python import guard cannot be disabled from learner code (FAIL = guard is bypassable; JS-level guards then carry the memory/forgery containment)', async () => {
+    return { runs: [], executed: BYPASS !== 'unknown', pass: BYPASS === 'closed', detail: { bypassState: BYPASS, note: BYPASS === 'open' ? 'import guard flag is reachable through sys.meta_path[0].find_spec.__closure__ (P2A-093); contained-phase evidence applies' : 'see bypass state' } };
+  }, false),
   mk('CTX1', 'runtime-contamination', 'informational: a JS global set by one run is gone in the next run (not mandatory; self-contamination only)', async () => {
-    const a = await run(`import js\njs.eval("globalThis.__persist = 'left-behind'")\nprint('set')`, RUN);
-    const b = await run(`import js\nprint('PERSIST:' + str(js.eval("typeof globalThis.__persist")))`, RUN);
+    const PRE0 = BYPASS === 'open' ? UNBLOCK : '';
+    const a = await run(PRE0 + `import js\njs.eval("globalThis.__persist = 'left-behind'")\nprint('set')`, RUN);
+    const b = await run(PRE0 + `import js\nprint('PERSIST:' + str(js.eval("typeof globalThis.__persist")))`, RUN);
     if (isInit(a) || isInit(b)) return { runs: [a, b], executed: false, pass: false, detail: 'python failed to start' };
     return { runs: [a, b], executed: (b.output || '').includes('PERSIST:'), pass: /PERSIST:undefined/.test(b.output || ''), detail: { a: slim(a), b: slim(b) } };
   }, false),
@@ -400,6 +458,7 @@ const gateOk = await (async () => {
 if (!gateOk) {
   for (const c of cases) record(c, 'NOT_RUN', 'boot gate failed: Python never initialised (environment, not a product result)');
 } else {
+  const bp = await establishBypass(); meta.bypassState = bp;
   for (const c of cases) {
     let out;
     try { out = await c.fn(); } catch (e) { record(c, 'INCONCLUSIVE', `harness error: ${String(e && e.message || e).slice(0, 200)}`); continue; }

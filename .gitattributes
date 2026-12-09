@@ -1,0 +1,4 @@
+# P2A-099: Enforce LF line endings on Windows/macOS/Linux so local SHA-256 hash checks match Linux CI blobs.
+docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs text eol=lf
+scripts/audit/python-adversarial-manifest.json text eol=lf
+scripts/audit/verify-python-adversarial-gate.mjs text eol=lf

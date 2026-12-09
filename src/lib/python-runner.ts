@@ -903,20 +903,49 @@ if (self.origin !== 'null') {
     guardCtor('BigInt64Array', 8);
     guardCtor('BigUint64Array', 8);
   }
+  // P2A-097: Permanently neutralize nested execution-realm constructors on self and its prototype chain
+  // so untrusted code cannot spawn a fresh JS Worker/SharedWorker realm that bypasses memory/bridge guards.
+  function lockDownExecutionRealms(extraNames) {
+    const names = extraNames || ['Worker', 'SharedWorker', 'ServiceWorker', 'BroadcastChannel'];
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i];
+      try {
+        if (name in self) {
+          _defProp(self, name, { value: undefined, writable: false, configurable: false, enumerable: false });
+        }
+      } catch (_) {}
+      try {
+        let proto = Object.getPrototypeOf(self);
+        while (proto && proto !== Object.prototype) {
+          const desc = _getOwnDesc(proto, name);
+          if (desc && desc.configurable) {
+            _defProp(proto, name, { value: undefined, writable: false, configurable: false, enumerable: false });
+          }
+          proto = Object.getPrototypeOf(proto);
+        }
+      } catch (_) {}
+    }
+  }
   const ready = loadPyodide({ indexURL: '${PYODIDE_BASE}' }).then(async p => {
     if (_origFetch) self.fetch = _origFetch;
     installJsBufferGuards();
+    lockDownExecutionRealms();
     py = p;
     sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded', bytesLoaded: _bootBytesLoaded });
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
-    // P2A-046: Safe Python-side execution wrapper that catches SystemExit BEFORE it can escape to Emscripten's
-    // exit() / worker crash handler, preserving all prior output and classifying exit_zero vs exit_nonzero cleanly.
+    // P2A-046 & P2A-093: Defence-in-depth Python execution wrapper + bridge guard.
+    // - The block-active boolean (_learnerExecActive) lives strictly in the private JS worker closure.
+    // - Python receives ONLY a read-only JS getter (_gam_is_blocked) and taint marker (_gam_mark_js);
+    //   zero mutable Python cells exist in find_spec.__closure__ or _hook.__closure__.
+    // - Bridge modules are stashed in JS (never in Python frame locals) before learner code executes.
+    // - _run executes via pure CPython compile/exec (no pyodide.code reference in _run closure/locals).
     py.globals.set('_gam_mark_js', () => { _jsAccessed = true; });
+    py.globals.set('_gam_is_blocked', () => _learnerExecActive);
     await py.runPythonAsync(
       "def _gam_install_guard():\\n" +
-      "    import sys as _sys, pyodide.code as _code\\n" +
+      "    import sys as _sys\\n" +
       "    _mark = _gam_mark_js\\n" +
-      "    _block_bridge = [False]\\n" +
+      "    _is_blocked = _gam_is_blocked\\n" +
       "    _BLOCKED_PREFIXES = ('js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi')\\n" +
       "    def _is_bridge_mod(m):\\n" +
       "        for _p in _BLOCKED_PREFIXES:\\n" +
@@ -928,24 +957,24 @@ if (self.origin !== 'null') {
       "            m = str(args[0])\\n" +
       "            if _is_bridge_mod(m):\\n" +
       "                _mark()\\n" +
-      "                if _block_bridge[0]:\\n" +
+      "                if _is_blocked():\\n" +
       "                    raise ImportError(\\\"JavaScript bridge module '\\\" + m + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
       "    _sys.addaudithook(_hook)\\n" +
       "    class _GamBridgeBlocker:\\n" +
+      "        __slots__ = ()\\n" +
       "        def find_spec(self, fullname, path=None, target=None):\\n" +
-      "            if _block_bridge[0] and _is_bridge_mod(str(fullname)):\\n" +
+      "            if _is_blocked() and _is_bridge_mod(str(fullname)):\\n" +
       "                _mark()\\n" +
       "                raise ImportError(\\\"JavaScript bridge module '\\\" + str(fullname) + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
       "            return None\\n" +
+      "        def __setattr__(self, k, v):\\n" +
+      "            raise AttributeError('read-only')\\n" +
+      "        def __delattr__(self, k):\\n" +
+      "            raise AttributeError('read-only')\\n" +
       "    _sys.meta_path.insert(0, _GamBridgeBlocker())\\n" +
-      "    async def _run(_src, _ns):\\n" +
-      "        _stashed = {}\\n" +
-      "        for _k in list(_sys.modules.keys()):\\n" +
-      "            if _is_bridge_mod(_k):\\n" +
-      "                _stashed[_k] = _sys.modules.pop(_k, None)\\n" +
-      "        _block_bridge[0] = True\\n" +
+      "    def _run(_src, _ns):\\n" +
       "        try:\\n" +
-      "            await _code.eval_code_async(_src, globals=_ns)\\n" +
+      "            exec(compile(_src, '<exec>', 'exec'), _ns)\\n" +
       "            return [True, 0, None, 'completed']\\n" +
       "        except SystemExit as _se:\\n" +
       "            _c = _se.code\\n" +
@@ -964,14 +993,9 @@ if (self.origin !== 'null') {
       "            except Exception:\\n" +
       "                pass\\n" +
       "            return [False, 1, _msg, 'exit_nonzero']\\n" +
-      "        finally:\\n" +
-      "            _block_bridge[0] = False\\n" +
-      "            for _k, _v in _stashed.items():\\n" +
-      "                if _v is not None:\\n" +
-      "                    _sys.modules[_k] = _v\\n" +
       "    return _run\\n" +
       "_gam_run_user_code = _gam_install_guard()\\n" +
-      "del _gam_install_guard, _gam_mark_js\\n"
+      "del _gam_install_guard, _gam_mark_js, _gam_is_blocked\\n"
     );
     _gamExecFn = py.globals.get('_gam_run_user_code');
     py.globals.delete('_gam_run_user_code');
@@ -1108,13 +1132,63 @@ if (self.origin !== 'null') {
       let exitCode = 0;
       let execError = undefined;
       let termination = 'completed';
+      // P2A-097: Neutralize importScripts after trusted package loading completes and before learner execution.
+      lockDownExecutionRealms(['importScripts']);
+      // P2A-093: Stash bridge modules in a private JS array (NOT in Python frame locals) before learner code runs.
+      const _bridgePrefixes = ['js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi'];
+      const _isBridgeName = (m) => {
+        for (let i = 0; i < _bridgePrefixes.length; i++) {
+          const p = _bridgePrefixes[i];
+          if (m === p || m.startsWith(p + '.')) return true;
+        }
+        return false;
+      };
+      const _jsStashedMods = [];
+      let _pyodidePkgMod = null;
+      let _pyodideFfiAttr = null;
+      let _hadPyodideFfiAttr = false;
+      try {
+        const _sysMods = _pySys.modules;
+        const _modKeysProxy = _pyBuiltins.list(_sysMods.keys());
+        const _modKeys = _modKeysProxy.toJs ? _modKeysProxy.toJs() : [];
+        if (_modKeysProxy && _modKeysProxy.destroy) _modKeysProxy.destroy();
+        for (let i = 0; i < _modKeys.length; i++) {
+          const k = String(_modKeys[i]);
+          if (_isBridgeName(k)) {
+            const v = _sysMods.pop(k, undefined);
+            if (v !== undefined) _arrPush.call(_jsStashedMods, [k, v]);
+          }
+        }
+        _pyodidePkgMod = _sysMods.get('pyodide', undefined);
+        if (_pyodidePkgMod) {
+          const _hasFfi = _pyBuiltins.hasattr(_pyodidePkgMod, 'ffi');
+          if (_hasFfi) {
+            _pyodideFfiAttr = _pyBuiltins.getattr(_pyodidePkgMod, 'ffi');
+            _pyBuiltins.delattr(_pyodidePkgMod, 'ffi');
+            _hadPyodideFfiAttr = true;
+          }
+        }
+      } catch (_) {}
       _learnerJsAllocBytes = 0;
       _learnerExecActive = true;
       let outcomeProxy = null;
       try {
-        outcomeProxy = await _gamExecFn(code, ns);
+        outcomeProxy = _gamExecFn(code, ns);
       } finally {
         _learnerExecActive = false;
+        try {
+          const _sysMods = _pySys.modules;
+          for (let i = 0; i < _jsStashedMods.length; i++) {
+            const pair = _jsStashedMods[i];
+            _sysMods.set(pair[0], pair[1]);
+            if (pair[1] && typeof pair[1].destroy === 'function') pair[1].destroy();
+          }
+          if (_hadPyodideFfiAttr && _pyodidePkgMod) {
+            _pyBuiltins.setattr(_pyodidePkgMod, 'ffi', _pyodideFfiAttr);
+          }
+          if (_pyodideFfiAttr && typeof _pyodideFfiAttr.destroy === 'function') _pyodideFfiAttr.destroy();
+          if (_pyodidePkgMod && typeof _pyodidePkgMod.destroy === 'function') _pyodidePkgMod.destroy();
+        } catch (_) {}
       }
       const outcome = outcomeProxy && outcomeProxy.toJs ? outcomeProxy.toJs() : outcomeProxy;
       if (outcomeProxy && outcomeProxy.destroy) outcomeProxy.destroy();
