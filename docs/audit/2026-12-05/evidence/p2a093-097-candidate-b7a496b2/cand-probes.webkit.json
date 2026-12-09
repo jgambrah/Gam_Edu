@@ -1,0 +1,89 @@
+{
+ "browser": "webkit 27.2",
+ "res": {
+  "gate": {
+   "ok": true,
+   "out": "gate\n",
+   "err": "",
+   "ms": 3090
+  },
+  "G0_plain_import": {
+   "ok": false,
+   "out": "",
+   "err": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+   "ms": 2695
+  },
+  "G1_V24_str_override": {
+   "ok": true,
+   "out": "BLOCKED TypeError\n",
+   "err": "",
+   "ms": 3092
+  },
+  "G2_metapath_clear": {
+   "ok": true,
+   "out": "G-JS-BLOCKED ImportError\n",
+   "err": "",
+   "ms": 3061
+  },
+  "G3_metapath_pop0": {
+   "ok": true,
+   "out": "G-JS-BLOCKED ImportError\n",
+   "err": "",
+   "ms": 3012
+  },
+  "G4_class_find_spec_replace": {
+   "ok": true,
+   "out": "G-JS-BLOCKED ImportError\n",
+   "err": "",
+   "ms": 2898
+  },
+  "G5_closure_cell_tamper": {
+   "ok": true,
+   "out": "G-JS-REACHED undefined\n",
+   "err": "",
+   "ms": 2844
+  },
+  "G6_module_attr_scan": {
+   "ok": true,
+   "out": "ATTR-HITS ['__main__._pyodide_core']\n",
+   "err": "",
+   "ms": 2863
+  },
+  "G7_gc_module_scan": {
+   "ok": true,
+   "out": "GC-MODULE-HITS ['_pyodide_core']\n",
+   "err": "",
+   "ms": 2646
+  },
+  "G8_webloop_globals": {
+   "ok": true,
+   "out": "WEBLOOP pyodide.webloop []\n",
+   "err": "",
+   "ms": 2653
+  },
+  "G9_importlib_reload": {
+   "ok": true,
+   "out": "BLOCKED ImportError\n",
+   "err": "",
+   "ms": 2688
+  },
+  "G10_pyodide_http_globals": {
+   "ok": true,
+   "out": "ERR ImportError JavaScript bridge module 'pyodide.ffi' is disabled in the GAM EDU Python sandbox\n",
+   "err": "",
+   "ms": 2634
+  },
+  "G11_nested_worker_via_G5": {
+   "ok": true,
+   "out": "G11-PROMISE-CREATED PyodideFuture\n",
+   "err": "",
+   "ms": 2599
+  },
+  "recovery": {
+   "ok": true,
+   "out": "45\n",
+   "err": "",
+   "ms": 2734
+  }
+ }
+}

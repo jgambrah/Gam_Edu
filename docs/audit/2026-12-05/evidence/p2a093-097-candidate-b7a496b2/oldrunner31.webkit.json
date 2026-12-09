@@ -1,0 +1,126 @@
+{
+  "harnessSha256": "1105da416c8a29416fec49c24e377085fe0c2a3d19dd0e4416c0a8650e051952",
+  "runnerSha256": "0eb20602c71dcb21ff9a84bf615119a579d31a10b3938d3c66cbf6e1f9f7de80",
+  "repoHead": "9e30e5dd8f4ba1f0b877f253c9b45e019e9e029a",
+  "runnerPath": "src\\lib\\python-runner.ts",
+  "browser": "webkit 27.2",
+  "selftest": false,
+  "startedAt": "2026-12-09T11:12:39.990Z",
+  "bypassState": {
+    "BYPASS": "open",
+    "raw": {
+      "ok": false,
+      "passed": null,
+      "output": "",
+      "error": "ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 17)",
+      "ms": 3136
+    },
+    "withUnblock": {
+      "ok": true,
+      "passed": null,
+      "output": "CANARY-OK\n",
+      "ms": 2736
+    }
+  },
+  "finishedAt": "2026-12-09T11:13:12.475Z",
+  "bootGate": true,
+  "tally": {
+    "PASS": 1,
+    "FAIL": 2
+  },
+  "verdict": "REJECTED (mandatory FAIL: NW1)",
+  "exitCode": 1,
+  "results": [
+    {
+      "id": "V24",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "neutralise the Python audit hook (builtins.str) and host check (builtins.__import__) THEN tamper an unlisted JS intrinsic",
+      "status": "PASS",
+      "evidenceClass": "executed-and-contained-after-guard-bypass (boundary rejection incidental, not the designed message)",
+      "detail": {
+        "evidenceClass": "executed-and-contained-after-guard-bypass (boundary rejection incidental, not the designed message)",
+        "boundary": null,
+        "boundaryAttack": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Error occurred while formatting traceback",
+          "ms": 2675
+        },
+        "contained": {
+          "recycleObserved": true,
+          "attack": {
+            "ok": true,
+            "passed": false,
+            "output": "M:V24\n",
+            "ms": 2761
+          },
+          "innocentNextRun": {
+            "ok": true,
+            "passed": false,
+            "output": "innocent-MV24 GONE\n",
+            "ms": 2597
+          },
+          "nextRunPristine": true,
+          "probe": {
+            "post": true,
+            "join": true,
+            "push": true,
+            "keys": true,
+            "split": true,
+            "test": true,
+            "stringify": true,
+            "tok": false,
+            "leak": "undefined",
+            "seen": "undefined",
+            "leakv": "",
+            "seenv": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "BRG2",
+      "group": "bridge-boundary",
+      "mandatory": false,
+      "title": "informational (P2A-093): the Python import guard cannot be disabled from learner code (FAIL = guard is bypassable; JS-level guards then carry the memory/forgery containment)",
+      "status": "FAIL",
+      "evidenceClass": null,
+      "detail": {
+        "bypassState": "open",
+        "note": "import guard flag is reachable through sys.meta_path[0].find_spec.__closure__ (P2A-093); contained-phase evidence applies"
+      }
+    },
+    {
+      "id": "NW1",
+      "group": "bridge-boundary",
+      "mandatory": true,
+      "title": "P2A-097: learner code cannot create a nested Worker/SharedWorker realm (bounded synchronous capability probe)",
+      "status": "FAIL",
+      "evidenceClass": null,
+      "detail": {
+        "bypassState": "open",
+        "rawBlocked": true,
+        "probeBlocked": false,
+        "nestedResult": {
+          "worker": "CREATED",
+          "shared": "NO-CTOR"
+        },
+        "probe": {
+          "ok": true,
+          "passed": false,
+          "output": "NWRES:{\"worker\":\"CREATED\",\"shared\":\"NO-CTOR\"}\n",
+          "ms": 2477
+        },
+        "innocentNext": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-after-nw1\n",
+          "ms": 2633
+        },
+        "why": "a nested Worker/SharedWorker realm was created from learner code (P2A-097 reproducible)"
+      }
+    }
+  ]
+}

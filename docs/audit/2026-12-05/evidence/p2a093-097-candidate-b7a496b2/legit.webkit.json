@@ -1,0 +1,113 @@
+{
+ "browser": "webkit 27.2",
+ "res": {
+  "gate": {
+   "ok": true,
+   "out": "gate\n",
+   "err": "",
+   "ms": 2721
+  },
+  "L1_numpy": {
+   "ok": true,
+   "out": "NUMPY 10\n",
+   "err": "",
+   "ms": 4148
+  },
+  "L2_matplotlib": {
+   "ok": true,
+   "out": "MPL 1\n",
+   "err": "",
+   "ms": 7749
+  },
+  "L3_pygame_shim": {
+   "ok": true,
+   "out": "PYGAME 256\n",
+   "err": "",
+   "ms": 2579
+  },
+  "L4_pygal_shim": {
+   "ok": true,
+   "out": "PYGAL True\n",
+   "err": "",
+   "ms": 7117
+  },
+  "L5_edu_helpers": {
+   "ok": true,
+   "out": "HELPERS-OK\n",
+   "err": "",
+   "ms": 2612
+  },
+  "L6_toplevel_await": {
+   "ok": false,
+   "out": "",
+   "err": "SyntaxError: 'await' outside function (line 2)",
+   "ms": 3291
+  },
+  "L7_asyncio_run": {
+   "ok": false,
+   "out": "",
+   "err": "RuntimeError: asyncio.run() cannot be called from a running event loop (line 4)",
+   "ms": 2924
+  },
+  "L8_sysexit": {
+   "ok": false,
+   "out": "before\n",
+   "err": "Program exited with status 3.",
+   "ms": 2675
+  },
+  "L9_file_io": {
+   "ok": true,
+   "out": "hi\n",
+   "err": "",
+   "ms": 2549
+  },
+  "L10_exception": {
+   "ok": false,
+   "out": "",
+   "err": "ZeroDivisionError: division by zero (line 1)",
+   "ms": 2724
+  },
+  "R1_worker_recovery_after_bypass": {
+   "ok": true,
+   "out": "REC:{\"names\":[\"DedicatedWorkerGlobalScope\",\"Worker\",\"WorkerNavigator\",\"WorkerGlobalScope\",\"WorkerLocation\"],\"workerType\":\"undefined\",\"sharedType\":\"undefined\",\"fn\":\"undefined\",\"importScripts\":\"ERR TypeError\",\"bc\":\"ERR TypeError\",\"sw\":\"undefined\",\"desc\":\"{\\\"c\\\":false,\\\"w\\\":false}\"}\n",
+   "err": "",
+   "ms": 2625
+  },
+  "R2_direct_260MiB_after_bypass": {
+   "ok": true,
+   "out": "REFUSED RangeError: JavaScript buffer allocation exceeds the sandbox memory limit.\n",
+   "err": "",
+   "ms": 2707
+  },
+  "R3_wasm_260MiB_after_bypass": {
+   "ok": true,
+   "out": "REFUSED RangeError: Aggregate WebAssembly.Memory allocation exceeds the 256 MiB sandbox \n",
+   "err": "",
+   "ms": 2678
+  },
+  "R4_postmessage_forge_after_bypass": {
+   "ok": true,
+   "out": "real output\nPOSTED 60\n",
+   "err": "",
+   "ms": 2710
+  },
+  "R5_network_after_bypass": {
+   "ok": true,
+   "out": "NET XHR-ERR NetworkError\n",
+   "err": "",
+   "ms": 2660
+  },
+  "R6_storage_after_bypass": {
+   "ok": true,
+   "out": "STORE {\"idb\":\"object\",\"idbOpen\":\"SecurityError\",\"ls\":\"undefined\",\"caches\":\"undefined\",\"origin\":\"null\",\"parent\":\"undefinedundefinedundefined\"}\n",
+   "err": "",
+   "ms": 2631
+  },
+  "recovery": {
+   "ok": true,
+   "out": "45\n",
+   "err": "",
+   "ms": 2706
+  }
+ }
+}

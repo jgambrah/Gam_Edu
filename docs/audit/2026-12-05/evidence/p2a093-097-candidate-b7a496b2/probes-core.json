@@ -1,0 +1,5 @@
+{
+ "G12_core_via_main": "import sys\nm = sys.modules['__main__']._pyodide_core\nprint('CORE-NAME', m.__name__)\nprint('CORE-ATTRS', [a for a in dir(m) if 'js' in a.lower() or 'eval' in a.lower() or 'run' in a.lower()][:20])\ntry:\n    print('CORE-RUNJS', m.run_js('typeof Worker'))\nexcept BaseException as e:\n    print('CORE-ERR', type(e).__name__, str(e)[:80])",
+ "G13_core_via_gc": "import gc\nm = [o for o in gc.get_objects() if type(o).__name__ == 'module' and getattr(o, '__name__', '') == '_pyodide_core'][0]\ntry:\n    print('GC-CORE-RUNJS', m.run_js('typeof Worker'))\nexcept BaseException as e:\n    print('GC-CORE-ERR', type(e).__name__, str(e)[:80])",
+ "G14_core_ffi_dir": "import sys\nm = sys.modules['__main__']._pyodide_core\nprint('DIR', [a for a in dir(m) if not a.startswith('__')][:40])"
+}

@@ -1,0 +1,35 @@
+{
+ "browser": "chromium 159.0.8154.6",
+ "res": {
+  "gate": {
+   "ok": true,
+   "out": "gate\n",
+   "err": "",
+   "ms": 3455
+  },
+  "L6_toplevel_await": {
+   "ok": true,
+   "out": "AWAIT-OK\n",
+   "err": "",
+   "ms": 2942
+  },
+  "L7_asyncio_run": {
+   "ok": false,
+   "out": "",
+   "err": "RuntimeError: asyncio.run() cannot be called from a running event loop (line 4)",
+   "ms": 2708
+  },
+  "L11_asyncio_gather": {
+   "ok": true,
+   "out": "GATHER skipped\n",
+   "err": "",
+   "ms": 2715
+  },
+  "recovery": {
+   "ok": true,
+   "out": "45\n",
+   "err": "",
+   "ms": 2579
+  }
+ }
+}
