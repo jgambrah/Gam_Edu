@@ -198,18 +198,17 @@ check(
   },
 );
 
-// 6c. P2A-093: Closure tampering, sys.meta_path clearing, and frame-local bridge harvest must all be blocked
+// 6c. P2A-093 (incl. G5): Closure tampering, cell rebinding, sys.meta_path clearing, and frame-local bridge harvest must all be blocked
 const p93 = await run(
   `import sys
-# 1. Try flipping any list cell in meta_path[0].find_spec.__closure__
-try:
-    for cell in (sys.meta_path[0].find_spec.__closure__ or ()):
-        val = cell.cell_contents
-        if isinstance(val, list) and len(val) > 0:
-            val[0] = False
-except Exception:
-    pass
-# 2. Try clearing sys.meta_path to bypass Python finder (C-level audit hook must still block)
+# 1. G5: Try reading and rebinding closure cells on sys.meta_path[0].find_spec (must have no Python __closure__)
+for target in (sys.meta_path[0].find_spec, getattr(type(sys.meta_path[0]), 'find_spec', None)):
+    try:
+        for cell in (getattr(target, '__closure__', None) or ()):
+            cell.cell_contents = (lambda *a, **k: False)
+    except Exception:
+        pass
+# 2. Try clearing sys.meta_path to bypass finder (native-JS C-level audit hook must still block)
 sys.meta_path.clear()
 # 3. Try harvesting stashed bridge modules from parent frame locals
 leaked = []

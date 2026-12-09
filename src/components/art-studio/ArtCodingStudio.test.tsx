@@ -149,5 +149,17 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.queryByRole('button', { name: /Worked Example/i })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '2' } });
     expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('mastered');
+    // P2A-105: Exhausting 2 wrong attempts and clicking "Review & Try Again" records assisted-review (cannot award independent 'mastered')
+    fireEvent.click(screen.getByRole('button', { name: /Two-Colour Triangle Pennant/i }));
+    const p2Radios = screen.getAllByRole('radio');
+    fireEvent.click(p2Radios[0]); // wrong
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    fireEvent.click(p2Radios[2]); // wrong (2nd attempt -> explanation shown)
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Review & Try Again/i }));
+    const p2RadiosAfter = screen.getAllByRole('radio');
+    fireEvent.click(p2RadiosAfter[1]); // correct after seeing explanation
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('assisted-review');
   });
 });

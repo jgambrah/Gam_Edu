@@ -196,14 +196,14 @@ const ANY_INDICATOR_CODE_RE = /\b(?:B[789]\.\d+\.\d+\.\d+\.\d+|[123]\.\d+\.\d+\.
 const PENDING_REF_RE = /^[A-Z0-9-]+-PENDING$/;
 
 /**
- * P2A-091: Registered independent verification / audit artefacts authorised to back
- * `coverageVerificationStatus: 'verified-coverage'`. Arbitrary strings (e.g. "xxxxxxxx")
- * are rejected fail-closed.
+ * P2A-091 & P2A-104: Registered verification artefacts that actually exist in the candidate tree
+ * and may back `coverageVerificationStatus: 'verified-coverage'`. Arbitrary strings (e.g. "xxxxxxxx")
+ * and dangling unresolvable paths are rejected fail-closed.
  */
 export const REGISTERED_VERIFICATION_RECORDS: ReadonlySet<string> = new Set([
-  'docs/audit/2026-12-05/CURRICULUM_VERIFICATION_CHECKPOINT_2026-12-08.md',
-  'docs/audit/2026-12-05/PHASE_A_FINAL_ACCEPTANCE_AUDIT_ea7fd2f1_2026-12-08.md',
-  'docs/audit/2026-12-05/PHASE_A_EDUCATIONAL_CONSOLIDATED_FINDINGS_2026-12-09.md',
+  'docs/curriculum/CURRICULUM_VERIFICATION_RECORD_V1.md',
+  'docs/CURRICULUM_REFERENCE_REGISTER.md',
+  'docs/ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md',
 ]);
 
 const TOP_KEYS = new Set([

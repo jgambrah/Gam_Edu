@@ -246,7 +246,7 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
   it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
     const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.3');
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.4');
     expect(pkg.projects).toHaveLength(9);
     expect(pkg.freeDrawTemplates).toHaveLength(3);
 
@@ -309,7 +309,8 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
       }
     }
     expect(Math.max(...keyCounts)).toBeLessThanOrEqual(3);
-    expect(longestIsCorrectCount).toBeLessThan(9);
+    // P2A-105: Correct MCQ option must NOT be the longest option in the majority of projects (<= 1/9)
+    expect(longestIsCorrectCount).toBeLessThanOrEqual(1);
 
     // P2A-087: P4 main & transfer starters must leave penDown === true so requirePenUpAtEnd is non-vacuous
     const hex = byId.get('art-jhs-hexagon-kente')!;
@@ -355,5 +356,72 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     const p9MutInner = clone(p9.solutionProgram);
     (p9MutInner[2] as any).body[0].body[1].degrees = 115;
     expect(gradeArtProgram(executeArtProgram(p9MutInner), p9.goal).passed).toBe(false);
+
+    // P2A-085 (reopened): P1 transfer wrong aspect ratio (130x60 or 120x70) must be rejected
+    const p1 = byId.get('art-primary-square-garden')!;
+    const p1tMutLong = clone(p1.transferChallenge.solutionProgram);
+    (p1tMutLong[2] as any).body[0].steps = 130;
+    expect(gradeArtProgram(executeArtProgram(p1tMutLong), p1.transferChallenge.goal).passed).toBe(false);
+    const p1tMutShort = clone(p1.transferChallenge.solutionProgram);
+    (p1tMutShort[2] as any).body[2].steps = 70;
+    expect(gradeArtProgram(executeArtProgram(p1tMutShort), p1.transferChallenge.goal).passed).toBe(false);
+
+    // P2A-085 (reopened): P6 transfer misaligned tile (turnRight instead of turnLeft) & wrong gap must be rejected
+    const p6tMutFlip = clone(p6.transferChallenge.solutionProgram);
+    (p6tMutFlip[10] as any).body[1].type = 'turnRight';
+    expect(gradeArtProgram(executeArtProgram(p6tMutFlip), p6.transferChallenge.goal).passed).toBe(false);
+    const p6tMutOverlap = clone(p6.transferChallenge.solutionProgram);
+    (p6tMutOverlap[5] as any).body[0].steps = 70;
+    (p6tMutOverlap[10] as any).body[0].steps = 70;
+    expect(gradeArtProgram(executeArtProgram(p6tMutOverlap), p6.transferChallenge.goal).passed).toBe(false);
+  });
+
+  it('P2A-102 & P2A-103: P5 transfer strictly spans Quadrants II-IV (zero Quadrant I interior points) and P7/P8 transfers are distinct from worked examples and explain prompts', () => {
+    const byId = new Map(ART_STUDIO_PILOT_PROJECTS.map((p) => [p.id, p]));
+
+    // P2A-102: Grid-sample interior of P5 transfer triangle (-80,40), (-80,-60), (40,-60)
+    const p5 = byId.get('art-jhs-coordinate-diamond')!;
+    const exec5 = executeArtProgram(p5.transferChallenge.solutionProgram);
+    expect(exec5.segments).toHaveLength(3);
+    const [a, b, c] = [
+      { x: -80, y: 40 },
+      { x: -80, y: -60 },
+      { x: 40, y: -60 },
+    ];
+    const sign = (p1: { x: number; y: number }, p2: { x: number; y: number }, p3: { x: number; y: number }) =>
+      (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    let q1 = 0, q2 = 0, q3 = 0, q4 = 0;
+    for (let x = -90; x <= 50; x += 2) {
+      for (let y = -70; y <= 50; y += 2) {
+        const pt = { x, y };
+        const d1 = sign(pt, a, b), d2 = sign(pt, b, c), d3 = sign(pt, c, a);
+        const inside = !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+        if (!inside) continue;
+        if (x > 0 && y > 0) q1++;
+        else if (x < 0 && y > 0) q2++;
+        else if (x < 0 && y < 0) q3++;
+        else if (x > 0 && y < 0) q4++;
+      }
+    }
+    expect(q1).toBe(0);
+    expect(q2).toBeGreaterThan(0);
+    expect(q3).toBeGreaterThan(0);
+    expect(q4).toBeGreaterThan(0);
+
+    // P2A-103: P7 transfer (10-fold / 36°) must NOT be disclosed in P7 explainPrompt or workedExample
+    const p7 = byId.get('art-advanced-rosette-mandala')!;
+    expect(p7.explainPrompt).not.toMatch(/\b10\b|\b36°/);
+    expect(p7.workedExample.steps.join(' ')).not.toMatch(/\b10\b|\b36°/);
+
+    // P2A-103: P8 transfer ({9/2} / 80°) must NOT duplicate P8 workedExample ({8/3}), explainPrompt ({7/2}), or independentChallenge
+    const p8 = byId.get('art-advanced-star-polygon')!;
+    const p8NonTransferText = [
+      p8.understand,
+      p8.workedExample.title,
+      p8.workedExample.steps.join(' '),
+      p8.explainPrompt,
+      p8.independentChallenge,
+    ].join(' ');
+    expect(p8NonTransferText).not.toMatch(/9-pointed|\{9\/2\}|\b80°/);
   });
 });

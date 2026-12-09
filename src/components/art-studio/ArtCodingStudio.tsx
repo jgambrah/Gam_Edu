@@ -171,10 +171,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const usedExactHint = disclosedProjectIds.includes(selectedProject.id);
   const [showWorkedExample, setShowWorkedExample] = useState<boolean>(false);
   const [showObjectives, setShowObjectives] = useState<boolean>(false);
-  // P2A-081 & P2A-086: Lightweight 3-layer deterministic assessment state (bounded concept check retries)
+  // P2A-081, P2A-086 & P2A-105: Lightweight 3-layer deterministic assessment state
+  // (bounded concept check retries; reviewing the disclosed explanation prevents independent 'mastered')
   const [conceptChoice, setConceptChoice] = useState<number | null>(null);
   const [conceptChecked, setConceptChecked] = useState<boolean>(false);
   const [conceptAttempts, setConceptAttempts] = useState<number>(0);
+  const [conceptAssistedProjectIds, setConceptAssistedProjectIds] = useState<string[]>([]);
   const MAX_CONCEPT_ATTEMPTS = 2;
   const [inTransferMode, setInTransferMode] = useState<boolean>(false);
   const [masteredTransferIds, setMasteredTransferIds] = useState<string[]>([]);
@@ -554,10 +556,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
         : 'independent'
       : null;
 
-  const conceptualStatus: 'unanswered' | 'not-yet' | 'mastered' = !conceptChecked
+  const conceptualAssisted = conceptAssistedProjectIds.includes(selectedProject.id);
+  const conceptualStatus: 'unanswered' | 'not-yet' | 'assisted-review' | 'mastered' = !conceptChecked
     ? 'unanswered'
     : conceptChoice === selectedProject.conceptualCheck.correctIndex
-      ? 'mastered'
+      ? conceptualAssisted
+        ? 'assisted-review'
+        : 'mastered'
       : 'not-yet';
 
   const transferMastered =
@@ -1526,18 +1531,22 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                       conceptualStatus === 'mastered'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : conceptualStatus === 'not-yet'
-                          ? 'bg-amber-100 text-amber-900'
-                          : 'bg-slate-100 text-slate-700'
+                        : conceptualStatus === 'assisted-review'
+                          ? 'bg-sky-100 text-sky-900'
+                          : conceptualStatus === 'not-yet'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-slate-100 text-slate-700'
                     }`}
                   >
                     {conceptualStatus === 'mastered'
                       ? 'Concept Checked!'
-                      : conceptualStatus === 'not-yet'
-                        ? conceptAttempts >= MAX_CONCEPT_ATTEMPTS
-                          ? 'Review explanation below'
-                          : `Try again (${MAX_CONCEPT_ATTEMPTS - conceptAttempts} try left)`
-                        : 'Not answered yet'}
+                      : conceptualStatus === 'assisted-review'
+                        ? 'Reviewed with Explanation'
+                        : conceptualStatus === 'not-yet'
+                          ? conceptAttempts >= MAX_CONCEPT_ATTEMPTS
+                            ? 'Review explanation below'
+                            : `Try again (${MAX_CONCEPT_ATTEMPTS - conceptAttempts} try left)`
+                          : 'Not answered yet'}
                   </span>
                 </div>
                 <p className="mt-1 font-medium text-slate-800">{selectedProject.conceptualCheck.question}</p>
@@ -1551,7 +1560,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                         type="radio"
                         name={`concept-${selectedProject.id}`}
                         checked={conceptChoice === idx}
-                        disabled={conceptualStatus === 'mastered' || conceptAttempts >= MAX_CONCEPT_ATTEMPTS}
+                        disabled={
+                          conceptualStatus === 'mastered' ||
+                          conceptualStatus === 'assisted-review' ||
+                          conceptAttempts >= MAX_CONCEPT_ATTEMPTS
+                        }
                         onChange={() => {
                           setConceptChoice(idx);
                           setConceptChecked(false);
@@ -1563,10 +1576,15 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ))}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {conceptAttempts >= MAX_CONCEPT_ATTEMPTS && conceptualStatus !== 'mastered' ? (
+                  {conceptAttempts >= MAX_CONCEPT_ATTEMPTS &&
+                  conceptualStatus !== 'mastered' &&
+                  conceptualStatus !== 'assisted-review' ? (
                     <button
                       type="button"
                       onClick={() => {
+                        setConceptAssistedProjectIds((prev) =>
+                          prev.includes(selectedProject.id) ? prev : [...prev, selectedProject.id],
+                        );
                         setConceptChoice(null);
                         setConceptChecked(false);
                         setConceptAttempts(0);
@@ -1578,7 +1596,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ) : (
                     <button
                       type="button"
-                      disabled={conceptChoice === null || conceptualStatus === 'mastered'}
+                      disabled={
+                        conceptChoice === null ||
+                        conceptualStatus === 'mastered' ||
+                        conceptualStatus === 'assisted-review'
+                      }
                       onClick={() => {
                         setConceptChecked(true);
                         setConceptAttempts((a) => a + 1);
@@ -1590,7 +1612,9 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   )}
                   {conceptChecked && (
                     <span className="text-[11px] font-medium text-slate-700">
-                      {conceptualStatus === 'mastered' || conceptAttempts >= MAX_CONCEPT_ATTEMPTS
+                      {conceptualStatus === 'mastered' ||
+                      conceptualStatus === 'assisted-review' ||
+                      conceptAttempts >= MAX_CONCEPT_ATTEMPTS
                         ? selectedProject.conceptualCheck.explanation
                         : 'Not quite — think about the shape rules and try one more time.'}
                     </span>

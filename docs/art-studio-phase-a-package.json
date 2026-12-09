@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "art-studio-phase-a/1.3",
-  "generatedAt": "2026-12-09T09:06:38.494Z",
+  "schemaVersion": "art-studio-phase-a/1.4",
+  "generatedAt": "2026-12-09T12:12:16.319Z",
   "assessmentModel": {
     "layerA": "Construction Accuracy (deterministic gradeArtProgram; Independent Mastery vs Assisted Completion)",
     "layerB": "Conceptual Understanding (deterministic conceptualCheck MCQ; construction alone cannot award conceptual mastery)",
@@ -73,10 +73,10 @@
       "conceptualCheck": {
         "question": "When a turtle finishes the last side of a closed shape, what does the final corner turn do?",
         "options": [
-          "It draws one extra side to make the fence thicker.",
-          "It moves the turtle back to the start spot on the grid.",
-          "It finishes the full 360° turn so the turtle faces the start way.",
-          "It resets the pen colour back to the starting colour."
+          "It draws one extra overlapping side along the bottom edge to make the fence thicker.",
+          "It moves the turtle straight back to the start spot on the grid without turning.",
+          "It finishes the full 360° turn so the turtle faces its start direction.",
+          "It resets the pen colour and line width back to their starting values."
         ],
         "correctIndex": 2,
         "explanation": "The last side brings the turtle back to the start spot, and the final corner turn finishes the full 360° turn so the turtle faces its starting direction.",
@@ -173,8 +173,10 @@
           "expectedNetTurnDegrees": 360,
           "requireEqualTurns": true,
           "minDistinctSideLengths": 2,
-          "minBoundingWidth": 110,
-          "minBoundingHeight": 55
+          "minBoundingWidth": 115,
+          "maxBoundingWidth": 125,
+          "minBoundingHeight": 55,
+          "maxBoundingHeight": 65
         },
         "assessesObjectives": [
           0,
@@ -331,10 +333,10 @@
       "conceptualCheck": {
         "question": "When a shape has a sharper inside corner, what happens to the outside turn the turtle makes?",
         "options": [
-          "The turtle makes a smaller outside turn to stay near 90°.",
+          "The turtle makes a much smaller outside turn so the sides stay closer to a wide curve.",
           "The turtle makes a bigger outside turn so both angles total 180°.",
-          "The turtle always turns the same number as the inside corner.",
-          "The turtle skips turning and steps backward to close the shape."
+          "The turtle always turns the exact same number of degrees as the inside corner.",
+          "The turtle skips turning at the corner and steps backward along the previous side."
         ],
         "correctIndex": 1,
         "explanation": "At every corner, inside angle plus outside turn equals a straight line (180°), so a sharper inside corner needs a bigger outside turn.",
@@ -688,10 +690,10 @@
       "conceptualCheck": {
         "question": "Why can a 4-arm cross have 4-way shape symmetry but fewer mirror lines when coloured in 2 colours?",
         "options": [
-          "Because turning by 90° changes the length of each arm.",
-          "Because Backward steps erase colour from half of the arms.",
-          "Because a 4-arm cross shape never has any mirror lines.",
-          "Because a turn can match the outline while moving one colour onto another."
+          "Because turning by 90° changes the length of each arm when the turtle retraces back to center.",
+          "Because Backward steps erase colour from half of the arms whenever a Repeat loop runs twice.",
+          "Because a 4-arm cross outline has rotational turns but never has any mirror fold lines.",
+          "Because a turn matches the outline while moving one colour onto another."
         ],
         "correctIndex": 3,
         "explanation": "All 4 arms have equal length (4-way shape symmetry), but turning can land an amber arm onto a green arm, leaving fewer colour-matching folds.",
@@ -1099,9 +1101,9 @@
         "question": "Why should Pen Up (`t.penup()`) be placed AFTER a polygon loop rather than inside the loop?",
         "options": [
           "Inside the loop it lifts the pen after side 1 so later sides stay blank.",
-          "Inside the loop it doubles the number of sides drawn by the turtle.",
-          "Python forbids calling `t.penup()` anywhere inside a `for` loop.",
-          "Placing it inside the loop turns the polygon in the opposite direction."
+          "Inside the loop it doubles the total number of sides drawn by repeating every move twice.",
+          "Python raises a syntax error whenever `t.penup()` appears indented inside a `for` loop body.",
+          "Placing it inside the loop reverses every Turn Left angle into a Turn Right angle."
         ],
         "correctIndex": 0,
         "explanation": "Placing Pen Up after the Repeat loop ensures every side draws first, then lifts the pen cleanly before any later move.",
@@ -1351,10 +1353,10 @@
       "conceptualCheck": {
         "question": "Where do a point like (0, 80) and the slanted segment from (0, 80) to (80, 0) sit on the grid?",
         "options": [
-          "Both the point and the entire segment sit strictly inside Quadrant I.",
-          "The point sits on the x-axis, and the segment crosses all four quadrants.",
+          "Both the point (0, 80) and the entire slanted segment sit strictly inside Quadrant I away from both axes.",
+          "The point sits on the horizontal x-axis, and the slanted segment crosses all four quadrants before stopping.",
           "The point sits on the positive y-axis, and the segment interior lies in Quadrant I.",
-          "Both the point and the segment sit strictly on the horizontal x-axis."
+          "Both the point and the slanted segment lie completely along the horizontal x-axis where y equals zero."
         ],
         "correctIndex": 2,
         "explanation": "Points with x = 0 or y = 0 lie ON the axes. A slanted segment joining two adjacent axis points has its interior inside one quadrant.",
@@ -1363,8 +1365,8 @@
         ]
       },
       "transferChallenge": {
-        "title": "Three-Quadrant Coordinate Right Triangle",
-        "prompt": "Close a right triangle spanning Quadrants II, III, and IV by jumping cleanly to (-80, -60) and connecting all 3 vertices back to the start, without Hint 3.",
+        "title": "Three-Quadrant Coordinate Right Triangle (Q2–Q4)",
+        "prompt": "Close a right triangle whose vertices sit in Quadrants II (-80, 40), III (-80, -60), and IV (40, -60) without entering Quadrant I, using Lift → Move → Draw and no Hint 3.",
         "starterProgram": [
           {
             "id": "dmt-1",
@@ -1393,14 +1395,14 @@
           {
             "id": "dmt-6",
             "type": "goto",
-            "x": 80,
+            "x": 40,
             "y": -60
           },
           {
             "id": "dmt-7",
             "type": "goto",
             "x": -80,
-            "y": 80
+            "y": 40
           }
         ],
         "solutionProgram": [
@@ -1431,14 +1433,14 @@
           {
             "id": "dmt-6",
             "type": "goto",
-            "x": 80,
+            "x": 40,
             "y": -60
           },
           {
             "id": "dmt-7",
             "type": "goto",
             "x": -80,
-            "y": 80
+            "y": 40
           },
           {
             "id": "dmt-8",
@@ -1451,20 +1453,22 @@
           "minSegments": 3,
           "maxSegments": 3,
           "requireClosedShape": true,
-          "minBoundingWidth": 150,
-          "minBoundingHeight": 130,
+          "minBoundingWidth": 115,
+          "maxBoundingWidth": 125,
+          "minBoundingHeight": 95,
+          "maxBoundingHeight": 105,
           "targetPoints": [
             {
               "x": -80,
               "y": -60
             },
             {
-              "x": 80,
+              "x": 40,
               "y": -60
             },
             {
               "x": -80,
-              "y": 80
+              "y": 40
             }
           ]
         },
@@ -1677,9 +1681,9 @@
       "conceptualCheck": {
         "question": "If three 50-unit square tiles sit in a row with a 15-unit gap between tiles, why is the total band width 180 rather than 195?",
         "options": [
-          "Because negative x-coordinates shorten the first tile by 15 units.",
-          "Because Pen Up shrinks each square tile by one gap width when moving.",
-          "Because three tiles in a row always require three gaps between them.",
+          "Because starting at a negative x-coordinate automatically shortens the first tile width by 15 units.",
+          "Because Pen Up shrinks each square tile by one full gap width whenever the turtle jumps horizontally.",
+          "Because three square tiles placed in a horizontal row always include three interior gaps between them.",
           "Because three tiles have only two gaps between them (3×50 + 2×15 = 180)."
         ],
         "correctIndex": 3,
@@ -1859,10 +1863,15 @@
             "sidesPerTile": 4,
             "equalSides": true,
             "equalTurns": true,
-            "uniformTileSize": true
+            "uniformTileSize": true,
+            "minGapPx": 17,
+            "maxGapPx": 23,
+            "requireHorizontalAlignment": true
           },
-          "minBoundingWidth": 135,
-          "minBoundingHeight": 55,
+          "minBoundingWidth": 136,
+          "maxBoundingWidth": 144,
+          "minBoundingHeight": 56,
+          "maxBoundingHeight": 64,
           "targetPoints": [
             {
               "x": -80,
@@ -2119,10 +2128,15 @@
           "sidesPerTile": 4,
           "equalSides": true,
           "equalTurns": true,
-          "uniformTileSize": true
+          "uniformTileSize": true,
+          "minGapPx": 7,
+          "maxGapPx": 13,
+          "requireHorizontalAlignment": true
         },
-        "minBoundingWidth": 220,
-        "minBoundingHeight": 65,
+        "minBoundingWidth": 226,
+        "maxBoundingWidth": 234,
+        "minBoundingHeight": 66,
+        "maxBoundingHeight": 74,
         "targetPoints": [
           {
             "x": -120,
@@ -2208,8 +2222,8 @@
         "takeaway": "Nested loops separate \"what shape to draw\" (inner) from \"how many rotated copies\" (outer)."
       },
       "independentChallenge": "Design an original 10-fold rosette in Free Draw using a regular pentagon (Repeat 5, 72°) as the inner shape and compute the exact outer turn angle.",
-      "explainPrompt": "If you change the outer Repeat count to 8, what outer turn angle keeps full 360° symmetry, and how many total lines will be drawn?",
-      "masterExtension": "Inspect the generated Python code to see how nested indentation corresponds to the outer and inner Repeat blocks, then test a 18-fold rosette with 20° turns.",
+      "explainPrompt": "If you change the outer Repeat count to 6, what outer turn angle keeps full 360° symmetry, and how many total lines will be drawn?",
+      "masterExtension": "Inspect the generated Python code to see how nested indentation corresponds to the outer and inner Repeat blocks, then test an 18-fold rosette with 20° turns.",
       "curriculumAlignment": {
         "status": "pending-verification",
         "framework": "NaCCA SHS Computing; Cambridge 0478 IGCSE; Cambridge 9618 AS & A Level",
@@ -2219,10 +2233,10 @@
       "conceptualCheck": {
         "question": "After 5 outer repeats of a 40° turn around closed inner squares, the turtle is back at (0, 0). Why is the rosette incomplete?",
         "options": [
-          "Because the inner squares failed to close back at the origin.",
+          "Because the inner square loops drifted away from the origin and failed to close their fourth edges.",
           "Because positional closure happened, but 5×40° = 200° is short of 360°.",
-          "Because 40° does not divide 360° evenly into whole outer repeats.",
-          "Because nested Repeat loops cannot turn more than 180° in total."
+          "Because 40° cannot divide 360° evenly into a whole number of outer rosette repetitions.",
+          "Because nested Repeat loops in turtle graphics are capped at 180° of total outer rotation."
         ],
         "correctIndex": 1,
         "explanation": "Each inner square returns to (0, 0) (positional closure), but full rotational symmetry requires the outer turns to total 360°.",
@@ -2231,8 +2245,8 @@
         ]
       },
       "transferChallenge": {
-        "title": "8-Fold Square Rosette (45° Outer Turn)",
-        "prompt": "Complete an 8-fold square rosette (outer turn 45°) so the rotated squares wrap all the way around 360°, without Hint 3.",
+        "title": "10-Fold Square Rosette (36° Outer Turn)",
+        "prompt": "Complete a 10-fold square rosette (outer turn 36°) so the rotated squares wrap all the way around 360°, without Hint 3.",
         "starterProgram": [
           {
             "id": "rst-1",
@@ -2247,7 +2261,7 @@
           {
             "id": "rst-3",
             "type": "repeat",
-            "times": 4,
+            "times": 5,
             "body": [
               {
                 "id": "rst-4",
@@ -2269,7 +2283,7 @@
               {
                 "id": "rst-7",
                 "type": "turnLeft",
-                "degrees": 45
+                "degrees": 36
               }
             ]
           }
@@ -2288,7 +2302,7 @@
           {
             "id": "rst-3",
             "type": "repeat",
-            "times": 8,
+            "times": 10,
             "body": [
               {
                 "id": "rst-4",
@@ -2310,24 +2324,24 @@
               {
                 "id": "rst-7",
                 "type": "turnLeft",
-                "degrees": 45
+                "degrees": 36
               }
             ]
           }
         ],
         "goal": {
-          "minSegments": 32,
-          "maxSegments": 32,
+          "minSegments": 40,
+          "maxSegments": 40,
           "requireRepeat": true,
           "requireRosettePattern": true,
           "requireRosettePetals": {
-            "petalCount": 8,
+            "petalCount": 10,
             "sidesPerPetal": 4,
-            "outerTurnDegrees": 45,
+            "outerTurnDegrees": 36,
             "innerEqualSides": true,
             "innerEqualTurns": true
           },
-          "minDistinctVertices": 16,
+          "minDistinctVertices": 20,
           "minBoundingWidth": 120,
           "minBoundingHeight": 120
         },
@@ -2503,7 +2517,7 @@
         ],
         "takeaway": "When gcd(n, k) = 1 (with 1 < k < n/2), turning (k × 360°) ÷ n visits all n distinct vertices in one continuous {n/k} star. When gcd(n, k) = d > 1, the path closes after n ÷ d vertices and repeats those same vertices d times."
       },
-      "independentChallenge": "In Free Draw, draw a crimson 5-pointed star inside a sky-blue regular pentagon, or test a 9-pointed star using k = 2 (80°) vs k = 4 (160°).",
+      "independentChallenge": "In Free Draw, draw a crimson 5-pointed star inside a sky-blue regular pentagon, or test an 11-pointed star using k = 3 vs k = 4.",
       "explainPrompt": "For a 7-pointed star, 2 full turns give 720° ÷ 7 ≈ 102.9° ({7/2}) and 3 full turns give 1080° ÷ 7 ≈ 154.3° ({7/3}). Why are there two distinct 7-pointed stars?",
       "masterExtension": "Test gcd(n, k) > 1 with n = 6, k = 2 (turn = 120°): since gcd(6, 2) = 2, the turtle visits only 6 ÷ 2 = 3 distinct vertices and retraces the same triangle twice (repeated vertices) instead of drawing a 6-pointed star. To draw a compound {6/2} hexagram, lift the pen and draw 2 rotated triangles.",
       "curriculumAlignment": {
@@ -2515,10 +2529,10 @@
       "conceptualCheck": {
         "question": "Why does Repeat 6 with a 120° turn (n = 6, k = 2) fail to trace a single 6-pointed star, unlike {7/2}?",
         "options": [
-          "Because 120° is too small for any polygon edge to cross another edge.",
-          "Because Turn Right cannot generate self-intersecting star polygons.",
+          "Because 120° is too small an exterior turn angle for any polygon edge to cross another drawn edge.",
+          "Because Turn Right clockwise rotations cannot generate self-intersecting star polygons on a grid.",
           "Because gcd(6, 2) = 2 closes after 3 vertices and retraces them twice.",
-          "Because even-sided stars can never close at the starting vertex."
+          "Because even-sided star polygons can never return to the starting vertex after a single loop."
         ],
         "correctIndex": 2,
         "explanation": "When gcd(n, k) = d > 1, the loop closes early after n ÷ d vertices and retraces them d times. Coprime pairs gcd(n, k) = 1 visit all n distinct vertices.",
@@ -2527,8 +2541,8 @@
         ]
       },
       "transferChallenge": {
-        "title": "Eight-Pointed Star Polygon ({8/3})",
-        "prompt": "Turn the starter octagon into a continuous 8-pointed {8/3} star polygon (3 full rotations across 8 equal edges), without Hint 3.",
+        "title": "Nine-Pointed Star Polygon ({9/2})",
+        "prompt": "Turn the starter nonagon into a continuous 9-pointed {9/2} star polygon (2 full rotations across 9 equal edges), without Hint 3.",
         "starterProgram": [
           {
             "id": "stt-1",
@@ -2548,7 +2562,7 @@
             "id": "stt-4",
             "type": "goto",
             "x": -55,
-            "y": 25
+            "y": 35
           },
           {
             "id": "stt-5",
@@ -2557,17 +2571,17 @@
           {
             "id": "stt-6",
             "type": "repeat",
-            "times": 8,
+            "times": 9,
             "body": [
               {
                 "id": "stt-7",
                 "type": "forward",
-                "steps": 110
+                "steps": 100
               },
               {
                 "id": "stt-8",
                 "type": "turnRight",
-                "degrees": 45
+                "degrees": 40
               }
             ]
           }
@@ -2591,7 +2605,7 @@
             "id": "stt-4",
             "type": "goto",
             "x": -55,
-            "y": 25
+            "y": 35
           },
           {
             "id": "stt-5",
@@ -2600,31 +2614,31 @@
           {
             "id": "stt-6",
             "type": "repeat",
-            "times": 8,
+            "times": 9,
             "body": [
               {
                 "id": "stt-7",
                 "type": "forward",
-                "steps": 110
+                "steps": 100
               },
               {
                 "id": "stt-8",
                 "type": "turnRight",
-                "degrees": 135
+                "degrees": 80
               }
             ]
           }
         ],
         "goal": {
-          "minSegments": 8,
-          "maxSegments": 8,
+          "minSegments": 9,
+          "maxSegments": 9,
           "recommendedRepeat": true,
           "requireClosedShape": true,
-          "expectedNetTurnDegrees": 1080,
+          "expectedNetTurnDegrees": 720,
           "requireEqualSides": true,
           "requireEqualTurns": true,
           "requireStarCrossing": true,
-          "minBoundingWidth": 100
+          "minBoundingWidth": 120
         },
         "assessesObjectives": [
           0,

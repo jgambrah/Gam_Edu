@@ -137,6 +137,10 @@ export interface ArtChallengeGoal {
     equalSides?: boolean;
     equalTurns?: boolean;
     uniformTileSize?: boolean;
+    /** P2A-085: Reject overlapping or misaligned horizontal tile bands. */
+    minGapPx?: number;
+    maxGapPx?: number;
+    requireHorizontalAlignment?: boolean;
   };
   /** P2A-085: Verify N rotated closed polygon petals (e.g. 12 squares at 30° or 12 triangles at 30°) — rejects outer Repeat+1 and non-closed/distorted inner petals. */
   requireRosettePetals?: {
@@ -153,7 +157,9 @@ export interface ArtChallengeGoal {
   /** Minimum number of distinct vertices (1px grid) — rejects overlapping/re-traced shapes. */
   minDistinctVertices?: number;
   minBoundingWidth?: number;
+  maxBoundingWidth?: number;
   minBoundingHeight?: number;
+  maxBoundingHeight?: number;
   /** Require the turtle pen to be lifted (penDown === false) at program end (P2A-083 P4 Pen Up objective). */
   requirePenUpAtEnd?: boolean;
   targetPoints?: Array<{ x: number; y: number; tolerance?: number }>;
@@ -949,6 +955,47 @@ function checkAllTilesClosedPolygons(
     }
   }
 
+  // P2A-085: Horizontal row alignment and non-overlapping gap verification across tiles
+  if (spec.requireHorizontalAlignment || spec.minGapPx !== undefined || spec.maxGapPx !== undefined) {
+    const boxes = tiles.map((tile) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const s of tile) {
+        minX = Math.min(minX, s.from.x, s.to.x);
+        maxX = Math.max(maxX, s.from.x, s.to.x);
+        minY = Math.min(minY, s.from.y, s.to.y);
+        maxY = Math.max(maxY, s.from.y, s.to.y);
+      }
+      return { minX, maxX, minY, maxY };
+    }).sort((a, b) => a.minX - b.minX);
+
+    if (spec.requireHorizontalAlignment) {
+      for (let i = 1; i < boxes.length; i++) {
+        if (Math.abs(boxes[i].minY - boxes[0].minY) > 3 || Math.abs(boxes[i].maxY - boxes[0].maxY) > 3) {
+          return {
+            passed: false,
+            detail: `Tiles are not aligned along the same horizontal row (vertical shift detected between tiles).`,
+          };
+        }
+      }
+    }
+
+    for (let i = 1; i < boxes.length; i++) {
+      const gap = boxes[i].minX - boxes[i - 1].maxX;
+      if (spec.minGapPx !== undefined && gap < spec.minGapPx) {
+        return {
+          passed: false,
+          detail: `Gap between tile ${i} and tile ${i + 1} is ${round2(gap)} px (expected at least ${spec.minGapPx} px without overlapping).`,
+        };
+      }
+      if (spec.maxGapPx !== undefined && gap > spec.maxGapPx) {
+        return {
+          passed: false,
+          detail: `Gap between tile ${i} and tile ${i + 1} is ${round2(gap)} px (expected at most ${spec.maxGapPx} px).`,
+        };
+      }
+    }
+  }
+
   return {
     passed: true,
     detail: `All ${spec.tileCount} tiles are closed ${spec.sidesPerTile}-sided polygons.`,
@@ -1191,7 +1238,12 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
         : `Only ${count} distinct vertices (shapes may be overlapping without rotating).`,
     });
   }
-  if (goal.minBoundingWidth !== undefined || goal.minBoundingHeight !== undefined) {
+  if (
+    goal.minBoundingWidth !== undefined ||
+    goal.maxBoundingWidth !== undefined ||
+    goal.minBoundingHeight !== undefined ||
+    goal.maxBoundingHeight !== undefined
+  ) {
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -1211,10 +1263,24 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
         detail: `Width is ${w} px.`,
       });
     }
+    if (goal.maxBoundingWidth !== undefined) {
+      checks.push({
+        label: `Shape width ≤ ${goal.maxBoundingWidth} px`,
+        passed: w <= goal.maxBoundingWidth,
+        detail: `Width is ${w} px.`,
+      });
+    }
     if (goal.minBoundingHeight !== undefined) {
       checks.push({
         label: `Shape height ≥ ${goal.minBoundingHeight} px`,
         passed: h >= goal.minBoundingHeight,
+        detail: `Height is ${h} px.`,
+      });
+    }
+    if (goal.maxBoundingHeight !== undefined) {
+      checks.push({
+        label: `Shape height ≤ ${goal.maxBoundingHeight} px`,
+        passed: h <= goal.maxBoundingHeight,
         detail: `Height is ${h} px.`,
       });
     }

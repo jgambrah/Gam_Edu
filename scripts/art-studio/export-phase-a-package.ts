@@ -39,7 +39,7 @@ const projects = ART_STUDIO_PILOT_PROJECTS.map((p) => {
 });
 
 const pkg = {
-  schemaVersion: 'art-studio-phase-a/1.3',
+  schemaVersion: 'art-studio-phase-a/1.4',
   generatedAt: new Date().toISOString(),
   assessmentModel: {
     layerA: 'Construction Accuracy (deterministic gradeArtProgram; Independent Mastery vs Assisted Completion)',

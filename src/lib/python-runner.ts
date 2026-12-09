@@ -933,45 +933,53 @@ if (self.origin !== 'null') {
     py = p;
     sendPriv({ type: 'boot_progress', stage: 'pyodide_loaded', bytesLoaded: _bootBytesLoaded });
     await py.runPythonAsync(${JSON.stringify(PYODIDE_BOOTSTRAP)});
-    // P2A-046 & P2A-093: Defence-in-depth Python execution wrapper + bridge guard.
-    // - The block-active boolean (_learnerExecActive) lives strictly in the private JS worker closure.
-    // - Python receives ONLY a read-only JS getter (_gam_is_blocked) and taint marker (_gam_mark_js);
-    //   zero mutable Python cells exist in find_spec.__closure__ or _hook.__closure__.
+    // P2A-046 & P2A-093 (G5 hardened): Defence-in-depth Python execution wrapper + native-JS bridge guard.
+    // - Both the sys.meta_path[0] finder and sys.addaudithook callback are native JS functions/objects
+    //   (Pyodide JsProxy) with ZERO Python __closure__ cells and ZERO writable Python attributes.
+    // - The block-active boolean (_learnerExecActive) and blocked prefix check live strictly in the
+    //   private JS worker IIFE closure; Python code cannot rebind _is_bridge_mod or flip any closure cell.
     // - Bridge modules are stashed in JS (never in Python frame locals) before learner code executes.
-    // - _run executes via pure CPython compile/exec (no pyodide.code reference in _run closure/locals).
-    py.globals.set('_gam_mark_js', () => { _jsAccessed = true; });
-    py.globals.set('_gam_is_blocked', () => _learnerExecActive);
+    // - P2A-101: _run executes via pure CPython compile/exec (standard Python; top-level await is not supported).
+    const _GUARD_PREFIXES = ['js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi'];
+    const _isGuardedBridge = (m) => {
+      const s = String(m || '');
+      for (let i = 0; i < _GUARD_PREFIXES.length; i++) {
+        const pre = _GUARD_PREFIXES[i];
+        if (s === pre || s.startsWith(pre + '.')) return true;
+      }
+      return false;
+    };
+    const _pyRaiseBridgeImportError = py.runPython(
+      "(lambda m: (_ for _ in ()).throw(ImportError(\\\"JavaScript bridge module '\\\" + str(m) + \\\"' is disabled in the GAM EDU Python sandbox.\\\")))"
+    );
+    const _jsAuditHook = (ev, args) => {
+      if (ev === 'import' && args && args.length > 0) {
+        const m = String(args[0]);
+        if (_isGuardedBridge(m)) {
+          _jsAccessed = true;
+          if (_learnerExecActive) {
+            _pyRaiseBridgeImportError(m);
+          }
+        }
+      }
+    };
+    const _jsMetaPathFinder = Object.freeze({
+      find_spec(fullname) {
+        const m = String(fullname || '');
+        if (_learnerExecActive && _isGuardedBridge(m)) {
+          _jsAccessed = true;
+          _pyRaiseBridgeImportError(m);
+        }
+        return undefined;
+      },
+    });
+    const _sysForGuard = py.pyimport('sys');
+    _sysForGuard.addaudithook(_jsAuditHook);
+    _sysForGuard.meta_path.insert(0, _jsMetaPathFinder);
+    if (_sysForGuard && typeof _sysForGuard.destroy === 'function') _sysForGuard.destroy();
     await py.runPythonAsync(
-      "def _gam_install_guard():\\n" +
+      "def _gam_install_runner():\\n" +
       "    import sys as _sys\\n" +
-      "    _mark = _gam_mark_js\\n" +
-      "    _is_blocked = _gam_is_blocked\\n" +
-      "    _BLOCKED_PREFIXES = ('js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi')\\n" +
-      "    def _is_bridge_mod(m):\\n" +
-      "        for _p in _BLOCKED_PREFIXES:\\n" +
-      "            if m == _p or m.startswith(_p + '.'):\\n" +
-      "                return True\\n" +
-      "        return False\\n" +
-      "    def _hook(ev, args):\\n" +
-      "        if ev == 'import' and args:\\n" +
-      "            m = str(args[0])\\n" +
-      "            if _is_bridge_mod(m):\\n" +
-      "                _mark()\\n" +
-      "                if _is_blocked():\\n" +
-      "                    raise ImportError(\\\"JavaScript bridge module '\\\" + m + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
-      "    _sys.addaudithook(_hook)\\n" +
-      "    class _GamBridgeBlocker:\\n" +
-      "        __slots__ = ()\\n" +
-      "        def find_spec(self, fullname, path=None, target=None):\\n" +
-      "            if _is_blocked() and _is_bridge_mod(str(fullname)):\\n" +
-      "                _mark()\\n" +
-      "                raise ImportError(\\\"JavaScript bridge module '\\\" + str(fullname) + \\\"' is disabled in the GAM EDU Python sandbox.\\\")\\n" +
-      "            return None\\n" +
-      "        def __setattr__(self, k, v):\\n" +
-      "            raise AttributeError('read-only')\\n" +
-      "        def __delattr__(self, k):\\n" +
-      "            raise AttributeError('read-only')\\n" +
-      "    _sys.meta_path.insert(0, _GamBridgeBlocker())\\n" +
       "    def _run(_src, _ns):\\n" +
       "        try:\\n" +
       "            exec(compile(_src, '<exec>', 'exec'), _ns)\\n" +
@@ -994,8 +1002,8 @@ if (self.origin !== 'null') {
       "                pass\\n" +
       "            return [False, 1, _msg, 'exit_nonzero']\\n" +
       "    return _run\\n" +
-      "_gam_run_user_code = _gam_install_guard()\\n" +
-      "del _gam_install_guard, _gam_mark_js, _gam_is_blocked\\n"
+      "_gam_run_user_code = _gam_install_runner()\\n" +
+      "del _gam_install_runner\\n"
     );
     _gamExecFn = py.globals.get('_gam_run_user_code');
     py.globals.delete('_gam_run_user_code');

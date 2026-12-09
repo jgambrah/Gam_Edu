@@ -112,13 +112,14 @@ describe('Python bootstrap text sent into the runtime (audit: strict-input bug)'
     expect(src).toContain("guardCtor('Uint8Array', 1)");
     expect(src).toContain("guardCtor('ArrayBuffer', 1)");
     expect(src).toContain("_defProp(Orig.prototype, 'constructor'");
-    // Layer 1 (P2A-074 + P2A-093): Python-to-JS bridge capability restriction with JS-owned state & JS-side stashing
-    expect(src).toContain("_BLOCKED_PREFIXES = ('js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi')");
-    expect(src).toContain("py.globals.set('_gam_is_blocked', () => _learnerExecActive)");
+    // Layer 1 (P2A-074 + P2A-093 G5 hardened): Native-JS bridge finder & audit hook (zero Python __closure__ cells)
+    expect(src).toContain("const _GUARD_PREFIXES = ['js', 'pyodide_js', '_pyodide_core', 'pyodide.ffi']");
+    expect(src).toContain('const _jsMetaPathFinder = Object.freeze({');
+    expect(src).toContain('_sysForGuard.addaudithook(_jsAuditHook)');
     expect(src).not.toContain('_block_bridge = [False]');
+    expect(src).not.toContain('class _GamBridgeBlocker');
     expect(src).not.toContain('_sys.modules.pop(_k, None)');
     expect(src).toContain('_sysMods.pop(k, undefined)');
-    expect(src).toContain('__slots__ = ()');
     expect(src).toContain('JavaScript bridge module');
     // P2A-097: Neutralize nested execution-realm constructors before learner code executes
     expect(src).toContain("['Worker', 'SharedWorker', 'ServiceWorker', 'BroadcastChannel']");

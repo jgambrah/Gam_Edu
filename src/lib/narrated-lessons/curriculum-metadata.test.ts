@@ -5,6 +5,7 @@ import {
   AUTHORITATIVE_CURRICULUM_REFS,
   REGISTERED_CURRICULUM_DOCUMENTS,
   REGISTERED_SUPPLEMENTARY_MANUALS,
+  REGISTERED_VERIFICATION_RECORDS,
   VALID_VERIFIED_COVERAGES,
   assertValidLessonCurriculumMetadata,
   validateCurriculumMetadataV1,
@@ -324,14 +325,18 @@ describe('CurriculumMetadataV1 validator, JSON Schema parity & authoring-time in
     expect(bogusRef.valid).toBe(false);
     expect(bogusRef.errors.some((e) => /registered verification record/i.test(e))).toBe(true);
 
-    // 2. Registered verification artefact passes cleanly
+    // 2. Registered verification artefact passes cleanly AND every registered path resolves to a real file in-tree (P2A-104)
+    for (const refPath of REGISTERED_VERIFICATION_RECORDS) {
+      const abs = path.resolve(process.cwd(), refPath);
+      expect(fs.existsSync(abs), `P2A-104: registered verification record missing from candidate tree: ${refPath}`).toBe(true);
+    }
     const validRef = validateCurriculumMetadataV1({
       ...VALID_JHS_METADATA,
       verifiedAlignments: [
         {
           ...VALID_JHS_METADATA.verifiedAlignments[0],
           coverageVerificationStatus: 'verified-coverage',
-          independentVerificationRef: 'docs/audit/2026-12-05/CURRICULUM_VERIFICATION_CHECKPOINT_2026-12-08.md',
+          independentVerificationRef: 'docs/curriculum/CURRICULUM_VERIFICATION_RECORD_V1.md',
         },
       ],
     });
