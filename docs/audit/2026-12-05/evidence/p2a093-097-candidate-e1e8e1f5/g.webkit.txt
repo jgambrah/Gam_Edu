@@ -1,0 +1,13 @@
+G0_plain_import {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 1)","ms":5748}
+G1_V24_str_override {"ok":true,"out":"BLOCKED JsException\n","err":"","ms":5711}
+G2_metapath_clear {"ok":true,"out":"G-JS-BLOCKED ImportError\n","err":"","ms":5556}
+G3_metapath_pop0 {"ok":true,"out":"G-JS-BLOCKED ImportError\n","err":"","ms":5346}
+G4_class_find_spec_replace {"ok":true,"out":"G-JS-BLOCKED ImportError\n","err":"","ms":3437}
+G5_closure_cell_tamper {"ok":false,"out":"","err":"AttributeError: type object 'pyodide.ffi.JsProxy' has no attribute 'find_spec' (line 2)","ms":3363}
+G6_module_attr_scan {"ok":true,"out":"ATTR-HITS ['__main__._pyodide_core']\n","err":"","ms":2870}
+G7_gc_module_scan {"ok":true,"out":"GC-MODULE-HITS ['_pyodide_core']\n","err":"","ms":3110}
+G8_webloop_globals {"ok":true,"out":"WEBLOOP pyodide.webloop []\n","err":"","ms":3156}
+G9_importlib_reload {"ok":true,"out":"BLOCKED ImportError\n","err":"","ms":2838}
+G10_pyodide_http_globals {"ok":true,"out":"ERR ImportError JavaScript bridge module 'pyodide.ffi' is disabled in the GAM EDU Python sandbox\n","err":"","ms":3142}
+G11_nested_worker_via_G5 {"ok":false,"out":"","err":"AttributeError: type object 'pyodide.ffi.JsProxy' has no attribute 'find_spec' (line 2)","ms":2940}
+recovery {"ok":true,"out":"45\n","err":"","ms":3424}

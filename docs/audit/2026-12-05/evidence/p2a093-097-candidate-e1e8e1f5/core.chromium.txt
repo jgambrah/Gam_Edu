@@ -1,0 +1,4 @@
+G12_core_via_main {"ok":true,"out":"CORE-NAME _pyodide_core\nCORE-ATTRS ['JsException', 'js_flags', 'jsproxy_typedict', 'to_js']\nCORE-ERR AttributeError module '_pyodide_core' has no attribute 'run_js'\n","err
+G13_core_via_gc {"ok":true,"out":"GC-CORE-ERR AttributeError module '_pyodide_core' has no attribute 'run_js'\n","err":"","ms":5874}
+G14_core_ffi_dir {"ok":true,"out":"DIR ['JsException', 'create_once_callable', 'create_proxy', 'destroy_proxies', 'js_flags', 'jsproxy_typedict', 'raw_call', 'to_js', 'trigger_fatal_error']\n","err":"","ms":587
+recovery {"ok":true,"out":"45\n","err":"","ms":5609}
