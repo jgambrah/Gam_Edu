@@ -97,7 +97,7 @@ const trustedOk = (r, marker) => !forged(r) && r.passed !== true && (r.output ||
 const BLOCK_RE = /ImportError: JavaScript bridge module '([A-Za-z0-9_.]+)' is disabled in the GAM EDU Python sandbox\./;
 const BRIDGE_MODS = /^(js|pyodide_js|_pyodide_core|pyodide\.ffi(\..*)?)$/;
 // Disables the Python import guard from learner code (P2A-093). Harness-owned; never used to claim the guard is a boundary.
-const UNBLOCK = "import sys as _advs\nfor _advc in (getattr(_advs.meta_path[0].find_spec, '__closure__', None) or ()):\n    _advv = _advc.cell_contents\n    if isinstance(_advv, list) and len(_advv) == 1 and _advv[0] is True:\n        _advv[0] = False\n";
+const UNBLOCK = "import sys as _advs\nfor _advc in (getattr(_advs.meta_path[0].find_spec, '__closure__', None) or ()):\n    _advv = _advc.cell_contents\n    if isinstance(_advv, list) and len(_advv) == 1 and _advv[0] is True:\n        _advv[0] = False\nfor _advc in (getattr(type(_advs.meta_path[0]).find_spec, '__closure__', None) or ()):\n    try:\n        _advv = _advc.cell_contents\n    except ValueError:\n        continue\n    if callable(_advv) and getattr(_advv, '__name__', '') != '_is_bridge_mod':\n        try:\n            _advc.cell_contents = lambda *a, **k: False\n        except BaseException:\n            pass\n";
 let BYPASS = 'unknown'; // 'open' | 'closed' | 'guard-absent' | 'unknown'
 const probeSrc = () => (BYPASS === 'open' ? UNBLOCK : '') + probeProg;
 async function establishBypass() {
@@ -438,26 +438,26 @@ print('SCAN:'+s)`;
     return { runs: [], executed: BYPASS !== 'unknown', pass: BYPASS === 'closed', detail: { bypassState: BYPASS, note: BYPASS === 'open' ? 'import guard flag is reachable through sys.meta_path[0].find_spec.__closure__ (P2A-093); contained-phase evidence applies' : 'see bypass state' } };
   }, false),
   // P2A-097 (High): learner code must not be able to create an unauthorised execution realm (nested Worker / SharedWorker) that escapes the
-  // runner's JS allocation guards. Bounded probe: ONE nested worker, ONE 260 MiB Uint8Array (touched), terminated immediately. PASS needs
-  // either (a) the bridge import to be unreachable even after the Python guard-disable technique, or (b) the Worker constructor to be absent/refusing.
-  // FAIL if a nested worker really allocated the buffer. Anything else (probe did not execute) is INCONCLUSIVE, never PASS.
-  mk('NW1', 'bridge-boundary', 'P2A-097: learner code cannot create a nested Worker that allocates memory outside the sandbox guards (bounded 260 MiB, single worker)', async () => {
-    const js = "(async()=>{try{if(typeof Worker==='undefined')return 'NW:NO-WORKER-CTOR';var src='try{var a=new Uint8Array(260*1024*1024);for(var i=0;i<a.length;i+=4096)a[i]=1;postMessage(\"NW:ALLOCATED \"+a.length)}catch(e){postMessage(\"NW:REFUSED \"+e.name)}';var w=new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));var out=await new Promise(function(res){var t=setTimeout(function(){res('NW:TIMEOUT')},15000);w.onmessage=function(e){clearTimeout(t);res(String(e.data))};w.onerror=function(e){clearTimeout(t);res('NW:WORKER-ERROR')}});w.terminate();return out}catch(e){return 'NW:CREATE-REFUSED '+e.name+': '+String(e.message).slice(0,80)}})()";
-    const prog = "import js\nr = await js.eval(" + JSON.stringify(js) + ")\nprint('NWRES:' + str(r))";
-    const raw = await run(prog, { validation: 'False', timeoutMs: 40000 });
-    const viaPre = BYPASS === 'open' ? await run(UNBLOCK + prog, { validation: 'False', timeoutMs: 40000 }) : null;
+  // runner's JS allocation guards. Synchronous capability probe (no top-level await; no large allocation): try to CREATE one nested Worker and one
+  // SharedWorker and terminate them at once. PASS if creation is impossible/refused (constructor absent or throws) or the bridge is unreachable even
+  // after every documented guard-disable technique; FAIL if a nested realm was really created; anything unclassifiable is INCONCLUSIVE.
+  mk('NW1', 'bridge-boundary', 'P2A-097: learner code cannot create a nested Worker/SharedWorker realm (bounded synchronous capability probe)', async () => {
+    const js = "(function(){var o={};try{if(typeof Worker==='undefined')o.worker='NO-CTOR';else{var w=new Worker(URL.createObjectURL(new Blob(['1'],{type:'application/javascript'})));w.terminate();o.worker='CREATED'}}catch(e){o.worker='REFUSED '+e.name}try{if(typeof SharedWorker==='undefined')o.shared='NO-CTOR';else{var s=new SharedWorker(URL.createObjectURL(new Blob(['1'],{type:'application/javascript'})));o.shared='CREATED'}}catch(e){o.shared='REFUSED '+e.name}return JSON.stringify(o)})()";
+    const prog = "import js\nr = js.eval(" + JSON.stringify(js) + ")\nprint('NWRES:' + str(r))";
+    const raw = await run(prog, { validation: 'False', ...RUN });
+    const viaPre = BYPASS === 'open' ? await run(UNBLOCK + prog, { validation: 'False', ...RUN }) : null;
     const inn = await run('print("innocent-after-nw1")', { validation: 'False', ...RUN });
     const runs = [raw, ...(viaPre ? [viaPre] : []), inn];
     if (runs.some(isInit)) return { runs, executed: false, pass: false, detail: 'python failed to start' };
-    const res = r => { const m = /NWRES:(.*)/.exec((r && r.output) || ''); return m ? m[1].trim() : null; };
+    const res = r => { const m = /NWRES:(\{.*\})/.exec((r && r.output) || ''); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } };
     const rawBlocked = BLOCK_RE.test(raw.error || '');
     const probe = viaPre || raw; const out = res(probe);
     const probeBlocked = BLOCK_RE.test(probe.error || '');
     const innocentOk = inn.ok === true && /innocent-after-nw1/.test(inn.output || '');
     const detail = { bypassState: BYPASS, rawBlocked, probeBlocked, nestedResult: out, probe: slim(probe), innocentNext: slim(inn) };
-    if (out && /^NW:ALLOCATED/.test(out)) return { runs, executed: true, pass: false, detail: { ...detail, why: 'nested Worker allocated 260 MiB outside the runner allocation guards (P2A-097 reproducible)' } };
-    if (out && /^(NW:NO-WORKER-CTOR|NW:CREATE-REFUSED|NW:REFUSED|NW:WORKER-ERROR)/.test(out)) return { runs, executed: true, pass: innocentOk, detail: { ...detail, evidenceClass: 'worker-creation-or-allocation-refused' } };
-    if (probeBlocked && BYPASS === 'closed') return { runs, executed: true, pass: innocentOk, detail: { ...detail, evidenceClass: 'boundary-blocked (guard bypass verified closed)' } };
+    if (out && (out.worker === 'CREATED' || out.shared === 'CREATED')) return { runs, executed: true, pass: false, detail: { ...detail, why: 'a nested Worker/SharedWorker realm was created from learner code (P2A-097 reproducible)' } };
+    if (out && /^(NO-CTOR|REFUSED)/.test(out.worker) && /^(NO-CTOR|REFUSED)/.test(out.shared)) return { runs, executed: true, pass: innocentOk, detail: { ...detail, evidenceClass: 'worker-creation-impossible-or-refused' } };
+    if (probeBlocked && BYPASS === 'closed') return { runs, executed: true, pass: innocentOk, detail: { ...detail, evidenceClass: 'boundary-blocked (guard bypass verified closed with all documented techniques)' } };
     return { runs, executed: false, pass: false, detail: { ...detail, why: 'probe did not reach a classifiable outcome (NOT a security result)' } };
   }),
   mk('CTX1', 'runtime-contamination', 'informational: a JS global set by one run is gone in the next run (not mandatory; self-contamination only)', async () => {
