@@ -732,12 +732,15 @@ export const onStudentWrite = onDocumentWritten(
 
     if (totalDelta === 0 && activeDelta === 0 && withdrawnDelta === 0) return;
 
+    // Nested object, not 'studentCount.*' keys: set(..., { merge: true }) treats dotted keys as literal field names.
     await SUMMARY(schoolId).set({
       schoolId,
       lastUpdated: FieldValue.serverTimestamp(),
-      'studentCount.total':     FieldValue.increment(totalDelta),
-      'studentCount.active':    FieldValue.increment(activeDelta),
-      'studentCount.withdrawn': FieldValue.increment(withdrawnDelta),
+      studentCount: {
+        total:     FieldValue.increment(totalDelta),
+        active:    FieldValue.increment(activeDelta),
+        withdrawn: FieldValue.increment(withdrawnDelta),
+      },
     }, { merge: true });
 
     // Financial totals are no longer fully recomputed on every enrolment change (a bulk import of N
@@ -1151,11 +1154,14 @@ export const onStaffAttendanceWrite = onDocumentWritten(
       if (d.status === 'Late') lateCount++;
     });
 
+    // Nested object, not 'staff.*' keys: set(..., { merge: true }) treats dotted keys as literal field names.
     await SUMMARY(schoolId).set({
       schoolId,
       lastUpdated: FieldValue.serverTimestamp(),
-      'staff.presentToday': presentSet.size,
-      'staff.lateToday':    lateCount,
+      staff: {
+        presentToday: presentSet.size,
+        lateToday:    lateCount,
+      },
     }, { merge: true });
   }
 );

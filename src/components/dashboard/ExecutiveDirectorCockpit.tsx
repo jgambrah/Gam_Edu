@@ -509,7 +509,7 @@ export function ExecutiveDirectorCockpit({
   ]);
 
   // Dynamic Student Attendance Resolution
-  const totalActiveStudents = useMemo(() => {
+  const rawActiveStudents = useMemo(() => {
     if (activeStudentsCount !== undefined && activeStudentsCount > 0) return activeStudentsCount;
     if (dashboardSummary?.studentCount?.active !== undefined && dashboardSummary.studentCount.active > 0) {
       return dashboardSummary.studentCount.active;
@@ -523,18 +523,24 @@ export function ExecutiveDirectorCockpit({
     if (dashboardSummary?.attendance?.totalPresent !== undefined) {
       return dashboardSummary.attendance.totalPresent;
     }
-    if (attendanceRate !== undefined && totalActiveStudents > 0) {
-      return Math.round((Number(attendanceRate) / 100) * totalActiveStudents);
+    if (attendanceRate !== undefined && rawActiveStudents > 0) {
+      return Math.round((Number(attendanceRate) / 100) * rawActiveStudents);
     }
     return 0;
-  }, [todayPresentCount, dashboardSummary?.attendance?.totalPresent, attendanceRate, totalActiveStudents]);
+  }, [todayPresentCount, dashboardSummary?.attendance?.totalPresent, attendanceRate, rawActiveStudents]);
+
+  // Never let a stale cached studentCount.active render present > active (e.g. 205 / 203 = 101.0%)
+  const totalActiveStudents = useMemo(
+    () => Math.max(rawActiveStudents, studentsPresentCount),
+    [rawActiveStudents, studentsPresentCount],
+  );
 
   const dynamicAttendancePct = useMemo(() => {
     if (totalActiveStudents > 0 && studentsPresentCount >= 0) {
-      return ((studentsPresentCount / totalActiveStudents) * 100).toFixed(1);
+      return Math.min(100, (studentsPresentCount / totalActiveStudents) * 100).toFixed(1);
     }
     if (attendanceRate !== undefined && attendanceRate !== null) {
-      return Number(attendanceRate).toFixed(1);
+      return Math.min(100, Math.max(0, Number(attendanceRate))).toFixed(1);
     }
     return "0.0"; // no data yet (was an invented 96.4)
   }, [totalActiveStudents, studentsPresentCount, attendanceRate]);
