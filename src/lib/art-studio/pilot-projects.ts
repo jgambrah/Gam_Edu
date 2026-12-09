@@ -85,6 +85,8 @@ export interface ArtPilotProject {
   curriculumAlignment: ArtCurriculumAlignment;
   culturalNote?: ArtCulturalNote;
   conceptualCheck: ArtConceptualCheck;
+  /** Section 8: Fresh equivalent reassessment MCQ allowing learners who needed assistance to earn independent mastery. */
+  reassessmentCheck: ArtConceptualCheck;
   transferChallenge: ArtTransferChallenge;
   starterProgram: ArtCommandNode[];
   solutionProgram: ArtCommandNode[];
@@ -145,12 +147,24 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'When a turtle finishes the last side of a closed shape, what does the final corner turn do?',
       options: [
         'It draws one extra overlapping side along the bottom edge to make the fence thicker.',
-        'It moves the turtle straight back to the start spot on the grid without turning.',
+        'It moves the turtle back to the start spot.',
         'It finishes the full 360° turn so the turtle faces its start direction.',
-        'It resets the pen colour and line width back to their starting values.',
+        'It resets the pen colour back to blue.',
       ],
       correctIndex: 2,
       explanation: 'The last side brings the turtle back to the start spot, and the final corner turn finishes the full 360° turn so the turtle faces its starting direction.',
+      assessesObjectives: [1],
+    },
+    reassessmentCheck: {
+      question: 'A turtle draws 3 sides of a square and turns 90° three times. What still needs to happen to finish the square and face the start way?',
+      options: [
+        'Draw 1 more side and make 1 final 90° turn to complete 360°.',
+        'Draw 2 more sides and turn 180° at the final corner to reverse.',
+        'Lift the pen and jump to (0, 0).',
+        'Change the Repeat count from 3 to 5 sides.',
+      ],
+      correctIndex: 0,
+      explanation: 'The 4th side closes the gap back to the start spot, and the 4th 90° turn completes the full 360° rotation.',
       assessesObjectives: [1],
     },
     transferChallenge: {
@@ -194,10 +208,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         expectedNetTurnDegrees: 360,
         requireEqualTurns: true,
         minDistinctSideLengths: 2,
-        minBoundingWidth: 115,
-        maxBoundingWidth: 125,
-        minBoundingHeight: 55,
-        maxBoundingHeight: 65,
+        expectedBoundingDims: { major: 120, minor: 60, tolerancePx: 0.5 },
       },
       assessesObjectives: [0, 1],
     },
@@ -260,21 +271,21 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     experimentHint:
       'Run the starter and notice why the sides open too wide. Test a bigger turn angle so the 3 sides meet, and swap one colour block so 2 colours show.',
     progressiveHints: [
-      'With 60° turns, 3 turns only add up to 180° (halfway around). A closed shape needs 360° in total.',
+      'The starter only makes two 60° turns (120° total across 3 sides), leaving the shape open like half a regular hexagon. A closed triangle needs 360° across all 3 corners.',
       'Divide 360° by 3 corners to find the turn angle. Also look at the second Set Colour block before the last side.',
       'Change both 60° turns to 120°, add a final 120° turn if you want the turtle to face right again, and change the second Set Colour block from red to amber.',
     ],
     debugTip:
       'If the 3 sides look like half a regular hexagon instead of a closed triangle, each corner turn is too small. Watch the Net Turn readout and check how much turning is still missing from 360°.',
     workedExample: {
-      title: 'Inside Corners vs Outside Turtle Turns (Square & Pentagon)',
-      description: 'Compare inside corners and outside turtle turns on two different closed shapes:',
+      title: 'Inside Corners vs Outside Turtle Turns (Square & Octagon)',
+      description: 'Compare inside corners and outside turtle turns on two different simple regular shapes:',
       steps: [
         'Square (4 sides): each inside corner is 90°, so the turtle turns 180° − 90° = 90° outside (4 × 90° = 360°).',
-        'Regular pentagon (5 sides): each inside corner is 108°, so the turtle turns 180° − 108° = 72° outside.',
-        'Five turns of 72° add up to 5 × 72° = 360°, closing the pentagon cleanly.',
+        'Regular octagon (8 sides): each inside corner is 135°, so the turtle turns 180° − 135° = 45° outside.',
+        'Eight turns of 45° add up to 8 × 45° = 360°, closing the octagon cleanly.',
       ],
-      takeaway: 'The turtle always turns the outside angle (180° minus the inside corner). Sharper inside corners need bigger turtle turns!',
+      takeaway: 'For any simple closed polygon, the turtle turns the outside angle (180° minus the inside corner). Sharper inside corners need bigger turtle turns!',
     },
     independentChallenge:
       'Draw a colourful flag banner made of 3 triangles in a row, each using a different pair of colours.',
@@ -293,11 +304,23 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       options: [
         'The turtle makes a much smaller outside turn so the sides stay closer to a wide curve.',
         'The turtle makes a bigger outside turn so both angles total 180°.',
-        'The turtle always turns the exact same number of degrees as the inside corner.',
-        'The turtle skips turning at the corner and steps backward along the previous side.',
+        'The turtle turns the exact same inside angle.',
+        'The turtle skips turning and steps backward.',
       ],
       correctIndex: 1,
       explanation: 'At every corner, inside angle plus outside turn equals a straight line (180°), so a sharper inside corner needs a bigger outside turn.',
+      assessesObjectives: [0],
+    },
+    reassessmentCheck: {
+      question: 'A regular shape has 108° inside corners. What outside turn angle must the turtle make at each corner?',
+      options: [
+        '108°, matching the inside corner.',
+        '72°, because 180° minus 108° equals 72° along a straight line.',
+        '36°, because 360° divided by 10 equals 36° for every corner turn.',
+        '90°, because all corners use right angles.',
+      ],
+      correctIndex: 1,
+      explanation: 'Inside angle + outside turn = 180°, so 180° − 108° = 72°.',
       assessesObjectives: [0],
     },
     transferChallenge: {
@@ -394,7 +417,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Know that 4 quarter-turns of 90° make a full 360° circle.',
     ],
     understand:
-      'A 4-way cross has 4 equal arms that point right, up, left, and down. Going Forward 80 then Backward 80 brings the turtle back to the center. The shape has 4-way turn symmetry, but because two next-door arms are amber and two are green, the colour pattern has only 1 mirror line.',
+      'A 4-way cross has 4 equal arms that point right, up, left, and down. Forward 80 then right away Backward 80 brings the turtle back to the center. The outline has 4-way spin symmetry and 4 mirror lines. With 2 amber arms next to 2 green arms, colour spin drops to 1 full 360° turn and 1 diagonal fold line.',
     predictPrompt:
       'The starter draws 3 arms in amber and stops early. Before you click Run, which direction will be missing an arm?',
     experimentHint:
@@ -414,7 +437,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Backward 60 retraces back to the center (0, 0).',
         'Turn Left 180°, Forward 60, Backward 60 draws the left arm and returns to (0, 0).',
       ],
-      takeaway: 'Using Forward and Backward with the same distance always brings the turtle home to the center.',
+      takeaway: 'Using Forward followed immediately by Backward with the same distance (with no turn in between) brings the turtle back to the center.',
     },
     independentChallenge:
       'Create an 8-arm star in Free Draw by changing the turn to 45° and repeating 8 times in two alternating colours.',
@@ -437,12 +460,24 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'Why can a 4-arm cross have 4-way shape symmetry but fewer mirror lines when coloured in 2 colours?',
       options: [
         'Because turning by 90° changes the length of each arm when the turtle retraces back to center.',
-        'Because Backward steps erase colour from half of the arms whenever a Repeat loop runs twice.',
-        'Because a 4-arm cross outline has rotational turns but never has any mirror fold lines.',
+        'Because Backward steps erase colour.',
+        'Because a cross has no mirror lines.',
         'Because a turn matches the outline while moving one colour onto another.',
       ],
       correctIndex: 3,
-      explanation: 'All 4 arms have equal length (4-way shape symmetry), but turning can land an amber arm onto a green arm, leaving fewer colour-matching folds.',
+      explanation: 'The outline has 4-way rotational symmetry and 4 mirror lines, but adjacent 2-colour arms only match across 1 diagonal mirror line and need a full 360° turn to match colours again.',
+      assessesObjectives: [1],
+    },
+    reassessmentCheck: {
+      question: 'If you colour opposite arms (right & left) red and (up & down) blue on a 4-arm cross, how does its rotational symmetry change?',
+      options: [
+        'It loses all mirror fold lines.',
+        'It still matches colours after every 90° quarter-turn because all arms have equal length.',
+        'It matches colours after a 180° half-turn (2-way rotational symmetry).',
+        'It needs four different colours.',
+      ],
+      correctIndex: 2,
+      explanation: 'A 90° turn swaps red onto blue, while a 180° turn maps red onto red and blue onto blue (2-way colour rotational symmetry).',
       assessesObjectives: [1],
     },
     transferChallenge: {
@@ -598,27 +633,27 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Basic integer division (360 ÷ 6).',
     ],
     understand:
-      'Any regular n-sided polygon turns 360° ÷ n at each vertex so the turtle completes one full rotation. Adding Pen Up at the end lifts the pen cleanly.',
+      'For any simple convex regular n-sided shape, the turtle turns 360° ÷ n at each corner. That makes one full turn. Adding Pen Up at the end lifts the pen cleanly.',
     predictPrompt:
       'The starter turns 45° six times (only 270° total). Before clicking Run, predict how much of a full loop is missing and whether the ends will meet.',
     experimentHint:
       'Run the starter and inspect the gap. Use the 360° ÷ n rule for n = 6 to test a new turn angle inside the Repeat block.',
     progressiveHints: [
       'The turtle currently turns 6 × 45° = 270°, which is 90° short of a full 360° closed loop.',
-      'For a regular 6-sided polygon, divide 360° by 6 to find each exterior turn angle.',
+      'For a simple regular 6-sided polygon, divide 360° by 6 to find each exterior turn angle.',
       'Change Turn Left 45° inside the Repeat 6 block to Turn Left 60° so 6 × 60° = 360°.',
     ],
     debugTip:
-      'Check the total turn readout: a closed regular hexagon must draw 6 equal sides and turn 360° in total.',
+      'Check the total turn readout: a closed regular hexagon must draw 6 equal sides, turn 360° in total, and end with Pen Up.',
     workedExample: {
       title: 'Regular Pentagon (n = 5)',
-      description: 'Apply the 360° ÷ n rule to a 5-sided polygon:',
+      description: 'Apply the 360° ÷ n rule to a simple 5-sided regular polygon:',
       steps: [
         'Number of sides: n = 5.',
         'Exterior turn angle: 360° ÷ 5 = 72°.',
         'Repeat 5 { Forward 70; Turn Left 72° } closes the pentagon, then Pen Up lifts the pen.',
       ],
-      takeaway: 'Every regular polygon follows one rule: sides × exterior turn = 360°.',
+      takeaway: 'Every simple convex regular polygon follows one rule: sides × exterior turn = 360°.',
     },
     independentChallenge:
       'Use the 360° ÷ n rule in Free Draw to build a regular octagon (n = 8) and a regular nonagon (n = 9) side by side.',
@@ -638,16 +673,28 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Original regular-hexagon tile created for geometry and coding practice; not a historical Kente motif and no cultural source is claimed.',
     },
     conceptualCheck: {
-      question: 'Why should Pen Up (`t.penup()`) be placed AFTER a polygon loop rather than inside the loop?',
+      question: 'In Python, `for _ in range(6):` runs the indented body 6 times (matching Repeat 6). Why must `t.penup()` be unindented AFTER that loop?',
       options: [
-        'Inside the loop it lifts the pen after side 1 so later sides stay blank.',
-        'Inside the loop it doubles the total number of sides drawn by repeating every move twice.',
-        'Python raises a syntax error whenever `t.penup()` appears indented inside a `for` loop body.',
-        'Placing it inside the loop reverses every Turn Left angle into a Turn Right angle.',
+        'Indented inside the loop it lifts the pen after side 1 so later sides stay blank.',
+        'Indented inside the loop it doubles the total number of sides drawn by repeating every move twice.',
+        'Python forbids `t.penup()` in loops.',
+        'Unindenting it changes the turn angle.',
       ],
       correctIndex: 0,
-      explanation: 'Placing Pen Up after the Repeat loop ensures every side draws first, then lifts the pen cleanly before any later move.',
-      assessesObjectives: [1],
+      explanation: 'Python indentation defines the loop body: `for _ in range(6):` repeats indented lines 6 times, while unindented `t.penup()` runs once after all 6 sides finish.',
+      assessesObjectives: [1, 2],
+    },
+    reassessmentCheck: {
+      question: 'Which Python structure matches a Repeat 5 block with Forward 50 and Turn Left 72° inside, followed by Pen Up outside?',
+      options: [
+        'Indented `t.forward(50)` and `t.left(72)` inside `for _ in range(5):`, then unindented `t.penup()` below.',
+        'All three commands indented inside `for _ in range(5):` so the pen lifts before every side.',
+        '`for _ in range(72):` repeating 5 times.',
+        'Writing `t.penup()` before `for _ in range(5):`.',
+      ],
+      correctIndex: 0,
+      explanation: 'Counted iteration maps Repeat N directly to `for _ in range(N):`, and only commands outside the loop body stay unindented.',
+      assessesObjectives: [1, 2],
     },
     transferChallenge: {
       title: 'Regular Octagon Tile (n = 8) with Clean Pen Up',
@@ -784,12 +831,24 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'Where do a point like (0, 80) and the slanted segment from (0, 80) to (80, 0) sit on the grid?',
       options: [
         'Both the point (0, 80) and the entire slanted segment sit strictly inside Quadrant I away from both axes.',
-        'The point sits on the horizontal x-axis, and the slanted segment crosses all four quadrants before stopping.',
+        'The point sits on the x-axis only.',
         'The point sits on the positive y-axis, and the segment interior lies in Quadrant I.',
-        'Both the point and the slanted segment lie completely along the horizontal x-axis where y equals zero.',
+        'Both sit on the horizontal x-axis.',
       ],
       correctIndex: 2,
       explanation: 'Points with x = 0 or y = 0 lie ON the axes. A slanted segment joining two adjacent axis points has its interior inside one quadrant.',
+      assessesObjectives: [0],
+    },
+    reassessmentCheck: {
+      question: 'Where do the point (-50, 0) and the slanted segment from (-50, 0) to (0, -50) sit on the grid?',
+      options: [
+        'Both sit on the vertical y-axis.',
+        'Both the point (-50, 0) and the entire slanted segment sit strictly inside Quadrant II above the x-axis.',
+        'The segment crosses all four quadrants.',
+        'The point sits on the negative x-axis, and the segment interior lies in Quadrant III.',
+      ],
+      correctIndex: 3,
+      explanation: '(-50, 0) has y = 0 so it lies on the negative x-axis; every interior point between (-50, 0) and (0, -50) has x < 0 and y < 0 (Quadrant III).',
       assessesObjectives: [0],
     },
     transferChallenge: {
@@ -818,10 +877,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         minSegments: 3,
         maxSegments: 3,
         requireClosedShape: true,
-        minBoundingWidth: 115,
-        maxBoundingWidth: 125,
-        minBoundingHeight: 95,
-        maxBoundingHeight: 105,
+        minBoundingWidth: 119.5,
+        maxBoundingWidth: 120.5,
+        minBoundingHeight: 99.5,
+        maxBoundingHeight: 100.5,
         targetPoints: [
           { x: -80, y: -60 },
           { x: 40, y: -60 },
@@ -886,8 +945,8 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     experimentHint:
       'Run the starter and notice that Tile 3 overlaps Tile 2 and reuses green. Adjust Tile 3’s starting x-coordinate and colour so all 3 tiles sit cleanly in a row.',
     progressiveHints: [
-      'Check the spacing pattern: Tile 1 starts at -120; Tile 2 starts at -120 + 80 = -40. Add +80 again for Tile 3.',
-      'Check the right edge arithmetic: if Tile 3 starts at x = 40 and has width 70, its right edge lands at 40 + 70 = +110.',
+      'Check the spacing pattern: Tile 1 starts at -120; Tile 2 starts at -120 + 80 = -40. Add one full stride (tile width + gap) again for Tile 3.',
+      'Check the right-edge arithmetic: add one stride to Tile 2’s starting x-coordinate (-40), and verify that Tile 3’s new start + 70 lands on +110.',
       'In Tile 3’s blocks, change Go To (0, -35) to Go To (40, -35) and change its Set Colour from Emerald to Crimson (#DC2626).',
     ],
     debugTip:
@@ -923,12 +982,24 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'If three 50-unit square tiles sit in a row with a 15-unit gap between tiles, why is the total band width 180 rather than 195?',
       options: [
         'Because starting at a negative x-coordinate automatically shortens the first tile width by 15 units.',
-        'Because Pen Up shrinks each square tile by one full gap width whenever the turtle jumps horizontally.',
-        'Because three square tiles placed in a horizontal row always include three interior gaps between them.',
+        'Because Pen Up shrinks each tile.',
+        'Because three tiles need three gaps.',
         'Because three tiles have only two gaps between them (3×50 + 2×15 = 180).',
       ],
       correctIndex: 3,
       explanation: 'Three tiles have only two interior gaps between them: total width = 3 × 50 + 2 × 15 = 180, with no trailing gap counted after the final tile.',
+      assessesObjectives: [0],
+    },
+    reassessmentCheck: {
+      question: 'Four 40-unit square tiles sit in a horizontal row with a 10-unit gap between neighbours. What is the total band width?',
+      options: [
+        '200 units, counting four full strides of 50 units including an extra gap after the last tile.',
+        '190 units (4×40 + 3×10 = 190, because four tiles have three gaps between them).',
+        '160 units (no gaps counted).',
+        '170 units (only one gap total).',
+      ],
+      correctIndex: 1,
+      explanation: 'Four tiles have 3 interior gaps between them: 4 × 40 + 3 × 10 = 190 units.',
       assessesObjectives: [0],
     },
     transferChallenge: {
@@ -1003,14 +1074,14 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
           equalSides: true,
           equalTurns: true,
           uniformTileSize: true,
-          minGapPx: 17,
-          maxGapPx: 23,
+          minGapPx: 19.5,
+          maxGapPx: 20.5,
           requireHorizontalAlignment: true,
         },
-        minBoundingWidth: 136,
-        maxBoundingWidth: 144,
-        minBoundingHeight: 56,
-        maxBoundingHeight: 64,
+        minBoundingWidth: 139.5,
+        maxBoundingWidth: 140.5,
+        minBoundingHeight: 59.5,
+        maxBoundingHeight: 60.5,
         targetPoints: [
           { x: -80, y: -30 },
           { x: 0, y: -30 },
@@ -1113,14 +1184,14 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         equalSides: true,
         equalTurns: true,
         uniformTileSize: true,
-        minGapPx: 7,
-        maxGapPx: 13,
+        minGapPx: 9.5,
+        maxGapPx: 10.5,
         requireHorizontalAlignment: true,
       },
-      minBoundingWidth: 226,
-      maxBoundingWidth: 234,
-      minBoundingHeight: 66,
-      maxBoundingHeight: 74,
+      minBoundingWidth: 229.5,
+      maxBoundingWidth: 230.5,
+      minBoundingHeight: 69.5,
+      maxBoundingHeight: 70.5,
       targetPoints: [
         { x: -120, y: -35 },
         { x: -40, y: -35 },
@@ -1143,7 +1214,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Completed Regular Hexagon Tile and Woven Geometric Tile Band.',
     ],
     understand:
-      'Each inner square loop already returns to (0, 0) (position closed) and turns 4 × 90° = 360° (heading restored). The outer loop then turns 30° before the next square, so 12 repeats (12 × 30° = 360°) finish a full turn around the center.',
+      'Each inner square loop already returns to (0, 0) (position closed) and turns 4 × 90° = 360° (heading restored). The outer loop then adds a 30° outer rotation before the next square, so 12 outer repeats (12 × 30° = 360° of outer-loop rotation, separate from the inner squares’ accumulated turning) finish a full rosette around the center.',
     predictPrompt:
       'The starter runs the outer loop 6 times with a 30° turn (180° total, 24 lines). Each square already ends back at (0, 0). How many outer repeats of 30° finish a full 360° turn?',
     experimentHint:
@@ -1182,11 +1253,23 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       options: [
         'Because the inner square loops drifted away from the origin and failed to close their fourth edges.',
         'Because positional closure happened, but 5×40° = 200° is short of 360°.',
-        'Because 40° cannot divide 360° evenly into a whole number of outer rosette repetitions.',
-        'Because nested Repeat loops in turtle graphics are capped at 180° of total outer rotation.',
+        'Because 40° cannot divide 360° evenly.',
+        'Because loops cap at 180° total turn.',
       ],
       correctIndex: 1,
-      explanation: 'Each inner square returns to (0, 0) (positional closure), but full rotational symmetry requires the outer turns to total 360°.',
+      explanation: 'Each inner square returns to (0, 0) (positional closure), but full rotational symmetry requires the outer-loop turns to total 360°.',
+      assessesObjectives: [1],
+    },
+    reassessmentCheck: {
+      question: 'An outer loop rotates closed inner hexagons by 60° after each copy. How many outer repeats finish one full 360° rosette ring?',
+      options: [
+        '3 outer repeats (180° total).',
+        '12 outer repeats, because you must also add the inner hexagon’s 360° turning to the outer turn.',
+        '36 outer repeats (6 × 6).',
+        '6 outer repeats, because 6 × 60° = 360° of outer-loop rotation.',
+      ],
+      correctIndex: 3,
+      explanation: 'Each inner hexagon restores its own heading (360°), so the outer loop needs 360° ÷ 60° = 6 repeats.',
       assessesObjectives: [1],
     },
     transferChallenge: {
@@ -1326,7 +1409,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Pen Up / Go To / Pen Down positioning.',
     ],
     understand:
-      'A regular pentagon completes 1 full rotation (360° ÷ 5 = 72°). A 5-pointed star polygon ({5/2}) crosses its own edges and completes 2 full rotations (720°) in 5 turns.',
+      'A simple regular pentagon completes 1 full rotation (360° ÷ 5 = 72°). A 5-pointed star polygon ({5/2}) crosses its own edges and completes 2 full rotations (720°) in 5 turns. Here gcd(n, k) means the greatest common factor (the largest whole number that divides both n and k evenly): when gcd(n, k) = 1, one continuous path visits all n points.',
     predictPrompt:
       'The starter turns right 72° five times (360° total — a pentagon). Before running, compute the turn angle needed for 2 full rotations (720°) in 5 steps.',
     experimentHint:
@@ -1364,12 +1447,24 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'Why does Repeat 6 with a 120° turn (n = 6, k = 2) fail to trace a single 6-pointed star, unlike {7/2}?',
       options: [
         'Because 120° is too small an exterior turn angle for any polygon edge to cross another drawn edge.',
-        'Because Turn Right clockwise rotations cannot generate self-intersecting star polygons on a grid.',
+        'Because Turn Right cannot draw stars.',
         'Because gcd(6, 2) = 2 closes after 3 vertices and retraces them twice.',
-        'Because even-sided star polygons can never return to the starting vertex after a single loop.',
+        'Because even stars never close.',
       ],
       correctIndex: 2,
-      explanation: 'When gcd(n, k) = d > 1, the loop closes early after n ÷ d vertices and retraces them d times. Coprime pairs gcd(n, k) = 1 visit all n distinct vertices.',
+      explanation: 'The greatest common factor gcd(6, 2) = 2 > 1, so the path closes early after 6 ÷ 2 = 3 vertices and retraces them twice. Coprime pairs (gcd = 1) visit all n points.',
+      assessesObjectives: [1],
+    },
+    reassessmentCheck: {
+      question: 'Which pair (n points, k full rotations) traces ONE continuous star visiting all n vertices without retracing early?',
+      options: [
+        'n = 8, k = 2 (gcd = 2, closes after 4 vertices).',
+        'n = 9, k = 3 (gcd = 3, closes after 3 vertices).',
+        'n = 7, k = 3 (gcd = 1, because 7 and 3 share no common factor above 1).',
+        'n = 10, k = 4 (gcd = 2, because both 10 and 4 are even numbers divisible by 2).',
+      ],
+      correctIndex: 2,
+      explanation: 'Only n = 7, k = 3 has greatest common factor gcd(7, 3) = 1, so the path visits all 7 distinct vertices.',
       assessesObjectives: [1],
     },
     transferChallenge: {
@@ -1479,7 +1574,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Equilateral triangle exterior angle (120°) and 360° rotational symmetry.',
     ],
     understand:
-      'Each inner triangle (Repeat 3, 120°) already ends back at (0, 0) and completes a 360° turn. The outer loop turns 30° after each triangle, so 12 repeats (12 × 30° = 360°) finish a full turn with 36 lines.',
+      'Each inner triangle (Repeat 3, 120°) already ends back at (0, 0) and completes its own 360° turn. The outer loop then adds 30° of outer-loop rotation after each triangle, so 12 outer repeats (12 × 30° = 360° outer rotation, separate from the inner triangles’ accumulated turning) finish a full ring with 36 lines.',
     predictPrompt:
       'The starter runs 6 outer repeats of 30° (180°, 18 lines). Each triangle already closes at (0, 0). How many outer repeats finish a full 360° turn, and how many lines draw?',
     experimentHint:
@@ -1522,12 +1617,24 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'An outer loop repeats 8 times around an inner 5-sided pentagon loop. How many total segments are drawn?',
       options: [
         '40 segments, because nested loop counts multiply (8 × 5 = 40).',
-        '13 segments, because nested loop counts add together (8 + 5 = 13).',
-        '25 segments, because only the inner pentagon loop draws segments.',
-        '64 segments, because the outer loop squares its own repeat count.',
+        '13 segments (8 + 5).',
+        '25 segments, because only the inner pentagon loop draws lines.',
+        '64 segments, because the outer loop squares its own repeat count on every iteration.',
       ],
       correctIndex: 0,
       explanation: 'Nested loop iterations multiply: running a 5-sided inner loop 8 times draws 8 × 5 = 40 segments in total.',
+      assessesObjectives: [0],
+    },
+    reassessmentCheck: {
+      question: 'An outer loop repeats 6 times around an inner 4-sided square loop. How many total segments are drawn?',
+      options: [
+        '10 segments (6 + 4).',
+        '24 segments, because nested loop counts multiply (6 × 4 = 24).',
+        '16 segments, because only the inner 4-sided square loop repeats its own sides four times.',
+        '36 segments (6 × 6).',
+      ],
+      correctIndex: 1,
+      explanation: 'Nested loops multiply: 6 outer repeats × 4 inner segments = 24 segments in total.',
       assessesObjectives: [0],
     },
     transferChallenge: {

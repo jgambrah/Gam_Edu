@@ -156,6 +156,8 @@ export interface ArtChallengeGoal {
   requireRosettePattern?: boolean;
   /** Minimum number of distinct vertices (1px grid) — rejects overlapping/re-traced shapes. */
   minDistinctVertices?: number;
+  /** P2A-085: Orientation-invariant exact bounding dimensions [majorDim, minorDim] within precision tolerance (default ±0.5 px). */
+  expectedBoundingDims?: { major: number; minor: number; tolerancePx?: number };
   minBoundingWidth?: number;
   maxBoundingWidth?: number;
   minBoundingHeight?: number;
@@ -1239,6 +1241,7 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
     });
   }
   if (
+    goal.expectedBoundingDims !== undefined ||
     goal.minBoundingWidth !== undefined ||
     goal.maxBoundingWidth !== undefined ||
     goal.minBoundingHeight !== undefined ||
@@ -1256,6 +1259,21 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
     }
     const w = segCount > 0 ? round2(maxX - minX) : 0;
     const h = segCount > 0 ? round2(maxY - minY) : 0;
+    if (goal.expectedBoundingDims !== undefined) {
+      const tol = goal.expectedBoundingDims.tolerancePx ?? 0.5;
+      const actualMajor = Math.max(w, h);
+      const actualMinor = Math.min(w, h);
+      const ok =
+        Math.abs(actualMajor - goal.expectedBoundingDims.major) <= tol &&
+        Math.abs(actualMinor - goal.expectedBoundingDims.minor) <= tol;
+      checks.push({
+        label: `Exact shape dimensions ${goal.expectedBoundingDims.major} × ${goal.expectedBoundingDims.minor} px`,
+        passed: ok,
+        detail: ok
+          ? `Dimensions are ${w} × ${h} px (matches ${goal.expectedBoundingDims.major} × ${goal.expectedBoundingDims.minor} px).`
+          : `Dimensions are ${w} × ${h} px (expected ${goal.expectedBoundingDims.major} × ${goal.expectedBoundingDims.minor} px within ±${tol} px).`,
+      });
+    }
     if (goal.minBoundingWidth !== undefined) {
       checks.push({
         label: `Shape width ≥ ${goal.minBoundingWidth} px`,

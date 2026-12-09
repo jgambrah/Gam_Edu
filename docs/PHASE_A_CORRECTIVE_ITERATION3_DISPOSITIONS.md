@@ -1,7 +1,7 @@
-# GAM EDU — Phase A Corrective Iteration 3: Security, Compatibility & Cost-Control Dispositions
+# GAM EDU — Phase A Corrective Iteration 3: Final Refinement Dispositions & Acceptance Evidence
 
 **Branch:** `phase-a/corrective-iteration-3`  
-**Base:** `7b9a951bf02e4e9b94b515a39a08e07a23ee8c8a`  
+**Preceding Remote Baseline:** `e1e8e1f52080af2d8520ef1677af842dbe899189` (base `7b9a951bf02e4e9b94b515a39a08e07a23ee8c8a`)  
 **Date:** 2026-12-09  
 **Author:** Gemini (Primary Developer) — prepared for Claude (Independent Auditor), ChatGPT (Technical Coordinator), and Owner review.
 
@@ -12,46 +12,82 @@
 | Layer | Mechanism | Enforceability | Residual Limitation |
 | :--- | :--- | :--- | :--- |
 | **Browser Origin & Network Boundary (Primary)** | Opaque-origin sandboxed `<iframe sandbox="allow-scripts">` (never `allow-same-origin`) + strict CSP (`default-src 'none'`, `connect-src https://cdn.jsdelivr.net/pyodide/`, `worker-src blob:`) | **Enforceable browser boundary** (Chromium, WebKit, Firefox) | Relies on browser engine sandbox integrity |
-| **Result Authenticity & Lifecycle (Primary)** | Private `MessageChannel` port + per-session & per-run tokens inside private JS closure (`Object.create(null)` messages) + unconditional per-run worker/iframe destruction + hard `timeoutMs` | **Enforceable host-controlled boundary** (30/30 mandatory adversarial objectives incl. `NW1`) | Formative practice `validation` remains non-authoritative for consequential exams |
+| **Result Authenticity & Lifecycle (Primary)** | Private `MessageChannel` port + per-session & per-run tokens inside private JS closure (`Object.create(null)` messages) + unconditional per-run worker/iframe destruction + hard `timeoutMs` | **Enforceable host-controlled boundary** (30/30 mandatory adversarial objectives incl. `NW1`, v3.1 harness `730641b8`, LF SHA-256 `1105da416c8a29416fec49c24e377085fe0c2a3d19dd0e4416c0a8650e051952`) | Formative practice `validation` remains non-authoritative for consequential exams |
 | **Worker Resource Controls (Secondary)** | Aggregate 256 MiB `WebAssembly.Memory`/`.grow()` cap, 64/128 MiB `ArrayBuffer`/TypedArray caps, and **P2A-097** permanent non-configurable `undefined` on `Worker`, `SharedWorker`, `ServiceWorker`, `BroadcastChannel`, and `importScripts` | **Enforceable for guarded APIs & nested realms** (P2A-097 independently verified by Claude in Chromium & WebKit; Firefox pending Linux CI) | Plain JS heap objects/strings have no browser `RLIMIT_AS`; bounded by bridge block, `timeoutMs`, and per-run destruction |
-| **Python Import Bridge Guard (Defence-in-Depth — P2A-093 G5 Fixed)** | Native-JS `Object.freeze({ find_spec })` on `sys.meta_path[0]` + native-JS `sys.addaudithook` callback + private JS-array module stashing (`js`, `pyodide_js`, `_pyodide_core`, `pyodide.ffi`) | **Defence-in-depth** — zero Python `__closure__` cells (closes G5), zero frame-local `_stashed` dicts, survives `sys.meta_path.clear()` | Treated explicitly as defence-in-depth, NOT as a standalone substitute for browser origin/channel isolation |
+| **Python Import Bridge Guard (Defence-in-Depth — P2A-093 G5 Fixed)** | Native-JS `Object.freeze({ find_spec })` on `sys.meta_path[0]` + native-JS `sys.addaudithook` callback + private JS-array module stashing (`js`, `pyodide_js`, `_pyodide_core`, `pyodide.ffi`) | **Defence-in-depth** — zero Python `__closure__` cells (`CLOSURES:0`), zero frame-local `_stashed` dicts, survives `sys.meta_path.clear()` | Treated explicitly as defence-in-depth, NOT as a standalone substitute for browser origin/channel isolation |
 
 ---
 
-## 2. P2A-101 — Top-Level `await` Compatibility Disposition
+## 2. P2A-101 — Top-Level `await` Compatibility Disposition & Coding Platform Roadmap
 
 - **Observed Behaviour:** Moving `_run` from `pyodide.code.eval_code_async` to pure CPython `exec(compile(_src, '<exec>', 'exec'), _ns)` eliminated `pyodide.code` internals from the learner execution frame, with the side effect that bare top-level `await` raises `SyntaxError: 'await' outside function`.
-- **Impact Assessment:** Standard CPython (3.11) forbids top-level `await` outside `async def`. Zero lessons in `python-academy-data.ts` (63 core lessons) and zero missions in `python-ch8-missions.ts` (9 IGCSE Ch8 challenges) use top-level `await`. `async def` functions remain valid syntax.
-- **Proposed Disposition (For Coordinator Approval):** Retain pure CPython `compile`/`exec` (preserving the cleaner, smaller attack surface) and document standard-Python semantics (no bare top-level `await`) as the official GAM EDU Python execution contract.
+- **Learner-Facing Error Guidance (Implemented & Browser-Verified):** `friendlyError()` in `src/lib/python-runner.ts` intercepts `SyntaxError: 'await' outside (?:async )?function` and appends: `"Top-level 'await' is not supported in this synchronous Python sandbox; use standard synchronous Python functions instead."`
+- **Compatibility Verification:** Zero lessons in `python-academy-data.ts` (63 core lessons) and zero missions in `python-ch8-missions.ts` (9 IGCSE Ch8 challenges) use top-level `await`. Real-browser Chromium 159 verification confirmed that `import asyncio; await asyncio.sleep(0)` returns the exact learner-facing guidance cleanly.
+- **Coding Platform Roadmap Entry (Future Phase):** If a future Senior/Cambridge A-Level module introduces asynchronous Python (`asyncio` / `async` / `await`), design a dedicated opt-in async execution mode with bounded event-loop ticks and without exposing `pyodide_js`/`js` bridge objects to learner frames.
 
 ---
 
-## 3. Mandatory Cost-Control & Infrastructure Efficiency Assessment (Read-Only — No Config Modified)
+## 3. P2A-085 — Tightened Construction Grader Tolerances (`±0.5 px`)
 
-### A. Measured / Directly Observed Cost Driver
-- **Missing Vercel Deployment Filter:** Read-only inspection confirmed the repository has **no `vercel.json`** and **no `.vercelignore`**.
-- **Impact:** Under Vercel's default GitHub integration, **every `git push` to any branch** (`phase-a/*`, `audit/*`, `docs/*`, `perf-sec/*`, `fix/*`, `maint/*`) automatically triggers a full 157-page Next.js cloud Preview Deployment build (~2.6–4.0 min build compute + serverless packaging + preview deployment overhead). Dozens of pushes across 8+ non-production branches during Phase A directly explain rapid consumption of the \$15 / \$20 monthly included credit.
+- Added orientation-invariant `expectedBoundingDims?: { major: number; minor: number; tolerancePx?: number }` (default `±0.5 px`) to `ArtChallengeGoal` and `gradeArtProgram` in `src/lib/art-studio/turtle-engine.ts`.
+- **P1 Transfer (`120 × 60` Rectangle):** Tightened from `[115..125] × [55..65]` to `expectedBoundingDims: { major: 120, minor: 60, tolerancePx: 0.5 }` — accepts valid `120×60` and rotated `60×120` (both CW and CCW winding) while rejecting `121×60` and `120×61`.
+- **P5 Transfer (`120 × 100` Right Triangle Q2–Q4):** Tightened bounding box to `[119.5..120.5] × [99.5..100.5]`.
+- **P6 Main (`3 × 70px` tiles, `10px` gaps):** Tightened gap tolerance to `9.5..10.5 px` and span to `229.5..230.5 × 69.5..70.5 px`.
+- **P6 Transfer (`2 × 60px` tiles, `20px` gap):** Tightened gap tolerance to `19.5..20.5 px` and span to `139.5..140.5 × 59.5..60.5 px` (rejects `22px` gap mutant).
 
-### B. Proposed Narrowly Scoped Deployment Policy (Requires Coordinator & Owner Approval Before Implementation)
-1. **Option 1 (Zero-code Vercel Dashboard — fastest, immediate):** In Vercel Project Settings → **Git → Ignored Build Step**, set:
-   ```bash
-   if [ "$VERCEL_GIT_COMMIT_REF" != "fixed-version" ]; then exit 0; else exit 1; fi
-   ```
-   *(Exit `0` = skip build; Exit `1` = proceed with build.)*
-2. **Option 2 (Versioned repo config — `vercel.json`, only after Owner/Coordinator approval):**
-   ```json
-   {
-     "git": {
-       "deploymentEnabled": {
-         "*": false,
-         "fixed-version": true
-       }
-     }
-   }
-   ```
-- **Preserves:** Live production app (`gam-it-service.app`), manual production promotion on `fixed-version`, local builds, and GitHub Actions CI. Eliminates \$100% of unnecessary preview builds on `phase-a/*`, `audit/*`, `docs/*`, `perf-sec/*`, and `fix/*`.
+---
 
-### C. Other Potential Cost Drivers (Distinguished as Potential, Not Measured)
-- **Serverless Function & AI Routes:** `/api/grade-paper2`, `/api/narrated-lessons/ask`, `/api/narrated-lessons/pronunciation`, and `/api/proxy-image` consume Vercel function invocations + external AI/bandwidth quota when called; keep strict server-side auth, rate limits (`ask-teacher-guard.ts`), and caching.
-- **Database Reads:** Dashboard views (`src/app/dashboard/*`) can generate repeated Firestore reads if not snapshot-cached or pagination-bounded.
-- **Phase A Footprint:** Art Studio (`ArtCodingStudio.tsx`), Python Academy (`python-runner.ts`), and Curriculum Metadata (`curriculum-metadata.ts`) execute **100% client-side / build-time** with **zero** Vercel serverless invocations, **zero** Firestore reads/writes, and **+0.0 kB** core-route bundle overhead.
+## 4. Second-Rater Findings Reconciliation (SR-01 through SR-10)
+
+| ID | Finding | Status | Exact Evidence (`art-studio-phase-a/1.5`) |
+| :--- | :--- | :--- | :--- |
+| **SR-01** | P2 pentagon worked-example & transfer duplication | **Developer-tested** | P2 `workedExample` replaced with Square (90°/90°) & Regular Octagon (135°/45°); zero pentagon or `120°` mention; asserted in `pilot-projects-educational.test.ts`. |
+| **SR-02** | P6 Hint 2 premature numerical answer disclosure (`x = 40`) | **Developer-tested** | P6 `progressiveHints[1]` rewritten to guide `left edge + tile width + gap` without stating `x = 40`; asserted in `pilot-projects-educational.test.ts`. |
+| **SR-03** | P2 starter-specific turn-count inconsistency | **Developer-tested** | P2 `progressiveHints[0]` accurately notes 2 starter 60° turns = 120° across 3 sides (not 3 turns). |
+| **SR-04** | P3 rotational vs reflection symmetry | **Developer-tested** | P3 `understand`, `conceptualCheck`, and `reassessmentCheck` explicitly distinguish 4-way spin + 4 mirror lines (outline) vs 1 full 360° spin + 1 diagonal fold line (2-colour adjacent arms), while keeping Primary FK < 6.0. |
+| **SR-05** | P3 conditional Forward/Backward explanation | **Developer-tested** | P3 `understand` & `workedExample.takeaway` qualify Forward followed **immediately** by Backward (**with no turn in between**). |
+| **SR-06** | Mathematical qualifications for polygon turning statements | **Developer-tested** | P4 `understand` & `workedExample` specify **simple convex regular polygons**. |
+| **SR-07** | Outer-loop rotation vs total accumulated turning | **Developer-tested** | P7 & P9 explicitly distinguish outer-loop rotation (`360°` across outer repeats) from inner closed-shape accumulated turning (`360°` per inner shape). |
+| **SR-08** | Age-appropriate explanation of `gcd` | **Developer-tested** | P8 `masterExtension` defines `gcd(n, k)` plainly as the greatest common factor (largest whole number dividing both `n` and `k` evenly). |
+| **SR-09** | Cross-resource transfer-answer duplication | **Developer-tested** | Audited all 9 projects across `understand`, `workedExample`, `progressiveHints[0..1]`, `debugTip`, `conceptualCheck`, `reassessmentCheck`, `explainPrompt`, and `independentChallenge`; zero transfer answers duplicated. |
+| **SR-10** | Official curriculum verification | **Implemented / Pending independent verification** | Resolvable in-tree `docs/curriculum/CURRICULUM_VERIFICATION_RECORD_V1.md` with official NaCCA Sept 2020 JHS Computing & Math citations, page references, and explicit enrichment separation; learner UI remains `pending-verification` until independent sign-off. |
+
+---
+
+## 5. Educational Package `art-studio-phase-a/1.5` — Change Report & D3/D10 Evidence
+
+- **Raw JSON Export:** `docs/art-studio-phase-a-package.json` (`schemaVersion: "art-studio-phase-a/1.5"`)
+- **JSON SHA-256 (LF UTF-8):** `0bb52b9dc53ccf422b26ba4d35ff67ddb0b692f82fbd5fda778a827dfa5a019e`
+- **Standalone Markdown Second-Rater Package:** `docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_5.md` (auto-generated by `scripts/art-studio/export-phase-a-package.ts` from identical source data, ensuring 1:1 parity).
+- **Changes `v1.3` → `v1.4` → `v1.5`:**
+  - `v1.3 → v1.4`: P2A-102 P5 Q2–Q4 triangle `(-80,40), (-80,-60), (40,-60)`; P2A-103 P7 10-fold & P8 `{9/2}` transfers; P2A-105 initial MCQ anti-length-bias & 2-try `assisted-review` lock.
+  - `v1.4 → v1.5`: P2A-085 `±0.5 px` tolerances & orientation-invariant `expectedBoundingDims`; SR-01..SR-09 textual & mathematical refinements; **Section 7** P4 Objective 2 (`for _ in range(6):` ↔ `Repeat 6`) deterministically assessed via `conceptualCheck` + `reassessmentCheck` (no longer reflection-only); **Section 8** fresh equivalent `reassessmentCheck` for all 9 projects with mastery recovery (`data-conceptual-status="mastered"` while retaining `data-concept-assisted-history="true"`) and balanced MCQ option lengths (`0/9` longest & `0/9` shortest on primary `conceptualCheck`; `1/9` longest & `0/9` shortest on `reassessmentCheck`; key counts `[2,2,3,2]` and `[2,3,2,2]`).
+- **D3 (Pedagogical Scaffolding & Mastery Integrity) & D10 (Assessment Validity & Alignment) Evidence:**
+  - Every objective across P1–P9 now has deterministic assessment coverage in Layer A/B/C (`objectiveAssessmentMap` verified by unit tests); zero objectives rely solely on ungraded reflection.
+  - Layer A construction mastery cannot award Layer B conceptual or Layer C transfer mastery; Hint 3 disclosure persists across Restore Starter; exhausting 2 primary MCQ attempts yields `assisted-review`, and independent mastery recovery requires passing the unseen `reassessmentCheck` within 2 tries.
+
+---
+
+## 6. Chromium 159 `N = 20` Performance & Memory Evidence (`perf-n20-benchmark.mjs`)
+
+**Environment:** Chromium `159.0.8154.6`, Windows x64 (`win32`, office machine). WebKit memory verification (`P2A-094`) and Firefox execution remain **mandatory on clean Linux CI**.
+
+| Workload | `N` | Min | Median (`p50`) | `p95` | Max | Provisional Budget | Status |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Standby-ready plain Python** | 20 | 5 ms | 7 ms | **15 ms** | 15 ms | `p95 <= 500 ms` | **Met (developer-tested)** |
+| **Immediate consecutive plain Python** | 20 | 1,401 ms | 2,163 ms | **2,565 ms** | 2,640 ms | `p95 <= 4,500 ms` | **Met (developer-tested)** |
+| **Warm-cache fresh startup (standby off)** | 5 | 2,310 ms | 2,507 ms | **2,605 ms** | 2,605 ms | `p95 <= 5,000 ms` | **Met (developer-tested)** |
+| **NumPy baseline (`import numpy`)** | 3 | 3,400 ms | 3,657 ms | **3,985 ms** | 3,985 ms | Separate baseline | **Recorded** |
+| **Matplotlib baseline (`import matplotlib`)** | 3 | 7,051 ms | 7,234 ms | **7,661 ms** | 7,661 ms | Separate baseline | **Recorded** |
+
+- **Repeated-Run OS Working-Set Stability (`WorkingSet64`, 20 consecutive fresh Pyodide workers):**
+  - Baseline (pre-Pyodide): `169.6 MB` → Run 1: `245.8 MB` → Run 10: `257.8 MB` → Run 20: `262.2 MB` (min `243.7 MB`, max `262.2 MB`, total drift Run 1 → Run 20: **`+16.4 MB`**, plateaued between `255–262 MB` over Runs 10–20).
+  - Post-disposal (`disposePythonStandby()`): `0s = 261.2 MB`, `10s = 332.6 MB`, `20s = 332.6 MB`. Reported honestly: Chromium/OS allocator retains freed arenas rather than immediately returning pages to Windows; do not claim immediate full OS memory release.
+
+---
+
+## 7. Vercel Cost-Control Posture (No Settings Modified by Agent)
+
+- **Active Configuration:** Owner confirmed Vercel Project Settings → Build and Deployment set to **Only build production** (saved). Zero preview builds are triggered by non-production branch pushes, while manual owner promotion on `fixed-version` remains intact.
+- **Controlled Final Preview Proposal:** Continue all development, auditing, and verification locally + via GitHub Actions CI. Only if explicit stakeholder visual sign-off requires a cloud preview at final Phase A acceptance, trigger a single owner-approved preview or rely on local/CI artifacts; do not claim guaranteed \$0 spend without checking actual Vercel Usage telemetry.
+- **Phase A Footprint:** Art Studio, Python Academy sandbox, and Curriculum Metadata run 100% client-side / build-time (0 Vercel serverless calls, 0 Firestore reads/writes, +0.0 kB core-route bundle overhead).

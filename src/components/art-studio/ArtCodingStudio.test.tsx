@@ -161,5 +161,15 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(p2RadiosAfter[1]); // correct after seeing explanation
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('assisted-review');
+    expect(container.querySelector('[data-concept-assisted-history]')?.getAttribute('data-concept-assisted-history')).toBe('true');
+
+    // Section 8 mastery recovery: fresh unseen equivalent reassessment awards 'mastered' while retaining assisted history
+    fireEvent.click(screen.getByRole('button', { name: /Try Fresh Concept Check/i }));
+    expect(container.querySelector('[data-concept-mode]')?.getAttribute('data-concept-mode')).toBe('reassessment');
+    const p2ReRadios = screen.getAllByRole('radio');
+    fireEvent.click(p2ReRadios[1]); // correct answer on P2 reassessmentCheck (index 1)
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('mastered');
+    expect(container.querySelector('[data-concept-assisted-history]')?.getAttribute('data-concept-assisted-history')).toBe('true');
   });
 });

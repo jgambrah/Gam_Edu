@@ -169,4 +169,9 @@ describe('Python bootstrap text sent into the runtime (audit: strict-input bug)'
     // Never auto-prewarms any iframe on module import without explicit coding-route call
     expect(document.querySelectorAll('iframe').length).toBe(0);
   });
+
+  it('P2A-101: emits clear learner-facing guidance when top-level await is attempted outside async def', () => {
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain("outside (?:async )?function");
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain("Top-level 'await' is not supported in this synchronous Python sandbox");
+  });
 });

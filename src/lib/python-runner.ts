@@ -1032,7 +1032,11 @@ if (self.origin !== 'null') {
       if (m) lineNo = m[1];
     }
     const last = lines.length ? lines[lines.length - 1] : text;
-    return lineNo ? last + ' (line ' + lineNo + ')' : last;
+    const formatted = lineNo ? last + ' (line ' + lineNo + ')' : last;
+    if (_regTest.call(/['"]await['"] outside (?:async )?function/i, formatted)) {
+      return formatted + " — Top-level 'await' is not supported in this synchronous Python sandbox; use standard synchronous Python functions instead.";
+    }
+    return formatted;
   }
 
   async function handleRun(msg) {

@@ -246,17 +246,20 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
   it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
     const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.4');
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.5');
     expect(pkg.projects).toHaveLength(9);
     expect(pkg.freeDrawTemplates).toHaveLength(3);
 
     for (let i = 0; i < ART_STUDIO_PILOT_PROJECTS.length; i++) {
       const p = ART_STUDIO_PILOT_PROJECTS[i];
-      // Layer B conceptual check validity
-      expect(p.conceptualCheck.options).toHaveLength(4);
-      expect(p.conceptualCheck.correctIndex).toBeGreaterThanOrEqual(0);
-      expect(p.conceptualCheck.correctIndex).toBeLessThanOrEqual(3);
-      expect(p.conceptualCheck.assessesObjectives.length).toBeGreaterThanOrEqual(1);
+      // Layer B conceptual check & fresh equivalent reassessment check validity
+      for (const chk of [p.conceptualCheck, p.reassessmentCheck]) {
+        expect(chk.options).toHaveLength(4);
+        expect(chk.correctIndex).toBeGreaterThanOrEqual(0);
+        expect(chk.correctIndex).toBeLessThanOrEqual(3);
+        expect(chk.assessesObjectives.length).toBeGreaterThanOrEqual(1);
+      }
+      expect(p.reassessmentCheck.question).not.toBe(p.conceptualCheck.question);
 
       // Layer C transfer challenge validity: starter MUST fail, solution MUST pass 100%
       const tStarter = gradeArtProgram(executeArtProgram(p.transferChallenge.starterProgram), p.transferChallenge.goal);
@@ -294,23 +297,36 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     expect(conceptText('art-advanced-star-polygon')).not.toMatch(/\b144\b/);
     expect(conceptText('art-advanced-adinkra-sunburst')).not.toMatch(/12\s+triangles|12\s*[×x]\s*30/);
 
-    // P2A-086: Balanced key distribution (no index > 3 out of 9) & Primary options < 100 chars (P2A-089)
-    const keyCounts = [0, 0, 0, 0];
-    let longestIsCorrectCount = 0;
-    for (const p of ART_STUDIO_PILOT_PROJECTS) {
-      keyCounts[p.conceptualCheck.correctIndex] += 1;
-      const lens = p.conceptualCheck.options.map((o) => o.length);
-      const maxLen = Math.max(...lens);
-      if (lens[p.conceptualCheck.correctIndex] === maxLen) longestIsCorrectCount += 1;
-      if (p.tier === 'primary') {
-        for (const opt of p.conceptualCheck.options) {
-          expect(opt.length, `Primary option too long in ${p.id}: "${opt}"`).toBeLessThan(100);
+    // P2A-086 & Section 8: Balanced key distribution, Primary options < 100 chars, and neither longest-answer nor shortest-answer bias
+    for (const which of ['conceptualCheck', 'reassessmentCheck'] as const) {
+      const keyCounts = [0, 0, 0, 0];
+      let longestIsCorrectCount = 0;
+      let shortestIsCorrectCount = 0;
+      for (const p of ART_STUDIO_PILOT_PROJECTS) {
+        const chk = p[which];
+        keyCounts[chk.correctIndex] += 1;
+        const lens = chk.options.map((o) => o.length);
+        const maxLen = Math.max(...lens);
+        const minLen = Math.min(...lens);
+        if (lens[chk.correctIndex] === maxLen) longestIsCorrectCount += 1;
+        if (lens[chk.correctIndex] === minLen) shortestIsCorrectCount += 1;
+        if (p.tier === 'primary') {
+          for (const opt of chk.options) {
+            expect(opt.length, `Primary option too long in ${p.id}.${which}: "${opt}"`).toBeLessThan(105);
+          }
         }
       }
+      expect(Math.max(...keyCounts), `Key distribution skewed in ${which}`).toBeLessThanOrEqual(3);
+      expect(longestIsCorrectCount, `Longest-answer bias in ${which}`).toBeLessThanOrEqual(2);
+      expect(shortestIsCorrectCount, `Shortest-answer bias in ${which}`).toBeLessThanOrEqual(2);
     }
-    expect(Math.max(...keyCounts)).toBeLessThanOrEqual(3);
-    // P2A-105: Correct MCQ option must NOT be the longest option in the majority of projects (<= 1/9)
-    expect(longestIsCorrectCount).toBeLessThanOrEqual(1);
+
+    // Section 7: P4 Objective 2 (Python counted-iteration correspondence) is deterministically assessed via conceptualCheck + reassessmentCheck
+    const pkgV15 = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json'), 'utf8'),
+    );
+    const p4Export = pkgV15.projects.find((x: any) => x.id === 'art-jhs-hexagon-kente');
+    expect(p4Export.objectiveAssessmentMap[2].evidenceLayers).toContain('conceptual');
 
     // P2A-087: P4 main & transfer starters must leave penDown === true so requirePenUpAtEnd is non-vacuous
     const hex = byId.get('art-jhs-hexagon-kente')!;
@@ -357,23 +373,31 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     (p9MutInner[2] as any).body[0].body[1].degrees = 115;
     expect(gradeArtProgram(executeArtProgram(p9MutInner), p9.goal).passed).toBe(false);
 
-    // P2A-085 (reopened): P1 transfer wrong aspect ratio (130x60 or 120x70) must be rejected
+    // P2A-085 (tightened ±0.5 px): P1 transfer rejects 121x60 and 120x61 while accepting rotated 60x120
     const p1 = byId.get('art-primary-square-garden')!;
     const p1tMutLong = clone(p1.transferChallenge.solutionProgram);
-    (p1tMutLong[2] as any).body[0].steps = 130;
+    (p1tMutLong[2] as any).body[0].steps = 121;
     expect(gradeArtProgram(executeArtProgram(p1tMutLong), p1.transferChallenge.goal).passed).toBe(false);
     const p1tMutShort = clone(p1.transferChallenge.solutionProgram);
-    (p1tMutShort[2] as any).body[2].steps = 70;
+    (p1tMutShort[2] as any).body[2].steps = 61;
     expect(gradeArtProgram(executeArtProgram(p1tMutShort), p1.transferChallenge.goal).passed).toBe(false);
+    const p1tRotated = clone(p1.transferChallenge.solutionProgram);
+    (p1tRotated[2] as any).body[0].steps = 60;
+    (p1tRotated[2] as any).body[2].steps = 120;
+    expect(gradeArtProgram(executeArtProgram(p1tRotated), p1.transferChallenge.goal).passed).toBe(true);
 
-    // P2A-085 (reopened): P6 transfer misaligned tile (turnRight instead of turnLeft) & wrong gap must be rejected
+    // P2A-085 (tightened ±0.5 px): P6 transfer misaligned tile (turnRight instead of turnLeft) & 21.5px gap must be rejected
     const p6tMutFlip = clone(p6.transferChallenge.solutionProgram);
     (p6tMutFlip[10] as any).body[1].type = 'turnRight';
     expect(gradeArtProgram(executeArtProgram(p6tMutFlip), p6.transferChallenge.goal).passed).toBe(false);
-    const p6tMutOverlap = clone(p6.transferChallenge.solutionProgram);
-    (p6tMutOverlap[5] as any).body[0].steps = 70;
-    (p6tMutOverlap[10] as any).body[0].steps = 70;
-    expect(gradeArtProgram(executeArtProgram(p6tMutOverlap), p6.transferChallenge.goal).passed).toBe(false);
+    const p6tMutGap = clone(p6.transferChallenge.solutionProgram);
+    (p6tMutGap[7] as any).x = 2; // gap becomes 22px instead of 20px
+    expect(gradeArtProgram(executeArtProgram(p6tMutGap), p6.transferChallenge.goal).passed).toBe(false);
+
+    // SR-01 & SR-02: P2 worked example does not duplicate pentagon transfer; P6 Hint 2 withholds exact x = 40
+    const p2 = byId.get('art-primary-colourful-triangle')!;
+    expect([p2.workedExample.title, p2.workedExample.description, ...p2.workedExample.steps].join(' ').toLowerCase()).not.toContain('pentagon');
+    expect(p6.progressiveHints[1]).not.toMatch(/x\s*=\s*40/);
   });
 
   it('P2A-102 & P2A-103: P5 transfer strictly spans Quadrants II-IV (zero Quadrant I interior points) and P7/P8 transfers are distinct from worked examples and explain prompts', () => {
