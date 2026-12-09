@@ -192,7 +192,19 @@ const DOC_PAGE_RE = /^p\.(\d+)(?:[-–](\d+))?$/;
 const PDF_PAGE_RE = /^pdf p\.(\d+)(?:[-–](\d+))?$/;
 const JHS_CODE_RE = /^B[789]\.\d+\.\d+\.\d+\.\d+$/;
 const SHS_PAIRED_CODE_RE = /^[123]\.\d+\.\d+\.CS\.\d+\s*\/\s*[123]\.\d+\.\d+\.LI\.\d+$/;
+const ANY_INDICATOR_CODE_RE = /\b(?:B[789]\.\d+\.\d+\.\d+\.\d+|[123]\.\d+\.\d+\.(?:CS|LI)\.\d+)\b/;
 const PENDING_REF_RE = /^[A-Z0-9-]+-PENDING$/;
+
+/**
+ * P2A-091: Registered independent verification / audit artefacts authorised to back
+ * `coverageVerificationStatus: 'verified-coverage'`. Arbitrary strings (e.g. "xxxxxxxx")
+ * are rejected fail-closed.
+ */
+export const REGISTERED_VERIFICATION_RECORDS: ReadonlySet<string> = new Set([
+  'docs/audit/2026-12-05/CURRICULUM_VERIFICATION_CHECKPOINT_2026-12-08.md',
+  'docs/audit/2026-12-05/PHASE_A_FINAL_ACCEPTANCE_AUDIT_ea7fd2f1_2026-12-08.md',
+  'docs/audit/2026-12-05/PHASE_A_EDUCATIONAL_CONSOLIDATED_FINDINGS_2026-12-09.md',
+]);
 
 const TOP_KEYS = new Set([
   'metadataSchemaVersion',
@@ -290,6 +302,8 @@ export function validateCurriculumMetadataV1(input: unknown): CurriculumMetadata
 
   if (!Array.isArray(input.verifiedAlignments)) {
     errors.push('verifiedAlignments must be an array.');
+  } else if (input.verifiedAlignments.length === 0) {
+    errors.push('verifiedAlignments must be non-empty; do not declare verified curriculum metadata with an empty verifiedAlignments array.');
   } else {
     input.verifiedAlignments.forEach((item, idx) => {
       const p = `verifiedAlignments[${idx}]`;
@@ -401,10 +415,10 @@ export function validateCurriculumMetadataV1(input: unknown): CurriculumMetadata
       } else if (item.coverageVerificationStatus === 'verified-coverage') {
         if (
           typeof item.independentVerificationRef !== 'string' ||
-          item.independentVerificationRef.trim().length < 8
+          !REGISTERED_VERIFICATION_RECORDS.has(item.independentVerificationRef.trim())
         ) {
           errors.push(
-            `${p}.independentVerificationRef: provisional coverage cannot be marked "verified-coverage" without an independent audit/rater reference (min 8 chars).`,
+            `${p}.independentVerificationRef: provisional coverage cannot be marked "verified-coverage" without a registered verification record reference (e.g. "docs/audit/2026-12-05/CURRICULUM_VERIFICATION_CHECKPOINT_2026-12-08.md").`,
           );
         }
       }
@@ -464,6 +478,8 @@ export function validateCurriculumMetadataV1(input: unknown): CurriculumMetadata
       input.beyondCurriculumEnrichment.forEach((s, idx) => {
         if (typeof s !== 'string' || s.trim().length < 4) {
           errors.push(`beyondCurriculumEnrichment[${idx}]: must be a string of at least 4 characters.`);
+        } else if (ANY_INDICATOR_CODE_RE.test(s)) {
+          errors.push(`beyondCurriculumEnrichment[${idx}]: enrichment entries must not cite official curriculum indicator codes ("${s.match(ANY_INDICATOR_CODE_RE)?.[0]}").`);
         }
       });
     }

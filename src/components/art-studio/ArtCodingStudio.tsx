@@ -156,9 +156,11 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const usedExactHint = disclosedProjectIds.includes(selectedProject.id);
   const [showWorkedExample, setShowWorkedExample] = useState<boolean>(false);
   const [showObjectives, setShowObjectives] = useState<boolean>(false);
-  // P2A-081: Lightweight 3-layer deterministic assessment state (Layer B Conceptual + Layer C Transfer)
+  // P2A-081 & P2A-086: Lightweight 3-layer deterministic assessment state (bounded concept check retries)
   const [conceptChoice, setConceptChoice] = useState<number | null>(null);
   const [conceptChecked, setConceptChecked] = useState<boolean>(false);
+  const [conceptAttempts, setConceptAttempts] = useState<number>(0);
+  const MAX_CONCEPT_ATTEMPTS = 2;
   const [inTransferMode, setInTransferMode] = useState<boolean>(false);
   const [masteredTransferIds, setMasteredTransferIds] = useState<string[]>([]);
   const [program, setProgram] = useState<ArtCommandNode[]>(() =>
@@ -244,6 +246,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setShowObjectives(false);
     setConceptChoice(null);
     setConceptChecked(false);
+    setConceptAttempts(0);
     setInTransferMode(false);
     setUndoStack([]);
     setRedoStack([]);
@@ -969,14 +972,16 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 >
                   {showObjectives ? 'Hide Goals' : 'Goals & Prereqs'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowWorkedExample((v) => !v)}
-                  aria-expanded={showWorkedExample}
-                  className="min-h-[44px] rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100"
-                >
-                  {showWorkedExample ? 'Hide Example' : 'Worked Example'}
-                </button>
+                {!inTransferMode && (
+                  <button
+                    type="button"
+                    onClick={() => setShowWorkedExample((v) => !v)}
+                    aria-expanded={showWorkedExample}
+                    className="min-h-[44px] rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-900 hover:bg-sky-100"
+                  >
+                    {showWorkedExample ? 'Hide Example' : 'Worked Example'}
+                  </button>
+                )}
                 {!inTransferMode && (
                   <button
                     type="button"
@@ -1000,13 +1005,15 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                         : 'Hide Hints'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setShowDebugTip((v) => !v)}
-                  className="min-h-[44px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
-                >
-                  {showDebugTip ? 'Hide Debug Tip' : 'Debug Tip'}
-                </button>
+                {!inTransferMode && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDebugTip((v) => !v)}
+                    className="min-h-[44px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                  >
+                    {showDebugTip ? 'Hide Debug Tip' : 'Debug Tip'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleRestoreStarter}
@@ -1016,17 +1023,29 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </button>
               </div>
             </div>
-            <div className="mt-2 grid min-w-0 gap-2 md:grid-cols-3">
-              <div className="min-w-0">
-                <span className="font-bold text-indigo-900">1. Understand:</span> {selectedProject.understand}
+            {inTransferMode ? (
+              <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-2.5 text-xs text-emerald-950">
+                <p className="font-bold">
+                  Bonus Challenge: {selectedProject.transferChallenge.title}
+                </p>
+                <p className="mt-1 text-emerald-900">{selectedProject.transferChallenge.prompt}</p>
+                <p className="mt-1 text-[11px] text-emerald-800">
+                  Hints, Debug Tip, and Worked Example are hidden during the bonus challenge so you can test your own understanding.
+                </p>
               </div>
-              <div className="min-w-0">
-                <span className="font-bold text-indigo-900">2. Predict:</span> {selectedProject.predictPrompt}
+            ) : (
+              <div className="mt-2 grid min-w-0 gap-2 md:grid-cols-3">
+                <div className="min-w-0">
+                  <span className="font-bold text-indigo-900">1. Understand:</span> {selectedProject.understand}
+                </div>
+                <div className="min-w-0">
+                  <span className="font-bold text-indigo-900">2. Predict:</span> {selectedProject.predictPrompt}
+                </div>
+                <div className="min-w-0">
+                  <span className="font-bold text-indigo-900">3. Modify &amp; Observe:</span> {selectedProject.experimentHint}
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="font-bold text-indigo-900">3. Modify &amp; Observe:</span> {selectedProject.experimentHint}
-              </div>
-            </div>
+            )}
             {selectedProject.culturalNote && (
               <p className="mt-2 rounded-lg border border-indigo-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] text-slate-700">
                 <strong>Design Note:</strong> {selectedProject.culturalNote.statement}
@@ -1068,7 +1087,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </div>
               </div>
             )}
-            {showWorkedExample && (
+            {!inTransferMode && showWorkedExample && (
               <div className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
                 <p className="font-bold">Worked Example (Distinct from Challenge): {selectedProject.workedExample.title}</p>
                 <p className="mt-1 text-sky-900">{selectedProject.workedExample.description}</p>
@@ -1082,7 +1101,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 </p>
               </div>
             )}
-            {revealedHintCount > 0 && (
+            {!inTransferMode && revealedHintCount > 0 && (
               <div className="mt-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
                 <p className="font-bold">
                   Progressive Hints ({revealedHintCount} of {selectedProject.progressiveHints.length})
@@ -1094,7 +1113,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                 ))}
               </div>
             )}
-            {showDebugTip && (
+            {!inTransferMode && showDebugTip && (
               <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
                 <strong>Debug Tip:</strong> {selectedProject.debugTip}
               </p>
@@ -1401,8 +1420,8 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
                   {inTransferMode
-                    ? `Layer C — Independent Transfer: ${selectedProject.transferChallenge.title}`
-                    : 'Layer A — Construction Check (Deterministic)'}
+                    ? `Bonus Challenge: ${selectedProject.transferChallenge.title}`
+                    : 'Build Check'}
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
@@ -1476,13 +1495,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ))}
                 </div>
               )}
-              {/* Layer B: Deterministic Conceptual Understanding Check (P2A-081) */}
+              {/* Layer B: Deterministic Conceptual Understanding Check (P2A-081, P2A-086, P2A-089) */}
               <div
                 className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5 text-xs"
                 data-conceptual-status={conceptualStatus}
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <p className="font-extrabold text-indigo-950">Layer B — Conceptual Check (Deterministic)</p>
+                  <p className="font-extrabold text-indigo-950">Quick Concept Check</p>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                       conceptualStatus === 'mastered'
@@ -1493,10 +1512,12 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                     }`}
                   >
                     {conceptualStatus === 'mastered'
-                      ? 'Conceptual Understanding Mastered'
+                      ? 'Concept Checked!'
                       : conceptualStatus === 'not-yet'
-                        ? 'Not yet — review and retry'
-                        : 'Unanswered'}
+                        ? conceptAttempts >= MAX_CONCEPT_ATTEMPTS
+                          ? 'Review explanation below'
+                          : `Try again (${MAX_CONCEPT_ATTEMPTS - conceptAttempts} try left)`
+                        : 'Not answered yet'}
                   </span>
                 </div>
                 <p className="mt-1 font-medium text-slate-800">{selectedProject.conceptualCheck.question}</p>
@@ -1510,6 +1531,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                         type="radio"
                         name={`concept-${selectedProject.id}`}
                         checked={conceptChoice === idx}
+                        disabled={conceptualStatus === 'mastered' || conceptAttempts >= MAX_CONCEPT_ATTEMPTS}
                         onChange={() => {
                           setConceptChoice(idx);
                           setConceptChecked(false);
@@ -1521,32 +1543,49 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ))}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={conceptChoice === null}
-                    onClick={() => setConceptChecked(true)}
-                    className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    Check Concept
-                  </button>
+                  {conceptAttempts >= MAX_CONCEPT_ATTEMPTS && conceptualStatus !== 'mastered' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConceptChoice(null);
+                        setConceptChecked(false);
+                        setConceptAttempts(0);
+                      }}
+                      className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
+                    >
+                      Review &amp; Try Again
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={conceptChoice === null || conceptualStatus === 'mastered'}
+                      onClick={() => {
+                        setConceptChecked(true);
+                        setConceptAttempts((a) => a + 1);
+                      }}
+                      className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      Check Answer
+                    </button>
+                  )}
                   {conceptChecked && (
                     <span className="text-[11px] font-medium text-slate-700">
-                      {conceptualStatus === 'mastered'
+                      {conceptualStatus === 'mastered' || conceptAttempts >= MAX_CONCEPT_ATTEMPTS
                         ? selectedProject.conceptualCheck.explanation
-                        : 'Not quite — check the geometry/angles and try another option.'}
+                        : 'Not quite — think about the shape rules and try one more time.'}
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Layer C: Independent Transfer Challenge Launcher (P2A-081) */}
+              {/* Layer C: Independent Transfer Challenge Launcher (P2A-081, P2A-089) */}
               <div
                 className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5 text-xs"
                 data-transfer-status={transferMastered ? 'mastered' : 'in-progress'}
               >
                 <div className="min-w-0 flex-1">
                   <p className="font-extrabold text-emerald-950">
-                    Layer C — Independent Transfer: {selectedProject.transferChallenge.title}
+                    Bonus Challenge: {selectedProject.transferChallenge.title}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-700">{selectedProject.transferChallenge.prompt}</p>
                 </div>
@@ -1564,14 +1603,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                     onClick={handleEnterTransferMode}
                     className="min-h-[44px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                   >
-                    {transferMastered ? 'Replay Transfer Challenge' : 'Try Transfer Challenge'}
+                    {transferMastered ? 'Replay Bonus Challenge' : 'Try Bonus Challenge'}
                   </button>
                 )}
               </div>
 
               <div className="mt-2.5 space-y-1.5 border-t border-slate-100 pt-2 text-xs text-slate-600">
                 <p>
-                  <strong>Formative Reflection (Self-Check / Teacher Discussion — Not Auto-Scored):</strong>{' '}
+                  <strong>Explain &amp; Reflect (Not Graded — Discuss with Your Teacher):</strong>{' '}
                   {selectedProject.explainPrompt}
                 </p>
                 <p><strong>Independent Creative Challenge:</strong> {selectedProject.independentChallenge}</p>

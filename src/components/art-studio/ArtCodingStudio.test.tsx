@@ -117,15 +117,19 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('unanswered');
     expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('in-progress');
 
+    // P2A-089: Primary-facing UI uses friendly labels (no internal "Layer B" / "Layer C" jargon)
+    expect(screen.queryByText(/Layer B — Conceptual Check/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Quick Concept Check/i)).toBeInTheDocument();
+
     // Wrong conceptual answer MUST NOT award conceptual mastery
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[0]);
-    fireEvent.click(screen.getByRole('button', { name: /Check Concept/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('not-yet');
 
-    // Correct conceptual answer (index 1 for Square Garden Path) awards Layer B conceptual mastery
-    fireEvent.click(radios[1]);
-    fireEvent.click(screen.getByRole('button', { name: /Check Concept/i }));
+    // Correct conceptual answer (index 2 for Square Garden Path) awards Layer B conceptual mastery
+    fireEvent.click(radios[2]);
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('mastered');
 
     // Reveal Hint 3, then Restore Starter and solve again: P2A-078 requires Assisted Completion (NOT Independent Mastery)
@@ -138,10 +142,12 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.getByText(/Assisted Completion/i)).toBeInTheDocument();
     expect(screen.queryByText(/Independent Mastery!/i)).not.toBeInTheDocument();
 
-    // Enter Layer C Independent Transfer Challenge (Hint 3 button hidden) and solve fresh challenge (Repeat 2 -> 4)
-    fireEvent.click(screen.getByRole('button', { name: /Try Transfer Challenge/i }));
+    // P2A-088 & P2A-090: Enter Bonus Challenge (Worked Example, Debug Tip, and Hints hidden; Rectangle Repeat 1 -> 2)
+    fireEvent.click(screen.getByRole('button', { name: /Try Bonus Challenge/i }));
     expect(screen.queryByRole('button', { name: /Show Hint/i })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '4' } });
+    expect(screen.queryByRole('button', { name: /Debug Tip/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Worked Example/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '2' } });
     expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('mastered');
   });
 });

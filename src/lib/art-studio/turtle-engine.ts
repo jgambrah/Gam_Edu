@@ -126,8 +126,26 @@ export interface ArtChallengeGoal {
   turnToleranceDegrees?: number;
   /** Require all drawn segments to have equal length (within 2% / 1.5px) — rejects rectangles/scalene/irregular polygons. */
   requireEqualSides?: boolean;
+  /** Require at least N distinct side lengths (e.g. 2 for a non-square rectangle transfer). */
+  minDistinctSideLengths?: number;
   /** Require all consecutive segment exterior turns (including wrap-around) to be equal & same-sign — rejects rhombuses/right-triangles. */
   requireEqualTurns?: boolean;
+  /** P2A-085: Verify N disconnected closed congruent polygon tiles (e.g. Kente Band 3 squares) — rejects non-square/open/extra-step tiles. */
+  requireAllTilesClosedPolygons?: {
+    tileCount: number;
+    sidesPerTile: number;
+    equalSides?: boolean;
+    equalTurns?: boolean;
+    uniformTileSize?: boolean;
+  };
+  /** P2A-085: Verify N rotated closed polygon petals (e.g. 12 squares at 30° or 12 triangles at 30°) — rejects outer Repeat+1 and non-closed/distorted inner petals. */
+  requireRosettePetals?: {
+    petalCount: number;
+    sidesPerPetal: number;
+    outerTurnDegrees: number;
+    innerEqualSides?: boolean;
+    innerEqualTurns?: boolean;
+  };
   /** Require proper interior intersections between non-adjacent segments (e.g. 5-pointed star {5/2}). */
   requireStarCrossing?: boolean;
   /** Require a true rotated rosette pattern (many sharp >= 45° corners + crossing petals; rejects smooth n-gon circles). */
@@ -861,6 +879,171 @@ function checkRosettePattern(segments: DrawingSegment[]): { passed: boolean; det
   };
 }
 
+function checkAllTilesClosedPolygons(
+  segments: DrawingSegment[],
+  spec: NonNullable<ArtChallengeGoal['requireAllTilesClosedPolygons']>,
+): { passed: boolean; detail: string } {
+  // Split into connected pen-down components (pen-up jump > 1.5px starts a new tile)
+  const tiles: DrawingSegment[][] = [];
+  let current: DrawingSegment[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (current.length > 0) {
+      const prev = current[current.length - 1];
+      const gap = Math.hypot(seg.from.x - prev.to.x, seg.from.y - prev.to.y);
+      if (gap > 1.5) {
+        tiles.push(current);
+        current = [];
+      }
+    }
+    current.push(seg);
+  }
+  if (current.length > 0) tiles.push(current);
+
+  if (tiles.length !== spec.tileCount) {
+    return {
+      passed: false,
+      detail: `Found ${tiles.length} separate tile${tiles.length === 1 ? '' : 's'} (expected ${spec.tileCount} distinct tiles separated by Pen Up).`,
+    };
+  }
+
+  const tileSideAvgs: number[] = [];
+  for (let t = 0; t < tiles.length; t++) {
+    const tile = tiles[t];
+    if (tile.length !== spec.sidesPerTile) {
+      return {
+        passed: false,
+        detail: `Tile ${t + 1} has ${tile.length} lines (expected ${spec.sidesPerTile} sides).`,
+      };
+    }
+    const closed = checkConnectedClosedPolygon(tile);
+    if (!closed.passed) {
+      return { passed: false, detail: `Tile ${t + 1} is not closed properly: ${closed.detail}` };
+    }
+    if (spec.equalSides) {
+      const eqS = checkEqualSides(tile);
+      if (!eqS.passed) {
+        return { passed: false, detail: `Tile ${t + 1} sides are uneven: ${eqS.detail}` };
+      }
+    }
+    if (spec.equalTurns) {
+      const eqT = checkEqualTurns(tile);
+      if (!eqT.passed) {
+        return { passed: false, detail: `Tile ${t + 1} corners are uneven: ${eqT.detail}` };
+      }
+    }
+    const avgLen =
+      tile.reduce((sum, s) => sum + Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y), 0) / tile.length;
+    tileSideAvgs.push(avgLen);
+  }
+
+  if (spec.uniformTileSize && tileSideAvgs.length > 1) {
+    const minAvg = Math.min(...tileSideAvgs);
+    const maxAvg = Math.max(...tileSideAvgs);
+    const tol = Math.max(2, minAvg * 0.03);
+    if (maxAvg - minAvg > tol) {
+      return {
+        passed: false,
+        detail: `Tiles are not the same size (side lengths range from ${round2(minAvg)} px to ${round2(maxAvg)} px).`,
+      };
+    }
+  }
+
+  return {
+    passed: true,
+    detail: `All ${spec.tileCount} tiles are closed ${spec.sidesPerTile}-sided polygons.`,
+  };
+}
+
+function checkRosettePetals(
+  segments: DrawingSegment[],
+  spec: NonNullable<ArtChallengeGoal['requireRosettePetals']>,
+): { passed: boolean; detail: string } {
+  const expectedTotal = spec.petalCount * spec.sidesPerPetal;
+  if (segments.length !== expectedTotal) {
+    return {
+      passed: false,
+      detail: `Drew ${segments.length} lines (expected exactly ${expectedTotal} = ${spec.petalCount} petals × ${spec.sidesPerPetal} sides).`,
+    };
+  }
+
+  const petalHeadings: number[] = [];
+  const petalAvgLengths: number[] = [];
+  for (let p = 0; p < spec.petalCount; p++) {
+    const petal = segments.slice(p * spec.sidesPerPetal, (p + 1) * spec.sidesPerPetal);
+    const closed = checkConnectedClosedPolygon(petal);
+    if (!closed.passed) {
+      return { passed: false, detail: `Petal ${p + 1} did not close into a ${spec.sidesPerPetal}-sided shape: ${closed.detail}` };
+    }
+    if (spec.innerEqualSides) {
+      const eqS = checkEqualSides(petal);
+      if (!eqS.passed) {
+        return { passed: false, detail: `Petal ${p + 1} sides are not equal: ${eqS.detail}` };
+      }
+    }
+    if (spec.innerEqualTurns) {
+      const eqT = checkEqualTurns(petal);
+      if (!eqT.passed) {
+        return { passed: false, detail: `Petal ${p + 1} corner angles are not equal: ${eqT.detail}` };
+      }
+    }
+    const firstSeg = petal[0];
+    const h = (Math.atan2(firstSeg.to.y - firstSeg.from.y, firstSeg.to.x - firstSeg.from.x) * 180) / Math.PI;
+    petalHeadings.push(h);
+    const avgLen =
+      petal.reduce((sum, s) => sum + Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y), 0) / petal.length;
+    petalAvgLengths.push(avgLen);
+  }
+
+  // Verify uniform petal size
+  const minAvg = Math.min(...petalAvgLengths);
+  const maxAvg = Math.max(...petalAvgLengths);
+  if (maxAvg - minAvg > Math.max(2, minAvg * 0.03)) {
+    return {
+      passed: false,
+      detail: `Petals are not uniform in size (${round2(minAvg)} px vs ${round2(maxAvg)} px).`,
+    };
+  }
+
+  // Verify consecutive petals rotate by exact outerTurnDegrees in a consistent direction
+  let firstDeltaSign = 0;
+  let totalOuterDelta = 0;
+  for (let p = 0; p < spec.petalCount; p++) {
+    const h1 = petalHeadings[p];
+    const h2 = petalHeadings[(p + 1) % spec.petalCount];
+    let diff = ((h2 - h1 + 540) % 360) - 180;
+    if (Math.abs(Math.abs(diff) - 180) < 0.01 && firstDeltaSign !== 0) {
+      diff = firstDeltaSign * 180;
+    }
+    const mag = Math.abs(diff);
+    if (Math.abs(mag - spec.outerTurnDegrees) > 2.5) {
+      return {
+        passed: false,
+        detail: `Outer rotation between petal ${p + 1} and petal ${((p + 1) % spec.petalCount) + 1} is ${round2(mag)}° (expected ${spec.outerTurnDegrees}°).`,
+      };
+    }
+    const sign = Math.sign(diff);
+    if (firstDeltaSign === 0) firstDeltaSign = sign;
+    else if (sign !== firstDeltaSign) {
+      return { passed: false, detail: 'Outer rosette turns must all rotate in the same direction.' };
+    }
+    totalOuterDelta += mag;
+  }
+
+  const expectedTotalOuter = spec.petalCount * spec.outerTurnDegrees;
+  if (Math.abs(totalOuterDelta - expectedTotalOuter) > 3) {
+    return {
+      passed: false,
+      detail: `Total outer rotation is ${round2(totalOuterDelta)}° (expected ${expectedTotalOuter}°).`,
+    };
+  }
+
+  return {
+    passed: true,
+    detail: `Verified ${spec.petalCount} congruent ${spec.sidesPerPetal}-sided petals rotated by ${spec.outerTurnDegrees}° each (${round2(totalOuterDelta)}° total).`,
+  };
+}
+
 /**
  * Deterministic educational grader for Art Studio challenges (zero paid AI, zero Firestore writes).
  */
@@ -936,12 +1119,46 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
       detail: eq.detail,
     });
   }
+  if (goal.minDistinctSideLengths !== undefined) {
+    const buckets: number[] = [];
+    for (const s of result.segments) {
+      const len = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+      if (len < 1) continue;
+      if (!buckets.some((b) => Math.abs(b - len) <= Math.max(2, b * 0.05))) {
+        buckets.push(len);
+      }
+    }
+    const ok = buckets.length >= goal.minDistinctSideLengths;
+    checks.push({
+      label: `Uses at least ${goal.minDistinctSideLengths} different side lengths`,
+      passed: ok,
+      detail: ok
+        ? `Detected ${buckets.length} distinct side lengths (${buckets.map((b) => `${Math.round(b)} px`).join(', ')}).`
+        : `Only ${buckets.length} side length found (expected at least ${goal.minDistinctSideLengths} distinct lengths).`,
+    });
+  }
   if (goal.requireEqualTurns) {
     const eqT = checkEqualTurns(result.segments);
     checks.push({
       label: 'All corner angles are equal',
       passed: eqT.passed,
       detail: eqT.detail,
+    });
+  }
+  if (goal.requireAllTilesClosedPolygons) {
+    const tilesRes = checkAllTilesClosedPolygons(result.segments, goal.requireAllTilesClosedPolygons);
+    checks.push({
+      label: `Draws ${goal.requireAllTilesClosedPolygons.tileCount} closed ${goal.requireAllTilesClosedPolygons.sidesPerTile}-sided tiles`,
+      passed: tilesRes.passed,
+      detail: tilesRes.detail,
+    });
+  }
+  if (goal.requireRosettePetals) {
+    const petalsRes = checkRosettePetals(result.segments, goal.requireRosettePetals);
+    checks.push({
+      label: `Draws ${goal.requireRosettePetals.petalCount} congruent rotated petals`,
+      passed: petalsRes.passed,
+      detail: petalsRes.detail,
     });
   }
   if (goal.requireStarCrossing) {

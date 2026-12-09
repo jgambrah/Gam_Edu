@@ -308,4 +308,49 @@ describe('CurriculumMetadataV1 validator, JSON Schema parity & authoring-time in
     }
     expect(validatedCount).toBeGreaterThanOrEqual(6);
   });
+
+  it('P2A-091: rejects arbitrary independentVerificationRef, empty verifiedAlignments, and indicator codes in beyondCurriculumEnrichment', () => {
+    // 1. Arbitrary 8+ char string ("xxxxxxxx") must NOT satisfy verified-coverage
+    const bogusRef = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [
+        {
+          ...VALID_JHS_METADATA.verifiedAlignments[0],
+          coverageVerificationStatus: 'verified-coverage',
+          independentVerificationRef: 'xxxxxxxx',
+        },
+      ],
+    });
+    expect(bogusRef.valid).toBe(false);
+    expect(bogusRef.errors.some((e) => /registered verification record/i.test(e))).toBe(true);
+
+    // 2. Registered verification artefact passes cleanly
+    const validRef = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [
+        {
+          ...VALID_JHS_METADATA.verifiedAlignments[0],
+          coverageVerificationStatus: 'verified-coverage',
+          independentVerificationRef: 'docs/audit/2026-12-05/CURRICULUM_VERIFICATION_CHECKPOINT_2026-12-08.md',
+        },
+      ],
+    });
+    expect(validRef.valid).toBe(true);
+
+    // 3. Empty verifiedAlignments must be rejected
+    const emptyAlign = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      verifiedAlignments: [],
+    });
+    expect(emptyAlign.valid).toBe(false);
+    expect(emptyAlign.errors.some((e) => /non-empty/i.test(e))).toBe(true);
+
+    // 4. Enrichment citing an official indicator code must be rejected
+    const enrichCode = validateCurriculumMetadataV1({
+      ...VALID_JHS_METADATA,
+      beyondCurriculumEnrichment: ['Advanced turtle recursion aligned to B8.4.2.1.2'],
+    });
+    expect(enrichCode.valid).toBe(false);
+    expect(enrichCode.errors.some((e) => /must not cite official curriculum indicator codes/i.test(e))).toBe(true);
+  });
 });

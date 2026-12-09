@@ -14,7 +14,11 @@ import { ART_STUDIO_LIMITS } from '../../src/lib/art-studio/turtle-engine';
 
 const projects = ART_STUDIO_PILOT_PROJECTS.map((p) => {
   const objectiveAssessmentMap: ArtObjectiveAssessmentMap[] = p.learningObjectives.map((obj, idx) => {
-    const layers: ArtObjectiveAssessmentMap['evidenceLayers'] = ['construction'];
+    const layers: ArtObjectiveAssessmentMap['evidenceLayers'] = [];
+    // P2A-087: Only credit 'construction' for objectives that gradeArtProgram can genuinely fail/verify.
+    // Purely reflective/correspondence objectives (e.g. P4 objective 2 Python-to-block comparison) are formative-reflection only.
+    const isFormativeOnly = p.id === 'art-jhs-hexagon-kente' && idx === 2;
+    if (!isFormativeOnly) layers.push('construction');
     if (p.conceptualCheck.assessesObjectives.includes(idx)) layers.push('conceptual');
     if (p.transferChallenge.assessesObjectives.includes(idx)) layers.push('transfer');
     layers.push('formative-reflection');
@@ -23,19 +27,19 @@ const projects = ART_STUDIO_PILOT_PROJECTS.map((p) => {
 
   return {
     ...p,
-    formativeReflectionLabel: 'Formative Reflection (Self-Check / Teacher Discussion — Not Auto-Scored)',
+    formativeReflectionLabel: 'Explain & Reflect (Not Graded — Discuss with Your Teacher)',
     disclosurePolicy: {
       exactAnswerPaths: ['progressiveHints[2]'],
-      nonDisclosingControls: ['experimentHint', 'debugTip', 'workedExample'],
+      nonDisclosingControls: ['experimentHint', 'debugTip', 'workedExample', 'conceptualCheck'],
       resetClearsDisclosureForSameProject: false,
-      independentTransferPath: 'transferChallenge (fresh equivalent problem, Hint 3 disabled)',
+      independentTransferPath: 'transferChallenge (structurally distinct problem; Hints, Debug Tip & Worked Example hidden)',
     },
     objectiveAssessmentMap,
   };
 });
 
 const pkg = {
-  schemaVersion: 'art-studio-phase-a/1.2',
+  schemaVersion: 'art-studio-phase-a/1.3',
   generatedAt: new Date().toISOString(),
   assessmentModel: {
     layerA: 'Construction Accuracy (deterministic gradeArtProgram; Independent Mastery vs Assisted Completion)',

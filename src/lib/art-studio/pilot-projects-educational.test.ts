@@ -246,7 +246,7 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
   it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
     const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.2');
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.3');
     expect(pkg.projects).toHaveLength(9);
     expect(pkg.freeDrawTemplates).toHaveLength(3);
 
@@ -276,6 +276,84 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
         expect(exported.culturalNote).toEqual(p.culturalNote);
       }
       expect(exported.objectiveAssessmentMap).toHaveLength(p.learningObjectives.length);
+      expect(exported.disclosurePolicy.resetClearsDisclosureForSameProject).toBe(false);
+      expect(exported.disclosurePolicy.nonDisclosingControls).toContain('conceptualCheck');
     }
+  });
+
+  it('P2A-084, P2A-086, P2A-087 & P2A-089: Layer B never discloses project answers, MCQs are balanced & short for Primary, and P4 Pen Up is non-vacuous', () => {
+    const byId = new Map(ART_STUDIO_PILOT_PROJECTS.map((p) => [p.id, p]));
+    const conceptText = (id: string) => {
+      const c = byId.get(id)!.conceptualCheck;
+      return [c.question, ...c.options, c.explanation].join(' ');
+    };
+    // P2A-084: No Layer B text leaks exact construction answer of the same project
+    expect(conceptText('art-primary-colourful-triangle')).not.toMatch(/\b120\b/);
+    expect(conceptText('art-jhs-kente-band')).not.toMatch(/\+40|\+80|\+110/);
+    expect(conceptText('art-advanced-rosette-mandala')).not.toMatch(/12\s*[×x]\s*30/);
+    expect(conceptText('art-advanced-star-polygon')).not.toMatch(/\b144\b/);
+    expect(conceptText('art-advanced-adinkra-sunburst')).not.toMatch(/12\s+triangles|12\s*[×x]\s*30/);
+
+    // P2A-086: Balanced key distribution (no index > 3 out of 9) & Primary options < 100 chars (P2A-089)
+    const keyCounts = [0, 0, 0, 0];
+    let longestIsCorrectCount = 0;
+    for (const p of ART_STUDIO_PILOT_PROJECTS) {
+      keyCounts[p.conceptualCheck.correctIndex] += 1;
+      const lens = p.conceptualCheck.options.map((o) => o.length);
+      const maxLen = Math.max(...lens);
+      if (lens[p.conceptualCheck.correctIndex] === maxLen) longestIsCorrectCount += 1;
+      if (p.tier === 'primary') {
+        for (const opt of p.conceptualCheck.options) {
+          expect(opt.length, `Primary option too long in ${p.id}: "${opt}"`).toBeLessThan(100);
+        }
+      }
+    }
+    expect(Math.max(...keyCounts)).toBeLessThanOrEqual(3);
+    expect(longestIsCorrectCount).toBeLessThan(9);
+
+    // P2A-087: P4 main & transfer starters must leave penDown === true so requirePenUpAtEnd is non-vacuous
+    const hex = byId.get('art-jhs-hexagon-kente')!;
+    expect(executeArtProgram(hex.starterProgram).finalState.penDown).toBe(true);
+    expect(executeArtProgram(hex.transferChallenge.starterProgram).finalState.penDown).toBe(true);
+    expect(executeArtProgram(hex.solutionProgram).finalState.penDown).toBe(false);
+    expect(executeArtProgram(hex.transferChallenge.solutionProgram).finalState.penDown).toBe(false);
+  });
+
+  it('P2A-085: tightened P6, P7, and P9 graders reject geometry-changing fault mutants (outer Repeat+1, distorted inner turn, uneven tile side)', () => {
+    const byId = new Map(ART_STUDIO_PILOT_PROJECTS.map((p) => [p.id, p]));
+    const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+
+    // P6 Kente Band: forward+10 inside one tile loop must be rejected
+    const p6 = byId.get('art-jhs-kente-band')!;
+    const p6MutForward = clone(p6.solutionProgram);
+    (p6MutForward[5] as any).body[0].steps = 80;
+    expect(gradeArtProgram(executeArtProgram(p6MutForward), p6.goal).passed).toBe(false);
+
+    // P6 Kente Band: inner turn altered (+5°) must be rejected
+    const p6MutTurn = clone(p6.solutionProgram);
+    (p6MutTurn[5] as any).body[1].degrees = 95;
+    expect(gradeArtProgram(executeArtProgram(p6MutTurn), p6.goal).passed).toBe(false);
+
+    // P7 Rosette Mandala: outer Repeat+1 (13 petals / 390°) must be rejected
+    const p7 = byId.get('art-advanced-rosette-mandala')!;
+    const p7MutRepeat = clone(p7.solutionProgram);
+    (p7MutRepeat[2] as any).times = 13;
+    expect(gradeArtProgram(executeArtProgram(p7MutRepeat), p7.goal).passed).toBe(false);
+
+    // P7 Rosette Mandala: inner turn +5° (non-square inner polygon) must be rejected
+    const p7MutInner = clone(p7.solutionProgram);
+    (p7MutInner[2] as any).body[0].body[1].degrees = 95;
+    expect(gradeArtProgram(executeArtProgram(p7MutInner), p7.goal).passed).toBe(false);
+
+    // P9 Sunburst: outer Repeat+1 (13 triangles / 390°) must be rejected
+    const p9 = byId.get('art-advanced-adinkra-sunburst')!;
+    const p9MutRepeat = clone(p9.solutionProgram);
+    (p9MutRepeat[2] as any).times = 13;
+    expect(gradeArtProgram(executeArtProgram(p9MutRepeat), p9.goal).passed).toBe(false);
+
+    // P9 Sunburst: inner turn altered (115° instead of 120°) must be rejected
+    const p9MutInner = clone(p9.solutionProgram);
+    (p9MutInner[2] as any).body[0].body[1].degrees = 115;
+    expect(gradeArtProgram(executeArtProgram(p9MutInner), p9.goal).passed).toBe(false);
   });
 });
