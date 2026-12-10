@@ -158,6 +158,8 @@ export interface ArtChallengeGoal {
   minDistinctVertices?: number;
   /** P2A-085: Orientation-invariant exact bounding dimensions [majorDim, minorDim] within precision tolerance (default ±0.5 px). */
   expectedBoundingDims?: { major: number; minor: number; tolerancePx?: number };
+  /** P2A-107: Orientation-independent exact side length (Euclidean segment length) for regular/equal-side polygons (default ±0.5 px). */
+  expectedSideLengthPx?: { target: number; tolerancePx?: number };
   minBoundingWidth?: number;
   maxBoundingWidth?: number;
   minBoundingHeight?: number;
@@ -1240,6 +1242,26 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
         : `Only ${count} distinct vertices (shapes may be overlapping without rotating).`,
     });
   }
+  if (goal.expectedSideLengthPx !== undefined) {
+    const target = goal.expectedSideLengthPx.target;
+    const tol = goal.expectedSideLengthPx.tolerancePx ?? 0.5;
+    const lengths = result.segments.map((s) => Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y));
+    const ok =
+      lengths.length > 0 &&
+      lengths.every((len) => Math.abs(len - target) <= tol);
+    const minL = lengths.length > 0 ? round2(Math.min(...lengths)) : 0;
+    const maxL = lengths.length > 0 ? round2(Math.max(...lengths)) : 0;
+    checks.push({
+      label: `Exact side length ${target} units`,
+      passed: ok,
+      detail: ok
+        ? `All ${lengths.length} sides measure ${target} units (within ±${tol}).`
+        : lengths.length === 0
+          ? `No lines drawn yet (expected side length ${target} units).`
+          : `Measured side lengths range from ${minL} to ${maxL} units (expected ${target} ±${tol} units).`,
+    });
+  }
+
   if (
     goal.expectedBoundingDims !== undefined ||
     goal.minBoundingWidth !== undefined ||

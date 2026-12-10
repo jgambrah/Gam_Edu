@@ -134,7 +134,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Switch to Free Draw and build a giant square garden with side length 140 in your favourite colour, then add a smaller square path inside it.',
     explainPrompt:
-      'Which step brings the turtle back to the start spot, and why do we still need the 4th 90° turn to face the start way again?',
+      'Suppose you want to draw two squares side by side without lifting the pen. What goes wrong if you skip the 4th 90° turn before starting the second square?',
     masterExtension:
       'Make the garden bigger with side length 120, pick Emerald green, and test whether turning right 90° also draws a closed square.',
     curriculumAlignment: {
@@ -146,10 +146,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptualCheck: {
       question: 'When a turtle finishes the last side of a closed shape, what does the final corner turn do?',
       options: [
-        'It draws one extra overlapping side along the bottom edge to make the fence thicker.',
-        'It moves the turtle back to the start spot.',
-        'It finishes the full 360° turn so the turtle faces its start direction.',
-        'It resets the pen colour back to blue.',
+        'It draws one extra overlapping line along the bottom edge of the shape.',
+        'It moves the turtle back to the start spot at (0, 0) again.',
+        'It finishes the 360° turn to face the start way.',
+        'It resets the pen colour and width back to the starter defaults.',
       ],
       correctIndex: 2,
       explanation: 'The last side brings the turtle back to the start spot, and the final corner turn finishes the full 360° turn so the turtle faces its starting direction.',
@@ -158,10 +158,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'A turtle draws 3 sides of a square and turns 90° three times. What still needs to happen to finish the square and face the start way?',
       options: [
-        'Draw 1 more side and make 1 final 90° turn to complete 360°.',
+        'Draw 1 more side and turn 90° once more.',
         'Draw 2 more sides and turn 180° at the final corner to reverse.',
-        'Lift the pen and jump to (0, 0).',
-        'Change the Repeat count from 3 to 5 sides.',
+        'Lift the pen and jump straight back to (0, 0) without turning.',
+        'Change Repeat from 3 to 5.',
       ],
       correctIndex: 0,
       explanation: 'The 4th side closes the gap back to the start spot, and the 4th 90° turn completes the full 360° rotation.',
@@ -285,12 +285,12 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Regular octagon (8 sides): each inside corner is 135°, so the turtle turns 180° − 135° = 45° outside.',
         'Eight turns of 45° add up to 8 × 45° = 360°, closing the octagon cleanly.',
       ],
-      takeaway: 'For any simple closed polygon, the turtle turns the outside angle (180° minus the inside corner). Sharper inside corners need bigger turtle turns!',
+      takeaway: 'For any simple convex polygon, the turtle turns the outside angle (180° minus the inside corner). Sharper inside corners need bigger turtle turns!',
     },
     independentChallenge:
       'Draw a colourful flag banner made of 3 triangles in a row, each using a different pair of colours.',
     explainPrompt:
-      'Why does the turtle turn 120° when the inside corner of the triangle is only 60°?',
+      'A classmate tries to draw a 5-sided regular pentagon whose inside corners are 108°. They type Turn Left 108° and the lines cross over. How would you help them find the right turn?',
     masterExtension:
       'Try drawing the same triangle using a Repeat 3 loop, or change the side length to 140 for a larger pennant.',
     curriculumAlignment: {
@@ -300,27 +300,27 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       note: 'Pending verification against official NaCCA syllabus documents; no indicator codes claimed.',
     },
     conceptualCheck: {
-      question: 'When a shape has a sharper inside corner, what happens to the outside turn the turtle makes?',
+      question: 'On a simple convex shape, when an inside corner is sharper, what happens to the outside turn the turtle makes?',
       options: [
-        'The turtle makes a much smaller outside turn so the sides stay closer to a wide curve.',
+        'The turtle makes a smaller outside turn.',
         'The turtle makes a bigger outside turn so both angles total 180°.',
         'The turtle turns the exact same inside angle.',
-        'The turtle skips turning and steps backward.',
+        'The turtle skips turning and steps back.',
       ],
       correctIndex: 1,
-      explanation: 'At every corner, inside angle plus outside turn equals a straight line (180°), so a sharper inside corner needs a bigger outside turn.',
+      explanation: 'At every corner of a simple convex polygon, inside angle plus outside turn equals a straight line (180°), so a sharper inside corner needs a bigger outside turn.',
       assessesObjectives: [0],
     },
     reassessmentCheck: {
-      question: 'A regular shape has 108° inside corners. What outside turn angle must the turtle make at each corner?',
+      question: 'A simple regular shape has 108° inside corners. What outside turn angle must the turtle make at each corner?',
       options: [
-        '108°, matching the inside corner.',
-        '72°, because 180° minus 108° equals 72° along a straight line.',
-        '36°, because 360° divided by 10 equals 36° for every corner turn.',
-        '90°, because all corners use right angles.',
+        '108°, matching the inside corner angle directly.',
+        '72° (since 180° − 108° = 72°).',
+        '36°, because 360° divided by 10 equals 36°.',
+        '90°, because regular shapes always turn 90°.',
       ],
       correctIndex: 1,
-      explanation: 'Inside angle + outside turn = 180°, so 180° − 108° = 72°.',
+      explanation: 'For a simple convex polygon, inside angle + outside turn = 180°, so 180° − 108° = 72°.',
       assessesObjectives: [0],
     },
     transferChallenge: {
@@ -365,7 +365,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         expectedNetTurnDegrees: 360,
         requireEqualSides: true,
         requireEqualTurns: true,
-        minBoundingWidth: 100,
+        expectedSideLengthPx: { target: 75, tolerancePx: 0.5 },
       },
       assessesObjectives: [0, 1],
     },
@@ -417,7 +417,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       'Know that 4 quarter-turns of 90° make a full 360° circle.',
     ],
     understand:
-      'A 4-way cross has 4 equal arms that point right, up, left, and down. Forward 80 then right away Backward 80 brings the turtle back to the center. The outline has 4-way spin symmetry and 4 mirror lines. With 2 amber arms next to 2 green arms, colour spin drops to 1 full 360° turn and 1 diagonal fold line.',
+      'A 4-way cross has 4 equal arms pointing right, up, left, and down. Forward 80 then right away Backward 80 brings the turtle back to the center. The plain outline matches on 4 turns and 4 folds (rotational and reflection symmetry). With 2 amber arms beside 2 green arms, the colours match on only 1 diagonal fold and a full 360° turn.',
     predictPrompt:
       'The starter draws 3 arms in amber and stops early. Before you click Run, which direction will be missing an arm?',
     experimentHint:
@@ -442,7 +442,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Create an 8-arm star in Free Draw by changing the turn to 45° and repeating 8 times in two alternating colours.',
     explainPrompt:
-      'Look at your finished 4-arm cross. If you fold it across a mirror line, do the shape symmetry and the colour symmetry match along the same number of fold lines? Why or why not?',
+      'Now colour opposite arms the same (left and right amber, up and down green). How do the shape symmetry and colour symmetry change from two amber arms side by side?',
     masterExtension:
       'Add a shorter inner cross with 40-step arms in a third colour by turning 45° first.',
     curriculumAlignment: {
@@ -459,10 +459,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptualCheck: {
       question: 'Why can a 4-arm cross have 4-way shape symmetry but fewer mirror lines when coloured in 2 colours?',
       options: [
-        'Because turning by 90° changes the length of each arm when the turtle retraces back to center.',
-        'Because Backward steps erase colour.',
-        'Because a cross has no mirror lines.',
-        'Because a turn matches the outline while moving one colour onto another.',
+        'Turning 90° changes each arm length when the turtle retraces back.',
+        'Backward steps erase the second pen colour along the arm.',
+        'A 4-arm cross has no mirror fold lines.',
+        'A 90° turn matches the shape but swaps colours.',
       ],
       correctIndex: 3,
       explanation: 'The outline has 4-way rotational symmetry and 4 mirror lines, but adjacent 2-colour arms only match across 1 diagonal mirror line and need a full 360° turn to match colours again.',
@@ -471,8 +471,8 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'If you colour opposite arms (right & left) red and (up & down) blue on a 4-arm cross, how does its rotational symmetry change?',
       options: [
-        'It loses all mirror fold lines.',
-        'It still matches colours after every 90° quarter-turn because all arms have equal length.',
+        'It loses all mirror fold lines on the grid.',
+        'It still matches colours after every 90° turn.',
         'It matches colours after a 180° half-turn (2-way rotational symmetry).',
         'It needs four different colours.',
       ],
@@ -676,9 +676,9 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       question: 'In Python, `for _ in range(6):` runs the indented body 6 times (matching Repeat 6). Why must `t.penup()` be unindented AFTER that loop?',
       options: [
         'Indented inside the loop it lifts the pen after side 1 so later sides stay blank.',
-        'Indented inside the loop it doubles the total number of sides drawn by repeating every move twice.',
-        'Python forbids `t.penup()` in loops.',
-        'Unindenting it changes the turn angle.',
+        'Indented inside the loop it draws twice as many sides.',
+        'Python forbids calling `t.penup()` inside a `for` loop.',
+        'Unindenting `t.penup()` changes the turn angle.',
       ],
       correctIndex: 0,
       explanation: 'Python indentation defines the loop body: `for _ in range(6):` repeats indented lines 6 times, while unindented `t.penup()` runs once after all 6 sides finish.',
@@ -687,10 +687,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'Which Python structure matches a Repeat 5 block with Forward 50 and Turn Left 72° inside, followed by Pen Up outside?',
       options: [
-        'Indented `t.forward(50)` and `t.left(72)` inside `for _ in range(5):`, then unindented `t.penup()` below.',
-        'All three commands indented inside `for _ in range(5):` so the pen lifts before every side.',
-        '`for _ in range(72):` repeating 5 times.',
-        'Writing `t.penup()` before `for _ in range(5):`.',
+        'Indent `t.forward(50)` and `t.left(72)` inside `for _ in range(5):`, then unindent `t.penup()`.',
+        'Indent `t.forward(50)`, `t.left(72)`, and `t.penup()` together inside `for _ in range(5):` so the pen lifts every turn.',
+        'Use `for _ in range(72):` and repeat Forward 50 five times.',
+        'Write `t.penup()` before `for _ in range(5):`.',
       ],
       correctIndex: 0,
       explanation: 'Counted iteration maps Repeat N directly to `for _ in range(N):`, and only commands outside the loop body stay unindented.',
@@ -735,7 +735,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         requireEqualSides: true,
         requireEqualTurns: true,
         requirePenUpAtEnd: true,
-        expectedBoundingDims: { major: 132.78, minor: 132.78, tolerancePx: 1.0 },
+        expectedSideLengthPx: { target: 55, tolerancePx: 0.5 },
       },
       assessesObjectives: [0, 1],
     },
@@ -818,7 +818,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Draw two nested diamonds centered at (0, 0) using coordinates (±100, 0)/(0, ±100) and (±50, 0)/(0, ±50) in contrasting colours without any connecting line between them.',
     explainPrompt:
-      'Why use Pen Up before the first Go To? Why do the 4 corners lie ON the axes instead of inside a quadrant, while each slanted side’s interior lies inside a single quadrant?',
+      'If you shift every diamond corner right by +20 (adding 20 to each x-coordinate), which corners move off the axes into quadrants, and which side of the grid now holds more of the shape? Explain why.',
     masterExtension:
       'Add horizontal and vertical axis diagonals inside the diamond using Pen Up, Go To, and Pen Down.',
     curriculumAlignment: {
@@ -830,10 +830,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptualCheck: {
       question: 'Where do a point like (0, 80) and the slanted segment from (0, 80) to (80, 0) sit on the grid?',
       options: [
-        'Both the point (0, 80) and the entire slanted segment sit strictly inside Quadrant I away from both axes.',
-        'The point sits on the x-axis only.',
-        'The point sits on the positive y-axis, and the segment interior lies in Quadrant I.',
-        'Both sit on the horizontal x-axis.',
+        'Both the point (0, 80) and the slanted segment sit strictly inside Quadrant I.',
+        'The point sits on the horizontal x-axis and the segment stays on the axis.',
+        'The point is on the +y-axis; the segment interior is in Quadrant I.',
+        'Both the point and segment lie on the x-axis.',
       ],
       correctIndex: 2,
       explanation: 'Points with x = 0 or y = 0 lie ON the axes. A slanted segment joining two adjacent axis points has its interior inside one quadrant.',
@@ -842,10 +842,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'Where do the point (-50, 0) and the slanted segment from (-50, 0) to (0, -50) sit on the grid?',
       options: [
-        'Both sit on the vertical y-axis.',
-        'Both the point (-50, 0) and the entire slanted segment sit strictly inside Quadrant II above the x-axis.',
-        'The segment crosses all four quadrants.',
-        'The point sits on the negative x-axis, and the segment interior lies in Quadrant III.',
+        'Both the point (-50, 0) and the segment sit on the vertical y-axis.',
+        'Both the point (-50, 0) and the segment sit strictly inside Quadrant II.',
+        'The slanted segment passes through all four quadrants on the grid.',
+        'The point is on the −x-axis; the segment interior is in Q III.',
       ],
       correctIndex: 3,
       explanation: '(-50, 0) has y = 0 so it lies on the negative x-axis; every interior point between (-50, 0) and (0, -50) has x < 0 and y < 0 (Quadrant III).',
@@ -993,10 +993,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'Four 40-unit square tiles sit in a horizontal row with a 10-unit gap between neighbours. What is the total band width?',
       options: [
-        '200 units, counting four full strides of 50 units including an extra gap after the last tile.',
-        '190 units (4×40 + 3×10 = 190, because four tiles have three gaps between them).',
-        '160 units (no gaps counted).',
-        '170 units (only one gap total).',
+        '200 units, counting four full strides including an extra gap after the last tile.',
+        '190 units (4 × 40 + 3 × 10 = 190).',
+        '160 units (four tiles of 40 units with no gaps counted).',
+        '170 units (one gap total).',
       ],
       correctIndex: 1,
       explanation: 'Four tiles have 3 interior gaps between them: 4 × 40 + 3 × 10 = 190 units.',
@@ -1251,10 +1251,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptualCheck: {
       question: 'After 5 outer repeats of a 40° turn around closed inner squares, the turtle is back at (0, 0). Why is the rosette incomplete?',
       options: [
-        'Because the inner square loops drifted away from the origin and failed to close their fourth edges.',
-        'Because positional closure happened, but 5×40° = 200° is short of 360°.',
-        'Because 40° cannot divide 360° evenly.',
-        'Because loops cap at 180° total turn.',
+        'The inner square loops drifted away from (0, 0) and failed to close.',
+        'Positional closure happened, but 5 × 40° = 200° < 360°.',
+        'A 40° outer turn cannot divide a full 360° circle evenly.',
+        'Nested loops stop rotating once the outer turn reaches 180°.',
       ],
       correctIndex: 1,
       explanation: 'Each inner square returns to (0, 0) (positional closure), but full rotational symmetry requires the outer-loop turns to total 360°.',
@@ -1263,10 +1263,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'An outer loop rotates closed inner hexagons by 60° after each copy. How many outer repeats finish one full 360° rosette ring?',
       options: [
-        '3 outer repeats (180° total).',
-        '12 outer repeats, because you must also add the inner hexagon’s 360° turning to the outer turn.',
+        '3 outer repeats, because 3 × 60° = 180° closes the rosette.',
+        '12 outer repeats, adding the inner hexagon’s turning to the outer turn.',
         '36 outer repeats (6 × 6).',
-        '6 outer repeats, because 6 × 60° = 360° of outer-loop rotation.',
+        '6 outer repeats (6 × 60° = 360°).',
       ],
       correctIndex: 3,
       explanation: 'Each inner hexagon restores its own heading (360°), so the outer loop needs 360° ÷ 60° = 6 repeats.',
@@ -1460,8 +1460,8 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
       options: [
         'n = 8, k = 2 (gcd = 2, closes after 4 vertices).',
         'n = 9, k = 3 (gcd = 3, closes after 3 vertices).',
-        'n = 7, k = 3 (gcd = 1, because 7 and 3 share no common factor above 1).',
-        'n = 10, k = 4 (gcd = 2, because both 10 and 4 are even numbers divisible by 2).',
+        'n = 7, k = 3 (gcd(7, 3) = 1, so it visits all 7 distinct vertices).',
+        'n = 10, k = 4 (gcd = 2, closes after 5 vertices).',
       ],
       correctIndex: 2,
       explanation: 'Only n = 7, k = 3 has greatest common factor gcd(7, 3) = 1, so the path visits all 7 distinct vertices.',
@@ -1599,7 +1599,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Design a two-layer sunburst in Free Draw: draw a 12-fold amber triangle burst (size 95), then overlay a 6-fold emerald triangle burst (size 60) rotated by 15°.',
     explainPrompt:
-      'Why do 12 triangles turned by 30° form a balanced 12-point ring around the center, and how many lines do they draw?',
+      'Compare two ways to make the sunburst denser: changing to 18 triangles turned by 20°, versus keeping 12 triangles and doubling each triangle’s side length. How do total segments drawn, angular spacing, and canvas footprint differ?',
     masterExtension:
       'Swap the inner triangle for a pentagon (Repeat 5, 72°). Predict the new total line count before you click Run.',
     curriculumAlignment: {
@@ -1616,10 +1616,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     conceptualCheck: {
       question: 'An outer loop repeats 8 times around an inner 5-sided pentagon loop. How many total segments are drawn?',
       options: [
-        '40 segments, because nested loop counts multiply (8 × 5 = 40).',
+        '40 segments (8 × 5 = 40).',
         '13 segments (8 + 5).',
         '25 segments, because only the inner pentagon loop draws lines.',
-        '64 segments, because the outer loop squares its own repeat count on every iteration.',
+        '64 segments, because the outer loop squares its repeat count each round.',
       ],
       correctIndex: 0,
       explanation: 'Nested loop iterations multiply: running a 5-sided inner loop 8 times draws 8 × 5 = 40 segments in total.',
@@ -1628,10 +1628,10 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     reassessmentCheck: {
       question: 'An outer loop repeats 6 times around an inner 4-sided square loop. How many total segments are drawn?',
       options: [
-        '10 segments (6 + 4).',
-        '24 segments, because nested loop counts multiply (6 × 4 = 24).',
-        '16 segments, because only the inner 4-sided square loop repeats its own sides four times.',
-        '36 segments (6 × 6).',
+        '10 segments (adding 6 outer repeats plus 4 sides).',
+        '24 segments (6 × 4).',
+        '16 segments (only the inner 4-sided square loop counts).',
+        '36 segments (6 × 6 outer repeats squared).',
       ],
       correctIndex: 1,
       explanation: 'Nested loops multiply: 6 outer repeats × 4 inner segments = 24 segments in total.',

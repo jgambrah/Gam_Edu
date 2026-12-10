@@ -1034,7 +1034,10 @@ if (self.origin !== 'null') {
     const last = lines.length ? lines[lines.length - 1] : text;
     const formatted = lineNo ? last + ' (line ' + lineNo + ')' : last;
     if (_regTest.call(/['"]await['"] outside (?:async )?function/i, formatted)) {
-      return formatted + " — Top-level 'await' is not supported in this synchronous Python sandbox; use standard synchronous Python functions instead.";
+      return formatted + " — Top-level 'await' is not supported in this synchronous GAM EDU Python sandbox. Use standard synchronous Python functions here (in desktop Python 3.7+, place 'await' inside an 'async def' function and run it with asyncio.run()).";
+    }
+    if (_regTest.call(/asyncio\\.run\\(\\) cannot be called from a running event loop/i, formatted)) {
+      return formatted + " — asyncio.run() is not supported inside this synchronous browser Python sandbox (Pyodide runs inside the browser event loop). Use standard synchronous Python functions for GAM EDU lessons; async execution support is planned on the Coding Platform roadmap.";
     }
     return formatted;
   }

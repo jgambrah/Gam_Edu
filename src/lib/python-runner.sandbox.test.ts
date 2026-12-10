@@ -170,8 +170,9 @@ describe('Python bootstrap text sent into the runtime (audit: strict-input bug)'
     expect(document.querySelectorAll('iframe').length).toBe(0);
   });
 
-  it('P2A-101: emits clear learner-facing guidance when top-level await is attempted outside async def', () => {
+  it('P2A-101 & P2A-112: emits clear learner-facing guidance for top-level await and asyncio.run() in the synchronous browser sandbox', () => {
     expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain("outside (?:async )?function");
-    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain("Top-level 'await' is not supported in this synchronous Python sandbox");
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain("Top-level 'await' is not supported in this synchronous GAM EDU Python sandbox");
+    expect(PYTHON_WORKER_SOURCE_FOR_TESTS).toContain('asyncio.run() is not supported inside this synchronous browser Python sandbox');
   });
 });

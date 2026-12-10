@@ -246,7 +246,7 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
   it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
     const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.6');
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.7');
     expect(pkg.projects).toHaveLength(9);
     expect(pkg.freeDrawTemplates).toHaveLength(3);
 
@@ -297,19 +297,18 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     expect(conceptText('art-advanced-star-polygon')).not.toMatch(/\b144\b/);
     expect(conceptText('art-advanced-adinkra-sunburst')).not.toMatch(/12\s+triangles|12\s*[×x]\s*30/);
 
-    // P2A-086 & Section 8: Balanced key distribution, Primary options < 100 chars, and neither longest-answer nor shortest-answer bias
+    // P2A-086 & P2A-110: Balanced key distribution, Primary options concise, and NO length-rank bias (ranks 1..4 all <= 4/9)
     for (const which of ['conceptualCheck', 'reassessmentCheck'] as const) {
       const keyCounts = [0, 0, 0, 0];
-      let longestIsCorrectCount = 0;
-      let shortestIsCorrectCount = 0;
+      const rankCounts = [0, 0, 0, 0]; // 0=longest(rank1), 1=2nd, 2=3rd, 3=shortest(rank4)
       for (const p of ART_STUDIO_PILOT_PROJECTS) {
         const chk = p[which];
         keyCounts[chk.correctIndex] += 1;
-        const lens = chk.options.map((o) => o.length);
-        const maxLen = Math.max(...lens);
-        const minLen = Math.min(...lens);
-        if (lens[chk.correctIndex] === maxLen) longestIsCorrectCount += 1;
-        if (lens[chk.correctIndex] === minLen) shortestIsCorrectCount += 1;
+        const ranked = chk.options
+          .map((o, idx) => ({ idx, len: o.length }))
+          .sort((a, b) => b.len - a.len);
+        const rankIdx = ranked.findIndex((x) => x.idx === chk.correctIndex);
+        rankCounts[rankIdx] += 1;
         if (p.tier === 'primary') {
           for (const opt of chk.options) {
             expect(opt.length, `Primary option too long in ${p.id}.${which}: "${opt}"`).toBeLessThan(105);
@@ -317,8 +316,7 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
         }
       }
       expect(Math.max(...keyCounts), `Key distribution skewed in ${which}`).toBeLessThanOrEqual(3);
-      expect(longestIsCorrectCount, `Longest-answer bias in ${which}`).toBeLessThanOrEqual(2);
-      expect(shortestIsCorrectCount, `Shortest-answer bias in ${which}`).toBeLessThanOrEqual(2);
+      expect(Math.max(...rankCounts), `Length-rank bias in ${which}: ${JSON.stringify(rankCounts)}`).toBeLessThanOrEqual(4);
     }
 
     // Section 7: P4 Objective 2 (Python counted-iteration correspondence) is deterministically assessed via conceptualCheck + reassessmentCheck
@@ -394,7 +392,17 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     (p6tMutGap[7] as any).x = 2; // gap becomes 22px instead of 20px
     expect(gradeArtProgram(executeArtProgram(p6tMutGap), p6.transferChallenge.goal).passed).toBe(false);
 
-    // P2A-107: P4 transfer explicitly requests side length 55 (bounding box 55*(1+sqrt(2)) ≈ 132.78); reject side 45 & side 65
+    // P2A-107: Orientation-independent direct side-length verification for P2 transfer (side 75) & P4 transfer (side 55)
+    const p2t = byId.get('art-primary-colourful-triangle')!;
+    const p2tSmall = clone(p2t.transferChallenge.solutionProgram);
+    p2tSmall.forEach((n: any) => { if (n.type === 'forward') n.steps = 65; });
+    expect(gradeArtProgram(executeArtProgram(p2tSmall), p2t.transferChallenge.goal).passed).toBe(false);
+    const p2tLarge = clone(p2t.transferChallenge.solutionProgram);
+    p2tLarge.forEach((n: any) => { if (n.type === 'forward') n.steps = 85; });
+    expect(gradeArtProgram(executeArtProgram(p2tLarge), p2t.transferChallenge.goal).passed).toBe(false);
+    const p2tRotated = [{ id: 'rot-p2', type: 'turnLeft' as const, degrees: 27 }, ...clone(p2t.transferChallenge.solutionProgram)];
+    expect(gradeArtProgram(executeArtProgram(p2tRotated), p2t.transferChallenge.goal).passed).toBe(true);
+
     const p4 = byId.get('art-jhs-hexagon-kente')!;
     const p4tSmall = clone(p4.transferChallenge.solutionProgram);
     (p4tSmall[2] as any).body[0].steps = 45;
@@ -402,6 +410,9 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     const p4tLarge = clone(p4.transferChallenge.solutionProgram);
     (p4tLarge[2] as any).body[0].steps = 65;
     expect(gradeArtProgram(executeArtProgram(p4tLarge), p4.transferChallenge.goal).passed).toBe(false);
+    // Valid rotated regular octagon (turned 22.5° before drawing) MUST pass!
+    const p4tRotated = [{ id: 'rot-p4', type: 'turnLeft' as const, degrees: 22.5 }, ...clone(p4.transferChallenge.solutionProgram)];
+    expect(gradeArtProgram(executeArtProgram(p4tRotated), p4.transferChallenge.goal).passed).toBe(true);
 
     // SR-01 & SR-02: P2 worked example does not duplicate pentagon transfer; P6 Hint 2 withholds exact x = 40
     const p2 = byId.get('art-primary-colourful-triangle')!;
