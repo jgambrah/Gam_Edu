@@ -1,0 +1,1 @@
+All files in this folder target f347bdb4e895c1867c897e1b5603161bcdea5596. ui8: rendered ArtCodingStudio via uncommitted audit page (next dev). mem8: python-runner.ts bundle, process-tree memory.
