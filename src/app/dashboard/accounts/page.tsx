@@ -113,53 +113,193 @@ function ApplyWaiverDialog({ record, open, setOpen, onUpdate }: { record: Financ
     const { role, profile } = useRole();
     const { user } = useUser();
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [waiverScope, setWaiverScope] = useState<'single' | 'sameType' | 'allStudent'>('single');
+    const [studentUnpaidBills, setStudentUnpaidBills] = useState<FinancialRecord[]>([]);
+    const [isLoadingStudentBills, setIsLoadingStudentBills] = useState(false);
     const form = useForm<z.infer<typeof applyWaiverSchema>>({
         resolver: zodResolver(applyWaiverSchema),
         defaultValues: { amount: 0, reason: '' }
     });
 
-    const balance = record.billedAmount - (record.amountPaid || 0) - (record.waiverAmount || 0);
+    const isDirector = role === 'Director';
+    const singleBalance = round2Money(Math.max(0, record.billedAmount - (record.amountPaid || 0) - (record.waiverAmount || 0)));
+
+    useEffect(() => {
+        if (!open || !firestore || !isDirector || !record.studentId || !record.schoolId) {
+            setStudentUnpaidBills([]);
+            return;
+        }
+        let cancelled = false;
+        setIsLoadingStudentBills(true);
+        (async () => {
+            try {
+                const q = query(
+                    collection(firestore, 'financialRecords'),
+                    where('schoolId', '==', record.schoolId),
+                    where('studentId', '==', record.studentId),
+                );
+                const snap = await getDocs(q);
+                if (cancelled) return;
+                const unpaid = snap.docs
+                    .map((d) => ({ id: d.id, ...(d.data() as any) }) as FinancialRecord)
+                    .filter((r: any) => r.isArchived !== true && billBalance(r) > 0.009)
+                    .sort((a: any, b: any) => {
+                        if (a.id === record.id) return -1;
+                        if (b.id === record.id) return 1;
+                        const ta = a.createdAt?.toMillis?.() ?? a.dueDate?.toMillis?.() ?? 0;
+                        const tb = b.createdAt?.toMillis?.() ?? b.dueDate?.toMillis?.() ?? 0;
+                        return ta - tb;
+                    });
+                setStudentUnpaidBills(unpaid);
+            } catch (err) {
+                console.warn('Could not load student unpaid bills for cascading waiver:', err);
+            } finally {
+                if (!cancelled) setIsLoadingStudentBills(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [open, firestore, isDirector, record.id, record.studentId, record.schoolId]);
+
+    const sameTypeBills = useMemo(() => {
+        if (!record.type) return studentUnpaidBills.filter((r) => r.id === record.id);
+        return studentUnpaidBills.filter((r) => r.type === record.type);
+    }, [studentUnpaidBills, record.type, record.id]);
+
+    const sameTypeBalance = useMemo(
+        () => round2Money(sameTypeBills.reduce((sum, r) => sum + billBalance(r), 0)),
+        [sameTypeBills],
+    );
+    const allStudentBalance = useMemo(
+        () => round2Money(studentUnpaidBills.reduce((sum, r) => sum + billBalance(r), 0)),
+        [studentUnpaidBills],
+    );
+
+    const activeTargetBills = useMemo(() => {
+        if (!isDirector || waiverScope === 'single') return [record];
+        if (waiverScope === 'sameType') return sameTypeBills.length > 0 ? sameTypeBills : [record];
+        return studentUnpaidBills.length > 0 ? studentUnpaidBills : [record];
+    }, [isDirector, waiverScope, record, sameTypeBills, studentUnpaidBills]);
+
+    const balance = useMemo(() => {
+        if (!isDirector || waiverScope === 'single') return singleBalance;
+        if (waiverScope === 'sameType') return sameTypeBalance > 0 ? sameTypeBalance : singleBalance;
+        return allStudentBalance > 0 ? allStudentBalance : singleBalance;
+    }, [isDirector, waiverScope, singleBalance, sameTypeBalance, allStudentBalance]);
 
     async function onSubmit(values: z.infer<typeof applyWaiverSchema>) {
         if (!firestore || !record.id) return;
         const amount = round2Money(values.amount);
-        // A waiver can only reduce what is still owed — never create a credit.
+        // A waiver can only reduce what is still owed across the selected scope — never create a credit.
         if (amount > balance + 0.009) {
-            toast({ variant: 'destructive', title: 'Waiver too large', description: `Only GH₵${balance.toFixed(2)} is outstanding on this bill.` });
+            toast({
+                variant: 'destructive',
+                title: 'Waiver too large',
+                description: `Only GH₵${balance.toFixed(2)} is outstanding in the selected scope.`,
+            });
             return;
         }
         setIsSubmitting(true);
         try {
             const byName = profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : (user?.displayName || 'Director');
-            if (role === 'Director') {
-                const recordRef = doc(firestore, 'financialRecords', record.id);
-                // Re-read the bill inside a transaction so a payment or another waiver made meanwhile is not lost.
-                await runTransaction(firestore, async (tx) => {
-                    const snap = await tx.get(recordRef);
-                    if (!snap.exists()) throw new Error('Bill not found.');
-                    const r: any = snap.data();
-                    if (r.isArchived === true) throw new Error('This bill belongs to a closed term.');
-                    const outstanding = billBalance(r);
-                    if (amount > outstanding + 0.009) throw new Error(`Only GH₵${outstanding.toFixed(2)} is outstanding now.`);
-                    const newWaiverAmount = round2Money((Number(r.waiverAmount) || 0) + amount);
-                    tx.update(recordRef, {
-                        waiverAmount: newWaiverAmount,
-                        waiverReason: values.reason,
-                        status: standardStatus(Number(r.billedAmount) || 0, Number(r.amountPaid) || 0, newWaiverAmount, r.status),
-                        waiverHistory: arrayUnion({ amount, reason: values.reason, by: user?.uid || '', byName, at: new Date().toISOString(), approval: 'Director (direct)' }),
+            if (isDirector) {
+                if (waiverScope === 'single' || activeTargetBills.length <= 1) {
+                    const recordRef = doc(firestore, 'financialRecords', record.id);
+                    // Re-read the bill inside a transaction so a payment or another waiver made meanwhile is not lost.
+                    await runTransaction(firestore, async (tx) => {
+                        const snap = await tx.get(recordRef);
+                        if (!snap.exists()) throw new Error('Bill not found.');
+                        const r: any = snap.data();
+                        if (r.isArchived === true) throw new Error('This bill belongs to a closed term.');
+                        const outstanding = billBalance(r);
+                        if (amount > outstanding + 0.009) throw new Error(`Only GH₵${outstanding.toFixed(2)} is outstanding now.`);
+                        const newWaiverAmount = round2Money((Number(r.waiverAmount) || 0) + amount);
+                        tx.update(recordRef, {
+                            waiverAmount: newWaiverAmount,
+                            waiverReason: values.reason,
+                            status: standardStatus(Number(r.billedAmount) || 0, Number(r.amountPaid) || 0, newWaiverAmount, r.status),
+                            waiverHistory: arrayUnion({ amount, reason: values.reason, by: user?.uid || '', byName, at: new Date().toISOString(), approval: 'Director (direct)' }),
+                        });
+                        tx.set(doc(collection(firestore, 'auditLogs')), {
+                            schoolId: r.schoolId || '',
+                            userName: byName,
+                            userId: user?.uid || null,
+                            action: 'APPLY_WAIVER',
+                            details: `Waived GH₵${amount.toFixed(2)} on "${r.description || 'bill'}" for ${r.studentName || 'student'}. Reason: ${values.reason}`,
+                            recordId: record.id,
+                            timestamp: serverTimestamp(),
+                        });
                     });
-                    tx.set(doc(collection(firestore, 'auditLogs')), {
-                        schoolId: r.schoolId || '',
-                        userName: byName,
-                        userId: user?.uid || null,
-                        action: 'APPLY_WAIVER',
-                        details: `Waived GH₵${amount.toFixed(2)} on "${r.description || 'bill'}" for ${r.studentName || 'student'}. Reason: ${values.reason}`,
-                        recordId: record.id,
-                        timestamp: serverTimestamp(),
+                    toast({ title: 'Waiver Applied Directly', description: `GH₵${amount.toFixed(2)} waived.` });
+                } else {
+                    // Cascading lump-sum waiver across multiple unpaid bills for this student (atomic transaction)
+                    const targetIds = activeTargetBills.map((b) => b.id).filter(Boolean) as string[];
+                    if (targetIds.length > 450) {
+                        throw new Error('Too many unpaid bills for a single waiver transaction (max 450). Please waive in two batches.');
+                    }
+                    let totalWaivedActual = 0;
+                    let billsAffected = 0;
+                    const nowIso = new Date().toISOString();
+                    await runTransaction(firestore, async (tx) => {
+                        const refs = targetIds.map((id) => doc(firestore, 'financialRecords', id));
+                        const snaps = await Promise.all(refs.map((ref) => tx.get(ref)));
+                        let remaining = amount;
+                        const plannedUpdates: Array<{ ref: typeof refs[number]; newWaiver: number; slice: number; billed: number; paid: number; status: any }> = [];
+                        for (let i = 0; i < snaps.length && remaining > 0.009; i++) {
+                            const snap = snaps[i];
+                            if (!snap.exists()) continue;
+                            const r: any = snap.data();
+                            if (r.isArchived === true) continue;
+                            const outstanding = billBalance(r);
+                            if (outstanding <= 0.009) continue;
+                            const slice = round2Money(Math.min(remaining, outstanding));
+                            const newWaiver = round2Money((Number(r.waiverAmount) || 0) + slice);
+                            plannedUpdates.push({
+                                ref: refs[i],
+                                newWaiver,
+                                slice,
+                                billed: Number(r.billedAmount) || 0,
+                                paid: Number(r.amountPaid) || 0,
+                                status: r.status,
+                            });
+                            remaining = round2Money(remaining - slice);
+                        }
+                        if (remaining > 0.01) {
+                            const available = round2Money(amount - remaining);
+                            throw new Error(`Only GH₵${available.toFixed(2)} is currently outstanding across the selected bills.`);
+                        }
+                        for (const u of plannedUpdates) {
+                            tx.update(u.ref, {
+                                waiverAmount: u.newWaiver,
+                                waiverReason: values.reason,
+                                status: standardStatus(u.billed, u.paid, u.newWaiver, u.status),
+                                waiverHistory: arrayUnion({
+                                    amount: u.slice,
+                                    reason: values.reason,
+                                    by: user?.uid || '',
+                                    byName,
+                                    at: nowIso,
+                                    approval: 'Director (cascading direct)',
+                                }),
+                            });
+                            totalWaivedActual = round2Money(totalWaivedActual + u.slice);
+                            billsAffected += 1;
+                        }
+                        const scopeLabel = waiverScope === 'sameType' ? `all unpaid ${record.type || 'same-type'} bills` : 'all unpaid student bills';
+                        tx.set(doc(collection(firestore, 'auditLogs')), {
+                            schoolId: record.schoolId || '',
+                            userName: byName,
+                            userId: user?.uid || null,
+                            action: 'APPLY_CASCADING_WAIVER',
+                            details: `Waived GH₵${totalWaivedActual.toFixed(2)} across ${billsAffected} bill(s) (${scopeLabel}) for ${record.studentName || 'student'}. Reason: ${values.reason}`,
+                            recordId: record.id,
+                            timestamp: serverTimestamp(),
+                        });
                     });
-                });
-                
-                toast({ title: 'Waiver Applied Directly', description: `GH₵${amount.toFixed(2)} waived.` });
+                    toast({
+                        title: 'Cascading Waiver Applied',
+                        description: `GH₵${totalWaivedActual.toFixed(2)} waived across ${billsAffected} unpaid bill${billsAffected === 1 ? '' : 's'}.`,
+                    });
+                }
             } else {
                 await addDoc(collection(firestore, 'waiverRequests'), {
                     studentId: record.studentId,
@@ -194,21 +334,90 @@ function ApplyWaiverDialog({ record, open, setOpen, onUpdate }: { record: Financ
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent>
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>Apply Waiver</DialogTitle>
-                    <DialogDescription>Reducing the amount owed for: {record.description}</DialogDescription>
+                    <DialogDescription>
+                        Reducing the amount owed for {record.studentName || 'student'} ({record.description})
+                    </DialogDescription>
                 </DialogHeader>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                        {isDirector && (
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-semibold text-slate-600">Waiver Scope</Label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setWaiverScope('single')}
+                                        className={cn(
+                                            'rounded-lg border p-2 text-left text-xs transition-colors',
+                                            waiverScope === 'single'
+                                                ? 'border-orange-500 bg-orange-50 text-orange-950 font-semibold'
+                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                                        )}
+                                    >
+                                        <div>This Bill Only</div>
+                                        <div className="mt-0.5 font-mono text-[11px] font-bold">GH₵{singleBalance.toFixed(2)}</div>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isLoadingStudentBills || sameTypeBills.length <= 1}
+                                        onClick={() => setWaiverScope('sameType')}
+                                        className={cn(
+                                            'rounded-lg border p-2 text-left text-xs transition-colors disabled:opacity-50',
+                                            waiverScope === 'sameType'
+                                                ? 'border-orange-500 bg-orange-50 text-orange-950 font-semibold'
+                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                                        )}
+                                    >
+                                        <div className="truncate">All {record.type || 'Same'} ({sameTypeBills.length})</div>
+                                        <div className="mt-0.5 font-mono text-[11px] font-bold">
+                                            {isLoadingStudentBills ? '...' : `GH₵${sameTypeBalance.toFixed(2)}`}
+                                        </div>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isLoadingStudentBills || studentUnpaidBills.length <= 1}
+                                        onClick={() => setWaiverScope('allStudent')}
+                                        className={cn(
+                                            'rounded-lg border p-2 text-left text-xs transition-colors disabled:opacity-50',
+                                            waiverScope === 'allStudent'
+                                                ? 'border-orange-500 bg-orange-50 text-orange-950 font-semibold'
+                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                                        )}
+                                    >
+                                        <div>All Unpaid ({studentUnpaidBills.length})</div>
+                                        <div className="mt-0.5 font-mono text-[11px] font-bold">
+                                            {isLoadingStudentBills ? '...' : `GH₵${allStudentBalance.toFixed(2)}`}
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                         <div className="p-4 bg-orange-50 border border-orange-100 rounded-lg text-center">
-                            <p className="text-xs uppercase font-bold text-orange-600">Current Outstanding</p>
+                            <p className="text-xs uppercase font-bold text-orange-600">
+                                {waiverScope === 'single'
+                                    ? 'Current Bill Outstanding'
+                                    : waiverScope === 'sameType'
+                                        ? `Total Unpaid ${record.type || 'Same-Type'} (${activeTargetBills.length} bills)`
+                                        : `Total Student Unpaid Balance (${activeTargetBills.length} bills)`}
+                            </p>
                             <p className="text-2xl font-bold text-orange-900">GH₵{balance.toFixed(2)}</p>
                         </div>
                         <FormField control={form.control} name="amount" render={({ field }) => {
                           return (
                             <FormItem>
-                                <FormLabel>{"Waiver Amount (GH₵)"}</FormLabel>
+                                <div className="flex items-center justify-between">
+                                    <FormLabel>{"Waiver Amount (GH₵)"}</FormLabel>
+                                    <button
+                                        type="button"
+                                        onClick={() => form.setValue('amount', balance, { shouldValidate: true })}
+                                        className="text-xs font-semibold text-orange-700 hover:underline"
+                                    >
+                                        Fill Full Balance (GH₵{balance.toFixed(2)})
+                                    </button>
+                                </div>
                                 <FormControl><Input type="number" step="0.01" {...field} onChange={e => field.onChange(parseFloat(e.target.value) || 0)}/></FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -224,7 +433,8 @@ function ApplyWaiverDialog({ record, open, setOpen, onUpdate }: { record: Financ
                           );
                         }}/>
                         <Button type="submit" disabled={isSubmitting} className="w-full">
-                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>} Apply Waiver
+                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}
+                            {waiverScope === 'single' ? 'Apply Waiver' : `Apply Cascading Waiver (${activeTargetBills.length} bills)`}
                         </Button>
                     </form>
                 </Form>
