@@ -1,0 +1,164 @@
+[
+ {
+  "project": "P1",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P1",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P2",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P2",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P3",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P3",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P4",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P4",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P5",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P5",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P6",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P6",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P7",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P7",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P8",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P8",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P9",
+  "mode": "primary",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ },
+ {
+  "project": "P9",
+  "mode": "reassessment",
+  "status": "not-yet",
+  "newText": "Try again (1 try left) | Not quite — think about the shape rules and try one more time.",
+  "explanationShown": false,
+  "correctOptionStillSelectable": true,
+  "wrongOptionMarked": false
+ }
+]
