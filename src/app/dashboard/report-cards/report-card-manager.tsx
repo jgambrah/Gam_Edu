@@ -224,6 +224,58 @@ function getPromotedTargetClass(
 }
 
 
+/**
+ * Y offsets (CSS px, relative to the element top) where a card may be split
+ * across PDF pages without cutting through a table row or a content block.
+ */
+function getPdfBreakPoints(element: HTMLElement): number[] {
+    const top = element.getBoundingClientRect().top;
+    return Array.from(element.querySelectorAll<HTMLElement>('tr, [data-rc-block]'))
+        .map(el => el.getBoundingClientRect().bottom - top)
+        .filter(y => y > 0)
+        .sort((x, y) => x - y);
+}
+
+/**
+ * Adds one rendered report card to the PDF on A4 pages (210 x 297 mm), full width, no
+ * scaling-down of text. A card that fits is placed on a single page; a longer card continues on
+ * the next page(s), always splitting between rows/blocks rather than through them.
+ */
+function addCanvasToPdf(pdf: jsPDF, canvas: HTMLCanvasElement, breakPointsCssPx: number[], quality: number) {
+    const PAGE_W = 210;
+    const PAGE_H = 297;
+    const pxPerCss = canvas.width / 794;
+    const pageHpx = Math.floor((canvas.width * PAGE_H) / PAGE_W);
+    const mmPerPx = PAGE_W / canvas.width;
+
+    if (canvas.height <= pageHpx * 1.02) {
+        pdf.addImage(canvas.toDataURL('image/jpeg', quality), 'JPEG', 0, 0, PAGE_W, Math.min(canvas.height * mmPerPx, PAGE_H));
+        return;
+    }
+
+    const candidates = breakPointsCssPx.map(y => Math.round(y * pxPerCss));
+    let y0 = 0;
+    let first = true;
+    while (y0 < canvas.height - 2) {
+        let y1 = Math.min(y0 + pageHpx, canvas.height);
+        if (y1 < canvas.height) {
+            const fit = candidates.filter(c => c > y0 + pageHpx * 0.4 && c <= y1);
+            if (fit.length) y1 = fit[fit.length - 1];
+        }
+        const slice = document.createElement('canvas');
+        slice.width = canvas.width;
+        slice.height = y1 - y0;
+        const ctx = slice.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context unavailable for PDF pagination');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, slice.width, slice.height);
+        ctx.drawImage(canvas, 0, y0, canvas.width, y1 - y0, 0, 0, canvas.width, y1 - y0);
+        if (!first) pdf.addPage();
+        pdf.addImage(slice.toDataURL('image/jpeg', quality), 'JPEG', 0, 0, PAGE_W, (y1 - y0) * mmPerPx);
+        first = false;
+        y0 = y1;
+    }
+}
 export default function ReportCardManager() {
     const { user } = useUser();
     const { role, profile } = useRole();
@@ -289,20 +341,7 @@ export default function ReportCardManager() {
         'admissions',
         'owner',
     ].includes(role?.toLowerCase() || '');
-    const isTeacher = [
-        'teacher',
-        'subject teacher',
-        'class teacher',
-        'form teacher',
-        'instructor',
-        'faculty',
-        'head of department',
-        'tutor',
-        'assistant teacher',
-        'teaching assistant',
-        'facilitator',
-        'academic coordinator',
-    ].includes(role?.toLowerCase() || '');
+    const isTeacher = role?.toLowerCase() === 'teacher';
 
     // Data Fetching
     // READ COST: everything below is read ONCE per browser session (no live listeners). Switching students,
@@ -1405,6 +1444,7 @@ export default function ReportCardManager() {
                 delete rawDbData.headmasterSignedAt;
                 delete rawDbData.digitalFingerprint;
             }
+            // Firestore rejects undefined anywhere in the document (nested student/subject fields can be undefined).
             await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
             upsertLocalReportCards([{ id: cardId, data: { ...rawDbData, updatedAt: new Date() } }]);
             setProcessedReport(finalData);
@@ -1419,11 +1459,7 @@ export default function ReportCardManager() {
             });
         } catch (e: any) {
             console.error(e);
-            toast({
-                variant: 'destructive',
-                title: "Database Error",
-                description: e?.message ? `Could not write draft to Firestore: ${e.message}` : "Could not write draft to Firestore.",
-            });
+            toast({ variant: 'destructive', title: "Database Error", description: "Could not write draft to Firestore." });
         } finally {
             setIsSaving(false);
         }
@@ -1601,30 +1637,14 @@ export default function ReportCardManager() {
                 windowWidth: 794,
                 windowHeight: 1123,
             });
+            const breakPoints = getPdfBreakPoints(element);
 
             element.style.visibility = 'hidden';
             element.style.position = 'absolute';
             element.style.display = 'none';
 
-            const imgData = canvas.toDataURL('image/jpeg', 1.0);
             const pdf = new jsPDF('p', 'mm', 'a4');
-            const imgWidth = 210;
-            const pageHeight = 297;
-            const imgHeight = (canvas.height * imgWidth) / canvas.width;
-            if (imgHeight <= pageHeight + 4) {
-                pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, Math.min(imgHeight, pageHeight));
-            } else {
-                let heightLeft = imgHeight;
-                let position = 0;
-                pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-                heightLeft -= pageHeight;
-                while (heightLeft > 2) {
-                    position -= pageHeight;
-                    pdf.addPage();
-                    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-                    heightLeft -= pageHeight;
-                }
-            }
+            addCanvasToPdf(pdf, canvas, breakPoints, 1.0);
             const safeStudent = sanitizeReportFilenamePart(`${processedReport.student?.firstName || ''}_${processedReport.student?.lastName || ''}`);
             const safeSeries = sanitizeReportFilenamePart(activeSeriesOption.shortLabel);
             const safeYear = sanitizeReportFilenamePart(academicYear);
@@ -1716,28 +1736,10 @@ export default function ReportCardManager() {
                     windowHeight: 1123,
                 });
 
-                const imgData = canvas.toDataURL('image/jpeg', 0.9);
-                const imgWidth = 210;
-                const pageHeight = 297;
-                const imgHeight = (canvas.height * imgWidth) / canvas.width;
-
                 if (i > 0) {
                     pdf.addPage();
                 }
-                if (imgHeight <= pageHeight + 4) {
-                    pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, Math.min(imgHeight, pageHeight));
-                } else {
-                    let heightLeft = imgHeight;
-                    let position = 0;
-                    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-                    heightLeft -= pageHeight;
-                    while (heightLeft > 2) {
-                        position -= pageHeight;
-                        pdf.addPage();
-                        pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
-                        heightLeft -= pageHeight;
-                    }
-                }
+                addCanvasToPdf(pdf, canvas, getPdfBreakPoints(element), 0.9);
             }
 
             // Cleanup visibility
@@ -2280,7 +2282,7 @@ export default function ReportCardManager() {
                         <div className="absolute top-4 left-6 flex items-center gap-2 text-slate-400 font-mono text-[10px]">
                             <Eye className="h-3.5 w-3.5 text-slate-500" /> A4 PAGE LIVE VIEWPORT MOCKUP
                         </div>
-                        <div className="shadow-2xl ring-4 ring-black/40 bg-white scale-[0.7] sm:scale-[0.8] origin-top md:scale-100 transition-all rounded-sm overflow-hidden" style={{ width: '794px' }}>
+                        <div className="print:hidden shadow-2xl ring-4 ring-black/40 bg-white scale-[0.7] sm:scale-[0.8] origin-top md:scale-100 transition-all rounded-sm overflow-hidden" style={{ width: '794px' }}>
                             <ReportCardTemplate
                                 data={{
                                     ...processedReport,
@@ -2367,45 +2369,13 @@ export default function ReportCardManager() {
 
             <style jsx global>{`
                 @media print {
-                    @page {
-                        size: A4 portrait;
-                        margin: 0;
-                    }
-                    html, body {
-                        width: 210mm !important;
-                        height: 297mm !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                        background: #ffffff !important;
-                    }
-                    body * { visibility: hidden !important; }
-                    #print-area, #print-area * { 
-                        visibility: visible !important; 
-                        -webkit-print-color-adjust: exact !important;
-                        print-color-adjust: exact !important;
-                    }
-                    #print-area { 
-                        position: absolute !important; 
-                        left: 0 !important; 
-                        top: 0 !important; 
-                        width: 210mm !important; 
-                        height: 297mm !important; 
-                        margin: 0 !important;
-                        padding: 0 !important;
-                        display: block !important; 
-                    }
-                    .print-page-break {
-                        page-break-after: always;
-                        break-after: page;
-                        page-break-inside: avoid;
-                        break-inside: avoid;
+                    /* Layout, A4 sizing and page breaks live in ReportCardTemplate's print CSS. */
+                    #print-area {
+                        position: static !important;
                         display: block !important;
-                        width: 210mm !important;
-                        height: 297mm !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                        box-sizing: border-box !important;
-                        overflow: hidden !important;
+                        visibility: visible !important;
+                        z-index: auto !important;
+                        width: auto !important;
                     }
                 }
             `}</style>
