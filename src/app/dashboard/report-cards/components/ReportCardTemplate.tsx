@@ -169,7 +169,7 @@ export default function ReportCardTemplate({ data, classTeacherComment, headmast
                             <span className="font-black text-black">
                                 {isNonTerminalSeries && !data.totalClassDays
                                     ? `${data.overallAverage || 0}%`
-                                    : `${data.studentPresentDays || 0} / ${data.totalClassDays || 0} Days`}
+                                    : (data.totalClassDays ? `${data.studentPresentDays || 0} / ${data.totalClassDays} Days` : 'Not recorded')}
                             </span>
                         </div>
                     )}

@@ -9,6 +9,7 @@ import { stripUndefinedDeep } from '@/lib/firestore-sanitize';
 import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId } from 'firebase/firestore';
 import { useOnceQuery, readOnceCached, peekOnceCache } from '@/lib/firestore-once';
 import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
+import { buildTermId, currentTermFromProfile } from '@/lib/term';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -404,6 +405,46 @@ export default function ReportCardManager() {
     const EXAM_WEIGHT = schoolProfile?.examWeight ?? 70;
 
     const areDatesMissing = !schoolProfile?.termStartDate || !schoolProfile?.termEndDate;
+
+    // Attendance must be counted between the dates of the term being reported, not the school's current term.
+    // Past terms' dates are kept by the term rollover in schoolSettings/{schoolId}/terms/{termId}.
+    const selectedTermId = useMemo(() => buildTermId(academicYear, term), [academicYear, term]);
+    const isSelectedCurrentTerm = useMemo(() => {
+        const currentId = currentTermFromProfile(schoolProfile)?.termId;
+        return !selectedTermId || !currentId || currentId === selectedTermId;
+    }, [schoolProfile, selectedTermId]);
+    const resolveTermDates = async (): Promise<{ start: Date; end: Date } | null> => {
+        const toDate = (v: any): Date | null => {
+            if (!v) return null;
+            const d = typeof v === 'string' ? parseISO(v) : (typeof v.toDate === 'function' ? v.toDate() : new Date(v));
+            return isNaN(d.getTime()) ? null : d;
+        };
+        let rawStart: any = null;
+        let rawEnd: any = null;
+        if (isSelectedCurrentTerm) {
+            rawStart = schoolProfile?.termStartDate;
+            rawEnd = schoolProfile?.termEndDate;
+        } else if (firestore && schoolId) {
+            const [hist] = await readOnceCached(`rc:termdates:${schoolId}:${selectedTermId}`, async () => {
+                try {
+                    const d = await getDoc(doc(firestore, 'schoolSettings', schoolId, 'terms', selectedTermId));
+                    return [d.exists() ? (d.data() as any) : {}];
+                } catch (err) {
+                    console.warn('Report cards: could not read the saved dates of the selected term', err);
+                    return [{}];
+                }
+            }, { ttlMs: 10 * 60 * 1000 });
+            rawStart = hist?.startDate;
+            rawEnd = hist?.endDate;
+        }
+        const start = toDate(rawStart);
+        const end = toDate(rawEnd);
+        return start && end ? { start, end } : null;
+    };
+    const warnPastTermDatesUnknown = () => toast({
+        title: 'Attendance dates not saved for this term',
+        description: `The start and end dates of ${term} ${academicYear} were not recorded, so attendance is kept from earlier report cards where available and otherwise shown as "Not recorded".`,
+    });
 
     useEffect(() => {
         if (schoolProfile) {
@@ -832,7 +873,7 @@ export default function ReportCardManager() {
     const generateReport = async () => {
         if (!firestore || !schoolId || !classId || !selectedStudentId || !schoolProfile) return;
         
-        if (areDatesMissing && !isSingleExamSeries) {
+        if (isSelectedCurrentTerm && areDatesMissing && !isSingleExamSeries) {
             toast({ variant: 'destructive', title: "Dates Not Configured", description: "Term start and end dates must be set under Settings to calculate attendance." });
             return;
         }
@@ -862,11 +903,10 @@ export default function ReportCardManager() {
             // 2. Attendance Date Calculation (optional on Mock / Mid-Term if dates aren't configured yet)
             let totalClassDays = 0;
             let studentPresentDays = 0;
-            if (!areDatesMissing) {
-                const tStartStr = schoolProfile.termStartDate;
-                const tEndStr = schoolProfile.termEndDate;
-                const tStartDate = typeof tStartStr === 'string' ? parseISO(tStartStr) : tStartStr.toDate();
-                const tEndDate = typeof tEndStr === 'string' ? parseISO(tEndStr) : tEndStr.toDate();
+            const termDates = await resolveTermDates();
+            if (termDates) {
+                const tStartDate = termDates.start;
+                const tEndDate = termDates.end;
 
                 const allAttRecords: any[] = await readOnceCached(
                     `rc:att:${schoolId}:${classId}:${tStartDate.toISOString().slice(0, 10)}:${tEndDate.toISOString().slice(0, 10)}`,
@@ -889,6 +929,11 @@ export default function ReportCardManager() {
                     r.studentId === selectedStudentId && (r.status === 'Present' || r.status === 'Late')
                 );
                 studentPresentDays = studentAtt.length;
+            } else if (!isSelectedCurrentTerm) {
+                const prevCard = classReportCards.find((r: any) => r.studentId === selectedStudentId);
+                totalClassDays = Number(prevCard?.totalClassDays) || 0;
+                studentPresentDays = totalClassDays ? (Number(prevCard?.studentPresentDays) || 0) : 0;
+                if (!isSingleExamSeries) warnPastTermDatesUnknown();
             }
 
             // 4. Grades Weighting & Position computation (strictly scoped to reportSeries!)
@@ -1117,7 +1162,7 @@ export default function ReportCardManager() {
 
     const handleCompileAllClassDrafts = async () => {
         if (!firestore || !schoolId || !classId || !schoolProfile || isCompilingAll || activeStudents.length === 0) return;
-        if (areDatesMissing && !isSingleExamSeries) {
+        if (isSelectedCurrentTerm && areDatesMissing && !isSingleExamSeries) {
             toast({ variant: 'destructive', title: "Dates Not Configured", description: "Term start and end dates must be set under Settings to calculate attendance." });
             return;
         }
@@ -1143,11 +1188,11 @@ export default function ReportCardManager() {
 
             let allAttRecords: any[] = [];
             let totalClassDays = 0;
-            if (!areDatesMissing) {
-                const tStartStr = schoolProfile.termStartDate;
-                const tEndStr = schoolProfile.termEndDate;
-                const tStartDate = typeof tStartStr === 'string' ? parseISO(tStartStr) : tStartStr.toDate();
-                const tEndDate = typeof tEndStr === 'string' ? parseISO(tEndStr) : tEndStr.toDate();
+            const termDates = await resolveTermDates();
+            if (!termDates && !isSelectedCurrentTerm && !isSingleExamSeries) warnPastTermDatesUnknown();
+            if (termDates) {
+                const tStartDate = termDates.start;
+                const tEndDate = termDates.end;
 
                 allAttRecords = await readOnceCached(
                     `rc:att:${schoolId}:${classId}:${tStartDate.toISOString().slice(0, 10)}:${tEndDate.toISOString().slice(0, 10)}`,
@@ -1310,8 +1355,9 @@ export default function ReportCardManager() {
                     totalStudents: cohortRoll,
                     totalClassStudents: cohortRoll,
                     cohortTotal: cohortRoll,
-                    studentPresentDays: presentDays,
-                    totalClassDays,
+                    // Without the term's dates, keep what an earlier report card recorded rather than invent numbers.
+                    studentPresentDays: termDates ? presentDays : (Number(existingCard?.totalClassDays) ? (Number(existingCard?.studentPresentDays) || 0) : 0),
+                    totalClassDays: termDates ? totalClassDays : (Number(existingCard?.totalClassDays) || 0),
                     schoolName: (schoolProfile?.name || '')
                         .replace(/\bACADMY\b/gi, 'ACADEMY')
                         .replace(/SUNNY\s+SIDE\s+ACADMY/gi, 'SUNNY SIDE ACADEMY'),
