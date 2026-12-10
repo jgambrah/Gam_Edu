@@ -49,7 +49,7 @@ const projects = ART_STUDIO_PILOT_PROJECTS.map((p) => {
 });
 
 const pkg = {
-  schemaVersion: 'art-studio-phase-a/1.8',
+  schemaVersion: 'art-studio-phase-a/1.9',
   generatedAt: new Date().toISOString(),
   assessmentModel: {
     layerA:
@@ -74,7 +74,7 @@ const sha256 = crypto.createHash('sha256').update(jsonText, 'utf8').digest('hex'
 
 // Generate standalone Markdown second-rater package directly from the exact exported payload
 const mdLines: string[] = [];
-mdLines.push('# GAM EDU — Art Studio Phase A Second-Rater Educational Package (`art-studio-phase-a/1.8`)');
+mdLines.push('# GAM EDU — Art Studio Phase A Second-Rater Educational Package (`art-studio-phase-a/1.9`)');
 mdLines.push('');
 mdLines.push(`- **Schema Version:** \`${pkg.schemaVersion}\``);
 mdLines.push(`- **Raw JSON Export:** \`docs/art-studio-phase-a-package.json\``);
@@ -149,7 +149,7 @@ ART_FREE_DRAW_TEMPLATES.forEach((tpl, idx) => {
   mdLines.push('');
 });
 
-const mdPath = path.resolve(process.cwd(), 'docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_8.md');
+const mdPath = path.resolve(process.cwd(), 'docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_9.md');
 fs.writeFileSync(mdPath, mdLines.join('\n'), 'utf8');
 
 console.log(`Exported ${projects.length} projects and ${ART_FREE_DRAW_TEMPLATES.length} Free Draw templates to ${outPath}`);

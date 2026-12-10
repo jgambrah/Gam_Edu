@@ -1,8 +1,8 @@
 # GAM EDU — Phase A Corrective Iteration 3: Final Refinement Dispositions & Acceptance Evidence
 
 **Branch:** `phase-a/corrective-iteration-3`  
-**Preceding Remote Baseline:** `e1e8e1f52080af2d8520ef1677af842dbe899189` (base `7b9a951bf02e4e9b94b515a39a08e07a23ee8c8a`)  
-**Date:** 2026-12-09  
+**Preceding Frozen Baseline:** `f347bdb4e895c1867c897e1b5603161bcdea5596` (earlier `e1e8e1f52080af2d8520ef1677af842dbe899189` / `7b9a951bf02e4e9b94b515a39a08e07a23ee8c8a`)  
+**Date:** 2026-12-10  
 **Author:** Gemini (Primary Developer) — prepared for Claude (Independent Auditor), ChatGPT (Technical Coordinator), and Owner review.
 
 ---
@@ -61,13 +61,34 @@
 
 ---
 
-## 5. Educational Package `art-studio-phase-a/1.8` (Superseding `1.7` After D14b Mastery Integrity & Reflection Cross-Disclosure Closure)
+## 5. Educational Package `art-studio-phase-a/1.9` (Superseding `1.8` After P2A-119 MCQ Closure, C1–C8 Curriculum Reconciliation & F1–F4 Firefox CI Enablement)
 
-- **Raw JSON Export:** `docs/art-studio-phase-a-package.json` (`schemaVersion: "art-studio-phase-a/1.8"`)
-- **JSON SHA-256 (LF UTF-8):** `f512af6d8c98322ae095feea629e3d6ab1d1397f11b60c5b3b7bdfcecc4aa6c8`
-- **Standalone Markdown Second-Rater Package:** `docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_8.md` (1:1 parity with JSON export; `v1.7` preserved at `4de9f378`, `v1.6` at `fc934048`, `v1.5` at `98869b00`).
+- **Raw JSON Export:** `docs/art-studio-phase-a-package.json` (`schemaVersion: "art-studio-phase-a/1.9"`)
+- **JSON SHA-256 (LF UTF-8):** `baf1d195f069b084445c93835d7e7069444b1d144cbc722c7ab507ca82781c85`
+- **Standalone Markdown Second-Rater Package:** `docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_9.md` (1:1 parity with JSON export; `v1.8` preserved at `f347bdb4`, `v1.7` at `4de9f378`, `v1.6` at `fc934048`, `v1.5` at `98869b00`).
+- **Changes `v1.8 → v1.9` (Targeted Final Consolidated Corrective Implementation):**
+  - **Workstream A — P2A-119 (4 Deficient MCQs Replaced Verbatim per Claude's Handoff):**
+    - P2 primary (`art-primary-colourful-triangle`): replaced implausible "skip turning" distractor (option 3, key=1) with realistic total-turn vs corner-turn misconception (`"The turn stays the same, since every shape turns 360° in total."`).
+    - P3 primary (`art-primary-adinkra-cross`): replaced implausible distractor (option 1: `"Both diagonal folds still match colours, so only the 2 straight folds are lost."`) and corrected key (option 3, key=3: `"Most folds put amber onto green; just 1 diagonal fold matches."`) to directly explain reflection symmetry across a mirror line rather than 90° rotational movement.
+    - P3 reassessment (`art-primary-adinkra-cross`): replaced "four different colours" distractor (option 3, key=2) with a plausible rotational-symmetry misconception (`"It matches colours only after a full 360° turn."`).
+    - P9 primary (`art-advanced-adinkra-sunburst`): replaced invented loop-squaring distractor (option 3, key=0) with a realistic shape-count vs line-segment misconception (`"8 segments, because each outer repeat draws one pentagon as one shape."`).
+    - Preserved the other 14 satisfactory MCQs, exact key-index distributions, exact length-rank distributions (Primary `[2, 2, 3, 2]`, Reassessment `[2, 1, 3, 3]`), and accepted `v1.8` mastery architecture (`ArtCodingStudio.tsx` untouched; P2A-120 remains closed as intended formative behaviour).
+  - **Workstream B — Curriculum Reconciliation C1–C8 (`CURRICULUM_VERIFICATION_RECORD_V1.md` v1.1, `ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md`, `curriculum-metadata.ts`):**
+    - Updated `CURRICULUM_VERIFICATION_RECORD_V1.md` to v1.1 with authoritative owner-supplied PDF filenames, exact `JHS1 (B7) – JHS3 (B9)` titles, exact SHA-256 digests (`4d157e4e...` 95 pp., `220a7c1d...` 259 pp., `6c0b53dc...` 385 pp., supplementary manual `223f140b...` 128 pp. / 127 content pp.), and an explicit "Superseded registration — provenance unresolved" footnote for the three earlier v1.0 digests.
+    - Fixed `B7.2.1.1.4` page reference to `doc p.31 / pdf p.61`.
+    - Removed unsupported SHS alignment `1.3.1.CS.1 / 1.3.1.LI.3` (`doc p.93 / pdf p.95`, exterior angle theorem of a triangle) from P9, the verification record, and `REGISTERED_INDICATORS` (enforced by unit test).
+    - Reclassified `B7.4.2.1.1` / `B8.4.2.1.2` as `prerequisite` for Primary (P1–P3) and SHS (P7–P9), retaining `partial` for JHS (P4–P6).
+    - Preserved learner-facing `pending-verification` across all 9 projects and explicit bibliographic-accuracy scope boundary.
+  - **Workstream C — Mandatory Firefox Adversarial CI (F1–F4, P2A-122):**
+    - `.github/workflows/foundation-verification.yml` (`e2e-python-sandbox-adversarial` job only): installed `firefox` alongside `chromium` and `webkit`, expanded the adversarial loop to `for BR in chromium webkit firefox; do`, and raised `timeout-minutes` from `25` to `45` (all other jobs untouched).
+    - `scripts/audit/python-adversarial-manifest.json`: updated `"requiredBrowsers": ["chromium", "webkit", "firefox"]`; preserved v3.2 harness LF SHA-256 (`644323b8d00ac97341e1b1f7a21c5a1f753f226e70dbb950f3b8ebb4e50a90da`), all 30 mandatory case IDs, and fail-closed verification gate.
+- **P2A-116 — P3 Teacher-Validation Checklist (No Teacher or Learner Validation Has Occurred Yet):**
+  - Independent *expert* review only (FK readability within Primary tier; mathematics verified). Classroom validation remains pending until a named Basic 4–6 mathematics/ICT teacher completes the 8-item checklist in Claude's handoff (`PHASE_A_CORRECTIVE_HANDOFF_f347bdb4_2026-12-10.md` §5: symmetry explanation clarity, Basic 6 vocabulary suitability, colour-pattern reasoning, 3-amber/1-green reflection stretch, concept-check readability, autonomous instructions, age-appropriateness/grade fit, and signed-off record appended to `CURRICULUM_VERIFICATION_RECORD_V1.md`).
+- **P2A-123 & P2A-094 — Documented Memory & Browser Limitations (Not Claiming Complete Stability):**
+  - **P2A-123:** Independent 100-run profiling (`mem8`, `f347bdb4`) measured bounded memory in WebKit and ~0.37 MB/run Chromium RSS growth without an observed plateau over 100 runs. This is documented as a conditional performance limitation (subject to owner acceptance and ongoing monitoring) — neither a confirmed memory leak nor claimed as complete memory stability. `src/lib/python-runner.ts` was NOT modified in this iteration.
+  - **P2A-094:** Real Safari/iOS device memory remains unverified and documented as a platform limitation.
 - **Remote Rendered UI Screenshots (Desktop 1280×900 & Mobile 360×640):** `docs/evidence/phase-a-corr3/ui-shots-v1-8/*.png`.
-- **Changes `v1.7 → v1.8`:**
+- **Earlier Changes `v1.7 → v1.8`:**
   - **D14b Per-Project Conceptual State Map (`ArtCodingStudio.tsx`):** Replaced flat single-project conceptual state with `conceptStateByProject: Record<string, ProjectConceptState>` (in-memory browser-session scope; zero Firestore writes or AI calls). Explanation disclosure (`primaryDisclosed` / `reassessDisclosed`) is recorded immediately on the 2nd wrong attempt and survives project switching, Restore Starter, and Transfer mode transitions.
   - **6-Tier Approved Mastery Terminology (`ArtCodingStudio.tsx` & `export-phase-a-package.ts`):** `Guided Practice Completed`, `Assisted Completion`, `Concept Understood`, `Reassessment Passed`, `Independent Transfer`, and composite `Independent Mastery` (awarded ONLY when both conceptual mastery and `Independent Transfer` are earned).
   - **Reflection Cross-Disclosure Closure (`pilot-projects.ts`):** Replaced P2 reflection (pentagon `108°` → decagon `144°`), P3 reflection (opposite arms → 3 amber + 1 green arm), P7 reflection (`6 × 60°` → `8 × 45°`), and P8 reflection (`{7/2}`/`{7/3}` → `{11/2}`/`{11/4}`) so zero reflections duplicate any MCQ, reassessment, or transfer scenario.

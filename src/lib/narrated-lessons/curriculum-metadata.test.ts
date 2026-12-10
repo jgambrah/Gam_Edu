@@ -357,5 +357,20 @@ describe('CurriculumMetadataV1 validator, JSON Schema parity & authoring-time in
     });
     expect(enrichCode.valid).toBe(false);
     expect(enrichCode.errors.some((e) => /must not cite official curriculum indicator codes/i.test(e))).toBe(true);
+
+    // 5. C5: Removed unsupported indicator 1.3.1.CS.1 / 1.3.1.LI.3 must be rejected
+    const removedInd = validateCurriculumMetadataV1({
+      ...VALID_SHS_METADATA,
+      verifiedAlignments: [
+        {
+          ...VALID_SHS_METADATA.verifiedAlignments[0],
+          indicatorCode: '1.3.1.CS.1 / 1.3.1.LI.3',
+          docPage: 'p.93',
+          pdfPage: 'pdf p.95',
+        },
+      ],
+    });
+    expect(removedInd.valid).toBe(false);
+    expect(removedInd.errors.some((e) => /not a verified registered indicator/i.test(e))).toBe(true);
   });
 });

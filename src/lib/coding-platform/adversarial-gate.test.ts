@@ -15,7 +15,7 @@ const manifest = JSON.parse(
 const HEAD_SHA = '47e4fcdbe735613f226747d7a5a1cfbbc8a8f484';
 const HARNESS_SHA = manifest.expectedHarnessSha256;
 
-function makeReport(browser: 'chromium' | 'webkit', overrides: Record<string, any> = {}) {
+function makeReport(browser: 'chromium' | 'webkit' | 'firefox', overrides: Record<string, any> = {}) {
   const results = manifest.mandatoryCaseIds.map((id: string) => ({
     id,
     group: 'security',
@@ -37,7 +37,12 @@ function makeReport(browser: 'chromium' | 'webkit', overrides: Record<string, an
     harnessSha256: HARNESS_SHA,
     runnerSha256: 'abc123',
     repoHead: HEAD_SHA,
-    browser: browser === 'chromium' ? 'chromium 159.0.0' : 'webkit 27.2',
+    browser:
+      browser === 'chromium'
+        ? 'chromium 159.0.0'
+        : browser === 'webkit'
+          ? 'webkit 27.2'
+          : 'firefox 135.0',
     selftest: false,
     bootGate: true,
     tally: { PASS: 28, EXPECTED_LIMITATION: 2 },
@@ -51,6 +56,7 @@ function makeValidBundle() {
     reportsByBrowser: {
       chromium: makeReport('chromium'),
       webkit: makeReport('webkit'),
+      firefox: makeReport('firefox'),
     },
     manifest,
     expectedRepoHead: HEAD_SHA,
@@ -60,10 +66,18 @@ function makeValidBundle() {
 }
 
 describe('P2A-044: manifest-driven Python adversarial CI gate', () => {
-  it('accepts valid Chromium + WebKit reports matching the exact versioned manifest', () => {
+  it('accepts valid Chromium + WebKit + Firefox reports matching the exact versioned manifest', () => {
     const res = validateAdversarialEvidence(makeValidBundle());
     expect(res.ok).toBe(true);
     expect(res.errors).toEqual([]);
+  });
+
+  it('rejects a bundle missing a required browser (e.g. Firefox)', () => {
+    const bundle = makeValidBundle();
+    delete (bundle.reportsByBrowser as Record<string, unknown>).firefox;
+    const res = validateAdversarialEvidence(bundle);
+    expect(res.ok).toBe(false);
+    expect(res.errors.some((e: string) => /firefox/i.test(e))).toBe(true);
   });
 
   it('rejects a missing mandatory case ID', () => {

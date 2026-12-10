@@ -10,15 +10,15 @@
 
 | # | Project ID | Tier | Verified Authoritative Coverage (Activity-Level) | Unsupplied / Pending Band | Beyond-Curriculum Enrichment Elements (Separate from `verifiedAlignments`) |
 |---:|---|---|---|---|---|
-| 1 | `art-primary-square-garden` | Primary (B4–6) | `foundational-readiness` → `B7.4.2.1.1`, `B7.3.1.1.1`, `B7.3.2.1.3` | `NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING` | Heading/rotational completion vs positional closure; live Python/Pseudocode emission |
-| 2 | `art-primary-colourful-triangle` | Primary (B4–6) | `foundational-readiness` → `B7.3.1.1.2`, `B8.3.1.1.2`, `B7.4.2.1.1` | `NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING` | Interior (60°) vs exterior turning angle (120°) turtle navigation model |
-| 3 | `art-primary-adinkra-cross` | Primary (B4–6) | `foundational-readiness` → `B7.3.3.1.1`, `B7.4.2.1.1` | `NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING` | Distinction between 4-way geometric symmetry and 2-colour symmetry |
+| 1 | `art-primary-square-garden` | Primary (B4–6) | `prerequisite` → `B7.4.2.1.1`; `foundational-readiness` → `B7.3.1.1.1`, `B7.3.2.1.3` | `NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING` | Heading/rotational completion vs positional closure; live Python/Pseudocode emission |
+| 2 | `art-primary-colourful-triangle` | Primary (B4–6) | `prerequisite` → `B7.4.2.1.1`; `foundational-readiness` → `B7.3.1.1.2`, `B8.3.1.1.2` | `NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING` | Interior (60°) vs exterior turning angle (120°) turtle navigation model |
+| 3 | `art-primary-adinkra-cross` | Primary (B4–6) | `prerequisite` → `B7.4.2.1.1`; `foundational-readiness` → `B7.3.3.1.1` | `NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING` | Distinction between 4-way geometric symmetry and 2-colour symmetry |
 | 4 | `art-jhs-hexagon-kente` | JHS (B7–9) | `partial` (`B7.4.2.1.1`, `B8.4.2.1.2`, `B9.3.1.1.1`, `B9.4.2.1.1`) | `CAMBRIDGE-0478-PENDING` | Exterior-angle formula $360^\circ / n$ generalisation & live block-to-Python `for _ in range(6):` |
 | 5 | `art-jhs-coordinate-diamond` | JHS (B7–9) | `partial` (`B7.2.1.1.4`, `B7.3.3.1.2`, `B9.3.2.1.4`, `B7.4.2.1.1`) | `CAMBRIDGE-0478-PENDING` | Lift–Move–Draw pen-state machine (`penUp` / `goto` / `penDown`) |
 | 6 | `art-jhs-kente-band` | JHS (B7–9) | `partial` (`B7.4.2.1.1`, `B8.4.2.1.2`, `B7.3.3.1.3`, `B7.3.3.1.4`, `B7.2.1.1.3`) | `CAMBRIDGE-0478-PENDING` | Modular stride arithmetic (`tileWidth + gap = +80`) across signed x-intervals `[-120, +110]` |
-| 7 | `art-advanced-rosette-mandala` | Advanced (SHS) | `partial` (`2.3.1.CS.1 / 2.3.1.LI.3`, `B8.3.3.1.1`, `B8.3.3.1.2`, `B8.4.2.1.2`, `B9.4.2.1.1`) | `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING` | Nested-loop algorithmic complexity (`outer × inner = 48` segments) & decomposition |
-| 8 | `art-advanced-star-polygon` | Advanced (SHS) | `partial` (`1.3.1.CS.1 / 1.3.1.LI.5`, `B9.3.1.1.1`, `B8.4.2.1.2`) | `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING` | Generalised star-polygon turning theorem $(k \times 360^\circ)/n$ & coprime vertex visitation $\gcd(n,k)=1$ |
-| 9 | `art-advanced-adinkra-sunburst` | Advanced (SHS) | `partial` (`2.3.1.CS.1 / 2.3.1.LI.3`, `1.3.1.CS.1 / 1.3.1.LI.3`, `B8.3.3.1.2`, `B8.4.2.1.2`, `B9.4.2.1.1`) | `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING` | Nested 12-fold rotational composition (`12 × 3 = 36` segments) & quantitative trace prediction |
+| 7 | `art-advanced-rosette-mandala` | Advanced (SHS) | `partial` (`2.3.1.CS.1 / 2.3.1.LI.3`, `B8.3.3.1.1`, `B8.3.3.1.2`, `B9.4.2.1.1`); `prerequisite` → `B8.4.2.1.2` | `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING` | Nested-loop algorithmic complexity (`outer × inner = 48` segments) & decomposition |
+| 8 | `art-advanced-star-polygon` | Advanced (SHS) | `partial` (`1.3.1.CS.1 / 1.3.1.LI.5`, `B9.3.1.1.1`); `prerequisite` → `B8.4.2.1.2` | `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING` | Generalised star-polygon turning theorem $(k \times 360^\circ)/n$ & coprime vertex visitation $\gcd(n,k)=1$ |
+| 9 | `art-advanced-adinkra-sunburst` | Advanced (SHS) | `partial` (`2.3.1.CS.1 / 2.3.1.LI.3`, `B8.3.3.1.2`, `B9.4.2.1.1`); `prerequisite` → `B8.4.2.1.2` | `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING` | Nested 12-fold rotational composition (`12 × 3 = 36` segments) & quantitative trace prediction |
 
 ---
 
@@ -27,7 +27,7 @@
 ### Project 1 — `art-primary-square-garden` (*Square Garden Path*, Primary B4–6)
 - **Primary Syllabus Status:** `pending-source-verification` (`NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING`). No Primary B4–6 codes claimed.
 - **Verified Vertical-Progression Links (`foundational-readiness`):**
-  - `NACCA-JHS-COMP-2020-09` · **`B7.4.2.1.1`** (`doc p.21 / pdf p.50`) — *Sequence, selection, iteration; meanings of algorithm, decomposition, abstraction.* (`foundational-readiness`: introduces sequence and counted iteration only; omits selection and formal terminology).
+  - `NACCA-JHS-COMP-2020-09` · **`B7.4.2.1.1`** (`doc p.21 / pdf p.50`) — **`prerequisite`** (builds concrete sequence and counted iteration readiness ahead of JHS; omits selection and formal terminology).
   - `NACCA-JHS-MATH-2020-09` · **`B7.3.1.1.1`** (`doc p.47 / pdf p.77`) — *Measure and classify angles (right, acute, obtuse, reflex).* (`foundational-readiness`: operational $90^\circ$ right turns only; omits protractor measurement and acute/obtuse/reflex classification).
   - `NACCA-JHS-MATH-2020-09` · **`B7.3.2.1.3`** (`doc p.63 / pdf p.93`) — *Draw in a square grid rectangles and triangles with given dimensions.* (`foundational-readiness`: draws a $100 \times 100$ square on grid; omits non-square rectangles and triangles).
 - **Activities & Deterministic Assessment Evidence:** `gradeArtProgram` verifies `minSegments: 4, maxSegments: 4, requireRepeat: true, requireClosedShape: true, expectedNetTurnDegrees: 360, requireEqualSides: true, requireEqualTurns: true, minBoundingWidth: 90, minBoundingHeight: 90`.
@@ -37,14 +37,14 @@
 - **Verified Vertical-Progression Links (`foundational-readiness`):**
   - `NACCA-JHS-MATH-2020-09` · **`B7.3.1.1.2`** (`doc p.48 / pdf p.78`) — *Complementary ($90^\circ$) and supplementary ($180^\circ$) angles.* (`foundational-readiness`: illustrates $60^\circ + 120^\circ = 180^\circ$ straight-line turn; omits complementary angles and general algebraic problems).
   - `NACCA-JHS-MATH-2020-09` · **`B8.3.1.1.2`** (`doc p.124 / pdf p.154`) — *Angles in a triangle using interior-angle sum.* (`foundational-readiness`: equilateral $60^\circ$ case only).
-  - `NACCA-JHS-COMP-2020-09` · **`B7.4.2.1.1`** (`doc p.21 / pdf p.50`) — *Sequence and iteration.* (`foundational-readiness`: sequence only; omits selection and iteration).
+  - `NACCA-JHS-COMP-2020-09` · **`B7.4.2.1.1`** (`doc p.21 / pdf p.50`) — **`prerequisite`** (ordered sequence readiness ahead of JHS; omits selection and iteration).
 - **Activities & Deterministic Assessment Evidence:** `gradeArtProgram` checks `minSegments: 3, maxSegments: 3, minDistinctColors: 2, requireClosedShape: true, requireEqualSides: true, requireEqualTurns: true, minBoundingWidth: 100`.
 
 ### Project 3 — `art-primary-adinkra-cross` (*Four-Way Cross Pattern*, Primary B4–6)
 - **Primary Syllabus Status:** `pending-source-verification` (`NACCA-PRI-MATH-PENDING`, `NACCA-PRI-COMP-PENDING`).
 - **Verified Vertical-Progression Links (`foundational-readiness`):**
   - `NACCA-JHS-MATH-2020-09` · **`B7.3.3.1.1`** (`doc p.72 / pdf p.102`) — *Determine shapes in real life that have reflectional (or fold) symmetries (e.g., adinkra symbols).* (`foundational-readiness`: constructs a 4-arm symmetric geometric cross; omits identifying/drawing explicit fold lines).
-  - `NACCA-JHS-COMP-2020-09` · **`B7.4.2.1.1`** (`doc p.21 / pdf p.50`) — *Sequence and iteration.* (`foundational-readiness`: sequence + counted iteration; omits selection).
+  - `NACCA-JHS-COMP-2020-09` · **`B7.4.2.1.1`** (`doc p.21 / pdf p.50`) — **`prerequisite`** (sequence + counted iteration readiness ahead of JHS; omits selection).
 - **Activities & Deterministic Assessment Evidence:** `gradeArtProgram` verifies `minSegments: 8, maxSegments: 8, requireRepeat: true, minDistinctColors: 2, expectedNetTurnDegrees: 360, targetPoints: [(80,0),(0,80),(-80,0),(0,-80)]`.
 
 ### Project 4 — `art-jhs-hexagon-kente` (*Regular Hexagon Tile*, JHS B7–9)
@@ -77,7 +77,7 @@
 - **Verified Authoritative Indicators (All `partial` at Activity Level):**
   - `NACCA-SHS-MATH-2023-09` · **`2.3.1.CS.1 / 2.3.1.LI.3`** (`doc p.221 / pdf p.223`) — **`partial`**: constructs a shape with 12-fold rotational symmetry about `(0, 0)`, but omits determining coordinate-plane image points of arbitrary objects under rotation about non-origin centres.
   - `NACCA-JHS-MATH-2020-09` · **`B8.3.3.1.1`** (`doc p.151 / pdf p.181`) & **`B8.3.3.1.2`** (`doc p.152 / pdf p.182`) — **`partial`**: rotates squares about origin; omits coordinate-plane vertex image readouts and real-life rotation classification.
-  - `NACCA-JHS-COMP-2020-09` · **`B8.4.2.1.2`** (`doc p.37 / pdf p.66`) & **`B9.4.2.1.1`** (`doc p.54 / pdf p.83`) — **`partial`**: exercises nested counted iteration; omits selection, variables/constants, and flowchart authoring.
+  - `NACCA-JHS-COMP-2020-09` · **`B8.4.2.1.2`** (`doc p.37 / pdf p.66`) — **`prerequisite`** (JHS programming prerequisite for SHS nested iteration); **`B9.4.2.1.1`** (`doc p.54 / pdf p.83`) — **`partial`** (live Pseudocode preview; omits flowchart authoring).
 - **Activities & Deterministic Assessment Evidence:** `gradeArtProgram` checks `minSegments: 48, requireRepeat: true, requireRosettePattern: true, minDistinctVertices: 24, minBoundingWidth: 140, minBoundingHeight: 140`.
 
 ### Project 8 — `art-advanced-star-polygon` (*Five-Pointed Star Polygon*, Advanced / SHS)
@@ -85,17 +85,16 @@
 - **Verified Authoritative Indicators (All `partial` at Activity Level):**
   - `NACCA-SHS-MATH-2023-09` · **`1.3.1.CS.1 / 1.3.1.LI.5`** (`doc p.99 / pdf p.101`) — **`partial`**: applies exterior turning-angle arithmetic (extended to $720^\circ$ star winding), but omits quadrilateral properties and interior-angle sum calculations for general convex polygons.
   - `NACCA-JHS-MATH-2020-09` · **`B9.3.1.1.1`** (`doc p.196 / pdf p.226`) — **`partial`**: connects $72^\circ$ pentagon exterior turn to $144^\circ$ star turn; omits formal $(n-2)\times 180^\circ$ derivation.
-  - `NACCA-JHS-COMP-2020-09` · **`B8.4.2.1.2`** (`doc p.37 / pdf p.66`) — **`partial`**: exercises counted iteration; omits selection statements and variable/constant distinction.
+  - `NACCA-JHS-COMP-2020-09` · **`B8.4.2.1.2`** (`doc p.37 / pdf p.66`) — **`prerequisite`** (JHS programming prerequisite for SHS counted iteration; omits selection statements and variable/constant distinction).
 - **Beyond-Curriculum Enrichment (Strictly Separate):** Generalised star-polygon turning theorem $(k \times 360^\circ)/n$ and coprime vertex visitation $\gcd(n,k) = 1$.
 - **Activities & Deterministic Assessment Evidence:** `gradeArtProgram` checks `minSegments: 5, maxSegments: 5, recommendedRepeat: true, requireClosedShape: true, expectedNetTurnDegrees: 720, requireEqualSides: true, requireEqualTurns: true, requireStarCrossing: true, minBoundingWidth: 140`.
 
 ### Project 9 — `art-advanced-adinkra-sunburst` (*Golden Sunburst Rosette*, Advanced / SHS)
 - **Pending Syllabus Bands:** `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-0478-PENDING`, `CAMBRIDGE-9618-PENDING`.
 - **Verified Authoritative Indicators (All `partial` at Activity Level):**
-  - `NACCA-SHS-MATH-2023-09` · **`2.3.1.CS.1 / 2.3.1.LI.3`** (`doc p.221 / pdf p.223`) — **`partial`**: constructs a 12-fold rotationally symmetric sunburst about `(0, 0)`, but omits coordinate-plane image point calculation under rotation about arbitrary points.
-  - `NACCA-SHS-MATH-2023-09` · **`1.3.1.CS.1 / 1.3.1.LI.3`** (`doc p.93 / pdf p.95`) — **`partial`**: applies the $120^\circ$ exterior turn of an equilateral triangle ($180^\circ - 60^\circ = 120^\circ$), but omits stating/proving the general triangle exterior angle theorem ($\text{exterior} = \text{sum of two opposite interior angles}$) and solving problems on scalene/isosceles triangles.
+  - `NACCA-SHS-MATH-2023-09` · **`2.3.1.CS.1 / 2.3.1.LI.3`** (`doc p.221 / pdf p.223`) — **`partial`**: constructs a 12-fold rotationally symmetric sunburst about `(0, 0)`, but omits coordinate-plane image point calculation under rotation about arbitrary points. *(Note C4/C5: `1.3.1.CS.1 / 1.3.1.LI.3`, the exterior angle theorem of a triangle, is intentionally removed because it is neither taught nor assessed in P9.)*
   - `NACCA-JHS-MATH-2020-09` · **`B8.3.3.1.2`** (`doc p.152 / pdf p.182`) — **`partial`**: rotates equilateral triangles by $30^\circ$; omits coordinate-plane vertex image readouts.
-  - `NACCA-JHS-COMP-2020-09` · **`B8.4.2.1.2`** (`doc p.37 / pdf p.66`) & **`B9.4.2.1.1`** (`doc p.54 / pdf p.83`) — **`partial`**: exercises nested counted iteration; omits selection, variables/constants, and flowchart authoring.
+  - `NACCA-JHS-COMP-2020-09` · **`B8.4.2.1.2`** (`doc p.37 / pdf p.66`) — **`prerequisite`** (JHS programming prerequisite for SHS nested iteration); **`B9.4.2.1.1`** (`doc p.54 / pdf p.83`) — **`partial`** (live Pseudocode preview; omits flowchart authoring).
 - **Activities & Deterministic Assessment Evidence:** `gradeArtProgram` checks `minSegments: 36, requireRepeat: true, requireRosettePattern: true, minDistinctVertices: 13, minBoundingWidth: 150, minBoundingHeight: 150`.
 
 ---

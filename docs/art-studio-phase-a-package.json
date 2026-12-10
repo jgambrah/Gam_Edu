@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "art-studio-phase-a/1.8",
-  "generatedAt": "2026-12-10T14:06:51.886Z",
+  "schemaVersion": "art-studio-phase-a/1.9",
+  "generatedAt": "2026-12-10T15:47:37.256Z",
   "assessmentModel": {
     "layerA": "Guided Practice Completed vs Assisted Completion (deterministic gradeArtProgram with ±0.5 px dimensional/side-length precision; guided build alone NEVER awards Independent Mastery)",
     "layerB": "Concept Understood vs Reassessment Passed vs Assisted Review (per-project session-persisted deterministic conceptualCheck MCQ, max 2 tries; immediate disclosure tracking on 2nd miss survives project switching; fresh equivalent reassessmentCheck bounded to 2 tries)",
@@ -354,7 +354,7 @@
           "The turtle makes a smaller outside turn.",
           "The turtle makes a bigger outside turn so both angles total 180°.",
           "The turtle turns the exact same inside angle.",
-          "The turtle skips turning and steps back."
+          "The turn stays the same, since every shape turns 360° in total."
         ],
         "correctIndex": 1,
         "explanation": "At every corner of a simple convex polygon, inside angle plus outside turn equals a straight line (180°), so a sharper inside corner needs a bigger outside turn.",
@@ -728,9 +728,9 @@
         "question": "Why can a 4-arm cross have 4-way shape symmetry but fewer mirror lines when coloured in 2 colours?",
         "options": [
           "Turning 90° changes each arm length when the turtle retraces back.",
-          "Backward steps erase the second pen colour along the arm.",
+          "Both diagonal folds still match colours, so only the 2 straight folds are lost.",
           "A 4-arm cross has no mirror fold lines.",
-          "A 90° turn matches the shape but swaps colours."
+          "Most folds put amber onto green; just 1 diagonal fold matches."
         ],
         "correctIndex": 3,
         "explanation": "The outline has 4-way rotational symmetry and 4 mirror lines, but adjacent 2-colour arms only match across 1 diagonal mirror line and need a full 360° turn to match colours again.",
@@ -744,7 +744,7 @@
           "It loses all mirror fold lines on the grid.",
           "It still matches colours after every 90° turn.",
           "It matches colours after a 180° half-turn (2-way rotational symmetry).",
-          "It needs four different colours."
+          "It matches colours only after a full 360° turn."
         ],
         "correctIndex": 2,
         "explanation": "A 90° turn swaps red onto blue, while a 180° turn maps red onto red and blue onto blue (2-way colour rotational symmetry).",
@@ -2969,7 +2969,7 @@
           "40 segments (8 × 5 = 40).",
           "13 segments (8 + 5).",
           "25 segments, because only the inner pentagon loop draws lines.",
-          "64 segments, because the outer loop squares its repeat count each round."
+          "8 segments, because each outer repeat draws one pentagon as one shape."
         ],
         "correctIndex": 0,
         "explanation": "Nested loop iterations multiply: running a 5-sided inner loop 8 times draws 8 × 5 = 40 segments in total.",

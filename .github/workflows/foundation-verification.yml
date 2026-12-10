@@ -118,7 +118,7 @@ jobs:
     # if any Pyodide boot failure occurs, or if any protocol-forgery exploit succeeds.
     if: github.ref == 'refs/heads/student-enrichment-step5h-art-coding-foundation' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -126,7 +126,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium webkit firefox
       - name: Run developer P2A-033/009 isolation regression suite (Chromium & WebKit)
         shell: bash
         run: |
@@ -145,7 +145,7 @@ jobs:
           echo "Implementation SHA: $(git rev-parse HEAD)" | tee test-results/python-adv/meta.txt
           echo "Harness SHA256: $(sha256sum "$HARNESS" | cut -d' ' -f1)" | tee -a test-results/python-adv/meta.txt
           rc=0
-          for BR in chromium webkit; do
+          for BR in chromium webkit firefox; do
             echo "=== python-sandbox-adv.mjs ($BR) impl=$(git rev-parse HEAD) harness=$(sha256sum "$HARNESS" | cut -d' ' -f1) ==="
             ADV_JSON="$PWD/test-results/python-adv/adv-results.$BR.json" PR_SRC="$PWD/src/lib/python-runner.ts" \
               node "$HARNESS" "$BR" 2>&1 | tee "test-results/python-adv/independent-$BR.txt" || rc=$?

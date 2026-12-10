@@ -126,7 +126,7 @@ export const REGISTERED_INDICATORS: Record<string, RegisteredIndicatorEntry> = {
   'B9.3.3.1.3': { sourceRefId: 'NACCA-JHS-MATH-2020-09', docPage: 'p.210', pdfPage: 'pdf p.240', multiPartSkills: true },
   // NACCA-SHS-MATH-2023-09 (Sep 2023, 385 pp.)
   '1.1.1.CS.2 / 1.1.1.LI.3': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.35', pdfPage: 'pdf p.37', multiPartSkills: true },
-  '1.3.1.CS.1 / 1.3.1.LI.3': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.93', pdfPage: 'pdf p.95', multiPartSkills: true },
+  // Note (C4/C5): 1.3.1.CS.1 / 1.3.1.LI.3 (exterior angle theorem of a triangle, doc p.93 / pdf p.95) intentionally excluded from Art Studio verifiedAlignments.
   '1.3.1.CS.1 / 1.3.1.LI.5': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.99', pdfPage: 'pdf p.101', multiPartSkills: true },
   '1.3.2.CS.1 / 1.3.2.LI.2': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.111', pdfPage: 'pdf p.113', multiPartSkills: true },
   '2.2.2.CS.1 / 2.2.2.LI.1': { sourceRefId: 'NACCA-SHS-MATH-2023-09', docPage: 'p.201', pdfPage: 'pdf p.203', multiPartSkills: true },
