@@ -104,35 +104,34 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     expect(screen.getByRole('status').textContent).toMatch(/Rotated Square Rosette/i);
   });
 
-  it('P2A-078 & P2A-081: persists Hint 3 disclosure across Restore Starter, separates Layer A/B/C mastery, and grades conceptual & transfer checks deterministically', () => {
+  it('P2A-078, P2A-081 & D14b: enforces 6-tier mastery terminology, persists concept attempts/disclosure across project switches, bounds reassessment, and awards Independent Mastery only on Conceptual + Transfer', () => {
     const { container } = render(<ArtCodingStudio />);
 
-    // Solve Square Garden Path independently without revealing Hint 3 (change Repeat 3 -> 4)
+    // 1. Solve P1 main guided build without Hint 3 -> Guided Practice Completed (NEVER Independent Mastery alone!)
     const repeatInput = screen.getByLabelText(/Repeat count for block 3/i) as HTMLInputElement;
     fireEvent.change(repeatInput, { target: { value: '4' } });
-    expect(screen.getByText(/Independent Mastery!/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Assisted Completion/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Guided Practice Completed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Independent Mastery/i)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-independent-mastery]')?.getAttribute('data-independent-mastery')).toBe('false');
 
-    // Layer A construction mastery alone MUST NOT award Layer B conceptual or Layer C transfer mastery
+    // Layer A construction alone MUST NOT award conceptual or transfer mastery
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('unanswered');
     expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('in-progress');
 
-    // P2A-089: Primary-facing UI uses friendly labels (no internal "Layer B" / "Layer C" jargon)
-    expect(screen.queryByText(/Layer B — Conceptual Check/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Quick Concept Check/i)).toBeInTheDocument();
-
-    // Wrong conceptual answer MUST NOT award conceptual mastery
+    // Wrong conceptual answer (1st try) -> not-yet
     const radios = screen.getAllByRole('radio');
     fireEvent.click(radios[0]);
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('not-yet');
 
-    // Correct conceptual answer (index 2 for Square Garden Path) awards Layer B conceptual mastery
+    // Correct conceptual answer (2nd try, index 2) -> Concept Understood (still NOT Independent Mastery without Transfer!)
     fireEvent.click(radios[2]);
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
-    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('mastered');
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('concept-understood');
+    expect(screen.getByText(/Concept Understood/i)).toBeInTheDocument();
+    expect(container.querySelector('[data-independent-mastery]')?.getAttribute('data-independent-mastery')).toBe('false');
 
-    // Reveal Hint 3, then Restore Starter and solve again: P2A-078 requires Assisted Completion (NOT Independent Mastery)
+    // Reveal Hint 3, Restore Starter, solve again -> Assisted Completion (persists across Restore Starter)
     fireEvent.click(screen.getByRole('button', { name: /Restore Starter/i }));
     fireEvent.click(screen.getByRole('button', { name: /Show Hint \(1\/3\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Next Hint \(2\/3\)/i }));
@@ -140,36 +139,70 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Restore Starter/i }));
     fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '4' } });
     expect(screen.getByText(/Assisted Completion/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Independent Mastery!/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Guided Practice Completed/i)).not.toBeInTheDocument();
 
-    // P2A-088 & P2A-090: Enter Bonus Challenge (Worked Example, Debug Tip, and Hints hidden; Rectangle Repeat 1 -> 2)
+    // Enter Transfer Mode -> Hints/Debug/Worked Example hidden; solving Transfer + Concept Understood awards Independent Mastery!
     fireEvent.click(screen.getByRole('button', { name: /Try Bonus Challenge/i }));
     expect(screen.queryByRole('button', { name: /Show Hint/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Debug Tip/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Worked Example/i })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Repeat count for block 3/i), { target: { value: '2' } });
-    expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('mastered');
-    // P2A-105: Exhausting 2 wrong attempts and clicking "Review & Try Again" records assisted-review (cannot award independent 'mastered')
+    expect(container.querySelector('[data-transfer-status]')?.getAttribute('data-transfer-status')).toBe('independent-transfer');
+    expect(container.querySelector('[data-independent-mastery]')?.getAttribute('data-independent-mastery')).toBe('true');
+    expect(screen.getByText(/^Independent Mastery$/i)).toBeInTheDocument();
+
+    // 2. D14b Project-Switch Exploit Reproduction Test:
+    // On P2, fail 2 conceptual attempts -> switch to P3 -> return to P2 -> attempts & disclosure MUST persist!
     fireEvent.click(screen.getByRole('button', { name: /Two-Colour Triangle Pennant/i }));
     const p2Radios = screen.getAllByRole('radio');
-    fireEvent.click(p2Radios[0]); // wrong
+    fireEvent.click(p2Radios[0]); // wrong 1
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
-    fireEvent.click(p2Radios[2]); // wrong (2nd attempt -> explanation shown)
+    fireEvent.click(p2Radios[2]); // wrong 2 -> explanation immediately disclosed!
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Review & Try Again/i }));
-    const p2RadiosAfter = screen.getAllByRole('radio');
-    fireEvent.click(p2RadiosAfter[1]); // correct after seeing explanation
-    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
-    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('assisted-review');
     expect(container.querySelector('[data-concept-assisted-history]')?.getAttribute('data-concept-assisted-history')).toBe('true');
 
-    // Section 8 mastery recovery: fresh unseen equivalent reassessment awards 'mastered' while retaining assisted history
+    // Switch away to P3 and immediately back to P2
+    fireEvent.click(screen.getByRole('button', { name: /Four-Way Cross Pattern/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Two-Colour Triangle Pennant/i }));
+    // Disclosure & attempt exhaustion MUST still be active (cannot select correct answer for Concept Understood)
+    expect(container.querySelector('[data-concept-assisted-history]')?.getAttribute('data-concept-assisted-history')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Review & Try Again/i }));
+    const p2RadiosAfter = screen.getAllByRole('radio');
+    fireEvent.click(p2RadiosAfter[1]); // correct after disclosure
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('assisted-review');
+    expect(screen.getByText(/Assisted Review/i)).toBeInTheDocument();
+
+    // 3. Legitimate Mastery Recovery via Fresh Concept Check -> Reassessment Passed (retains assisted history)
     fireEvent.click(screen.getByRole('button', { name: /Try Fresh Concept Check/i }));
     expect(container.querySelector('[data-concept-mode]')?.getAttribute('data-concept-mode')).toBe('reassessment');
     const p2ReRadios = screen.getAllByRole('radio');
-    fireEvent.click(p2ReRadios[1]); // correct answer on P2 reassessmentCheck (index 1)
+    fireEvent.click(p2ReRadios[1]); // correct on P2 reassessmentCheck
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
-    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('mastered');
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('reassessment-passed');
+    expect(screen.getByText(/Reassessment Passed/i)).toBeInTheDocument();
     expect(container.querySelector('[data-concept-assisted-history]')?.getAttribute('data-concept-assisted-history')).toBe('true');
+
+    // 4. Reassessment Attempt Exhaustion + Project Switch Persistence (P3):
+    fireEvent.click(screen.getByRole('button', { name: /Four-Way Cross Pattern/i }));
+    const p3Radios = screen.getAllByRole('radio');
+    fireEvent.click(p3Radios[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    fireEvent.click(p3Radios[1]);
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try Fresh Concept Check/i }));
+    const p3ReRadios = screen.getAllByRole('radio');
+    fireEvent.click(p3ReRadios[0]); // wrong 1 on reassessment
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    fireEvent.click(p3ReRadios[1]); // wrong 2 on reassessment -> reassessment disclosed!
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    // Switch to P1 and back to P3 -> reassessment exhaustion MUST persist!
+    fireEvent.click(screen.getByRole('button', { name: /Square Garden Path/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Four-Way Cross Pattern/i }));
+    expect(container.querySelector('[data-concept-mode]')?.getAttribute('data-concept-mode')).toBe('reassessment');
+    fireEvent.click(screen.getByRole('button', { name: /Review & Try Again/i }));
+    fireEvent.click(screen.getAllByRole('radio')[2]); // correct on P3 reassessment after disclosure
+    fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
+    expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('assisted-review');
   });
 });

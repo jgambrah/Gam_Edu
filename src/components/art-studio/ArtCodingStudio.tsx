@@ -171,14 +171,38 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const usedExactHint = disclosedProjectIds.includes(selectedProject.id);
   const [showWorkedExample, setShowWorkedExample] = useState<boolean>(false);
   const [showObjectives, setShowObjectives] = useState<boolean>(false);
-  // P2A-081, P2A-086 & P2A-105: Lightweight 3-layer deterministic assessment state
-  // (bounded concept check retries; reviewing the disclosed explanation prevents independent 'mastered')
-  const [conceptChoice, setConceptChoice] = useState<number | null>(null);
-  const [conceptChecked, setConceptChecked] = useState<boolean>(false);
-  const [conceptAttempts, setConceptAttempts] = useState<number>(0);
-  const [conceptAssistedProjectIds, setConceptAssistedProjectIds] = useState<string[]>([]);
-  const [inConceptReassessment, setInConceptReassessment] = useState<boolean>(false);
-  const [reassessmentAssistedProjectIds, setReassessmentAssistedProjectIds] = useState<string[]>([]);
+  // P2A-081, P2A-086, P2A-105 & D14b: Per-project deterministic assessment state map
+  // (scoped to current in-memory browser session — zero Firestore writes or AI calls;
+  // switching projects, Restore Starter, or entering/exiting Transfer NEVER erases attempts or assistance history).
+  type ProjectConceptState = {
+    choice: number | null;
+    checked: boolean;
+    attempts: number;
+    inReassessment: boolean;
+    primaryDisclosed: boolean;
+    reassessDisclosed: boolean;
+    primaryMastered: boolean;
+    reassessPassed: boolean;
+  };
+  const EMPTY_CONCEPT_STATE: ProjectConceptState = {
+    choice: null,
+    checked: false,
+    attempts: 0,
+    inReassessment: false,
+    primaryDisclosed: false,
+    reassessDisclosed: false,
+    primaryMastered: false,
+    reassessPassed: false,
+  };
+  const [conceptStateByProject, setConceptStateByProject] = useState<Record<string, ProjectConceptState>>({});
+  const curConcept = conceptStateByProject[selectedProject.id] ?? EMPTY_CONCEPT_STATE;
+  const updateCurConcept = (updater: (prev: ProjectConceptState) => ProjectConceptState) => {
+    const pid = selectedProject.id;
+    setConceptStateByProject((map) => ({
+      ...map,
+      [pid]: updater(map[pid] ?? EMPTY_CONCEPT_STATE),
+    }));
+  };
   const MAX_CONCEPT_ATTEMPTS = 2;
   const [inTransferMode, setInTransferMode] = useState<boolean>(false);
   const [masteredTransferIds, setMasteredTransferIds] = useState<string[]>([]);
@@ -263,10 +287,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     setRevealedHintCount(0);
     setShowWorkedExample(false);
     setShowObjectives(false);
-    setConceptChoice(null);
-    setConceptChecked(false);
-    setConceptAttempts(0);
-    setInConceptReassessment(false);
+    // D14b: Do NOT reset conceptStateByProject[proj.id], disclosedProjectIds, or masteredTransferIds on project switch.
     setInTransferMode(false);
     setUndoStack([]);
     setRedoStack([]);
@@ -552,30 +573,44 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
     [execResult, activeGoal],
   );
   const showMastered = hasExecuted && visibleSteps > 0 && grade.passed;
-  const completionTier: 'independent' | 'assisted' | null =
+  const completionTier: 'guided-practice-completed' | 'assisted' | null =
     !inTransferMode && showMastered
       ? usedExactHint
         ? 'assisted'
-        : 'independent'
+        : 'guided-practice-completed'
       : null;
 
+  const inConceptReassessment = curConcept.inReassessment;
   const activeConceptCheck = inConceptReassessment
     ? selectedProject.reassessmentCheck
     : selectedProject.conceptualCheck;
-  const conceptualAssisted = conceptAssistedProjectIds.includes(selectedProject.id);
-  const activeCheckAssisted = inConceptReassessment
-    ? reassessmentAssistedProjectIds.includes(selectedProject.id)
-    : conceptualAssisted;
-  const conceptualStatus: 'unanswered' | 'not-yet' | 'assisted-review' | 'mastered' = !conceptChecked
-    ? 'unanswered'
-    : conceptChoice === activeConceptCheck.correctIndex
-      ? activeCheckAssisted
-        ? 'assisted-review'
-        : 'mastered'
-      : 'not-yet';
+  const conceptualAssisted = curConcept.primaryDisclosed;
+  const activeCheckDisclosed = inConceptReassessment
+    ? curConcept.reassessDisclosed
+    : curConcept.primaryDisclosed;
+  const conceptualStatus:
+    | 'unanswered'
+    | 'not-yet'
+    | 'assisted-review'
+    | 'concept-understood'
+    | 'reassessment-passed' = curConcept.reassessPassed
+    ? 'reassessment-passed'
+    : !inConceptReassessment && curConcept.primaryMastered
+      ? 'concept-understood'
+      : !curConcept.checked
+        ? 'unanswered'
+        : curConcept.choice === activeConceptCheck.correctIndex
+          ? activeCheckDisclosed
+            ? 'assisted-review'
+            : inConceptReassessment
+              ? 'reassessment-passed'
+              : 'concept-understood'
+          : 'not-yet';
+  const conceptualMastered = curConcept.primaryMastered || curConcept.reassessPassed;
 
   const transferMastered =
     masteredTransferIds.includes(selectedProject.id) || (inTransferMode && showMastered);
+  const independentMasteryEarned = conceptualMastered && transferMastered;
 
   useEffect(() => {
     if (inTransferMode && showMastered && !masteredTransferIds.includes(selectedProject.id)) {
@@ -1465,7 +1500,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                     data-completion-tier={
                       inTransferMode
                         ? transferMastered
-                          ? 'transfer-mastered'
+                          ? 'independent-transfer'
                           : 'in-progress'
                         : completionTier ?? 'in-progress'
                     }
@@ -1473,7 +1508,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       ? 'bg-slate-100 text-slate-700'
                       : inTransferMode && transferMastered
                         ? 'bg-emerald-100 text-emerald-800'
-                        : completionTier === 'independent'
+                        : completionTier === 'guided-practice-completed'
                           ? 'bg-emerald-100 text-emerald-800'
                           : completionTier === 'assisted'
                             ? 'bg-sky-100 text-sky-900'
@@ -1483,13 +1518,21 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                     {!hasExecuted || visibleSteps === 0
                       ? 'Reset — click Run to check'
                       : inTransferMode && transferMastered
-                        ? 'Independent Transfer Mastered!'
-                        : completionTier === 'independent'
-                          ? 'Independent Mastery!'
+                        ? 'Independent Transfer'
+                        : completionTier === 'guided-practice-completed'
+                          ? 'Guided Practice Completed'
                           : completionTier === 'assisted'
                             ? 'Assisted Completion'
                             : 'In Progress'}
                   </span>
+                  {independentMasteryEarned && (
+                    <span
+                      data-independent-mastery="true"
+                      className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white"
+                    >
+                      Independent Mastery
+                    </span>
+                  )}
                 </div>
               </div>
               {!inTransferMode && completionTier === 'assisted' && (
@@ -1529,12 +1572,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ))}
                 </div>
               )}
-              {/* Layer B: Deterministic Conceptual Understanding Check (P2A-081, P2A-086, P2A-089, P2A-105) */}
+              {/* Layer B: Deterministic Conceptual Understanding Check (P2A-081, P2A-086, P2A-089, P2A-105, D14b) */}
               <div
                 className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5 text-xs"
                 data-conceptual-status={conceptualStatus}
                 data-concept-mode={inConceptReassessment ? 'reassessment' : 'primary'}
                 data-concept-assisted-history={conceptualAssisted ? 'true' : 'false'}
+                data-independent-mastery={independentMasteryEarned ? 'true' : 'false'}
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <p className="font-extrabold text-indigo-950">
@@ -1542,7 +1586,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   </p>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      conceptualStatus === 'mastered'
+                      conceptualStatus === 'concept-understood' || conceptualStatus === 'reassessment-passed'
                         ? 'bg-emerald-100 text-emerald-800'
                         : conceptualStatus === 'assisted-review'
                           ? 'bg-sky-100 text-sky-900'
@@ -1551,17 +1595,17 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                             : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {conceptualStatus === 'mastered'
-                      ? inConceptReassessment
-                        ? 'Concept Mastered (Reassessment)!'
-                        : 'Concept Checked!'
-                      : conceptualStatus === 'assisted-review'
-                        ? 'Reviewed with Explanation'
-                        : conceptualStatus === 'not-yet'
-                          ? conceptAttempts >= MAX_CONCEPT_ATTEMPTS
-                            ? 'Review explanation below'
-                            : `Try again (${MAX_CONCEPT_ATTEMPTS - conceptAttempts} try left)`
-                          : 'Not answered yet'}
+                    {conceptualStatus === 'reassessment-passed'
+                      ? 'Reassessment Passed'
+                      : conceptualStatus === 'concept-understood'
+                        ? 'Concept Understood'
+                        : conceptualStatus === 'assisted-review'
+                          ? 'Assisted Review'
+                          : conceptualStatus === 'not-yet'
+                            ? curConcept.attempts >= MAX_CONCEPT_ATTEMPTS
+                              ? 'Review explanation below'
+                              : `Try again (${MAX_CONCEPT_ATTEMPTS - curConcept.attempts} try left)`
+                            : 'Not answered yet'}
                   </span>
                 </div>
                 <p className="mt-1 font-medium text-slate-800">{activeConceptCheck.question}</p>
@@ -1574,15 +1618,15 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       <input
                         type="radio"
                         name={`concept-${selectedProject.id}-${inConceptReassessment ? 're' : 'main'}`}
-                        checked={conceptChoice === idx}
+                        checked={curConcept.choice === idx}
                         disabled={
-                          conceptualStatus === 'mastered' ||
+                          conceptualStatus === 'concept-understood' ||
+                          conceptualStatus === 'reassessment-passed' ||
                           conceptualStatus === 'assisted-review' ||
-                          conceptAttempts >= MAX_CONCEPT_ATTEMPTS
+                          curConcept.attempts >= MAX_CONCEPT_ATTEMPTS
                         }
                         onChange={() => {
-                          setConceptChoice(idx);
-                          setConceptChecked(false);
+                          updateCurConcept((prev) => ({ ...prev, choice: idx, checked: false }));
                         }}
                         className="mt-0.5"
                       />
@@ -1591,25 +1635,22 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   ))}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {conceptAttempts >= MAX_CONCEPT_ATTEMPTS &&
-                  conceptualStatus !== 'mastered' &&
+                  {curConcept.attempts >= MAX_CONCEPT_ATTEMPTS &&
+                  conceptualStatus !== 'concept-understood' &&
+                  conceptualStatus !== 'reassessment-passed' &&
                   conceptualStatus !== 'assisted-review' ? (
                     <>
                       <button
                         type="button"
                         onClick={() => {
-                          if (inConceptReassessment) {
-                            setReassessmentAssistedProjectIds((prev) =>
-                              prev.includes(selectedProject.id) ? prev : [...prev, selectedProject.id],
-                            );
-                          } else {
-                            setConceptAssistedProjectIds((prev) =>
-                              prev.includes(selectedProject.id) ? prev : [...prev, selectedProject.id],
-                            );
-                          }
-                          setConceptChoice(null);
-                          setConceptChecked(false);
-                          setConceptAttempts(0);
+                          updateCurConcept((prev) => ({
+                            ...prev,
+                            choice: null,
+                            checked: false,
+                            attempts: 0,
+                            primaryDisclosed: prev.inReassessment ? prev.primaryDisclosed : true,
+                            reassessDisclosed: prev.inReassessment ? true : prev.reassessDisclosed,
+                          }));
                         }}
                         className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
                       >
@@ -1619,13 +1660,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                         <button
                           type="button"
                           onClick={() => {
-                            setConceptAssistedProjectIds((prev) =>
-                              prev.includes(selectedProject.id) ? prev : [...prev, selectedProject.id],
-                            );
-                            setInConceptReassessment(true);
-                            setConceptChoice(null);
-                            setConceptChecked(false);
-                            setConceptAttempts(0);
+                            updateCurConcept((prev) => ({
+                              ...prev,
+                              inReassessment: true,
+                              primaryDisclosed: true,
+                              choice: null,
+                              checked: false,
+                              attempts: 0,
+                            }));
                           }}
                           className="min-h-[44px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                         >
@@ -1638,13 +1680,26 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       <button
                         type="button"
                         disabled={
-                          conceptChoice === null ||
-                          conceptualStatus === 'mastered' ||
+                          curConcept.choice === null ||
+                          conceptualStatus === 'concept-understood' ||
+                          conceptualStatus === 'reassessment-passed' ||
                           conceptualStatus === 'assisted-review'
                         }
                         onClick={() => {
-                          setConceptChecked(true);
-                          setConceptAttempts((a) => a + 1);
+                          updateCurConcept((prev) => {
+                            const nextAttempts = prev.attempts + 1;
+                            const isCorrect = prev.choice === activeConceptCheck.correctIndex;
+                            const exhaustedNow = !isCorrect && nextAttempts >= MAX_CONCEPT_ATTEMPTS;
+                            return {
+                              ...prev,
+                              checked: true,
+                              attempts: nextAttempts,
+                              primaryDisclosed: prev.primaryDisclosed || (!prev.inReassessment && exhaustedNow),
+                              reassessDisclosed: prev.reassessDisclosed || (prev.inReassessment && exhaustedNow),
+                              primaryMastered: prev.primaryMastered || (!prev.inReassessment && isCorrect && !prev.primaryDisclosed),
+                              reassessPassed: prev.reassessPassed || (prev.inReassessment && isCorrect && !prev.reassessDisclosed),
+                            };
+                          });
                         }}
                         className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
                       >
@@ -1654,10 +1709,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                         <button
                           type="button"
                           onClick={() => {
-                            setInConceptReassessment(true);
-                            setConceptChoice(null);
-                            setConceptChecked(false);
-                            setConceptAttempts(0);
+                            updateCurConcept((prev) => ({
+                              ...prev,
+                              inReassessment: true,
+                              primaryDisclosed: true,
+                              choice: null,
+                              checked: false,
+                              attempts: 0,
+                            }));
                           }}
                           className="min-h-[44px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                         >
@@ -1666,11 +1725,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                       )}
                     </>
                   )}
-                  {conceptChecked && (
+                  {(curConcept.checked || activeCheckDisclosed) && (
                     <span className="text-[11px] font-medium text-slate-700">
-                      {conceptualStatus === 'mastered' ||
+                      {conceptualStatus === 'concept-understood' ||
+                      conceptualStatus === 'reassessment-passed' ||
                       conceptualStatus === 'assisted-review' ||
-                      conceptAttempts >= MAX_CONCEPT_ATTEMPTS
+                      curConcept.attempts >= MAX_CONCEPT_ATTEMPTS ||
+                      activeCheckDisclosed
                         ? activeConceptCheck.explanation
                         : 'Not quite — think about the shape rules and try one more time.'}
                     </span>
@@ -1681,7 +1742,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               {/* Layer C: Independent Transfer Challenge Launcher (P2A-081, P2A-089) */}
               <div
                 className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5 text-xs"
-                data-transfer-status={transferMastered ? 'mastered' : 'in-progress'}
+                data-transfer-status={transferMastered ? 'independent-transfer' : 'in-progress'}
               >
                 <div className="min-w-0 flex-1">
                   <p className="font-extrabold text-emerald-950">

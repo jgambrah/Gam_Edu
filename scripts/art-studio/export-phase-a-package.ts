@@ -49,13 +49,17 @@ const projects = ART_STUDIO_PILOT_PROJECTS.map((p) => {
 });
 
 const pkg = {
-  schemaVersion: 'art-studio-phase-a/1.7',
+  schemaVersion: 'art-studio-phase-a/1.8',
   generatedAt: new Date().toISOString(),
   assessmentModel: {
-    layerA: 'Construction Accuracy (deterministic gradeArtProgram with ±0.5 px dimensional precision; Independent Mastery vs Assisted Completion)',
+    layerA:
+      'Guided Practice Completed vs Assisted Completion (deterministic gradeArtProgram with ±0.5 px dimensional/side-length precision; guided build alone NEVER awards Independent Mastery)',
     layerB:
-      'Conceptual Understanding (deterministic conceptualCheck MCQ, max 2 tries before assisted-review; fresh equivalent reassessmentCheck allows independent mastery recovery while retaining assisted history)',
-    layerC: 'Independent Transfer (fresh equivalent transferChallenge without Hint 3; construction on main project alone cannot award transfer mastery)',
+      'Concept Understood vs Reassessment Passed vs Assisted Review (per-project session-persisted deterministic conceptualCheck MCQ, max 2 tries; immediate disclosure tracking on 2nd miss survives project switching; fresh equivalent reassessmentCheck bounded to 2 tries)',
+    layerC:
+      'Independent Transfer (fresh unfamiliar transferChallenge with Hints, Debug Tip & Worked Example hidden)',
+    independentMastery:
+      'Independent Mastery is awarded ONLY when both conceptual mastery (Concept Understood or Reassessment Passed) AND Independent Transfer are earned',
     formativeReflection: 'explainPrompt explicitly labelled non-auto-scored formative reflection',
   },
   limits: ART_STUDIO_LIMITS,
@@ -70,7 +74,7 @@ const sha256 = crypto.createHash('sha256').update(jsonText, 'utf8').digest('hex'
 
 // Generate standalone Markdown second-rater package directly from the exact exported payload
 const mdLines: string[] = [];
-mdLines.push('# GAM EDU — Art Studio Phase A Second-Rater Educational Package (`art-studio-phase-a/1.7`)');
+mdLines.push('# GAM EDU — Art Studio Phase A Second-Rater Educational Package (`art-studio-phase-a/1.8`)');
 mdLines.push('');
 mdLines.push(`- **Schema Version:** \`${pkg.schemaVersion}\``);
 mdLines.push(`- **Raw JSON Export:** \`docs/art-studio-phase-a-package.json\``);
@@ -145,7 +149,7 @@ ART_FREE_DRAW_TEMPLATES.forEach((tpl, idx) => {
   mdLines.push('');
 });
 
-const mdPath = path.resolve(process.cwd(), 'docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_7.md');
+const mdPath = path.resolve(process.cwd(), 'docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_8.md');
 fs.writeFileSync(mdPath, mdLines.join('\n'), 'utf8');
 
 console.log(`Exported ${projects.length} projects and ${ART_FREE_DRAW_TEMPLATES.length} Free Draw templates to ${outPath}`);

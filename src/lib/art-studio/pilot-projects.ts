@@ -290,7 +290,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Draw a colourful flag banner made of 3 triangles in a row, each using a different pair of colours.',
     explainPrompt:
-      'A classmate tries to draw a 5-sided regular pentagon whose inside corners are 108°. They type Turn Left 108° and the lines cross over. How would you help them find the right turn?',
+      'A classmate tries to draw a 10-sided regular decagon whose inside corners are 144°. They type Turn Left 144° and the lines cross over. How would you help them find the right turn?',
     masterExtension:
       'Try drawing the same triangle using a Repeat 3 loop, or change the side length to 140 for a larger pennant.',
     curriculumAlignment: {
@@ -442,7 +442,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Create an 8-arm star in Free Draw by changing the turn to 45° and repeating 8 times in two alternating colours.',
     explainPrompt:
-      'Now colour opposite arms the same (left and right amber, up and down green). How do the shape symmetry and colour symmetry change from two amber arms side by side?',
+      'Now colour 3 arms amber and only 1 arm green. How do the shape symmetry and colour symmetry change from two amber arms side by side?',
     masterExtension:
       'Add a shorter inner cross with 40-step arms in a third colour by turning 45° first.',
     curriculumAlignment: {
@@ -1239,7 +1239,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'Design an original 10-fold rosette in Free Draw using a regular pentagon (Repeat 5, 72°) as the inner shape and compute the exact outer turn angle.',
     explainPrompt:
-      'If you change the outer Repeat count to 6, what outer turn angle keeps full 360° symmetry, and how many total lines will be drawn?',
+      'If you change the outer Repeat count to 8, what outer turn angle keeps full 360° symmetry, and how many total lines will be drawn?',
     masterExtension:
       'Inspect the generated Python code to see how nested indentation corresponds to the outer and inner Repeat blocks, then test an 18-fold rosette with 20° turns.',
     curriculumAlignment: {
@@ -1434,7 +1434,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
     independentChallenge:
       'In Free Draw, draw a crimson 5-pointed star inside a sky-blue regular pentagon, or test an 11-pointed star using k = 3 vs k = 4.',
     explainPrompt:
-      'For a 7-pointed star, 2 full turns give 720° ÷ 7 ≈ 102.9° ({7/2}) and 3 full turns give 1080° ÷ 7 ≈ 154.3° ({7/3}). Why are there two distinct 7-pointed stars?',
+      'For an 11-pointed star, k = 2 gives 720° ÷ 11 ≈ 65.5° ({11/2}) and k = 4 gives 1440° ÷ 11 ≈ 130.9° ({11/4}). Why do both trace distinct 11-pointed stars without retracing early?',
     masterExtension:
       'Test gcd(n, k) > 1 with n = 6, k = 2 (turn = 120°): since gcd(6, 2) = 2, the turtle visits only 6 ÷ 2 = 3 distinct vertices and retraces the same triangle twice (repeated vertices) instead of drawing a 6-pointed star. To draw a compound {6/2} hexagram, lift the pen and draw 2 rotated triangles.',
     curriculumAlignment: {

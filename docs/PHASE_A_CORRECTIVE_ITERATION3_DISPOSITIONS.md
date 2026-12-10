@@ -61,13 +61,16 @@
 
 ---
 
-## 5. Educational Package `art-studio-phase-a/1.7` (Superseding `1.6` After P2A-107/110/111 & Section 6 Precision)
+## 5. Educational Package `art-studio-phase-a/1.8` (Superseding `1.7` After D14b Mastery Integrity & Reflection Cross-Disclosure Closure)
 
-- **Raw JSON Export:** `docs/art-studio-phase-a-package.json` (`schemaVersion: "art-studio-phase-a/1.7"`)
-- **JSON SHA-256 (LF UTF-8):** `98c05acb88b71b90962cc1e9c08926db5212664ad55bbb52500a9d274a7abbcd`
-- **Standalone Markdown Second-Rater Package:** `docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_7.md` (1:1 parity with JSON export; `v1.6` preserved at `fc934048`, `v1.5` preserved at `98869b00`).
-- **Remote UI Screenshots:** `docs/evidence/phase-a-corr3/ui-shots/*.png` (4 rendered Chromium 159 views).
-- **Changes `v1.6 → v1.7`:** P2A-107 orientation-independent `expectedSideLengthPx` for P2 transfer (75) and P4 transfer (55); P2A-110 MCQ length-rank rebalance (`[2,2,3,2]` primary, `[2,1,3,3]` reassessment); P2A-111 non-copyable reflection prompts for P1, P2, P3, P5, P9; Section 6 P2 "simple convex polygon" qualification and P3 natural Primary symmetry wording.
+- **Raw JSON Export:** `docs/art-studio-phase-a-package.json` (`schemaVersion: "art-studio-phase-a/1.8"`)
+- **JSON SHA-256 (LF UTF-8):** `f512af6d8c98322ae095feea629e3d6ab1d1397f11b60c5b3b7bdfcecc4aa6c8`
+- **Standalone Markdown Second-Rater Package:** `docs/ART_STUDIO_SECOND_RATER_PACKAGE_V1_8.md` (1:1 parity with JSON export; `v1.7` preserved at `4de9f378`, `v1.6` at `fc934048`, `v1.5` at `98869b00`).
+- **Remote Rendered UI Screenshots (Desktop 1280×900 & Mobile 360×640):** `docs/evidence/phase-a-corr3/ui-shots-v1-8/*.png`.
+- **Changes `v1.7 → v1.8`:**
+  - **D14b Per-Project Conceptual State Map (`ArtCodingStudio.tsx`):** Replaced flat single-project conceptual state with `conceptStateByProject: Record<string, ProjectConceptState>` (in-memory browser-session scope; zero Firestore writes or AI calls). Explanation disclosure (`primaryDisclosed` / `reassessDisclosed`) is recorded immediately on the 2nd wrong attempt and survives project switching, Restore Starter, and Transfer mode transitions.
+  - **6-Tier Approved Mastery Terminology (`ArtCodingStudio.tsx` & `export-phase-a-package.ts`):** `Guided Practice Completed`, `Assisted Completion`, `Concept Understood`, `Reassessment Passed`, `Independent Transfer`, and composite `Independent Mastery` (awarded ONLY when both conceptual mastery and `Independent Transfer` are earned).
+  - **Reflection Cross-Disclosure Closure (`pilot-projects.ts`):** Replaced P2 reflection (pentagon `108°` → decagon `144°`), P3 reflection (opposite arms → 3 amber + 1 green arm), P7 reflection (`6 × 60°` → `8 × 45°`), and P8 reflection (`{7/2}`/`{7/3}` → `{11/2}`/`{11/4}`) so zero reflections duplicate any MCQ, reassessment, or transfer scenario.
 - **Changes `v1.3` → `v1.4` → `v1.5`:**
   - `v1.3 → v1.4`: P2A-102 P5 Q2–Q4 triangle `(-80,40), (-80,-60), (40,-60)`; P2A-103 P7 10-fold & P8 `{9/2}` transfers; P2A-105 initial MCQ anti-length-bias & 2-try `assisted-review` lock.
   - `v1.4 → v1.5`: P2A-085 `±0.5 px` tolerances & orientation-invariant `expectedBoundingDims`; SR-01..SR-09 textual & mathematical refinements; **Section 7** P4 Objective 2 (`for _ in range(6):` ↔ `Repeat 6`) deterministically assessed via `conceptualCheck` + `reassessmentCheck` (no longer reflection-only); **Section 8** fresh equivalent `reassessmentCheck` for all 9 projects with mastery recovery (`data-conceptual-status="mastered"` while retaining `data-concept-assisted-history="true"`) and balanced MCQ option lengths (`0/9` longest & `0/9` shortest on primary `conceptualCheck`; `1/9` longest & `0/9` shortest on `reassessmentCheck`; key counts `[2,2,3,2]` and `[2,3,2,2]`).

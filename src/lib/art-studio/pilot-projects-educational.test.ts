@@ -246,7 +246,7 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
   it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
     const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.7');
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.8');
     expect(pkg.projects).toHaveLength(9);
     expect(pkg.freeDrawTemplates).toHaveLength(3);
 

@@ -1,10 +1,11 @@
 {
-  "schemaVersion": "art-studio-phase-a/1.7",
-  "generatedAt": "2026-12-10T13:59:46.571Z",
+  "schemaVersion": "art-studio-phase-a/1.8",
+  "generatedAt": "2026-12-10T14:06:51.886Z",
   "assessmentModel": {
-    "layerA": "Construction Accuracy (deterministic gradeArtProgram with ±0.5 px dimensional precision; Independent Mastery vs Assisted Completion)",
-    "layerB": "Conceptual Understanding (deterministic conceptualCheck MCQ, max 2 tries before assisted-review; fresh equivalent reassessmentCheck allows independent mastery recovery while retaining assisted history)",
-    "layerC": "Independent Transfer (fresh equivalent transferChallenge without Hint 3; construction on main project alone cannot award transfer mastery)",
+    "layerA": "Guided Practice Completed vs Assisted Completion (deterministic gradeArtProgram with ±0.5 px dimensional/side-length precision; guided build alone NEVER awards Independent Mastery)",
+    "layerB": "Concept Understood vs Reassessment Passed vs Assisted Review (per-project session-persisted deterministic conceptualCheck MCQ, max 2 tries; immediate disclosure tracking on 2nd miss survives project switching; fresh equivalent reassessmentCheck bounded to 2 tries)",
+    "layerC": "Independent Transfer (fresh unfamiliar transferChallenge with Hints, Debug Tip & Worked Example hidden)",
+    "independentMastery": "Independent Mastery is awarded ONLY when both conceptual mastery (Concept Understood or Reassessment Passed) AND Independent Transfer are earned",
     "formativeReflection": "explainPrompt explicitly labelled non-auto-scored formative reflection"
   },
   "limits": {
@@ -339,7 +340,7 @@
         "takeaway": "For any simple convex polygon, the turtle turns the outside angle (180° minus the inside corner). Sharper inside corners need bigger turtle turns!"
       },
       "independentChallenge": "Draw a colourful flag banner made of 3 triangles in a row, each using a different pair of colours.",
-      "explainPrompt": "A classmate tries to draw a 5-sided regular pentagon whose inside corners are 108°. They type Turn Left 108° and the lines cross over. How would you help them find the right turn?",
+      "explainPrompt": "A classmate tries to draw a 10-sided regular decagon whose inside corners are 144°. They type Turn Left 144° and the lines cross over. How would you help them find the right turn?",
       "masterExtension": "Try drawing the same triangle using a Repeat 3 loop, or change the side length to 140 for a larger pennant.",
       "curriculumAlignment": {
         "status": "pending-verification",
@@ -711,7 +712,7 @@
         "takeaway": "Using Forward followed immediately by Backward with the same distance (with no turn in between) brings the turtle back to the center."
       },
       "independentChallenge": "Create an 8-arm star in Free Draw by changing the turn to 45° and repeating 8 times in two alternating colours.",
-      "explainPrompt": "Now colour opposite arms the same (left and right amber, up and down green). How do the shape symmetry and colour symmetry change from two amber arms side by side?",
+      "explainPrompt": "Now colour 3 arms amber and only 1 arm green. How do the shape symmetry and colour symmetry change from two amber arms side by side?",
       "masterExtension": "Add a shorter inner cross with 40-step arms in a third colour by turning 45° first.",
       "curriculumAlignment": {
         "status": "pending-verification",
@@ -2328,7 +2329,7 @@
         "takeaway": "Nested loops separate \"what shape to draw\" (inner) from \"how many rotated copies\" (outer)."
       },
       "independentChallenge": "Design an original 10-fold rosette in Free Draw using a regular pentagon (Repeat 5, 72°) as the inner shape and compute the exact outer turn angle.",
-      "explainPrompt": "If you change the outer Repeat count to 6, what outer turn angle keeps full 360° symmetry, and how many total lines will be drawn?",
+      "explainPrompt": "If you change the outer Repeat count to 8, what outer turn angle keeps full 360° symmetry, and how many total lines will be drawn?",
       "masterExtension": "Inspect the generated Python code to see how nested indentation corresponds to the outer and inner Repeat blocks, then test an 18-fold rosette with 20° turns.",
       "curriculumAlignment": {
         "status": "pending-verification",
@@ -2640,7 +2641,7 @@
         "takeaway": "When gcd(n, k) = 1 (with 1 < k < n/2), turning (k × 360°) ÷ n visits all n distinct vertices in one continuous {n/k} star. When gcd(n, k) = d > 1, the path closes after n ÷ d vertices and repeats those same vertices d times."
       },
       "independentChallenge": "In Free Draw, draw a crimson 5-pointed star inside a sky-blue regular pentagon, or test an 11-pointed star using k = 3 vs k = 4.",
-      "explainPrompt": "For a 7-pointed star, 2 full turns give 720° ÷ 7 ≈ 102.9° ({7/2}) and 3 full turns give 1080° ÷ 7 ≈ 154.3° ({7/3}). Why are there two distinct 7-pointed stars?",
+      "explainPrompt": "For an 11-pointed star, k = 2 gives 720° ÷ 11 ≈ 65.5° ({11/2}) and k = 4 gives 1440° ÷ 11 ≈ 130.9° ({11/4}). Why do both trace distinct 11-pointed stars without retracing early?",
       "masterExtension": "Test gcd(n, k) > 1 with n = 6, k = 2 (turn = 120°): since gcd(6, 2) = 2, the turtle visits only 6 ÷ 2 = 3 distinct vertices and retraces the same triangle twice (repeated vertices) instead of drawing a 6-pointed star. To draw a compound {6/2} hexagram, lift the pen and draw 2 rotated triangles.",
       "curriculumAlignment": {
         "status": "pending-verification",
