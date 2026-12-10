@@ -1,0 +1,38 @@
+﻿{
+ "browserName": "firefox",
+ "events": [
+  "frame+ ",
+  "worker+ blob:null/0c6e6955-e458-49fa-99c7-a061bf16b135",
+  "frame+ ",
+  "worker+ blob:null/5a1a88c5-1232-41aa-aaa0-719663a8dde7",
+  "frame+ ",
+  "worker+ blob:null/774e9ee5-b76d-4e6e-bfc2-d3fd7e8325a3"
+ ],
+ "frames": [
+  "about:srcdoc"
+ ],
+ "workers": [
+  "blob:null/5a1a88c5-1232-41aa-aaa0-719663a8dde7"
+ ],
+ "frameEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: NetworkError when attempting to fetch resource.",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: NetworkError when attempting to fetch resource.",
+   "idb": "BLOCKED/ERR: SecurityError: IDBFactory.open: The operation is insecure",
+   "caches": "BLOCKED/ERR: SecurityError: The operation is insecure.",
+   "websocket": "BLOCKED/ERR: NS_ERROR_CONTENT_BLOCKED: ",
+   "cookie": "BLOCKED/ERR: SecurityError: Document.cookie getter: Forbidden in a sandboxed document without the 'allow-sam"
+  }
+ ],
+ "workerEval": [
+  "worker busy (no response in 15s)"
+ ],
+ "run": {
+  "ok": true,
+  "out": "done\n",
+  "err": ""
+ },
+ "attackerHits": []
+}

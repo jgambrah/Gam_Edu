@@ -1,0 +1,38 @@
+﻿{
+ "browserName": "chromium",
+ "events": [
+  "frame+ ",
+  "worker+ blob:null/aaa3f9c7-47bb-4372-a8a4-da36c1144c69",
+  "frame+ ",
+  "worker+ blob:null/afda3adc-9b99-4491-a515-a6eec76349e8",
+  "frame+ ",
+  "worker+ blob:null/5d9a22df-84b4-4047-a916-346f31d5bf90"
+ ],
+ "frames": [
+  "about:srcdoc"
+ ],
+ "workers": [
+  "blob:null/afda3adc-9b99-4491-a515-a6eec76349e8"
+ ],
+ "frameEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: Failed to fetch",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: Failed to fetch",
+   "idb": "BLOCKED/ERR: SecurityError: Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is ",
+   "caches": "BLOCKED/ERR: SecurityError: Failed to read the 'caches' property from 'Window': Cache storage is disabled be",
+   "websocket": "BLOCKED/ERR: Error: ws error",
+   "cookie": "BLOCKED/ERR: SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed "
+  }
+ ],
+ "workerEval": [
+  "worker busy (no response in 15s)"
+ ],
+ "run": {
+  "ok": true,
+  "out": "done\n",
+  "err": ""
+ },
+ "attackerHits": []
+}

@@ -1,0 +1,45 @@
+﻿{
+ "browserName": "firefox",
+ "events": [
+  "frame+ ",
+  "worker+ blob:null/017e5c3b-78bc-42ba-87eb-836703e23edd",
+  "frame+ ",
+  "worker+ blob:null/2d44a33c-2c05-47b6-96da-54214882fea7"
+ ],
+ "frames": [
+  "about:srcdoc"
+ ],
+ "workers": [
+  "blob:null/2d44a33c-2c05-47b6-96da-54214882fea7"
+ ],
+ "frameEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: NetworkError when attempting to fetch resource.",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: NetworkError when attempting to fetch resource.",
+   "idb": "BLOCKED/ERR: SecurityError: IDBFactory.open: The operation is insecure",
+   "caches": "BLOCKED/ERR: SecurityError: The operation is insecure.",
+   "websocket": "BLOCKED/ERR: NS_ERROR_CONTENT_BLOCKED: ",
+   "cookie": "BLOCKED/ERR: SecurityError: Document.cookie getter: Forbidden in a sandboxed document without the 'allow-sam"
+  }
+ ],
+ "workerEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: timeout",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: NetworkError when attempting to fetch resource.",
+   "idb": "BLOCKED/ERR: SecurityError: IDBFactory.open: The operation is insecure",
+   "caches": "BLOCKED/ERR: NS_ERROR_FAILURE: ",
+   "websocket": "BLOCKED/ERR: NS_ERROR_CONTENT_BLOCKED: ",
+   "cookie": "no document"
+  }
+ ],
+ "run": {
+  "ok": true,
+  "out": "no run",
+  "err": ""
+ },
+ "attackerHits": []
+}

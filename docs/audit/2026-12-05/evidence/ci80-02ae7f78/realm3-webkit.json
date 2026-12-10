@@ -1,0 +1,45 @@
+﻿{
+ "browserName": "webkit",
+ "events": [
+  "frame+ ",
+  "worker+ blob:null/23e90eee-a7a0-4581-b554-db0a983d8db1",
+  "frame+ ",
+  "worker+ blob:null/a327e8c8-30ec-4898-b7a4-b1db41d47fb0"
+ ],
+ "frames": [
+  "about:srcdoc"
+ ],
+ "workers": [
+  "blob:null/a327e8c8-30ec-4898-b7a4-b1db41d47fb0"
+ ],
+ "frameEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: Load failed",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: Load failed",
+   "idb": "BLOCKED/ERR: SecurityError: IDBFactory.open() called in an invalid security context",
+   "caches": "BLOCKED/ERR: SecurityError: Cache storage is disabled because the context is sandboxed and lacks the 'allow-",
+   "websocket": "BLOCKED/ERR: SecurityError: The operation is insecure.",
+   "cookie": "cookie="
+  }
+ ],
+ "workerEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: Load failed",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: Load failed",
+   "idb": "BLOCKED/ERR: SecurityError: IDBFactory.open() called in an invalid security context",
+   "caches": "no entry",
+   "websocket": "BLOCKED/ERR: SecurityError: The operation is insecure.",
+   "cookie": "no document"
+  }
+ ],
+ "run": {
+  "ok": true,
+  "out": "no run",
+  "err": ""
+ },
+ "attackerHits": []
+}

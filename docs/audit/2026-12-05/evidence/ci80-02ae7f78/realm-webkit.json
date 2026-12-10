@@ -1,0 +1,38 @@
+﻿{
+ "browserName": "webkit",
+ "events": [
+  "frame+ ",
+  "worker+ blob:null/417c8aaf-97f6-4b73-9af2-e2e1cdd20f29",
+  "frame+ ",
+  "worker+ blob:null/15332f6b-a046-4218-8045-1608fdda9479",
+  "frame+ ",
+  "worker+ blob:null/d17903bf-9623-4650-be22-501fa98d7060"
+ ],
+ "frames": [
+  "about:srcdoc"
+ ],
+ "workers": [
+  "blob:null/15332f6b-a046-4218-8045-1608fdda9479"
+ ],
+ "frameEval": [
+  "ERR Error: frame.evaluate: SecurityError: Cache storage is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag"
+ ],
+ "workerEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: Load failed",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: Load failed",
+   "idb": "BLOCKED/ERR: SecurityError: IDBFactory.open() called in an invalid security context",
+   "caches": "no entry",
+   "websocket": "BLOCKED/ERR: SecurityError: The operation is insecure.",
+   "cookie": "no document"
+  }
+ ],
+ "run": {
+  "ok": true,
+  "out": "done\n",
+  "err": ""
+ },
+ "attackerHits": []
+}

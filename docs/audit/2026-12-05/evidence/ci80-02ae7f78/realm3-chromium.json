@@ -1,0 +1,45 @@
+﻿{
+ "browserName": "chromium",
+ "events": [
+  "frame+ ",
+  "worker+ blob:null/6585ba01-2d49-4f3f-b13d-412f253e628a",
+  "frame+ ",
+  "worker+ blob:null/881fc2f2-18f4-4486-9d90-c63fb7c0ccc3"
+ ],
+ "frames": [
+  "about:srcdoc"
+ ],
+ "workers": [
+  "blob:null/881fc2f2-18f4-4486-9d90-c63fb7c0ccc3"
+ ],
+ "frameEval": [
+  {
+   "origin": "null",
+   "isSecureContext": true,
+   "same_origin_api": "BLOCKED/ERR: TypeError: Failed to fetch",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: Failed to fetch",
+   "idb": "BLOCKED/ERR: SecurityError: Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is ",
+   "caches": "BLOCKED/ERR: SecurityError: Failed to read the 'caches' property from 'Window': Cache storage is disabled be",
+   "websocket": "BLOCKED/ERR: Error: ws error",
+   "cookie": "BLOCKED/ERR: SecurityError: Failed to read the 'cookie' property from 'Document': The document is sandboxed "
+  }
+ ],
+ "workerEval": [
+  {
+   "origin": "null",
+   "isSecureContext": false,
+   "same_origin_api": "BLOCKED/ERR: TypeError: Failed to fetch",
+   "cross_origin_exfil": "BLOCKED/ERR: TypeError: Failed to fetch",
+   "idb": "BLOCKED/ERR: SecurityError: Failed to execute 'open' on 'IDBFactory': access to the Indexed Database API is ",
+   "caches": "BLOCKED/ERR: ReferenceError: caches is not defined",
+   "websocket": "BLOCKED/ERR: Error: ws error",
+   "cookie": "no document"
+  }
+ ],
+ "run": {
+  "ok": true,
+  "out": "no run",
+  "err": ""
+ },
+ "attackerHits": []
+}

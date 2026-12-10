@@ -1,0 +1,66 @@
+﻿
+
+Running 30 tests using 1 worker
+
+
+[1/30] [chromium] › tests\e2e\python-sandbox.spec.ts:20:1 › credential isolation: every capability probe is blocked 
+and the attacker never hears from the sandbox
+[2/30] [chromium] › tests\e2e\python-sandbox.spec.ts:102:1 › message source validation: forged results from the page 
+itself are ignored
+[3/30] [chromium] › tests\e2e\python-sandbox.spec.ts:115:1 › functional: print, input (strict and legacy), validation, 
+error line numbers, isolation between runs
+[4/30] [chromium] › tests\e2e\python-sandbox.spec.ts:145:1 › resources: infinite loop stopped and runtime restarts; 
+output flood capped; memory bomb recovers; oversize refused
+[5/30] [chromium] › tests\e2e\python-sandbox.spec.ts:173:1 › educational functionality: matplotlib figure and pygame 
+stub work inside the sandbox
+[6/30] [chromium] › tests\e2e\python-sandbox.spec.ts:186:1 › P2A-045 output accuracy: partial writes, no-newline, 
+split UTF-8, stderr, exceptions, bounded output, validation separation
+[8/30] [chromium] › tests\e2e\python-sandbox.spec.ts:318:1 › Python-path coding pilots: actual starters fail, 
+reference & alternative solutions pass, mutants rejected, pseudocode equivalent
+[9/30] [chromium] › tests\e2e\python-sandbox.spec.ts:369:1 › performance & network evidence: cold/warm init, queued 
+runs, CDN bytes, memory, simulated slow-network recovery
+[10/30] [chromium] › tests\e2e\python-sandbox.spec.ts:429:1 › P2A-074: bounded JS-bridge buffer & WebAssembly.Memory 
+bypasses are blocked while NumPy/Matplotlib still work
+
+[11/30] [firefox] › tests\e2e\python-sandbox.spec.ts:20:1 › credential isolation: every capability probe is blocked 
+and the attacker never hears from the sandbox
+[12/30] [firefox] › tests\e2e\python-sandbox.spec.ts:102:1 › message source validation: forged results from the page 
+itself are ignored
+[13/30] [firefox] › tests\e2e\python-sandbox.spec.ts:115:1 › functional: print, input (strict and legacy), validation, 
+error line numbers, isolation between runs
+[14/30] [firefox] › tests\e2e\python-sandbox.spec.ts:145:1 › resources: infinite loop stopped and runtime restarts; 
+output flood capped; memory bomb recovers; oversize refused
+[15/30] [firefox] › tests\e2e\python-sandbox.spec.ts:173:1 › educational functionality: matplotlib figure and pygame 
+stub work inside the sandbox
+[16/30] [firefox] › tests\e2e\python-sandbox.spec.ts:186:1 › P2A-045 output accuracy: partial writes, no-newline, 
+split UTF-8, stderr, exceptions, bounded output, validation separation
+[18/30] [firefox] › tests\e2e\python-sandbox.spec.ts:318:1 › Python-path coding pilots: actual starters fail, 
+reference & alternative solutions pass, mutants rejected, pseudocode equivalent
+[19/30] [firefox] › tests\e2e\python-sandbox.spec.ts:369:1 › performance & network evidence: cold/warm init, queued 
+runs, CDN bytes, memory, simulated slow-network recovery
+[20/30] [firefox] › tests\e2e\python-sandbox.spec.ts:429:1 › P2A-074: bounded JS-bridge buffer & WebAssembly.Memory 
+bypasses are blocked while NumPy/Matplotlib still work
+
+[21/30] [webkit] › tests\e2e\python-sandbox.spec.ts:20:1 › credential isolation: every capability probe is blocked and 
+the attacker never hears from the sandbox
+[22/30] [webkit] › tests\e2e\python-sandbox.spec.ts:102:1 › message source validation: forged results from the page 
+itself are ignored
+[23/30] [webkit] › tests\e2e\python-sandbox.spec.ts:115:1 › functional: print, input (strict and legacy), validation, 
+error line numbers, isolation between runs
+[24/30] [webkit] › tests\e2e\python-sandbox.spec.ts:145:1 › resources: infinite loop stopped and runtime restarts; 
+output flood capped; memory bomb recovers; oversize refused
+[25/30] [webkit] › tests\e2e\python-sandbox.spec.ts:173:1 › educational functionality: matplotlib figure and pygame 
+stub work inside the sandbox
+[26/30] [webkit] › tests\e2e\python-sandbox.spec.ts:186:1 › P2A-045 output accuracy: partial writes, no-newline, split 
+UTF-8, stderr, exceptions, bounded output, validation separation
+[28/30] [webkit] › tests\e2e\python-sandbox.spec.ts:318:1 › Python-path coding pilots: actual starters fail, reference 
+& alternative solutions pass, mutants rejected, pseudocode equivalent
+[29/30] [webkit] › tests\e2e\python-sandbox.spec.ts:369:1 › performance & network evidence: cold/warm init, queued 
+runs, CDN bytes, memory, simulated slow-network recovery
+[30/30] [webkit] › tests\e2e\python-sandbox.spec.ts:429:1 › P2A-074: bounded JS-bridge buffer & WebAssembly.Memory 
+bypasses are blocked while NumPy/Matplotlib still work
+  Slow test file: [webkit] › tests\e2e\python-sandbox.spec.ts (7.3m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  30 passed (16.8m)
+
+
