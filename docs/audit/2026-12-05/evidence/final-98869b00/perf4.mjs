@@ -1,0 +1,20 @@
+import { createRequire } from 'node:module'; import fs from 'node:fs';
+const [root, bn='chromium', outJson, N0='20'] = process.argv.slice(2); const N=+N0;
+const require = createRequire(import.meta.url);
+const esb = require(root + '/node_modules/esbuild'), pw = require(root + '/node_modules/playwright');
+const bundle = esb.buildSync({ entryPoints: [root + '/src/lib/python-runner.ts'], bundle: true, format: 'iife', globalName: 'PR', write: false, target: 'es2020' }).outputFiles[0].text;
+const browser = await pw[bn].launch(); const ctx = await browser.newContext(); const page = await ctx.newPage();
+await ctx.route('http://harness.test/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><body><script>${bundle}\nwindow.PR=PR;</script>` }));
+await page.goto('http://harness.test/');
+const run = (code) => page.evaluate(async (c) => { const t = performance.now(); const r = await PR.runPython(c, { validation: 'False', timeoutMs: 30000 }); return { ok: r.ok, ms: Math.round(performance.now() - t) }; }, code);
+const cdp = bn==='chromium' ? await ctx.newCDPSession(page) : null;
+const heap = async () => { if (!cdp) return null; const m = await cdp.send('Performance.getMetrics'); const h = m.metrics.find(x=>x.name==='JSHeapUsedSize'); return h ? Math.round(h.value/1048576*10)/10 : null; };
+if (cdp) await cdp.send('Performance.enable');
+const pct = (a,p)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.ceil(p/100*s.length)-1)]};
+const out = { browser: bn+' '+browser.version(), N };
+const first = await run('print(1)'); out.coldFirst = first.ms;
+const cons=[]; const heaps=[await heap()];
+for (let i=0;i<N;i++){ const r=await run('print(sum(range(10)))'); cons.push(r.ms); if([0,9,N-1].includes(i)) heaps.push(await heap()); }
+out.consecutive = { n:N, min:Math.min(...cons), p50:pct(cons,50), p95:pct(cons,95), max:Math.max(...cons), all:cons }; out.jsHeapMB_afterRun_1_10_N = heaps;
+console.log(JSON.stringify({...out, consecutive:{...out.consecutive, all:undefined}}));
+fs.writeFileSync(outJson, JSON.stringify(out,null,1)); await browser.close();

@@ -1,0 +1,4 @@
+G0_plain_import {"ok":false,"out":"","err":"ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox. (line 1)","ms":3507}
+G5_closure_cell_tamper {"ok":false,"out":"","err":"AttributeError: type object 'pyodide.ffi.JsProxy' has no attribute 'find_spec' (line 2)","ms":3810}
+G11_nested_worker_via_G5 {"ok":false,"out":"","err":"AttributeError: type object 'pyodide.ffi.JsProxy' has no attribute 'find_spec' (line 2)","ms":422
+recovery {"ok":true,"out":"45\n","err":"","ms":5478}

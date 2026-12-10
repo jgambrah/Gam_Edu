@@ -1,0 +1,5 @@
+import { ART_STUDIO_PILOT_PROJECTS as P } from './src/lib/art-studio/pilot-projects';
+let tot=0,longest=0,rtot=0,rlong=0;const pos:number[]=[0,0,0,0,0,0];
+for(const p of P as any[]){for(const [k,c] of [['concept',p.conceptualCheck],['reassess',p.reassessmentCheck]] as any){const o=c.options.map((x:any)=>typeof x==='string'?x:x.text||x.label);const ci=c.correctIndex??c.options.findIndex((x:any)=>x.correct);const L=o.map((s:string)=>s.length);const mx=Math.max(...L);const isLong=L[ci]===mx&&L.filter((l:number)=>l===mx).length===1;const ratio=(L[ci]/(L.reduce((a:number,b:number)=>a+b,0)-L[ci])*(o.length-1)).toFixed(2);console.log(p.id.padEnd(30),k.padEnd(9),'n='+o.length,'correct#'+ci,'len',L.join('/'),'uniqueLongest='+isLong,'ratio',ratio);if(k==='concept'){tot++;if(isLong)longest++}else{rtot++;if(isLong)rlong++}pos[ci]++}}
+console.log('concept uniqueLongest',longest,'/',tot,'reassess',rlong,'/',rtot,'correctPos',pos.join(','));
+console.log(Object.keys((P as any)[0].conceptualCheck),Object.keys((P as any)[0].reassessmentCheck));
