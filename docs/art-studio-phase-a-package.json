@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "art-studio-phase-a/1.5",
-  "generatedAt": "2026-12-09T16:00:39.074Z",
+  "schemaVersion": "art-studio-phase-a/1.6",
+  "generatedAt": "2026-12-10T12:09:16.381Z",
   "assessmentModel": {
     "layerA": "Construction Accuracy (deterministic gradeArtProgram with ±0.5 px dimensional precision; Independent Mastery vs Assisted Completion)",
     "layerB": "Conceptual Understanding (deterministic conceptualCheck MCQ, max 2 tries before assisted-review; fresh equivalent reassessmentCheck allows independent mastery recovery while retaining assisted history)",
@@ -1250,7 +1250,11 @@
           "requireEqualSides": true,
           "requireEqualTurns": true,
           "requirePenUpAtEnd": true,
-          "minBoundingWidth": 110
+          "expectedBoundingDims": {
+            "major": 132.78,
+            "minor": 132.78,
+            "tolerancePx": 1
+          }
         },
         "assessesObjectives": [
           0,

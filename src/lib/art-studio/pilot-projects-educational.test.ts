@@ -246,7 +246,7 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
   it('P2A-081 & P2A-083: all 9 projects have valid conceptual checks, transfer challenges (starter fails, solution passes), and exact package JSON export parity', () => {
     const pkgPath = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.5');
+    expect(pkg.schemaVersion).toBe('art-studio-phase-a/1.6');
     expect(pkg.projects).toHaveLength(9);
     expect(pkg.freeDrawTemplates).toHaveLength(3);
 
@@ -393,6 +393,15 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     const p6tMutGap = clone(p6.transferChallenge.solutionProgram);
     (p6tMutGap[7] as any).x = 2; // gap becomes 22px instead of 20px
     expect(gradeArtProgram(executeArtProgram(p6tMutGap), p6.transferChallenge.goal).passed).toBe(false);
+
+    // P2A-107: P4 transfer explicitly requests side length 55 (bounding box 55*(1+sqrt(2)) ≈ 132.78); reject side 45 & side 65
+    const p4 = byId.get('art-jhs-hexagon-kente')!;
+    const p4tSmall = clone(p4.transferChallenge.solutionProgram);
+    (p4tSmall[2] as any).body[0].steps = 45;
+    expect(gradeArtProgram(executeArtProgram(p4tSmall), p4.transferChallenge.goal).passed).toBe(false);
+    const p4tLarge = clone(p4.transferChallenge.solutionProgram);
+    (p4tLarge[2] as any).body[0].steps = 65;
+    expect(gradeArtProgram(executeArtProgram(p4tLarge), p4.transferChallenge.goal).passed).toBe(false);
 
     // SR-01 & SR-02: P2 worked example does not duplicate pentagon transfer; P6 Hint 2 withholds exact x = 40
     const p2 = byId.get('art-primary-colourful-triangle')!;

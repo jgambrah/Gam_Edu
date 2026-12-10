@@ -735,7 +735,7 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         requireEqualSides: true,
         requireEqualTurns: true,
         requirePenUpAtEnd: true,
-        minBoundingWidth: 110,
+        expectedBoundingDims: { major: 132.78, minor: 132.78, tolerancePx: 1.0 },
       },
       assessesObjectives: [0, 1],
     },
