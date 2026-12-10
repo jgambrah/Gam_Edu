@@ -67,7 +67,12 @@ export async function createCaptureHost(): Promise<CaptureHost> {
         doc.head.appendChild(copy);
     });
     const reset = doc.createElement('style');
-    reset.textContent = 'html,body{margin:0;padding:0;background:#fff!important;overflow:visible!important}';
+    // Capture-only compensation: html2canvas paints text a few px lower than the browser lays it out,
+    // which pushed table text onto the row borders (clipping the bottom of capitals). Moving the cell
+    // padding to the bottom makes the painted text land centred. Print/screen CSS is unaffected.
+    reset.textContent =
+        'html,body{margin:0;padding:0;background:#fff!important;overflow:visible!important}' +
+        '.report-card-sheet tbody td{padding-top:0!important;padding-bottom:5px!important}';
     doc.head.appendChild(reset);
     await Promise.race([Promise.all(pending), new Promise(resolve => setTimeout(resolve, 10000))]);
 
