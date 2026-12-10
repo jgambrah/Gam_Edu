@@ -26,7 +26,7 @@ The following digests and page counts were previously listed in v1.0 of this rec
 - `NACCA-JHS-MATH-2020-09` (superseded): `805419e66316e7e2824c668d218b50a7c733d38201247d678c4397023c69a2aa` / 145 pages
 - `NACCA-SHS-MATH-2023-09` (superseded): `46f95f9f2e174926c4734d4d31f92a3b48272e6b920791c2544f08c23c2f4488` / 351 pages
 
-*Provenance statement:* These digests and page counts do not match any owner-supplied controlling file. The 127-page count equals the SHS Computing Teacher Manual (`computing.pdf`, SHA-256 `223f140b87ff2b53009eac39b305e051f24222efc44f4fdb4086f07f9a6da836`). Origin not established.
+*Provenance statement:* These superseded digests and page counts do not match any owner-supplied controlling file; their provenance is **unresolved** (origin not established). Specifically, the previous v1.0 registration listed **127 pages** for `NACCA-JHS-COMP-2020-09`; while 127 coincides with the number of text-bearing pages of the SHS Computing Teacher Manual (`computing.pdf`, SHA-256 `223f140b87ff2b53009eac39b305e051f24222efc44f4fdb4086f07f9a6da836`, which has **128 total PDF pages** with 127 text-bearing pages and page 128 blank), no assertion is made that the previous registration originated from that manual.
 
 ---
 
@@ -45,6 +45,6 @@ All Art Studio projects preserve `status: "pending-verification"` on learner-fac
 | `B7.3.3.1.3` | `NACCA-JHS-MATH-2020-09` | `p.75` | `pdf p.105` | **`partial` (JHS P6)** (horizontal translation; no vector notation) | `verified-against-source` | `provisional-pending-independent-review` |
 | `2.3.1.CS.1 / 2.3.1.LI.3` | `NACCA-SHS-MATH-2023-09` | `p.221` | `pdf p.223` | **`partial` (SHS P7 & P9)** (constructs rotational symmetry about the origin; image of a point not assessed) | `verified-against-source` | `provisional-pending-independent-review` |
 
-*Removed unsupported SHS alignment (C4/C5):* `1.3.1.CS.1 / 1.3.1.LI.3` (located at `doc p.93 / pdf p.95` in `Mathematics-Curriculum.pdf` — exterior angle theorem of a triangle) has been **removed** from all Art Studio alignment claims because the theorem is neither taught nor assessed by the Phase A projects.
+*Removed unsupported Art Studio SHS alignment (C4/C5/P2A-124):* `1.3.1.CS.1 / 1.3.1.LI.3` (located at `doc p.93 / pdf p.95` in `Mathematics-Curriculum.pdf` — exterior angle theorem of a triangle) has been **removed** from all Art Studio alignment claims because the theorem is neither taught nor assessed by the Phase A projects. It remains registered in `REGISTERED_INDICATORS` (`src/lib/narrated-lessons/curriculum-metadata.ts`) as a verified official curriculum citation available for future lessons that genuinely teach and assess it.
 
 *(Companion matrix: `docs/ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md`; reference register: `docs/CURRICULUM_REFERENCE_REGISTER.md`.)*

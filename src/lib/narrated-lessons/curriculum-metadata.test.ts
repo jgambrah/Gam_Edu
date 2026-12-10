@@ -358,8 +358,9 @@ describe('CurriculumMetadataV1 validator, JSON Schema parity & authoring-time in
     expect(enrichCode.valid).toBe(false);
     expect(enrichCode.errors.some((e) => /must not cite official curriculum indicator codes/i.test(e))).toBe(true);
 
-    // 5. C5: Removed unsupported indicator 1.3.1.CS.1 / 1.3.1.LI.3 must be rejected
-    const removedInd = validateCurriculumMetadataV1({
+    // 5. P2A-124: Legitimate official indicator 1.3.1.CS.1 / 1.3.1.LI.3 remains registered for future lessons
+    // that genuinely teach it, while existing validation rules stay enforced and Art Studio makes no claim to it.
+    const futureExteriorAngleLesson = validateCurriculumMetadataV1({
       ...VALID_SHS_METADATA,
       verifiedAlignments: [
         {
@@ -367,10 +368,33 @@ describe('CurriculumMetadataV1 validator, JSON Schema parity & authoring-time in
           indicatorCode: '1.3.1.CS.1 / 1.3.1.LI.3',
           docPage: 'p.93',
           pdfPage: 'pdf p.95',
+          coverage: 'partial',
+          coverageJustification:
+            'Proves and applies the exterior angle theorem of a triangle via interactive angle exploration; omits multi-step formal proof.',
+          alignmentSummary: 'Demonstrates that an exterior angle of a triangle equals the sum of the two opposite interior angles.',
+          assessmentEvidence: 'Interactive geometry check verifies numerical and algebraic exterior-angle solutions.',
         },
       ],
     });
-    expect(removedInd.valid).toBe(false);
-    expect(removedInd.errors.some((e) => /not a verified registered indicator/i.test(e))).toBe(true);
+    expect(futureExteriorAngleLesson.valid).toBe(true);
+
+    // Wrong source page for 1.3.1.CS.1 / 1.3.1.LI.3 is still rejected
+    const wrongPageExteriorAngle = validateCurriculumMetadataV1({
+      ...VALID_SHS_METADATA,
+      verifiedAlignments: [
+        {
+          ...VALID_SHS_METADATA.verifiedAlignments[0],
+          indicatorCode: '1.3.1.CS.1 / 1.3.1.LI.3',
+          docPage: 'p.94',
+          pdfPage: 'pdf p.96',
+        },
+      ],
+    });
+    expect(wrongPageExteriorAngle.valid).toBe(false);
+
+    // Art Studio projects remain pending-verification and never claim 1.3.1.CS.1 / 1.3.1.LI.3
+    for (const proj of ART_STUDIO_PILOT_PROJECTS) {
+      expect(JSON.stringify(proj.curriculumAlignment)).not.toContain('1.3.1.LI.3');
+    }
   });
 });
