@@ -15,8 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Printer, Download, Search, CheckCircle, FileCheck, GraduationCap, Eye, Save, ShieldCheck, AlertCircle, PenTool, Sparkles, BookOpen, User, ChevronRight, FileText, History } from 'lucide-react';
-import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import { createCaptureHost, captureCard, addCanvasToPdf, type CaptureHost, type CapturedCard } from './report-card-pdf';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { MOCK_ACADEMIC_YEARS, MOCK_TERMS } from '@/lib/data';
@@ -224,58 +224,6 @@ function getPromotedTargetClass(
 }
 
 
-/**
- * Y offsets (CSS px, relative to the element top) where a card may be split
- * across PDF pages without cutting through a table row or a content block.
- */
-function getPdfBreakPoints(element: HTMLElement): number[] {
-    const top = element.getBoundingClientRect().top;
-    return Array.from(element.querySelectorAll<HTMLElement>('tr, [data-rc-block]'))
-        .map(el => el.getBoundingClientRect().bottom - top)
-        .filter(y => y > 0)
-        .sort((x, y) => x - y);
-}
-
-/**
- * Adds one rendered report card to the PDF on A4 pages (210 x 297 mm), full width, no
- * scaling-down of text. A card that fits is placed on a single page; a longer card continues on
- * the next page(s), always splitting between rows/blocks rather than through them.
- */
-function addCanvasToPdf(pdf: jsPDF, canvas: HTMLCanvasElement, breakPointsCssPx: number[], quality: number) {
-    const PAGE_W = 210;
-    const PAGE_H = 297;
-    const pxPerCss = canvas.width / 794;
-    const pageHpx = Math.floor((canvas.width * PAGE_H) / PAGE_W);
-    const mmPerPx = PAGE_W / canvas.width;
-
-    if (canvas.height <= pageHpx * 1.02) {
-        pdf.addImage(canvas.toDataURL('image/jpeg', quality), 'JPEG', 0, 0, PAGE_W, Math.min(canvas.height * mmPerPx, PAGE_H));
-        return;
-    }
-
-    const candidates = breakPointsCssPx.map(y => Math.round(y * pxPerCss));
-    let y0 = 0;
-    let first = true;
-    while (y0 < canvas.height - 2) {
-        let y1 = Math.min(y0 + pageHpx, canvas.height);
-        if (y1 < canvas.height) {
-            const fit = candidates.filter(c => c > y0 + pageHpx * 0.4 && c <= y1);
-            if (fit.length) y1 = fit[fit.length - 1];
-        }
-        const slice = document.createElement('canvas');
-        slice.width = canvas.width;
-        slice.height = y1 - y0;
-        const ctx = slice.getContext('2d');
-        if (!ctx) throw new Error('Canvas 2D context unavailable for PDF pagination');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, slice.width, slice.height);
-        ctx.drawImage(canvas, 0, y0, canvas.width, y1 - y0, 0, 0, canvas.width, y1 - y0);
-        if (!first) pdf.addPage();
-        pdf.addImage(slice.toDataURL('image/jpeg', quality), 'JPEG', 0, 0, PAGE_W, (y1 - y0) * mmPerPx);
-        first = false;
-        y0 = y1;
-    }
-}
 export default function ReportCardManager() {
     const { user } = useUser();
     const { role, profile } = useRole();
@@ -1615,34 +1563,14 @@ export default function ReportCardManager() {
     };
 
     const handleDownloadPDF = async () => {
-        const element = printRef.current;
-        if (!element || !processedReport) return;
+        const source = printRef.current?.querySelector<HTMLElement>('.print-page-break');
+        if (!source || !processedReport) return;
 
         setIsExporting(true);
+        let host: CaptureHost | null = null;
         try {
-            element.style.visibility = 'visible';
-            element.style.position = 'fixed';
-            element.style.top = '0';
-            element.style.left = '0';
-            element.style.zIndex = '-1';
-            element.style.display = 'flex';
-
-            await new Promise(resolve => setTimeout(resolve, 800));
-
-            const canvas = await html2canvas(element, {
-                scale: 2,
-                useCORS: true,
-                logging: false,
-                backgroundColor: '#ffffff',
-                windowWidth: 794,
-                windowHeight: 1123,
-            });
-            const breakPoints = getPdfBreakPoints(element);
-
-            element.style.visibility = 'hidden';
-            element.style.position = 'absolute';
-            element.style.display = 'none';
-
+            host = await createCaptureHost();
+            const { canvas, breakPoints } = await captureCard(host, source, 2);
             const pdf = new jsPDF('p', 'mm', 'a4');
             addCanvasToPdf(pdf, canvas, breakPoints, 1.0);
             const safeStudent = sanitizeReportFilenamePart(`${processedReport.student?.firstName || ''}_${processedReport.student?.lastName || ''}`);
@@ -1653,8 +1581,9 @@ export default function ReportCardManager() {
             toast({ title: "PDF Export Complete 📥" });
         } catch (error: any) {
             console.error(error);
-            toast({ variant: 'destructive', title: "PDF Generation Failed" });
+            toast({ variant: 'destructive', title: "PDF Generation Failed", description: error?.message || undefined });
         } finally {
+            host?.dispose();
             setIsExporting(false);
         }
     };
@@ -1666,6 +1595,7 @@ export default function ReportCardManager() {
         }
         setIsExporting(true);
         setExportProgress(1);
+        let host: CaptureHost | null = null;
 
         try {
             // 1. Pre-fetch school logo and signatures in base64 format once
@@ -1689,14 +1619,14 @@ export default function ReportCardManager() {
                 }
             }
 
-            const teacherSigB64 = classTeacherSignatureUrl 
-                ? await getBase64ImageFromUrl(classTeacherSignatureUrl) 
+            const teacherSigB64 = classTeacherSignatureUrl
+                ? await getBase64ImageFromUrl(classTeacherSignatureUrl)
                 : '';
 
             setBatchLogoBase64(logoB64);
             setBatchHeadmasterSigBase64(headmasterSigB64);
             setBatchTeacherSigBase64(teacherSigB64);
-            
+
             setIsPrintingAll(true);
 
             // Give DOM time to render all report cards with base64 images
@@ -1705,47 +1635,39 @@ export default function ReportCardManager() {
             const printArea = printRef.current;
             if (!printArea) throw new Error("Print area not found");
 
-            // Make print area temporarily visible to the capture engine
-            printArea.style.visibility = 'visible';
-            printArea.style.position = 'fixed';
-            printArea.style.top = '0';
-            printArea.style.left = '0';
-            printArea.style.zIndex = '-1000';
-            printArea.style.display = 'block';
+            // The print area stays hidden (display:none). Each card is copied into a private
+            // off-screen renderer, so nothing is ever shown over the user's page.
+            const cardElements = Array.from(printArea.getElementsByClassName('print-page-break')) as HTMLElement[];
+            if (cardElements.length === 0) throw new Error("No reports found to compile");
 
-            const cardElements = printArea.getElementsByClassName('print-page-break');
-            if (cardElements.length === 0) {
-                printArea.style.visibility = 'hidden';
-                printArea.style.position = 'absolute';
-                printArea.style.display = 'none';
-                throw new Error("No reports found to compile");
-            }
-
+            host = await createCaptureHost();
             const pdf = new jsPDF('p', 'mm', 'a4');
+            let added = 0;
+            const failed: string[] = [];
 
             for (let i = 0; i < cardElements.length; i++) {
                 setExportProgress(i + 1);
-                const element = cardElements[i] as HTMLElement;
-                
-                const canvas = await html2canvas(element, {
-                    scale: 1.5,
-                    useCORS: true,
-                    logging: false,
-                    backgroundColor: '#ffffff',
-                    windowWidth: 794,
-                    windowHeight: 1123,
-                });
-
-                if (i > 0) {
-                    pdf.addPage();
+                const element = cardElements[i];
+                const student = classReportCards[i]?.student;
+                const label = student?.firstName ? `${student.firstName} ${student.lastName || ''}`.trim() : `report ${i + 1}`;
+                try {
+                    let captured: CapturedCard;
+                    try {
+                        captured = await captureCard(host, element, 1.5);
+                    } catch (firstError) {
+                        console.warn(`Retrying ${label} at lower resolution`, firstError);
+                        captured = await captureCard(host, element, 1);
+                    }
+                    if (added > 0) pdf.addPage();
+                    addCanvasToPdf(pdf, captured.canvas, captured.breakPoints, 0.9);
+                    added++;
+                } catch (cardError) {
+                    console.error(`Could not render ${label}`, cardError);
+                    failed.push(label);
                 }
-                addCanvasToPdf(pdf, canvas, getPdfBreakPoints(element), 0.9);
             }
 
-            // Cleanup visibility
-            printArea.style.visibility = 'hidden';
-            printArea.style.position = 'absolute';
-            printArea.style.display = 'none';
+            if (added === 0) throw new Error("None of the report cards could be rendered.");
 
             const className = classes?.find((c: any) => c.id === classId)?.name || 'Class';
             const safeSeries = sanitizeReportFilenamePart(activeSeriesOption.shortLabel);
@@ -1753,17 +1675,20 @@ export default function ReportCardManager() {
             const safeYear = sanitizeReportFilenamePart(academicYear);
             const safeTerm = sanitizeReportFilenamePart(term);
             pdf.save(`All_${safeSeries}_Reports_${safeClass}_${safeYear}_${safeTerm}.pdf`);
-            toast({ title: "Class PDF Compilation Complete 📥", description: `Successfully generated a ${cardElements.length}-page report card document.` });
+            if (failed.length > 0) {
+                toast({
+                    variant: 'destructive',
+                    title: `PDF saved with ${failed.length} missing report${failed.length > 1 ? 's' : ''}`,
+                    description: `Could not render: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? '…' : ''}. Try downloading those individually.`,
+                });
+            } else {
+                toast({ title: "Class PDF Compilation Complete 📥", description: `Successfully generated a ${added}-page report card document.` });
+            }
         } catch (error: any) {
             console.error(error);
-            const printArea = printRef.current;
-            if (printArea) {
-                printArea.style.visibility = 'hidden';
-                printArea.style.position = 'absolute';
-                printArea.style.display = 'none';
-            }
             toast({ variant: 'destructive', title: "PDF Generation Failed", description: error.message || "An error occurred during combined PDF rendering." });
         } finally {
+            host?.dispose();
             setIsExporting(false);
             setIsPrintingAll(false);
             setExportProgress(0);
@@ -2311,7 +2236,8 @@ export default function ReportCardManager() {
             <div
                 ref={printRef}
                 id="print-area"
-                style={{ visibility: 'hidden', position: 'absolute', top: 0, left: 0, zIndex: -1, width: '794px', display: 'none' }}
+                aria-hidden="true"
+                style={{ visibility: 'hidden', position: 'absolute', top: 0, left: 0, zIndex: -1, width: '794px', display: 'none', pointerEvents: 'none' }}
             >
                 {isPrintingAll && classReportCards && classReportCards.length > 0 ? (
                     classReportCards.map((report: any) => (
