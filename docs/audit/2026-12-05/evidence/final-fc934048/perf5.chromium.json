@@ -1,0 +1,330 @@
+{
+ "browser": "chromium 159.0.8154.6",
+ "memNote": "sum over this script's browser process tree only; snapshots, no leak/recovery inference",
+ "mem": {
+  "baseline": {
+   "ws": 269.4,
+   "priv": 155.9,
+   "procs": 7
+  },
+  "afterStandby": {
+   "ws": 341.3,
+   "priv": 203.9,
+   "procs": 7
+  },
+  "consecutiveSeries": [
+   {
+    "ws": 346.9,
+    "priv": 208.5,
+    "procs": 7
+   },
+   {
+    "ws": 346.3,
+    "priv": 207.6,
+    "procs": 7
+   },
+   {
+    "ws": 348.3,
+    "priv": 209.9,
+    "procs": 7
+   },
+   {
+    "ws": 346.1,
+    "priv": 207.4,
+    "procs": 7
+   },
+   {
+    "ws": 345.9,
+    "priv": 207.3,
+    "procs": 7
+   },
+   {
+    "ws": 348.9,
+    "priv": 210.5,
+    "procs": 7
+   },
+   {
+    "ws": 349,
+    "priv": 210.6,
+    "procs": 7
+   },
+   {
+    "ws": 350.2,
+    "priv": 211.9,
+    "procs": 7
+   },
+   {
+    "ws": 350.8,
+    "priv": 211.9,
+    "procs": 7
+   },
+   {
+    "ws": 354.1,
+    "priv": 215.7,
+    "procs": 7
+   },
+   {
+    "ws": 353,
+    "priv": 214,
+    "procs": 7
+   },
+   {
+    "ws": 346.7,
+    "priv": 207.4,
+    "procs": 7
+   },
+   {
+    "ws": 348.1,
+    "priv": 208.5,
+    "procs": 7
+   },
+   {
+    "ws": 348.1,
+    "priv": 208.8,
+    "procs": 7
+   },
+   {
+    "ws": 348.5,
+    "priv": 209.1,
+    "procs": 7
+   },
+   {
+    "ws": 348.9,
+    "priv": 209.5,
+    "procs": 7
+   },
+   {
+    "ws": 350.6,
+    "priv": 210.9,
+    "procs": 7
+   },
+   {
+    "ws": 351.8,
+    "priv": 213.6,
+    "procs": 7
+   },
+   {
+    "ws": 354.3,
+    "priv": 215,
+    "procs": 7
+   },
+   {
+    "ws": 354,
+    "priv": 214.5,
+    "procs": 7
+   }
+  ],
+  "idle": [
+   {
+    "t": 0,
+    "iframes": 0,
+    "ws": 356.7,
+    "priv": 218.8,
+    "procs": 7
+   },
+   {
+    "t": 10,
+    "iframes": 1,
+    "ws": 428.7,
+    "priv": 297,
+    "procs": 7
+   },
+   {
+    "t": 20,
+    "iframes": 1,
+    "ws": 428.7,
+    "priv": 298.1,
+    "procs": 7
+   },
+   {
+    "t": 40,
+    "iframes": 1,
+    "ws": 408.4,
+    "priv": 275.4,
+    "procs": 7
+   },
+   {
+    "t": 60,
+    "iframes": 1,
+    "ws": 408.1,
+    "priv": 276.4,
+    "procs": 7
+   }
+  ],
+  "idleDisabled": [
+   {
+    "t": 0,
+    "iframes": 0,
+    "ws": 347.5,
+    "priv": 208.3,
+    "procs": 7
+   },
+   {
+    "t": 10,
+    "iframes": 0,
+    "ws": 345.1,
+    "priv": 205.7,
+    "procs": 7
+   },
+   {
+    "t": 20,
+    "iframes": 0,
+    "ws": 341.5,
+    "priv": 201.9,
+    "procs": 7
+   },
+   {
+    "t": 40,
+    "iframes": 0,
+    "ws": 340.4,
+    "priv": 200.9,
+    "procs": 7
+   }
+  ],
+  "afterWarm": {
+   "ws": 355.2,
+   "priv": 215.1,
+   "procs": 7
+  },
+  "secondBlockWS": [
+   355.6,
+   357.1,
+   360.1,
+   359.9,
+   359.6,
+   364.8,
+   366.9,
+   364.9,
+   363.2,
+   365.6,
+   368.1,
+   368.5,
+   366.2,
+   362.1,
+   363.6,
+   362.4,
+   364.5,
+   364.4,
+   366.1,
+   365.2
+  ],
+  "final30s": {
+   "ws": 364.1,
+   "priv": 224,
+   "procs": 7
+  }
+ },
+ "api": [
+  "PYTHON_SANDBOX_CSP",
+  "PYTHON_SANDBOX_LIMITS",
+  "PYTHON_WORKER_SOURCE_FOR_TESTS",
+  "canRunPythonSafely",
+  "createStdinReader",
+  "isStandbyPrewarmEligible",
+  "onPythonReady",
+  "onPythonStatus",
+  "outputMatches",
+  "preparePython",
+  "resetPythonSandbox",
+  "runPython",
+  "setStandbyPrewarmEnabled",
+  "stopPython"
+ ],
+ "api_has_prewarm": false,
+ "api_has_dispose": false,
+ "standby": {
+  "budget": 500,
+  "n": 20,
+  "min": 7,
+  "p50": 11,
+  "p95": 220,
+  "max": 2495,
+  "samples": [
+   2495,
+   8,
+   15,
+   10,
+   7,
+   11,
+   220,
+   9,
+   11,
+   10,
+   10,
+   14,
+   8,
+   13,
+   12,
+   10,
+   12,
+   16,
+   15,
+   16
+  ]
+ },
+ "standbyCleanup": {
+  "iframesBeforeDisable": 1,
+  "iframesAfterDisable": 0
+ },
+ "consecutive": {
+  "budget": 4500,
+  "n": 20,
+  "min": 1600,
+  "p50": 2407,
+  "p95": 2685,
+  "max": 2698,
+  "samples": [
+   1748,
+   1600,
+   1872,
+   2451,
+   2685,
+   2531,
+   2407,
+   2556,
+   2698,
+   2379,
+   2351,
+   2345,
+   2416,
+   2432,
+   2466,
+   2584,
+   2503,
+   2355,
+   2347,
+   2389
+  ]
+ },
+ "iframesAfterConsecutive": 0,
+ "warmFresh": {
+  "budget": 5000,
+  "n": 20,
+  "min": 2669,
+  "p50": 2794,
+  "p95": 3024,
+  "max": 3281,
+  "samples": [
+   2669,
+   2885,
+   2720,
+   2678,
+   2836,
+   2716,
+   2812,
+   2794,
+   2763,
+   2765,
+   2727,
+   2807,
+   2801,
+   2791,
+   2862,
+   2761,
+   3020,
+   2980,
+   3281,
+   3024
+  ]
+ }
+}
