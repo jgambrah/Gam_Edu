@@ -130,6 +130,22 @@ function formatOrdinal(n: number): string {
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
+/** All ids a student record may be known by. */
+function studentKeysOf(s: any): string[] {
+    return [s?.uid, s?.id, s?.studentId].filter(Boolean);
+}
+
+/**
+ * The students who really belonged to a class in a given year/term: those with a report card for it, or with at
+ * least one mark recorded for that class in that period. Pupils who joined the class later (e.g. after promotion)
+ * have neither, so they are never counted in a past term's class size or ranking.
+ */
+function filterToPeriodCohort(list: any[], cardStudentIds: Set<string>, marks: any[] | null | undefined): any[] {
+    const markIds = new Set<string>();
+    (marks || []).forEach((a: any) => { if (a?.studentId) markIds.add(a.studentId); });
+    return list.filter(s => studentKeysOf(s).some(k => cardStudentIds.has(k) || markIds.has(k)));
+}
+
 function getPromotedTargetClass(
     currentClassId: string,
     classesList: any[],
@@ -623,14 +639,47 @@ export default function ReportCardManager() {
         };
     }, [isHistoricalCohort, classes, classId, activeStudents, academicYear]);
 
+    const reportCardStudentIds = useMemo(() => {
+        const ids = new Set<string>();
+        classReportCards.forEach((rc: any) => {
+            const id = rc.studentId || rc.student?.uid || rc.student?.id;
+            if (id) ids.add(id);
+        });
+        return ids;
+    }, [classReportCards]);
+
+    // Students of this class FOR THE SELECTED PERIOD. For a past term (or once pupils have been promoted out),
+    // pupils who are in the class today but were not in it then must not appear, be compiled or be counted.
+    const periodStudents = useMemo(() => {
+        if (!isHistoricalCohort) return activeStudents;
+        return filterToPeriodCohort(activeStudents, reportCardStudentIds, compiledClassMarks);
+    }, [isHistoricalCohort, activeStudents, reportCardStudentIds, compiledClassMarks]);
+
+    // For a past period the marks decide who was in the class, so load them (one cached query) instead of
+    // waiting for Generate / Compile. Until they arrive only pupils with a report card for the period are shown.
+    useEffect(() => {
+        if (!isHistoricalCohort || compiledClassMarks || !marksCacheKey) return;
+        let cancelled = false;
+        readOnceCached(marksCacheKey, fetchClassTermAssessments, { ttlMs: 5 * 60 * 1000 })
+            .then((marks: any[]) => { if (!cancelled) setCompiledClassMarks(marks); })
+            .catch((err: any) => console.warn('Report cards: could not load marks for the selected period', err));
+        return () => { cancelled = true; };
+    }, [isHistoricalCohort, compiledClassMarks, marksCacheKey, fetchClassTermAssessments]);
+
+    // Class size used for "Class position: Nth of <size>": only pupils who were ranked for this period.
+    const classRollCount = useMemo(() => {
+        if (compiledClassMarks) return filterToPeriodCohort(activeStudents, reportCardStudentIds, compiledClassMarks).length;
+        return periodStudents.length;
+    }, [compiledClassMarks, activeStudents, reportCardStudentIds, periodStudents]);
+
     const classSummary = useMemo(() => {
-        if (!activeStudents || !classReportCards) return null;
+        if (!periodStudents || !classReportCards) return null;
         
         const drafts: any[] = [];
         const published: any[] = [];
         const missing: any[] = [];
         
-        activeStudents.forEach((student: any) => {
+        periodStudents.forEach((student: any) => {
             const stuId = student.uid || student.id || student.studentId;
             const report = classReportCards.find((r: any) => 
                 (student.uid && r.studentId === student.uid) ||
@@ -648,7 +697,7 @@ export default function ReportCardManager() {
         });
         
         return { drafts, published, missing };
-    }, [activeStudents, classReportCards]);
+    }, [periodStudents, classReportCards]);
 
     // Track which (student, year, term, series) selection has already been initialized so background
     // loads (e.g. formerStudents) never wipe an unsaved compiled preview or typed remarks.
@@ -676,7 +725,7 @@ export default function ReportCardManager() {
             const snap = { exists: () => !!found, data: () => (found || {}) as any };
 
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
-            const cohortRoll = activeStudents.length || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
+            const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const stu = activeStudents.find((s: any) => s.uid === selectedStudentId || s.id === selectedStudentId || s.studentId === selectedStudentId);
 
             const targetPromotedClass = getPromotedTargetClass(
@@ -756,7 +805,7 @@ export default function ReportCardManager() {
             }
         };
         fetchExisting();
-    }, [selectedStudentId, academicYear, term, reportSeries, isSingleExamSeries, firestore, schoolId, classId, classes, activeStudents, classSummary, isHistoricalCohort, rawReportCards, rawTermReportCards, classReportCards]);
+    }, [selectedStudentId, academicYear, term, reportSeries, isSingleExamSeries, firestore, schoolId, classId, classes, activeStudents, classSummary, classRollCount, isHistoricalCohort, rawReportCards, rawTermReportCards, classReportCards]);
 
     // Auto-populate promotion decision for historical or third-term reports reactively
     useEffect(() => {
@@ -808,6 +857,7 @@ export default function ReportCardManager() {
                 { ttlMs: 5 * 60 * 1000 }
             );
             setCompiledClassMarks(allAssessments);
+            const rankPool = filterToPeriodCohort(activeStudents, reportCardStudentIds, allAssessments);
 
             // 2. Attendance Date Calculation (optional on Mock / Mid-Term if dates aren't configured yet)
             let totalClassDays = 0;
@@ -851,7 +901,7 @@ export default function ReportCardManager() {
                 subjectAllMap[sub.id] = allAssessments.filter(a => a.subjectId === sub.id);
             });
             
-            activeStudents.forEach((stu: any) => {
+            rankPool.forEach((stu: any) => {
                 const stuKey = stu.uid || stu.id;
                 let grandTotal = 0;
                 const stuBeceEntries: Array<{ subjectName: string; score: number }> = [];
@@ -969,7 +1019,7 @@ export default function ReportCardManager() {
                 schoolData?.headmasterSignatureUrl ? getBase64ImageFromUrl(schoolData.headmasterSignatureUrl) : Promise.resolve(''),
                 classTeacherSignatureUrl ? getBase64ImageFromUrl(classTeacherSignatureUrl) : Promise.resolve(''),
             ]);
-            const cohortRoll = activeStudents.length || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
+            const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
 
             const targetPromotedClass = getPromotedTargetClass(
                 classId,
@@ -1018,9 +1068,9 @@ export default function ReportCardManager() {
                 rows: reportRows,
                 overallAverage: subjectsTaken > 0 ? Math.round(myGrandTotal / subjectsTaken) : 0,
                 classPosition,
-                totalStudents: cohortRoll > 0 ? cohortRoll : activeStudents.length,
-                totalClassStudents: cohortRoll > 0 ? cohortRoll : activeStudents.length,
-                cohortTotal: cohortRoll > 0 ? cohortRoll : activeStudents.length,
+                totalStudents: rankPool.length,
+                totalClassStudents: rankPool.length,
+                cohortTotal: rankPool.length,
                 promotionDecision: autoDecision,
                 promotedToClassId: autoPromotedClassId,
                 promotedToClassName: autoDecision === 'Promoted'
@@ -1089,6 +1139,7 @@ export default function ReportCardManager() {
                 { ttlMs: 5 * 60 * 1000 }
             );
             setCompiledClassMarks(allAssessments);
+            const rankPool = filterToPeriodCohort(activeStudents, reportCardStudentIds, allAssessments);
 
             let allAttRecords: any[] = [];
             let totalClassDays = 0;
@@ -1140,7 +1191,7 @@ export default function ReportCardManager() {
                 subjectAllMap[sub.id] = allAssessments.filter(a => a.subjectId === sub.id);
             });
 
-            activeStudents.forEach((stu: any) => {
+            rankPool.forEach((stu: any) => {
                 const stuKey = stu.uid || stu.id;
                 let grandTotal = 0;
                 const stuBeceEntries: Array<{ subjectName: string; score: number }> = [];
@@ -1177,11 +1228,11 @@ export default function ReportCardManager() {
                 return (studentTotals[otherKey] || 0) > (studentTotals[meKey] || 0);
             };
 
-            const cohortRoll = activeStudents.length;
+            const cohortRoll = rankPool.length;
             const localUpdates: Array<{ id: string; data: any }> = [];
             const docsToWrite: Array<{ id: string; payload: any }> = [];
 
-            activeStudents.forEach((stu: any) => {
+            rankPool.forEach((stu: any) => {
                 const stuId = stu.uid || stu.id;
                 const existingCard = classReportCards.find((r: any) => r.studentId === stuId);
                 if (existingCard?.status === 'Published') return; // Never overwrite already-published report cards
@@ -1344,7 +1395,7 @@ export default function ReportCardManager() {
         }
         setIsSaving(true);
         try {
-            const cohortRoll = activeStudents.length || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
+            const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
             const cardId = processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries);
 
@@ -1419,7 +1470,7 @@ export default function ReportCardManager() {
         try {
             const schoolDoc = await getDoc(doc(firestore!, 'schools', schoolId));
             const schoolData = schoolDoc.data();
-            const cohortRoll = activeStudents.length || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
+            const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
 
             const finalData = {
@@ -1838,7 +1889,7 @@ export default function ReportCardManager() {
                                 <SelectValue placeholder="Choose Student"/>
                             </SelectTrigger>
                             <SelectContent>
-                                {activeStudents.map((s:any) => {
+                                {periodStudents.map((s:any) => {
                                     const isPromotedAway = s.classId && s.classId !== classId;
                                     const promotedClassName = isPromotedAway ? classes?.find((c: any) => c.id === s.classId)?.name : null;
                                     return (
@@ -2212,9 +2263,9 @@ export default function ReportCardManager() {
                                 data={{
                                     ...processedReport,
                                     className: classes?.find((c: any) => c.id === classId)?.name || processedReport?.className || '',
-                                    totalStudents: (activeStudents.length > 0 ? activeStudents.length : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
-                                    totalClassStudents: (activeStudents.length > 0 ? activeStudents.length : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
-                                    cohortTotal: (activeStudents.length > 0 ? activeStudents.length : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    totalStudents: (classRollCount > 0 ? classRollCount : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    totalClassStudents: (classRollCount > 0 ? classRollCount : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    cohortTotal: (classRollCount > 0 ? classRollCount : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
                                     promotionDecision,
                                     promotedToClassId,
                                     promotedToClassName: promotionDecision === 'Promoted'
@@ -2246,9 +2297,9 @@ export default function ReportCardManager() {
                                 data={{
                                     ...report,
                                     className: classes?.find((c: any) => c.id === classId)?.name || report?.className || '',
-                                    totalStudents: (activeStudents.length > 0 ? activeStudents.length : null) || report?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
-                                    totalClassStudents: (activeStudents.length > 0 ? activeStudents.length : null) || report?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
-                                    cohortTotal: (activeStudents.length > 0 ? activeStudents.length : null) || report?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    totalStudents: (classRollCount > 0 ? classRollCount : null) || report?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    totalClassStudents: (classRollCount > 0 ? classRollCount : null) || report?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    cohortTotal: (classRollCount > 0 ? classRollCount : null) || report?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
                                     schoolWebsite: report.schoolWebsite || report.website || schoolProfile?.website || schoolProfile?.schoolWebsite || '',
                                     website: report.website || report.schoolWebsite || schoolProfile?.website || schoolProfile?.schoolWebsite || '',
                                     gradingSystem: (report.gradingSystem && Array.isArray(report.gradingSystem) && report.gradingSystem.length > 0)
@@ -2272,9 +2323,9 @@ export default function ReportCardManager() {
                                 data={{
                                     ...processedReport,
                                     className: classes?.find((c: any) => c.id === classId)?.name || processedReport?.className || '',
-                                    totalStudents: (activeStudents.length > 0 ? activeStudents.length : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
-                                    totalClassStudents: (activeStudents.length > 0 ? activeStudents.length : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
-                                    cohortTotal: (activeStudents.length > 0 ? activeStudents.length : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    totalStudents: (classRollCount > 0 ? classRollCount : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    totalClassStudents: (classRollCount > 0 ? classRollCount : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
+                                    cohortTotal: (classRollCount > 0 ? classRollCount : null) || processedReport?.totalStudents || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0),
                                     promotionDecision,
                                     promotedToClassId,
                                     promotedToClassName: promotionDecision === 'Promoted'
