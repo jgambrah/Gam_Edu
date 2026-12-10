@@ -210,9 +210,44 @@ All values were measured on the owner's files in `Downloads`. Every copy of each
 
 The reference implementation is `evidence/final-f347bdb4/mem8.mjs` (memory) together with `sb5.mjs` and `perf5.mjs` (timing).
 
-### Bounded 100-run verification
+### 8b. Bounded 100-run verification (f347bdb4 runner, `mem8.mjs`, no concurrent CPU work, standby disabled during runs)
 
-See §8b (results appended below).
+Values are process-tree working set (MB), with private bytes in brackets.
+
+| | Chromium 159 (7 processes) | WebKit 27.2 (10 processes) |
+|---|---|---|
+| Baseline, no Pyodide | 269.8 [156] | 275.1 [1,155] |
+| Run 1 | 325.8 [189] | 383.5 [1,202] |
+| Run 10 | 345.8 [208] | 598.9 [1,384] |
+| Runs 20 / 30 / 40 / 50 | 357.9 / 353.5 / 357.0 / 362.3 | 585.9 / 644.9 / 668.6 / 671.3 |
+| Runs 60 / 70 / 80 / 90 / 100 | 366.0 / 365.9 / 370.6 / 372.8 / **379.5 [241]** | 655.7 / 637.9 / 695.0 / 697.1 / **656.0 [1,449]** |
+| Run latency (n=100) | p50 2,758, p95 3,019 ms | p50 2,677, p95 2,974 ms |
+| Idle, standby off (0 / 15 / 30 / 60 s) | 378.0 → 361.5 → 361.5 → 361.7 | 630.7 → 609.1 → 609.5 → 587.2 |
+| Standby enabled + 1 run (0 / 10 / 60 / 180 / 290 s) | 376.9 → **451.6** (iframe 1) → 430.0 → 429.9 → 430.1 | 642.5 → **711.1** (iframe 1) → 699.9 → 695.6 → 680.1 |
+| Standby expiry (320 / 345 s) | iframe 0 → **364.4 / 364.5** | iframe 0 → **583.2 / 582.3** |
+
+**Per-run disposal:** 0 iframes remained at every snapshot.
+
+**Standby expiry (`STANDBY_IDLE_TTL_MS` = 300 s)** was observed in both browsers between 290 s and 320 s. The standby's memory was fully released: Chromium −66 MB and WebKit −97 MB, back to the idle level.
+
+**Disposition (coordinator categories):**
+- **Chromium: C at a low rate.**
+  - Retained process memory grew roughly linearly: +33.7 MB working set and +33 MB private from run 10 to run 100. That is about 0.37 MB per run, or about 7.5 MB per 20 runs.
+  - There was no plateau within 100 runs, and idle released only 16 MB.
+  - This is **not** classified as a leak: the growth has not been attributed and may be browser-internal (compiled-code or blob caches).
+  - A 50-run session adds about 20 MB.
+  - A bounded attribution step is recommended (P2A-123, Low, JOINT_REVIEW): for example, host-page heap snapshots after N runs, plus a check that no per-run listeners, blob URLs or closures stay referenced in the host realm. This is not a blocker for formative Phase A, subject to owner acceptance.
+- **WebKit: B.**
+  - Memory rose to about 600 MB by run 10, then oscillated between 586 and 697 MB with no monotonic trend.
+  - Idle and standby expiry release memory to about 582–587 MB.
+  - This is consistent with allocator retention without demonstrated unbounded growth.
+  - Windows WebKit is not Safari, so Safari and iOS are unverified.
+- **Complete recovery is not claimed:** neither browser returns to its pre-Pyodide baseline.
+
+### Regression at f347bdb4
+- **Package export parity:** re-running the export changes only `generatedAt` and the derived hash line.
+- **Vitest:** 7 files and 50 tests pass (art-studio component and library, python-runner sandbox, svg-sanitizer, architecture-boundaries, curriculum-metadata).
+- The full suite, TypeScript ratchet and build are final-CI scope and were not repeated.
 
 ## 9. Firefox CI integration requirements (30 mandatory objectives)
 
