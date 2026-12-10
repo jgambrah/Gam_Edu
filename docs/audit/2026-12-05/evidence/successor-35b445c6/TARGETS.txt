@@ -1,0 +1,3 @@
+Target: 35b445c62c44217892f3f1a1aaf89e40520c9839 (parent f347bdb4).
+gate-diff: real 98869b00 v3.2 reports (evidence/final-98869b00/c4.*.json) + selftest.319290cc.chromium.json run through verify-python-adversarial-gate.mjs with old (f347bdb4) and new (35b445c6) manifests; firefox file is a WebKit report relabelled for gate logic only (not browser evidence).
+tsc.*: tsc-report.mjs --ratchet in the same Windows worktree at both SHAs (352 each).

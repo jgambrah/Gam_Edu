@@ -1,0 +1,45 @@
+TypeScript errors: 352
+
+By area:
+  112 src/lib (other)
+  105 src/lib/data (seed/curriculum data typing)
+   99 scripts (one-off tooling, not shipped)
+   13 student enrichment
+   12 CORE school management (finance/HR/attendance/admin)
+    6 components
+    2 other
+    2 dashboard pages (other)
+    1 app (other)
+
+By error code (top):
+   92 TS2322 Type not assignable
+   92 TS2353 
+   63 TS2741 
+   27 TS2339 Property does not exist: may read undefined
+   16 TS2739 
+   15 TS2304 Cannot find name: ReferenceError at runtime if the line executes
+   12 TS2561 
+   10 TS7006 
+    7 TS2345 Argument type mismatch
+    5 TS18048 Possibly undefined: may throw
+    2 TS2307 
+    2 TS2451 
+
+Possible runtime ReferenceErrors (TS2304/TS2552): 15
+  scripts/seed-dashboard-summaries.ts:138 Cannot find name 'currentAccounts'.
+  scripts/seed-dashboard-summaries.ts:141 Cannot find name 'age30Accounts'.
+  scripts/seed-dashboard-summaries.ts:144 Cannot find name 'age60Accounts'.
+  scripts/seed-dashboard-summaries.ts:147 Cannot find name 'age90Accounts'.
+  scripts/seed-dashboard-summaries.ts:233 Cannot find name 'currentAccounts'.
+  scripts/seed-dashboard-summaries.ts:234 Cannot find name 'age30Accounts'.
+  scripts/seed-dashboard-summaries.ts:235 Cannot find name 'currentAccounts'.
+  scripts/seed-dashboard-summaries.ts:235 Cannot find name 'age30Accounts'.
+  scripts/seed-dashboard-summaries.ts:236 Cannot find name 'age60Accounts'.
+  scripts/seed-dashboard-summaries.ts:237 Cannot find name 'age90Accounts'.
+  scripts/seed-dashboard-summaries.ts:239 Cannot find name 'age30Accounts'.
+  scripts/seed-dashboard-summaries.ts:239 Cannot find name 'age60Accounts'.
+  scripts/seed-dashboard-summaries.ts:239 Cannot find name 'age90Accounts'.
+  scripts/seed-dashboard-summaries.ts:240 Cannot find name 'age60Accounts'.
+  scripts/seed-dashboard-summaries.ts:240 Cannot find name 'age90Accounts'.
+
+RATCHET FAILED: 352 errors > baseline 351. Fix the new errors (do not raise the baseline).

@@ -1,0 +1,12 @@
+import { ART_STUDIO_PILOT_PROJECTS as P } from '../src/lib/art-studio/pilot-projects';
+import { execSync } from 'node:child_process';
+const old = JSON.parse(execSync('git show f347bdb4:docs/art-studio-phase-a-package.json', { maxBuffer: 1e8 }).toString()).projects;
+let changed = 0, longestKey = 0; const pos = [0,0,0,0]; const ranks: number[] = [];
+P.forEach((p: any, i: number) => { for (const k of ['conceptualCheck','reassessmentCheck']) { const c = p[k], o = old[i][k];
+  const diff = c.options.map((s: string, j: number) => s !== o.options[j] ? j : -1).filter((j: number) => j >= 0);
+  const same = c.question === o.question && c.explanation === o.explanation && c.correctIndex === o.correctIndex;
+  const L = c.options.map((s: string) => s.length); const key = L[c.correctIndex]; const rank = L.filter((x: number) => x > key).length + 1; ranks.push(rank);
+  if (rank === 1) longestKey++; pos[c.correctIndex]++;
+  if (diff.length || !same) { changed++; console.log(`P${i+1} ${k} changedIdx=[${diff}] q/expl/key same=${same} key=${c.correctIndex} lens=${L} keyRank=${rank}\n  Q: ${c.question}\n  ${c.options.map((s: string, j: number) => (j===c.correctIndex?'*':' ')+j+' '+s).join('\n  ')}\n  E: ${c.explanation}`); } } });
+console.log('itemsChanged', changed, 'keyPositions', pos, 'keyLongest', longestKey, '/18 ranks', ranks.join(''));
+const p3 = P[2] as any; console.log('P3 solution:\n' + JSON.stringify(p3.solutionBlocks ?? p3.solution ?? Object.keys(p3)).slice(0, 1500));
