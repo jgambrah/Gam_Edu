@@ -27,7 +27,7 @@ describe.skipIf(!hasEmulator)('Firestore Rules: parent financial privacy', () =>
       const db = ctx.firestore();
       const people: Array<[string, string, string]> = [
         ['acc-1', S, 'Accountant'], ['dir-1', S, 'Director'], ['teacher-1', S, 'Teacher'],
-        ['parent-1', S, 'Parent'], ['parent-2', S, 'Parent'], ['parent-3', S, 'Parent'], ['stu-1', S, 'Student'],
+        ['parent-1', S, 'Parent'], ['parent-2', S, 'Parent'], ['parent-3', S, 'Parent'], ['parent-u', S, 'Parent'], ['stu-1', S, 'Student'],
         ['acc-b', OTHER, 'Accountant'], ['parent-b', OTHER, 'Parent'],
       ];
       for (const [uid, schoolId, role] of people) {
@@ -37,6 +37,7 @@ describe.skipIf(!hasEmulator)('Firestore Rules: parent financial privacy', () =>
       await setDoc(doc(db, 'parents', 'parent-1'), { schoolId: S, studentIds: ['stu-1'] }); // linked by parent record
       await setDoc(doc(db, 'parents', 'parent-2'), { schoolId: S, studentIds: [] });
       await setDoc(doc(db, 'parents', 'parent-3'), { schoolId: S });                       // no linked children
+      await setDoc(doc(db, 'users', 'parent-u'), { schoolId: S, role: 'Parent', studentIds: ['stu-3'] }); // linked by user profile only
       await setDoc(doc(db, 'parents', 'parent-b'), { schoolId: OTHER, studentIds: ['stu-1'] }); // other school
       await setDoc(doc(db, 'students', 'stu-2'), { schoolId: S, parentId: 'parent-2' });     // linked by student record
       await setDoc(doc(db, 'students', 'stu-1'), { schoolId: S });
@@ -67,6 +68,9 @@ describe.skipIf(!hasEmulator)('Firestore Rules: parent financial privacy', () =>
       await assertSucceeds(getDoc(doc(as('parent-1'), 'financialRecords', 'bill-1')));
       await assertSucceeds(bills(as('parent-1'), where('schoolId', '==', S), where('studentId', '==', 'stu-1')));
       await assertSucceeds(getDoc(doc(as('parent-2'), 'financialRecords', 'bill-2'))); // via students/stu-2.parentId
+      await assertSucceeds(bills(as('parent-2'), where('schoolId', '==', S), where('studentId', '==', 'stu-2')));
+      await assertSucceeds(getDoc(doc(as('parent-u'), 'financialRecords', 'bill-3'))); // via users/{uid}.studentIds
+      await assertFails(getDoc(doc(as('parent-u'), 'financialRecords', 'bill-1')));
     });
     it('a parent cannot read another child\'s bill, or list the school', async () => {
       await assertFails(getDoc(doc(as('parent-1'), 'financialRecords', 'bill-3')));
@@ -102,6 +106,9 @@ describe.skipIf(!hasEmulator)('Firestore Rules: parent financial privacy', () =>
     it('a linked parent reads their child\'s receipts only', async () => {
       await assertSucceeds(getDocs(collection(as('parent-1'), 'financialRecords', 'bill-1', 'payments')));
       await assertFails(getDocs(collection(as('parent-1'), 'financialRecords', 'bill-3', 'payments')));
+      await assertSucceeds(getDocs(collection(as('parent-u'), 'financialRecords', 'bill-3', 'payments')));
+      await assertSucceeds(getDocs(collection(as('acc-1'), 'financialRecords', 'bill-3', 'payments')));
+      await assertFails(getDocs(collection(as('acc-b'), 'financialRecords', 'bill-1', 'payments')));
     });
     it('school-wide receipt feed is staff only', async () => {
       await assertFails(getDocs(query(collectionGroup(as('parent-1'), 'payments'), where('schoolId', '==', S))));

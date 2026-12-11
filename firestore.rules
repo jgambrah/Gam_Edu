@@ -313,10 +313,11 @@ service cloud.firestore {
     }
 
     function isFinanceStaff() { 
-      return isAdmin() || getUserRole() in [
+      // Same three alternatives as before; isStaff() is checked first because it needs a single lookup.
+      return isStaff() || isAdmin() || getUserRole() in [
         'Accountant', 'accountant', 'Finance', 'finance', 'Bursar', 'bursar',
         'Cashier', 'cashier', 'Accounts Officer', 'accounts officer', 'Finance Officer', 'finance officer'
-      ] || isStaff(); 
+      ];
     }
     function isDirector() { return isAdmin(); }
     // Administrators and finance roles only (isFinanceStaff() also lets every teacher/cook in, because
@@ -347,32 +348,33 @@ service cloud.firestore {
     function isLibrarian() { return isAdmin() || getUserRole() == 'Librarian' || getUserRole() == 'librarian'; }
     function isTransportStaff() { return isAdmin() || getUserRole() == 'Transport Staff' || getUserRole() == 'transport staff'; }
 
+    // A parent/guardian is linked to a student by (1) the parent's own record (parents/{uid}), (2) their user
+    // profile (users/{uid}), or (3) the student's record naming them (parentId / parentUid / guardianId).
+    // Each source document is read once (the same rule used to fetch it up to seven times, which pushed
+    // linked parents over the per-request lookup limit — BILL-23). Same sources, same fields, same result.
+    function idListedIn(d, studentId) {
+      return studentId in d.get('studentIds', []) || studentId in d.get('student_ids', [])
+        || studentId in d.get('studentIDs', []) || studentId in d.get('childrenIds', [])
+        || studentId in d.get('linkedStudentIds', []) || studentId in d.get('linked_students', [])
+        || studentId in d.get('students', []);
+    }
+    function studentNamesCaller(d) {
+      return d.get('parentId', '') == request.auth.uid || d.get('parentUid', '') == request.auth.uid
+        || d.get('guardianId', '') == request.auth.uid;
+    }
     function parentOwnsStudent(studentId) {
-      return isParent() && (
-        (exists(/databases/$(database)/documents/parents/$(request.auth.uid)) && (
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('studentIds', []) ||
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('student_ids', []) ||
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('studentIDs', []) ||
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('childrenIds', []) ||
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('linkedStudentIds', []) ||
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('linked_students', []) ||
-          studentId in get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('students', [])
-        )) ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('studentIds', []) ||
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('student_ids', []) ||
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('studentIDs', []) ||
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('childrenIds', []) ||
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('linkedStudentIds', []) ||
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('linked_students', []) ||
-          studentId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('students', [])
-        )) ||
-        (exists(/databases/$(database)/documents/students/$(studentId)) && (
-          get(/databases/$(database)/documents/students/$(studentId)).data.get('parentId', '') == request.auth.uid ||
-          get(/databases/$(database)/documents/students/$(studentId)).data.get('parentUid', '') == request.auth.uid ||
-          get(/databases/$(database)/documents/students/$(studentId)).data.get('guardianId', '') == request.auth.uid
-        ))
-      );
+      let parentPath = /databases/$(database)/documents/parents/$(request.auth.uid);
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let studentPath = /databases/$(database)/documents/students/$(studentId);
+      let hasParentRecord = exists(parentPath);
+      // Same test as isParent(), reusing the parent-record lookup above.
+      let callerIsParent = hasTokenRole()
+        ? request.auth.token.role in ['Parent', 'parent', 'Guardian', 'guardian']
+        : (hasParentRecord || getUserRole() in ['Parent', 'parent', 'Guardian', 'guardian']);
+      return callerIsParent && (
+        (hasParentRecord && idListedIn(get(parentPath).data, studentId))
+        || (exists(userPath) && idListedIn(get(userPath).data, studentId))
+        || (exists(studentPath) && studentNamesCaller(get(studentPath).data)));
     }
 
     function canReadAssessmentDoc() {
@@ -1023,9 +1025,12 @@ service cloud.firestore {
     match /serviceArrangements/{arrangementId} {
       // Staff of the school read them (attendance billing runs on the teacher's device). A linked parent (or the
       // student) may read the APPROVED arrangements of that child, so the child's Term Bill shows the real rate.
-      allow get, list: if ((isFinanceRole() || isTeacher() || isArrangementApprover()) && readMySchool())
-        || (readMySchool() && resource != null && resource.data.get('status', '') == 'Approved'
-            && (resource.data.get('studentId', '') == request.auth.uid || parentOwnsStudent(resource.data.get('studentId', ''))));
+      // (Same policy as before; the student's / parent's check runs first and isStaff() — part of isTeacher() —
+      // before the role look-ups, to stay within the per-request lookup limit. BILL-23.)
+      allow get, list: if readMySchool() && (
+        (resource != null && resource.data.get('status', '') == 'Approved'
+          && (resource.data.get('studentId', '') == request.auth.uid || parentOwnsStudent(resource.data.get('studentId', ''))))
+        || isStaff() || isFinanceRole() || isTeacher() || isArrangementApprover());
       allow create: if (isFinanceRole() || isArrangementApprover())
         && request.resource.data.get('schoolId', '') is string && request.resource.data.schoolId != '' && newDocInMySchool()
         && arrangementShapeOk(request.resource.data)
@@ -1465,9 +1470,13 @@ service cloud.firestore {
     //  - a parent/guardian LINKED to that student (parentOwnsStudent: the parent's linked ids, or the student's
     //    parentId/parentUid/guardianId). No link, or a record without a studentId → no parent access.
     function canSeeStudentFinance(data) {
-      return isFinanceStaff()
-        || (data.get('studentId', '') != '' && data.get('studentId', '') == request.auth.uid)
-        || (data.get('studentId', '') != '' && parentOwnsStudent(data.get('studentId', '')));
+      // Same three alternatives as before, in the order that keeps each person's lookups lowest (BILL-23).
+      let sid = data.get('studentId', '');
+      return (sid != '' && (sid == request.auth.uid || parentOwnsStudent(sid)))
+        || isFinanceStaff();
+    }
+    function receiptOfBillReadable(billData) {
+      return billData.get('schoolId', '') == getUserSchoolId() && canSeeStudentFinance(billData);
     }
     function canReadBill() {
       return isSuperAdmin() || (billInMySchool() && canSeeStudentFinance(resource.data));
@@ -1502,8 +1511,7 @@ service cloud.firestore {
       match /payments/{paymentId} {
         // Receipts follow their bill's school.
         allow read: if isSuperAdmin() || (isSignedIn()
-          && get(/databases/$(database)/documents/financialRecords/$(recordId)).data.get('schoolId', '') == getUserSchoolId()
-          && canSeeStudentFinance(get(/databases/$(database)/documents/financialRecords/$(recordId)).data));
+          && receiptOfBillReadable(get(/databases/$(database)/documents/financialRecords/$(recordId)).data));
         allow create: if isFinanceStaff() && newDocInMySchool();
         // A receipt's amount cannot be edited afterwards (only split out by a recorded credit move), and a
         // receipt can only be marked "Reversed" together with its reversal record — so money taken can
