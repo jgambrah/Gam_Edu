@@ -1,0 +1,172 @@
+/**
+ * Firestore Rules: academic calendar at the attendance / daily-levy write boundary, the calendar-day register,
+ * and individual canteen / transport arrangements.
+ *
+ * Requires Java 17+ and the Firestore Emulator (`npm run test:rules`). Skipped when FIRESTORE_EMULATOR_HOST is unset.
+ * Dates (term 2027-01-11 … 2027-04-09): 2027-01-13 Wednesday, 2027-01-16 Saturday, 2027-03-08 Monday.
+ */
+import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
+import { initializeTestEnvironment, assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, Timestamp, collection, getDocs, query, where } from 'firebase/firestore';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const hasEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+const S = 'school-a';
+const OTHER = 'school-b';
+
+const att = (dateStr: string, extra: Record<string, unknown> = {}) => ({
+  schoolId: S, classId: 'b4', studentId: 'stu-1', studentName: 'Ama', status: 'Present', dateStr,
+  date: Timestamp.fromDate(new Date(`${dateStr}T00:00:00Z`)), ...extra,
+});
+const levy = (service: 'canteen' | 'transport', dateStr: string) => ({
+  schoolId: S, studentId: 'stu-1', studentName: 'Ama', classId: 'b4',
+  type: service === 'canteen' ? 'Canteen Fee (Daily)' : 'Transport Fee (Daily)',
+  billedAmount: 10, amountPaid: 0, waiverAmount: 0, status: 'Unpaid', isArchived: false,
+});
+const arrangement = (extra: Record<string, unknown> = {}) => ({
+  schoolId: S, studentId: 'stu-1', service: 'canteen', method: 'Daily', rate: 7, effectiveFrom: '2027-01-11',
+  effectiveTo: null, reason: 'Staff child', status: 'Pending', requestedBy: 'acc-1', ...extra,
+});
+
+describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service arrangements', () => {
+  let env: RulesTestEnvironment;
+
+  beforeAll(async () => {
+    env = await initializeTestEnvironment({ projectId: 'demo-gam-edu', firestore: { rules: fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8') } });
+  });
+  afterAll(async () => { if (env) await env.cleanup(); });
+
+  beforeEach(async () => {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      const people: Array<[string, string, string]> = [
+        ['teacher-1', S, 'Teacher'], ['acc-1', S, 'Accountant'], ['dir-1', S, 'Director'], ['admin-1', S, 'Administrator'],
+        ['parent-1', S, 'Parent'], ['teacher-b', OTHER, 'Teacher'], ['acc-b', OTHER, 'Accountant'], ['dir-b', OTHER, 'Director'],
+      ];
+      for (const [uid, schoolId, role] of people) {
+        await setDoc(doc(db, 'users', uid), { schoolId, role });
+        if (role !== 'Parent') await setDoc(doc(db, 'staff', uid), { schoolId, role });
+      }
+      await setDoc(doc(db, 'parents', 'parent-1'), { schoolId: S, studentIds: ['stu-1'] });
+      await setDoc(doc(db, 'schools', S), { termStartDate: '2027-01-11', termEndDate: '2027-04-09' });
+      await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-03-08`), { schoolId: S, dateStr: '2027-03-08', kind: 'Public Holiday', attendance: 'closed', updatedBy: 'admin-1' });
+      await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-01-16`), { schoolId: S, dateStr: '2027-01-16', kind: 'Exceptional School Day', attendance: 'open', services: { canteen: true }, updatedBy: 'admin-1' });
+      await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-04-20`), { schoolId: S, dateStr: '2027-04-20', kind: 'Vacation Session', attendance: 'open', classIds: ['jhs3'], updatedBy: 'admin-1' });
+      await setDoc(doc(db, 'attendance', 'existing-holiday-record'), att('2027-03-08'));
+      await setDoc(doc(db, 'serviceArrangements', 'approved-1'), arrangement({ status: 'Approved', approvedBy: 'dir-1' }));
+      await setDoc(doc(db, 'serviceArrangements', 'pending-1'), arrangement({ rate: 5 }));
+    });
+  });
+
+  const as = (uid: string) => env.authenticatedContext(uid).firestore();
+
+  describe('attendance', () => {
+    it('allows a normal school day', async () => {
+      await assertSucceeds(setDoc(doc(as('teacher-1'), 'attendance', 'a1'), att('2027-01-13')));
+    });
+    it('refuses weekends, holidays, before re-opening and after closing', async () => {
+      const db = as('teacher-1');
+      await assertFails(setDoc(doc(db, 'attendance', 'a2'), att('2027-01-17')));
+      await assertFails(setDoc(doc(db, 'attendance', 'a3'), att('2027-03-08', { studentId: 'stu-2' })));
+      await assertFails(setDoc(doc(db, 'attendance', 'a4'), att('2027-01-08')));
+      await assertFails(setDoc(doc(db, 'attendance', 'a5'), att('2027-04-12')));
+    });
+    it('allows an authorised exceptional day and a vacation session for its classes only', async () => {
+      const db = as('teacher-1');
+      await assertSucceeds(setDoc(doc(db, 'attendance', 'a6'), att('2027-01-16')));
+      await assertSucceeds(setDoc(doc(db, 'attendance', 'a7'), att('2027-04-20', { classId: 'jhs3' })));
+      await assertFails(setDoc(doc(db, 'attendance', 'a8'), att('2027-04-20', { classId: 'b4' })));
+    });
+    it('refuses another school and malformed dates', async () => {
+      await assertFails(setDoc(doc(as('teacher-b'), 'attendance', 'a9'), att('2027-01-13')));
+      await assertFails(setDoc(doc(as('teacher-1'), 'attendance', 'a10'), att('13/01/2027')));
+    });
+    it('administrator correction with a recorded reason; not for teachers', async () => {
+      const override = (by: string) => ({ eligibilityOverride: { reason: 'Register lost; re-entered from paper', by } });
+      await assertFails(setDoc(doc(as('teacher-1'), 'attendance', 'a11'), att('2027-01-17', override('teacher-1'))));
+      await assertSucceeds(setDoc(doc(as('admin-1'), 'attendance', 'a12'), att('2027-01-17', override('admin-1'))));
+      await assertFails(setDoc(doc(as('admin-1'), 'attendance', 'a13'), att('2027-01-17', { eligibilityOverride: { reason: 'x', by: 'admin-1' } })));
+    });
+    it('keeps an existing record correctable even if the day was later closed', async () => {
+      await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'existing-holiday-record'), { status: 'Absent' }));
+    });
+    it('incomplete calendar: no term dates → weekdays allowed, weekends still refused', async () => {
+      await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), 'schools', S), { name: 'A' }); });
+      await assertSucceeds(setDoc(doc(as('teacher-1'), 'attendance', 'a14'), att('2026-12-02')));
+      await assertFails(setDoc(doc(as('teacher-1'), 'attendance', 'a15'), att('2026-12-05')));
+    });
+    it('a class of 40 in one batch stays within the rules access limits', async () => {
+      const db = as('teacher-1');
+      const b = writeBatch(db);
+      for (let i = 0; i < 40; i++) b.set(doc(db, 'attendance', `att-${S}-b4-s${i}-2027-01-13`), att('2027-01-13', { studentId: `s${i}` }), { merge: true });
+      b.set(doc(db, 'attendance', `${S}_b4_2027-01-13`), { schoolId: S, classId: 'b4', dateStr: '2027-01-13', date: Timestamp.fromDate(new Date('2027-01-13T00:00:00Z')), totalStudents: 40 }, { merge: true });
+      await assertSucceeds(b.commit());
+    });
+  });
+
+  describe('daily levies', () => {
+    it('allows a normal day; refuses weekend, holiday, outside term', async () => {
+      const db = as('teacher-1');
+      await assertSucceeds(setDoc(doc(db, 'financialRecords', 'canteen-stu-1-2027-01-13'), levy('canteen', '2027-01-13')));
+      await assertFails(setDoc(doc(db, 'financialRecords', 'canteen-stu-1-2027-01-17'), levy('canteen', '2027-01-17')));
+      await assertFails(setDoc(doc(db, 'financialRecords', 'transport-stu-1-2027-03-08'), levy('transport', '2027-03-08')));
+      await assertFails(setDoc(doc(db, 'financialRecords', 'canteen-stu-1-2027-04-12'), levy('canteen', '2027-04-12')));
+    });
+    it('on an exceptional day only the services the school enabled', async () => {
+      const db = as('teacher-1');
+      await assertSucceeds(setDoc(doc(db, 'financialRecords', 'canteen-stu-1-2027-01-16'), levy('canteen', '2027-01-16')));
+      await assertFails(setDoc(doc(db, 'financialRecords', 'transport-stu-1-2027-01-16'), levy('transport', '2027-01-16')));
+    });
+    it('other bills are not affected by the calendar', async () => {
+      await assertSucceeds(setDoc(doc(as('acc-1'), 'financialRecords', 'tuition-1'), { ...levy('canteen', '2027-01-17'), type: 'Tuition Fee' }));
+    });
+  });
+
+  describe('calendar-day register', () => {
+    const day = (dateStr: string, extra: Record<string, unknown> = {}) => ({ schoolId: S, dateStr, kind: 'School Closure', attendance: 'closed', updatedBy: 'admin-1', ...extra });
+    it('administrators write their own school; id must match; never deleted', async () => {
+      await assertSucceeds(setDoc(doc(as('admin-1'), 'schoolCalendarDays', `${S}_2027-02-03`), day('2027-02-03')));
+      await assertFails(setDoc(doc(as('admin-1'), 'schoolCalendarDays', `${S}_2027-02-04`), day('2027-02-05')));
+      await assertFails(setDoc(doc(as('admin-1'), 'schoolCalendarDays', `${S}_2027-02-06`), day('2027-02-06', { attendance: 'maybe' })));
+      await assertFails(deleteDoc(doc(as('admin-1'), 'schoolCalendarDays', `${S}_2027-03-08`)));
+    });
+    it('teachers and other schools cannot write', async () => {
+      await assertFails(setDoc(doc(as('teacher-1'), 'schoolCalendarDays', `${S}_2027-02-03`), day('2027-02-03', { updatedBy: 'teacher-1' })));
+      await assertFails(setDoc(doc(as('dir-b'), 'schoolCalendarDays', `${S}_2027-02-03`), day('2027-02-03', { updatedBy: 'dir-b' })));
+    });
+  });
+
+  describe('service arrangements', () => {
+    it('finance staff request (Pending) but cannot approve their own', async () => {
+      await assertSucceeds(setDoc(doc(as('acc-1'), 'serviceArrangements', 'n1'), arrangement()));
+      await assertFails(setDoc(doc(as('acc-1'), 'serviceArrangements', 'n2'), arrangement({ status: 'Approved', approvedBy: 'acc-1' })));
+      await assertFails(updateDoc(doc(as('acc-1'), 'serviceArrangements', 'pending-1'), { status: 'Approved', approvedBy: 'acc-1' }));
+    });
+    it('the Director approves, ends and revokes, but never edits approved terms', async () => {
+      const db = as('dir-1');
+      await assertSucceeds(updateDoc(doc(db, 'serviceArrangements', 'pending-1'), { status: 'Approved', approvedBy: 'dir-1' }));
+      await assertFails(updateDoc(doc(db, 'serviceArrangements', 'approved-1'), { rate: 1 }));
+      await assertFails(updateDoc(doc(db, 'serviceArrangements', 'approved-1'), { effectiveTo: '2027-01-01' }));
+      await assertSucceeds(updateDoc(doc(db, 'serviceArrangements', 'approved-1'), { effectiveTo: '2027-02-12', endedBy: 'dir-1' }));
+      await assertSucceeds(setDoc(doc(db, 'serviceArrangements', 'n3'), arrangement({ requestedBy: 'dir-1', status: 'Approved', approvedBy: 'dir-1', effectiveFrom: '2027-02-15' })));
+      await assertFails(deleteDoc(doc(db, 'serviceArrangements', 'n3')));
+    });
+    it('invalid shapes are refused', async () => {
+      const db = as('acc-1');
+      await assertFails(setDoc(doc(db, 'serviceArrangements', 'b1'), arrangement({ rate: -1 })));
+      await assertFails(setDoc(doc(db, 'serviceArrangements', 'b2'), arrangement({ discountPercent: 10 })));
+      await assertFails(setDoc(doc(db, 'serviceArrangements', 'b3'), arrangement({ effectiveFrom: '2027-02-01', effectiveTo: '2027-01-01' })));
+      await assertFails(setDoc(doc(db, 'serviceArrangements', 'b4'), arrangement({ reason: '' })));
+      await assertFails(setDoc(doc(db, 'serviceArrangements', 'b5'), arrangement({ requestedBy: 'someone-else' })));
+    });
+    it('school staff read; parents and other schools do not', async () => {
+      await assertSucceeds(getDoc(doc(as('teacher-1'), 'serviceArrangements', 'approved-1')));
+      await assertSucceeds(getDocs(query(collection(as('acc-1'), 'serviceArrangements'), where('schoolId', '==', S))));
+      await assertFails(getDoc(doc(as('parent-1'), 'serviceArrangements', 'approved-1')));
+      await assertFails(getDoc(doc(as('acc-b'), 'serviceArrangements', 'approved-1')));
+      await assertFails(setDoc(doc(as('acc-b'), 'serviceArrangements', 'x'), arrangement({ requestedBy: 'acc-b' })));
+    });
+  });
+});

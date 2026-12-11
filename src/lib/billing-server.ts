@@ -5,6 +5,52 @@ import { isDailyTransportSubscriber, shouldBillDailyCanteen } from '@/lib/billin
 import { applyHeldCreditAfterBillingServer } from '@/lib/credit-allocation-server';
 import { currentTermFromProfile, type TermStamp } from '@/lib/term';
 import { BILLING_PAUSE_DOC_PATH, isServicePausedOnDate, parseBillingPauses } from '@/lib/billing-pause';
+import { parseTermId } from '@/lib/term';
+import { academicDayStatus, calendarDayDocId, type CalendarDayRecord } from '@/lib/school-calendar';
+import {
+  decideDailyServiceCharges,
+  isArrangementWellFormed,
+  isFixedTermCovered,
+  legacyTermlyServiceBillIds,
+  rateAuditFields,
+  termlyServiceBillId,
+  type ServiceArrangement,
+  type ServiceChargeDecision,
+  type ServiceKind,
+} from '@/lib/service-charging';
+
+const isAlreadyExists = (e: any) => e?.code === 6 || e?.code === 'already-exists' || String(e?.message || '').toUpperCase().includes('ALREADY_EXISTS');
+
+function fixedTermIds(service: ServiceKind, uid: string, termStamp: TermStamp): string[] {
+  const parsed = parseTermId(termStamp.termId);
+  return [termlyServiceBillId(service, uid, termStamp.termId), ...(parsed ? legacyTermlyServiceBillIds(service, uid, parsed.academicYear, parsed.termNumber) : [])];
+}
+
+/** Same inputs as the dashboard and Cloud Functions paths (see loadDailyChargeInputs in src/lib/billing.ts). */
+async function loadDailyChargeInputsServer(db: FirebaseFirestore.Firestore, schoolId: string, dateStr: string, uids: string[], termStamp: TermStamp | null) {
+  const warn = (what: string) => (e: unknown) => { console.warn(`Daily billing (server): could not read ${what}:`, e); return null; };
+  const ids = termStamp ? uids.flatMap(uid => [...fixedTermIds('canteen', uid, termStamp), ...fixedTermIds('transport', uid, termStamp)]) : [];
+  const [arrSnap, schoolSnap, settingsSnap, daySnap, fixedSnaps] = await Promise.all([
+    db.collection('serviceArrangements').where('schoolId', '==', schoolId).where('status', '==', 'Approved').get().catch(warn('service arrangements')),
+    db.collection('schools').doc(schoolId).get().catch(warn('school profile')),
+    db.collection('schoolSettings').doc(schoolId).get().catch(warn('school settings')),
+    db.collection('schoolCalendarDays').doc(calendarDayDocId(schoolId, dateStr)).get().catch(warn('calendar day')),
+    (ids.length ? db.getAll(...ids.map(id => db.collection('financialRecords').doc(id))) : Promise.resolve([])).catch(warn('fixed-term bills')),
+  ]);
+  const arrangements = (arrSnap?.docs || []).map(d => ({ ...(d.data() as any), id: d.id }) as Partial<ServiceArrangement>).filter(isArrangementWellFormed);
+  const profile: any = { ...(settingsSnap?.exists ? settingsSnap.data() : {}), ...(schoolSnap?.exists ? schoolSnap.data() : {}) };
+  const day = daySnap?.exists ? (daySnap.data() as CalendarDayRecord) : null;
+  let dayServices = { canteen: true, transport: true };
+  try {
+    dayServices = academicDayStatus(dateStr, {
+      termStartDate: profile.termStartDate, termEndDate: profile.termEndDate, schoolWeekDays: profile.schoolWeekDays,
+      day: day && Array.isArray(day.classIds) && day.classIds.length ? { ...day, classIds: null } : day,
+    }).services;
+  } catch (e) { warn('calendar status')(e); }
+  const fixedTermBills = new Map<string, any>();
+  (fixedSnaps || []).forEach(s => { if (s.exists) fixedTermBills.set(s.id, s.data()); });
+  return { arrangements, dayServices, fixedTermBills };
+}
 
 /** Reads the school's current term from the school profile. Returns null if it isn't set. Never throws. */
 export async function fetchCurrentTermStampServer(db: FirebaseFirestore.Firestore, schoolId: string): Promise<TermStamp | null> {
@@ -43,7 +89,8 @@ export async function billStudentForAttendanceServer(
   attendanceDate: Date,
   schoolId: string,
   providedRates?: { canteen: number; transport: number },
-  termStamp?: TermStamp | null
+  termStamp?: TermStamp | null,
+  decisions?: Record<ServiceKind, ServiceChargeDecision>
 ): Promise<BillingResult> {
   try {
     if (!student || !student.uid || !schoolId) {
@@ -63,9 +110,9 @@ export async function billStudentForAttendanceServer(
       normalizedUtcDate.getUTCDate(),
     );
 
-    // 1. Check preferences (shared predicates with client billing & reconciliation)
-    const shouldBillCanteen = shouldBillDailyCanteen(student);
-    const shouldBillTransport = isDailyTransportSubscriber(student);
+    // 1. Check preferences (shared predicates with client billing & reconciliation), or the shared decision
+    const shouldBillCanteen = decisions ? decisions.canteen.amount != null : shouldBillDailyCanteen(student);
+    const shouldBillTransport = decisions ? decisions.transport.amount != null : isDailyTransportSubscriber(student);
 
     if (!shouldBillCanteen && !shouldBillTransport) {
       return {
@@ -76,11 +123,11 @@ export async function billStudentForAttendanceServer(
     }
 
     // 2. Resolve Rates
-    const canteenRate = (providedRates && providedRates.canteen !== undefined) 
+    const canteenRate = decisions ? (decisions.canteen.amount ?? 0) : (providedRates && providedRates.canteen !== undefined) 
       ? providedRates.canteen 
       : DAILY_RATES.CANTEEN;
       
-    const transportRate = (providedRates && providedRates.transport !== undefined)
+    const transportRate = decisions ? (decisions.transport.amount ?? 0) : (providedRates && providedRates.transport !== undefined)
       ? providedRates.transport
       : DAILY_RATES.BUS;
 
@@ -115,6 +162,9 @@ export async function billStudentForAttendanceServer(
     const restoreVoided = (prev: any, rate: number) => {
       const paid = Number(prev?.amountPaid) || 0;
       const waiver = Number(prev?.originalWaiverAmount ?? prev?.waiverAmount) || 0;
+      // The amount incurred on that day is restored, not today's rate (a later rate change never reprices it).
+      const original = Number(prev?.originalBilledAmount);
+      if (Number.isFinite(original) && original > 0) rate = original;
       return {
         billedAmount: rate,
         waiverAmount: waiver,
@@ -133,13 +183,15 @@ export async function billStudentForAttendanceServer(
     } else if (shouldBillCanteen && canteenRate > 0 && !alreadyBilled.has(canteenRecordId)) {
       const canteenRef = db.collection('financialRecords').doc(canteenRecordId);
       
-      batch.set(canteenRef, {
+      // create(), never set(): a bill created meanwhile by another device or a payment on it is never overwritten.
+      batch.create(canteenRef, {
         studentId: student.uid,
         studentName: `${student.firstName} ${student.lastName}`,
         classId: student.classId || '',
         type: 'Canteen Fee (Daily)',
         description: `Canteen - ${format(displayDate, 'PPP')}`,
         billedAmount: canteenRate,
+        ...(decisions ? rateAuditFields(decisions.canteen) : {}),
         amountPaid: 0,
         waiverAmount: 0,
         status: 'Unpaid',
@@ -147,7 +199,7 @@ export async function billStudentForAttendanceServer(
         createdAt: FieldValue.serverTimestamp(),
         schoolId: schoolId,
         ...termFields,
-      }, { merge: true });
+      });
       totalBilled += canteenRate;
       billedServices.push('Canteen');
     }
@@ -160,13 +212,14 @@ export async function billStudentForAttendanceServer(
     } else if (shouldBillTransport && transportRate > 0 && !alreadyBilled.has(transportRecordId)) {
       const transportRef = db.collection('financialRecords').doc(transportRecordId);
       
-      batch.set(transportRef, {
+      batch.create(transportRef, {
         studentId: student.uid,
         studentName: `${student.firstName} ${student.lastName}`,
         classId: student.classId || '',
         type: 'Transport Fee (Daily)',
         description: `Transport - ${format(displayDate, 'PPP')}`,
         billedAmount: transportRate,
+        ...(decisions ? rateAuditFields(decisions.transport) : {}),
         amountPaid: 0,
         waiverAmount: 0,
         status: 'Unpaid',
@@ -174,13 +227,18 @@ export async function billStudentForAttendanceServer(
         createdAt: FieldValue.serverTimestamp(),
         schoolId: schoolId,
         ...termFields,
-      }, { merge: true });
+      });
       totalBilled += transportRate;
       billedServices.push('Transport');
     }
 
     if (billedServices.length > 0) {
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (e: any) {
+        if (!isAlreadyExists(e)) throw e;
+        return { success: true, message: 'Already billed for this day (recorded by another device)', amountBilled: 0 };
+      }
       // Apply any credit the student is holding (e.g. prepaid the week). Never throws.
       const credited = await applyHeldCreditAfterBillingServer(db, schoolId, student);
       return {
@@ -260,9 +318,7 @@ export async function billMultipleStudentsServer(
   }
 
   const canteenData = canteenSettingsSnap.data();
-  const canteenModel = canteenData?.pricingModel || 'Flat';
-  const globalCanteenRate = Number(canteenData?.dailyRate) || 0;
-  const classCanteenRates = canteenData?.classRates || {};
+  const chargeInputs = await loadDailyChargeInputsServer(db, schoolId, dateStr, students.map(s => s?.uid).filter(Boolean), termStamp);
 
   const studentToTransportRateMap = new Map<string, number>();
   routesSnap.docs.forEach(d => {
@@ -290,6 +346,9 @@ export async function billMultipleStudentsServer(
   const restoreVoided = (prev: any, rate: number) => {
     const paid = Number(prev?.amountPaid) || 0;
     const waiver = Number(prev?.originalWaiverAmount ?? prev?.waiverAmount) || 0;
+    // The amount incurred on that day is restored, not today's rate (a later rate change never reprices it).
+    const original = Number(prev?.originalBilledAmount);
+    if (Number.isFinite(original) && original > 0) rate = original;
     return {
       billedAmount: rate,
       waiverAmount: waiver,
@@ -303,7 +362,7 @@ export async function billMultipleStudentsServer(
   type PlannedWrite =
     | { kind: 'set'; ref: FirebaseFirestore.DocumentReference; data: Record<string, any> }
     | { kind: 'update'; ref: FirebaseFirestore.DocumentReference; data: Record<string, any> };
-  type PlannedStudent = { student: any; writes: PlannedWrite[]; amountBilled: number; rates: { canteen: number; transport: number } };
+  type PlannedStudent = { student: any; writes: PlannedWrite[]; amountBilled: number; rates: { canteen: number; transport: number }; decision: Record<ServiceKind, ServiceChargeDecision> };
 
   let successful = 0;
   let failed = 0;
@@ -318,16 +377,27 @@ export async function billMultipleStudentsServer(
       continue;
     }
 
-    const shouldBillCanteen = shouldBillDailyCanteen(student);
-    const shouldBillTransport = isDailyTransportSubscriber(student);
+    // One shared decision (src/lib/service-charging.ts): method, rate hierarchy, calendar, pause, fixed-term cover.
+    const covered = (service: ServiceKind) => !!termStamp && isFixedTermCovered(chargeInputs.fixedTermBills, fixedTermIds(service, student.uid, termStamp));
+    const decision = decideDailyServiceCharges(student, {
+      dayKey: dateStr,
+      arrangements: chargeInputs.arrangements,
+      rates: {
+        canteen: canteenData || null,
+        route: studentToTransportRateMap.has(student.uid) ? { dailyRate: studentToTransportRateMap.get(student.uid) } : null,
+      },
+      dayServices: chargeInputs.dayServices,
+      paused: { canteen: canteenPaused, transport: transportPaused },
+      fixedTermCovered: { canteen: covered('canteen'), transport: covered('transport') },
+    });
+    const shouldBillCanteen = decision.canteen.amount != null;
+    const shouldBillTransport = decision.transport.amount != null;
     if (!shouldBillCanteen && !shouldBillTransport) {
       successful++;
       continue;
     }
-
-    // A paused service resolves to rate 0 (treated as "do not bill / do not restore" below).
-    const canteenRate = canteenPaused ? 0 : (canteenModel === 'Flat' ? globalCanteenRate : (Number(classCanteenRates[student.classId]) || 0));
-    const transportRate = transportPaused ? 0 : (studentToTransportRateMap.get(student.uid) || 0);
+    const canteenRate = decision.canteen.amount ?? 0;
+    const transportRate = decision.transport.amount ?? 0;
 
     const canteenRecordId = `canteen-${student.uid}-${dateStr}`;
     const transportRecordId = `transport-${student.uid}-${dateStr}`;
@@ -352,6 +422,7 @@ export async function billMultipleStudentsServer(
           type: 'Canteen Fee (Daily)',
           description: `Canteen - ${formattedDate}`,
           billedAmount: canteenRate,
+          ...rateAuditFields(decision.canteen),
           amountPaid: 0,
           waiverAmount: 0,
           status: 'Unpaid',
@@ -382,6 +453,7 @@ export async function billMultipleStudentsServer(
           type: 'Transport Fee (Daily)',
           description: `Transport - ${formattedDate}`,
           billedAmount: transportRate,
+          ...rateAuditFields(decision.transport),
           amountPaid: 0,
           waiverAmount: 0,
           status: 'Unpaid',
@@ -395,7 +467,7 @@ export async function billMultipleStudentsServer(
     }
 
     if (writes.length > 0) {
-      planned.push({ student, writes, amountBilled: studentBilled, rates: { canteen: canteenRate, transport: transportRate } });
+      planned.push({ student, writes, amountBilled: studentBilled, rates: { canteen: canteenRate, transport: transportRate }, decision });
     } else {
       successful++;
     }
@@ -423,7 +495,9 @@ export async function billMultipleStudentsServer(
     const batch = db.batch();
     for (const item of group) {
       for (const w of item.writes) {
-        if (w.kind === 'set') batch.set(w.ref, w.data, { merge: true });
+        // create(), never set(): a bill created meanwhile (another device, a payment on it) is never overwritten;
+        // ALREADY_EXISTS fails the batch and each student is retried on their own below.
+        if (w.kind === 'set') batch.create(w.ref, w.data);
         else batch.update(w.ref, w.data);
       }
     }
@@ -440,7 +514,7 @@ export async function billMultipleStudentsServer(
     } catch (batchErr: any) {
       console.warn('Batched server daily billing commit failed; falling back to per-student billing:', batchErr);
       for (const item of group) {
-        const result = await billStudentForAttendanceServer(db, item.student, attendanceDate, schoolId, item.rates, termStamp);
+        const result = await billStudentForAttendanceServer(db, item.student, attendanceDate, schoolId, item.rates, termStamp, item.decision);
         if (result.success) {
           successful++;
           totalBilled += result.amountBilled;

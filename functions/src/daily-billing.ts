@@ -42,7 +42,18 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { currentTermFromProfile, type TermStamp } from './term-utils';
+import { currentTermFromProfile, parseTermId, type TermStamp } from './term-utils';
+import { academicDayStatus, calendarDayDocId, type CalendarDayRecord } from './school-calendar';
+import {
+  decideDailyServiceCharges,
+  isArrangementWellFormed,
+  isFixedTermCovered,
+  legacyTermlyServiceBillIds,
+  rateAuditFields,
+  termlyServiceBillId,
+  type ServiceArrangement,
+  type ServiceKind,
+} from './service-charging';
 
 if (!getApps().length) initializeApp();
 const defaultDb = getFirestore();
@@ -242,12 +253,15 @@ export function resolveStudentDailyRates(
 
 /** Mirrors restoreVoidedBill in src/lib/billing.ts & src/lib/billing-server.ts. */
 export function buildRestoreVoidedPatch(
-  prev: { amountPaid?: unknown; originalWaiverAmount?: unknown; waiverAmount?: unknown } | undefined,
+  prev: { amountPaid?: unknown; originalWaiverAmount?: unknown; waiverAmount?: unknown; originalBilledAmount?: unknown } | undefined,
   rate: number,
   restoredAtValue: unknown = FieldValue.serverTimestamp()
 ): Record<string, unknown> {
   const paid = Number(prev?.amountPaid) || 0;
   const waiver = Number(prev?.originalWaiverAmount ?? prev?.waiverAmount) || 0;
+  // The amount incurred on that day is restored, not today's rate (a later rate change never reprices it).
+  const original = Number(prev?.originalBilledAmount);
+  if (Number.isFinite(original) && original > 0) rate = original;
   return {
     billedAmount: rate,
     waiverAmount: waiver,
@@ -384,6 +398,8 @@ export interface ExistingBillState {
   amountPaid?: number;
   waiverAmount?: number;
   originalWaiverAmount?: number;
+  originalBilledAmount?: number;
+  billedAmount?: number;
   status?: string;
 }
 
@@ -417,6 +433,12 @@ export function planDailyBillsForStudents(params: {
   termStamp: TermStamp | null;
   /** Director billing pauses; a paused service is neither created, restored nor counted as expected. */
   pauses?: BillingPauseEntry[];
+  /** Approved student arrangements (individual rates, exemptions, discounts, method changes). */
+  arrangements?: ServiceArrangement[];
+  /** Services the academic calendar allows on this date (default: both, the behaviour before calendar checks). */
+  dayServices?: { canteen: boolean; transport: boolean };
+  /** This term's fixed-term (termly) service bills of the students, by id; a covered service is not charged daily. */
+  fixedTermBills?: Map<string, ExistingBillState>;
   dueDateValue?: unknown;
   createdAtValue?: unknown;
 }): PlanSummary {
@@ -455,13 +477,24 @@ export function planDailyBillsForStudents(params: {
       continue;
     }
 
-    const billCanteen = !canteenPaused && shouldBillDailyCanteen(student);
-    const billTransport = !transportPaused && isDailyTransportSubscriber(student);
-    const { canteen: canteenRate, transport: transportRate } = resolveStudentDailyRates(
-      student,
-      canteenConfig,
-      transportRateMap
-    );
+    // One shared decision (src/lib/service-charging.ts): method, rate hierarchy, calendar, pause, fixed-term cover.
+    const covered = (service: ServiceKind) => !!termStamp && !!params.fixedTermBills
+      && isFixedTermCovered(params.fixedTermBills, fixedTermBillIdsFor(service, student.uid, termStamp));
+    const decision = decideDailyServiceCharges(student, {
+      dayKey: dateStr,
+      arrangements: params.arrangements,
+      rates: {
+        canteen: canteenConfig,
+        route: transportRateMap.has(student.uid) ? { dailyRate: transportRateMap.get(student.uid) } : null,
+      },
+      dayServices: params.dayServices ?? { canteen: true, transport: true },
+      paused: { canteen: canteenPaused, transport: transportPaused },
+      fixedTermCovered: { canteen: covered('canteen'), transport: covered('transport') },
+    });
+    const billCanteen = decision.canteen.amount != null;
+    const billTransport = decision.transport.amount != null;
+    const canteenRate = decision.canteen.amount ?? 0;
+    const transportRate = decision.transport.amount ?? 0;
 
     const hasCredit = student.hasAccountCredit === true;
     const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Student';
@@ -493,6 +526,7 @@ export function planDailyBillsForStudents(params: {
           type: 'Canteen Fee (Daily)',
           description: `Canteen - ${formattedDate}`,
           billedAmount: canteenRate,
+          ...rateAuditFields(decision.canteen),
           amountPaid: 0,
           waiverAmount: 0,
           status: 'Unpaid',
@@ -542,6 +576,7 @@ export function planDailyBillsForStudents(params: {
           type: 'Transport Fee (Daily)',
           description: `Transport - ${formattedDate}`,
           billedAmount: transportRate,
+          ...rateAuditFields(decision.transport),
           amountPaid: 0,
           waiverAmount: 0,
           status: 'Unpaid',
@@ -576,6 +611,15 @@ export function planDailyBillsForStudents(params: {
   };
 }
 
+/** Ids under which this term's fixed-term bill for a service may exist (canonical first, then legacy). */
+export function fixedTermBillIdsFor(service: ServiceKind, studentUid: string, termStamp: TermStamp): string[] {
+  const parsed = parseTermId(termStamp.termId);
+  return [
+    termlyServiceBillId(service, studentUid, termStamp.termId),
+    ...(parsed ? legacyTermlyServiceBillIds(service, studentUid, parsed.academicYear, parsed.termNumber) : []),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // Firestore loaders & safe batched executor
 // ---------------------------------------------------------------------------
@@ -594,6 +638,9 @@ export interface SchoolBillingContext {
   transportRateMap: Map<string, number>;
   termStamp: TermStamp | null;
   pauses: BillingPauseEntry[];
+  arrangements: ServiceArrangement[];
+  /** Term window and teaching weekdays (school profile) for the calendar check. */
+  calendar: { termStartDate: unknown; termEndDate: unknown; schoolWeekDays: unknown };
 }
 
 export async function loadSchoolBillingContext(
@@ -601,13 +648,17 @@ export async function loadSchoolBillingContext(
   schoolId: string,
   config: DailyBillingRuntimeConfig
 ): Promise<SchoolBillingContext> {
-  const [settingsSnap, schoolSnap, canteenSnap, routesSnap, pauseSnap] = await Promise.all([
+  const [settingsSnap, schoolSnap, canteenSnap, routesSnap, pauseSnap, arrangementSnap] = await Promise.all([
     db.collection('schoolSettings').doc(schoolId).get(),
     db.collection('schools').doc(schoolId).get(),
     db.collection('schoolSettings').doc(schoolId).collection('rates').doc('canteen').get(),
     db.collection('routes').where('schoolId', '==', schoolId).get(),
     db.collection('schoolSettings').doc(schoolId).collection('rates').doc('billingPause').get(),
+    db.collection('serviceArrangements').where('schoolId', '==', schoolId).where('status', '==', 'Approved').get(),
   ]);
+  const arrangements = arrangementSnap.docs
+    .map(d => ({ ...(d.data() as Record<string, unknown>), id: d.id }) as Partial<ServiceArrangement>)
+    .filter(isArrangementWellFormed);
   const pauses = pauseSnap.exists ? parseBillingPauses(pauseSnap.data()) : [];
 
   const settingsData = settingsSnap.exists ? (settingsSnap.data() as Record<string, unknown>) : null;
@@ -637,7 +688,42 @@ export async function loadSchoolBillingContext(
   // Share the exact canonical term stamp logic with the web app (`./term-utils`).
   const termStamp = currentTermFromProfile(schoolData) ?? currentTermFromProfile(settingsData);
 
-  return { mode, canteenConfig, transportRateMap, termStamp, pauses };
+  const profile = { ...(settingsData || {}), ...(schoolData || {}) } as Record<string, unknown>;
+  const calendar = { termStartDate: profile.termStartDate, termEndDate: profile.termEndDate, schoolWeekDays: profile.schoolWeekDays };
+  return { mode, canteenConfig, transportRateMap, termStamp, pauses, arrangements, calendar };
+}
+
+/** Services the academic calendar allows on a date (1 read: the calendar-day record, if any). */
+export async function loadDayServices(
+  db: FirebaseFirestore.Firestore,
+  schoolId: string,
+  dateStr: string,
+  ctx: Pick<SchoolBillingContext, 'calendar'>,
+): Promise<{ canteen: boolean; transport: boolean }> {
+  const snap = await db.collection('schoolCalendarDays').doc(calendarDayDocId(schoolId, dateStr)).get();
+  const day = snap.exists ? (snap.data() as CalendarDayRecord) : null;
+  // School-wide decision: a class-limited open day is checked per class by the attendance rule itself.
+  return academicDayStatus(dateStr, { ...ctx.calendar, day: day && Array.isArray(day.classIds) && day.classIds.length ? { ...day, classIds: null } : day }).services;
+}
+
+/** This term's fixed-term service bills for the given students (canonical and legacy ids). */
+export async function fetchFixedTermBills(
+  db: FirebaseFirestore.Firestore,
+  studentIds: string[],
+  termStamp: TermStamp | null,
+): Promise<Map<string, ExistingBillState>> {
+  const map = new Map<string, ExistingBillState>();
+  if (!termStamp || studentIds.length === 0) return map;
+  const ids = studentIds.flatMap(uid => [...fixedTermBillIdsFor('canteen', uid, termStamp), ...fixedTermBillIdsFor('transport', uid, termStamp)]);
+  for (let i = 0; i < ids.length; i += 300) {
+    const snaps = await db.getAll(...ids.slice(i, i + 300).map(id => db.collection('financialRecords').doc(id)));
+    for (const s of snaps) {
+      if (!s.exists) continue;
+      const d = s.data() as Record<string, unknown>;
+      map.set(s.id, { id: s.id, voided: d.voided === true, billedAmount: Number(d.billedAmount) || 0 });
+    }
+  }
+  return map;
 }
 
 export async function fetchStudentsByIds(
@@ -688,6 +774,7 @@ export async function fetchExistingDailyBills(
       amountPaid: Number(d.amountPaid) || 0,
       waiverAmount: Number(d.waiverAmount) || 0,
       originalWaiverAmount: d.originalWaiverAmount !== undefined ? Number(d.originalWaiverAmount) : undefined,
+      originalBilledAmount: d.originalBilledAmount !== undefined ? Number(d.originalBilledAmount) : undefined,
       status: typeof d.status === 'string' ? d.status : undefined,
     });
   }
@@ -893,9 +980,11 @@ export async function handleAggregatedAttendanceWrite(params: {
   let counters: ExecutionCounters | undefined;
   if (presentChanged) {
     const presentIds = extractPresentStudentIds(studentsMap);
-    const [students, existingBills] = await Promise.all([
+    const [students, existingBills, dayServices, fixedTermBills] = await Promise.all([
       fetchStudentsByIds(db, presentIds),
       fetchExistingDailyBills(db, presentIds, dateStr),
+      loadDayServices(db, schoolId, dateStr, ctx),
+      fetchFixedTermBills(db, presentIds, ctx.termStamp),
     ]);
 
     const plan = planDailyBillsForStudents({
@@ -907,6 +996,9 @@ export async function handleAggregatedAttendanceWrite(params: {
       existingBills,
       termStamp: ctx.termStamp,
       pauses: ctx.pauses,
+      arrangements: ctx.arrangements,
+      dayServices,
+      fixedTermBills,
     });
 
     counters = await executePlannedBillOps({ db, plan, dryRun });
@@ -1098,9 +1190,13 @@ export async function runDailyReconciliation(params: {
     if (ctx.mode === 'off') continue;
     const dryRun = ctx.mode === 'dry-run';
 
-    const students = await fetchStudentsByIds(db, presentIds);
+    const [students, dayServices] = await Promise.all([
+      fetchStudentsByIds(db, presentIds),
+      loadDayServices(db, schoolId, dateStr, ctx),
+    ]);
 
-    // Compute exact eligible expected counts from student docs + rates (no bill reads yet)
+    // Compute exact eligible expected counts from student docs + rates (no bill reads yet). Fixed-term cover is
+    // not known here, so a covered student makes the counts differ and the full lookup below runs.
     const dryPlanForCounts = planDailyBillsForStudents({
       students,
       schoolId,
@@ -1110,6 +1206,8 @@ export async function runDailyReconciliation(params: {
       existingBills: new Map(),
       termStamp: ctx.termStamp,
       pauses: ctx.pauses,
+      arrangements: ctx.arrangements,
+      dayServices,
     });
 
     if (!forceFullLookup) {
@@ -1174,7 +1272,10 @@ export async function runDailyReconciliation(params: {
     }
 
     // Full deterministic-ID lookup (always at 18:00, or on any count mismatch at 11:30/14:00)
-    const existingBills = await fetchExistingDailyBills(db, presentIds, dateStr);
+    const [existingBills, fixedTermBills] = await Promise.all([
+      fetchExistingDailyBills(db, presentIds, dateStr),
+      fetchFixedTermBills(db, presentIds, ctx.termStamp),
+    ]);
     const plan = planDailyBillsForStudents({
       students,
       schoolId,
@@ -1184,6 +1285,9 @@ export async function runDailyReconciliation(params: {
       existingBills,
       termStamp: ctx.termStamp,
       pauses: ctx.pauses,
+      arrangements: ctx.arrangements,
+      dayServices,
+      fixedTermBills,
     });
 
     const counters = await executePlannedBillOps({ db, plan, dryRun });

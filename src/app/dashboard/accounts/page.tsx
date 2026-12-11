@@ -8,7 +8,8 @@ import { useRole } from '@/context/role-context';
 import { collection, query, doc, writeBatch, serverTimestamp, updateDoc, setDoc, where, getDocs, getDoc, increment, orderBy, deleteField, addDoc, Timestamp, deleteDoc, runTransaction, limit, arrayUnion } from 'firebase/firestore';
 import { standardStatus, billBalance, reversiblePayments, round2 as round2Money } from '@/lib/bill-actions';
 import { format, isPast, startOfDay, endOfDay, startOfMonth, isAfter, isToday, differenceInDays } from 'date-fns';
-import { schoolDayStartUtc, schoolTodayLocalDate } from '@/lib/attendance-date';
+import { schoolDayStartUtc, schoolTodayDateStr, schoolTodayLocalDate } from '@/lib/attendance-date';
+import { createTermlyServiceBills, describeTermlySkips } from '@/lib/termly-service-billing';
 import type { DateRange } from 'react-day-picker';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -51,8 +52,9 @@ import { searchStudent, generateNextReceiptId, sendPaymentNotificationToParent }
 import { GenerateReceipt } from './generate-receipt';
 import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatement';
 import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
+import { ServiceArrangementsDialog } from '@/components/dashboard/finance/ServiceArrangementsDialog';
 import { useCurrentSchool } from '@/hooks/use-current-school';
-import { billStudentForAttendance } from '@/lib/billing';
+import { billMultipleStudents } from '@/lib/billing';
 import { makeTermStamp, termStampOfRecord, currentTermFromProfile, stampFromTermId, compareTermIds } from '@/lib/term';
 import { BillForTermPicker, billingTermChoice, billingFormDefaults, type BillingTermChoice } from '@/components/finance/BillForTermPicker';
 import { summaryGrossDebt, summaryCredits, summaryYearPerformance, summaryDebtSplit } from '@/lib/finance-summary';
@@ -1653,6 +1655,7 @@ function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded,
 
 function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAdded, defaultAcademicYear, defaultTerm, termChoice }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, defaultAcademicYear?: string, defaultTerm?: string, termChoice?: BillingTermChoice | null }) {
     const firestore = useFirestore();
+    const { user } = useUser();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -1693,101 +1696,44 @@ function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAd
     async function onSubmit(values: z.infer<typeof termlyTransportSchema>) {
       if (!firestore || !schoolId) return;
       setIsSubmitting(true);
-      
-      let targets = students.filter(s => s.usesBusService === true && s.transportBillingModel === 'Termly');
+      // Everyone in the selected group is considered; the shared planner bills only students on a termly plan
+      // (own setting or an approved arrangement) who are not yet billed for this term and have a valid rate.
+      let targets = students;
       if (values.targetType === 'class' && values.targetId) {
         targets = targets.filter(s => s.classId === values.targetId);
       } else if (values.targetType === 'route' && values.targetId) {
         targets = targets.filter(s => s.routeId === values.targetId);
       }
-
-      if (targets.length === 0) {
-        toast({
-          variant: 'destructive',
-          title: 'No Subscribers Found',
-          description: 'No active termly transport subscribers match your criteria.'
-        });
-        setIsSubmitting(false);
-        return;
-      }
-
-      const sMap = new Map<string, number>();
-      if (values.rateModel === 'route') {
-        const routesSnap = await getDocs(query(collection(firestore, 'routes'), where('schoolId', '==', schoolId)));
-        routesSnap.docs.forEach(d => {
-          const data = d.data() as Route;
-          const rate = Number(data.termlyRate) || 0;
-          if (data.id) {
-            sMap.set(data.id, rate);
-          }
-          data.stops?.forEach(stop => {
-            stop.assignedStudentIds?.forEach(sid => {
-              sMap.set(sid + '_stop', rate);
-            });
-          });
-        });
-      }
-
       try {
-        const batch = writeBatch(firestore);
-        let billedCount = 0;
-        let skippedCount = 0;
-
-        targets.forEach(student => {
-          let amount = 0;
-          if (values.rateModel === 'flat') {
-            amount = values.flatAmount || 0;
-          } else {
-            const routeRate = student.routeId ? sMap.get(student.routeId) : undefined;
-            const stopRate = sMap.get(student.uid + '_stop');
-            amount = routeRate !== undefined ? routeRate : (stopRate !== undefined ? stopRate : 0);
-          }
-
-          if (amount <= 0) {
-            skippedCount++;
-            return;
-          }
-
-          const safeYearStr = values.academicYear.replace(/[\/\s]/g, '-');
-          const safeTermStr = values.term.replace(/[\/\s]/g, '-');
-          const recordId = `transport-termly-${student.uid}-${safeYearStr}-${safeTermStr}`;
-          const recordRef = doc(firestore, 'financialRecords', recordId);
-
-          batch.set(recordRef, {
-            studentId: student.uid,
-            studentName: `${student.firstName} ${student.lastName}`,
-            classId: student.classId || '',
-            type: 'Transport Fee (Termly)',
-            description: `Transport Fee - ${values.academicYear} ${values.term} (Termly)`,
-            billedAmount: amount,
-            amountPaid: 0,
-            waiverAmount: 0,
-            status: isPast(endOfDay(values.dueDate)) ? 'Overdue' : 'Unpaid',
-            dueDate: Timestamp.fromDate(values.dueDate),
-            createdAt: serverTimestamp(),
-            academicYear: normalizeAcademicYear(values.academicYear),
-            term: values.term,
-            schoolId: schoolId,
-            ...billTermFields(values.academicYear, values.term),
-          }, { merge: true });
-
-          billedCount++;
+        // Route rates: the student's route, else the route whose stop lists the student.
+        const routesSnap = await getDocs(query(collection(firestore, 'routes'), where('schoolId', '==', schoolId)));
+        const routeById = new Map<string, any>();
+        const routeByStudent = new Map<string, any>();
+        routesSnap.docs.forEach(d => {
+          const data: any = { ...d.data(), id: d.id };
+          routeById.set(d.id, data);
+          data.stops?.forEach((stop: any) => stop.assignedStudentIds?.forEach((sid: string) => routeByStudent.set(sid, data)));
         });
-
-        if (billedCount === 0) {
+        const ratesFor = (st: Student) => ({ route: (st.routeId && routeById.get(st.routeId)) || routeByStudent.get(st.uid) || null });
+        const stamp = makeTermStamp(values.academicYear, values.term);
+        const effectiveDay = stamp && termChoice?.next.termId === stamp.termId && termChoice.reopenDate
+          ? termChoice.reopenDate : schoolTodayDateStr();
+        const res = await createTermlyServiceBills(firestore, {
+          service: 'transport', schoolId, students: targets, academicYear: values.academicYear, term: values.term,
+          dueDate: values.dueDate, overrideAmount: values.rateModel === 'flat' ? (values.flatAmount || 0) : null,
+          ratesFor, effectiveDay, createdBy: user?.uid,
+        });
+        if (res.created === 0) {
           toast({
             variant: 'destructive',
             title: 'No Invoices Created',
-            description: `Skipped ${skippedCount} students because their transport rate is 0. Check routes rates.`
+            description: res.skipped.length ? `Skipped: ${describeTermlySkips(res.skipped)}.` : 'No students match your selection.'
           });
-          setIsSubmitting(false);
           return;
         }
-
-        await batch.commit();
         toast({
           title: 'Success',
-          description: `Billed ${billedCount} students successfully.${skippedCount > 0 ? ` (Skipped ${skippedCount} with 0 rates)` : ''}`
+          description: `Billed ${res.created} students (GHS ${res.total.toFixed(2)}).${res.skipped.length ? ` Skipped: ${describeTermlySkips(res.skipped)}.` : ''}`
         });
         onRecordsAdded();
         setOpen(false);
@@ -1971,6 +1917,7 @@ function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAd
 
 function TermlyCanteenForm({ setOpen, classes, students, schoolId, onRecordsAdded, defaultAcademicYear, defaultTerm, termChoice }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, defaultAcademicYear?: string, defaultTerm?: string, termChoice?: BillingTermChoice | null }) {
     const firestore = useFirestore();
+    const { user } = useUser();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -2007,93 +1954,35 @@ function TermlyCanteenForm({ setOpen, classes, students, schoolId, onRecordsAdde
     async function onSubmit(values: z.infer<typeof termlyCanteenSchema>) {
       if (!firestore || !schoolId) return;
       setIsSubmitting(true);
-
-      let targets = students.filter(s => s.canteenBillingMode === 'Termly');
+      // Everyone in the selected group is considered; the shared planner bills only students on a termly plan
+      // (own setting or an approved arrangement) who are not yet billed for this term and have a valid rate.
+      let targets = students;
       if (values.targetType === 'class' && values.targetId) {
         targets = targets.filter(s => s.classId === values.targetId);
       }
-
-      if (targets.length === 0) {
-        toast({
-          variant: 'destructive',
-          title: 'No Subscribers Found',
-          description: 'No active termly canteen subscribers match your criteria.'
-        });
-        setIsSubmitting(false);
-        return;
-      }
-
-      let canteenSettings: any = null;
-      if (values.rateModel === 'settings') {
-        const cSnap = await getDoc(doc(firestore, 'schoolSettings', schoolId, 'rates', 'canteen'));
-        if (cSnap.exists()) {
-          canteenSettings = cSnap.data();
-        }
-      }
-
       try {
-        const batch = writeBatch(firestore);
-        let billedCount = 0;
-        let skippedCount = 0;
-
-        targets.forEach(student => {
-          let amount = 0;
-          if (values.rateModel === 'flat') {
-            amount = values.flatAmount || 0;
-          } else if (canteenSettings) {
-            const pricingModel = canteenSettings.pricingModel || 'Flat';
-            if (pricingModel === 'Flat') {
-              amount = Number(canteenSettings.termlyRate) || 0;
-            } else {
-              amount = Number(canteenSettings.classTermlyRates?.[student.classId]) || 0;
-            }
-          }
-
-          if (amount <= 0) {
-            skippedCount++;
-            return;
-          }
-
-          const safeYearStr = values.academicYear.replace(/[\/\s]/g, '-');
-          const safeTermStr = values.term.replace(/[\/\s]/g, '-');
-          const recordId = `canteen-termly-${student.uid}-${safeYearStr}-${safeTermStr}`;
-          const recordRef = doc(firestore, 'financialRecords', recordId);
-
-          batch.set(recordRef, {
-            studentId: student.uid,
-            studentName: `${student.firstName} ${student.lastName}`,
-            classId: student.classId || '',
-            type: 'Canteen Fee (Termly)',
-            description: `Canteen Fee - ${values.academicYear} ${values.term} (Termly)`,
-            billedAmount: amount,
-            amountPaid: 0,
-            waiverAmount: 0,
-            status: isPast(endOfDay(values.dueDate)) ? 'Overdue' : 'Unpaid',
-            dueDate: Timestamp.fromDate(values.dueDate),
-            createdAt: serverTimestamp(),
-            academicYear: normalizeAcademicYear(values.academicYear),
-            term: values.term,
-            schoolId: schoolId,
-            ...billTermFields(values.academicYear, values.term),
-          }, { merge: true });
-
-          billedCount++;
+        const cSnap = await getDoc(doc(firestore, 'schoolSettings', schoolId, 'rates', 'canteen'));
+        const canteenSettings: any = cSnap.exists() ? cSnap.data() : null;
+        const ratesFor = () => ({ canteen: canteenSettings });
+        const stamp = makeTermStamp(values.academicYear, values.term);
+        const effectiveDay = stamp && termChoice?.next.termId === stamp.termId && termChoice.reopenDate
+          ? termChoice.reopenDate : schoolTodayDateStr();
+        const res = await createTermlyServiceBills(firestore, {
+          service: 'canteen', schoolId, students: targets, academicYear: values.academicYear, term: values.term,
+          dueDate: values.dueDate, overrideAmount: values.rateModel === 'flat' ? (values.flatAmount || 0) : null,
+          ratesFor, effectiveDay, createdBy: user?.uid,
         });
-
-        if (billedCount === 0) {
+        if (res.created === 0) {
           toast({
             variant: 'destructive',
             title: 'No Invoices Created',
-            description: `Skipped ${skippedCount} students because their canteen rate is 0. Check settings.`
+            description: res.skipped.length ? `Skipped: ${describeTermlySkips(res.skipped)}.` : 'No students match your selection.'
           });
-          setIsSubmitting(false);
           return;
         }
-
-        await batch.commit();
         toast({
           title: 'Success',
-          description: `Billed ${billedCount} students successfully.${skippedCount > 0 ? ` (Skipped ${skippedCount} with 0 rates)` : ''}`
+          description: `Billed ${res.created} students (GHS ${res.total.toFixed(2)}).${res.skipped.length ? ` Skipped: ${describeTermlySkips(res.skipped)}.` : ''}`
         });
         onRecordsAdded();
         setOpen(false);
@@ -2845,13 +2734,16 @@ function StudentLedgerDetail({
         if (!firestore || !schoolId || isBilling) return;
         setIsBilling(true);
         try {
-            const today = new Date();
-            const result = await billStudentForAttendance(firestore, student, today, schoolId);
-            if (result.success) {
-                toast({ title: result.amountBilled > 0 ? "Billed" : "Already Billed", description: result.message });
-            } else {
-                throw new Error(result.message);
-            }
+            // Same path as attendance (rates, arrangements, calendar, fixed-term cover). The single-student
+            // helper called here before had no rates and always billed GHS 0.
+            const result = await billMultipleStudents(firestore, [student], schoolTodayLocalDate(), schoolId);
+            if (result.failed > 0) throw new Error(result.errors.join('; ') || 'Billing failed');
+            toast({
+                title: result.totalBilled > 0 ? "Billed" : "Nothing to bill",
+                description: result.totalBilled > 0
+                    ? `Billed GHS ${result.totalBilled.toFixed(2)} for today's services.`
+                    : 'Already billed today, or no daily service applies today (termly plan, exemption, non-school day, pause or no rate).',
+            });
         } catch (e: any) {
             toast({ variant: 'destructive', title: "Billing Failed", description: e.message });
         } finally {
@@ -2907,6 +2799,7 @@ function StudentLedgerDetail({
                 )}
                 {student && (<GenerateStatement student={student} records={filteredRecords} allRecords={effectiveRecords} dateRange={dateRange} summary={overallSummary} />)}
                 {student && !isClosedTermView && (<TermBillDialog student={student} records={effectiveRecords} />)}
+                {student && schoolId && !isClosedTermView && (<ServiceArrangementsDialog student={student} schoolId={schoolId} />)}
               </div>
           </div>
 
