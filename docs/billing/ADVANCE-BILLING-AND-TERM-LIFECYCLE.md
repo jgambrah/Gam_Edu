@@ -86,74 +86,181 @@ bill and nothing is corrected. A dedicated admin action ("Move to the term it wa
 is needed. Until `8f8732ad`, `reconcileCorrectedTerm` also skipped a student whose only closed-term bill was moved
 out; that is fixed and covered by a test.
 
-## 5. Canteen and transport: inventory and flexible configuration (Proposed)
+### 4a. Read-only investigation procedure (improved; for owner approval)
 
-**Exists today.** Canteen rates `schoolSettings/{id}/rates/canteen` (`pricingModel` Flat/Class-Based, `dailyRate`,
-`classRates`, `termlyRate`, `classTermlyRates`); transport `routes` (`dailyRate`, `termlyRate`, assigned students per
-stop); per-student `canteenBillingMode` (Daily/Termly/None), `usesCanteen`, `transportBillingModel` (Daily/Termly),
-`usesBusService`; director billing pauses; client/server billing predicates kept in parity
-(`billing-predicates.ts` ↔ `functions/src/daily-billing.ts`). This already covers daily vs fixed-term per service and
-class/route rates.
+Nothing below has been run against production. It is a procedure for the owner or an authorised administrator,
+and it does not assume that the duplicate-charge defect fixed on this branch reached production.
 
-**Gaps.**
+1. **Access.** Use a read-only service account (Firestore Viewer role) or an export into an isolated project. Do not
+   use the dashboard, because opening Edit Bill can trigger writes.
+2. **Scope.** One school, one closed term `<T>` (the term the owner names). Queries:
+   (a) `financialRecords` where `schoolId == S` and `closedInTermId == T`;
+   (b) the same school's `abf_*` and `cbf_*` documents for the next term;
+   (c) daily-levy ids (`canteen-*` and `transport-*`) for that term's dates.
+3. **Classify each record offline** with the committed functions (`classifyRecordForRollover`, `termBillPlacement`)
+   in a script that imports only pure modules and has no Firestore write client.
+4. **Duplicate check.** Group daily levies by `(student, service, date)`. Group termly bills by `(student, service,
+   termId)`, including the legacy spellings from `legacyTermlyServiceBillIds`. More than one non-voided record in a
+   group is a suspected duplicate. List it; do not reverse it.
+5. **Report.** Produce a CSV per record with id, student key (hashed), type, amounts, term fields, classification and
+   reason. Totals per student must reconcile to the Arrears B/F document.
+6. **Decision.** The owner reviews the report. Corrections, if any, follow §4 one account at a time. Each correction
+   gets an audit entry, and rollback steps are recorded beforehand.
 
-1. No student-specific approved rate (discounted or negotiated) with effective dates.
-2. No "other fixed period" (e.g. monthly or half-term).
-3. Termly bill ids use raw year/term strings (`canteen-termly-<uid>-<year>-<term>`), so two spellings of the
-   same term can create two bills. They should use the canonical `termId`.
-4. Switching a student from Termly to Daily mid-term is not guarded, so both a termly and a daily charge can
-   exist for the same day.
-5. Rate changes overwrite the current value, with no effective date.
+## 5. Canteen and transport: flexible configuration (Implemented `e0612e27`, extended since)
 
-**Proposal.**
+**Resolution order** (`functions/src/service-charging.ts`, one copy, re-exported to the dashboard by
+`src/lib/service-charging.ts`; the committed `functions/lib` build is checked by `charging-build-parity.test.ts`):
 
-- `serviceArrangements/{schoolId}__{studentId}__{service}`: `method` (Daily | Term | Period | Exempt), optional
-  `rate`, `periodStart/periodEnd`, `effectiveFrom/effectiveTo`, `approvedBy/approvedAt`, `reason`.
-- Resolver `resolveServiceCharge(student, service, date)`, applied in this order:
-  1. an approved arrangement effective on that date;
-  2. otherwise the class or route rate;
-  3. otherwise the school default.
+1. An **approved** `serviceArrangements` record for the student, service and date:
+   - `Daily` with its own rate, or with a discount percentage on the standard rate;
+   - `Term` (fixed for the term);
+   - `Exempt`.
 
-  No valid rate means no charge. Mirror the resolver in `daily-billing.ts` and extend the parity test.
-- Overlap guard: a daily charge is skipped when a fixed-term or fixed-period charge for the same service covers that
-  date. Existing bills are never repriced; new rates apply from `effectiveFrom`.
-- Migration: none required to start. When no arrangement exists, the student's current fields map to today's behaviour.
-  The termly id change applies to new bills only, with a duplicate check on the old id.
+   It has `effectiveFrom` and an optional `effectiveTo`. Two approved arrangements that overlap on a date are a
+   conflict, and the student is not charged.
+2. Otherwise the class rate (Class-Based canteen) or the route rate (transport).
+3. Otherwise the school rate (Flat canteen). Class-Based pricing never falls back to the school rate.
 
-This needs a Firestore rules addition: admins and finance staff write, and reads are restricted to the school.
+No rate, a rate of 0, or a 100% discount means no charge. Pending, Rejected and Revoked arrangements are ignored.
 
-## 6. Calendar, attendance and levy eligibility
+**Approval.** Finance staff create Pending requests. The Director or Owner approves, rejects, ends (`effectiveTo`,
+once) or revokes them. Records are never deleted, so the history stays. Firestore rules enforce the roles, the shape
+and these transitions.
 
-**Implemented (`c9054bc2`).** `schoolDayEligibility`: term window, weekends, calendar Holidays and approved
-exceptional days, using school-time date keys. The attendance sheet shows an advisory banner on non-school days. It does
-not block saving or change billing.
+**Historical rates.** Bills are never repriced. Each new daily or termly bill records `rateSource`, `rateApplied`,
+`baseRate`, `discountPercent` and `arrangementId`. A changed rate applies from its effective date.
 
-**Gaps found.**
+**Fixed versus daily.** A daily charge is not made when a termly bill for the same service and term exists. Every
+spelling of the id is checked (`fixedTermBillIdsFor`). Termly bills use the canonical id
+`{service}-termly-{uid}-{termId}`, and the legacy ids are checked before creating.
 
-1. `school_calendar` holidays are single dates; there are no ranges for mid-term breaks or closures, and no
-   "exceptional school day" type.
-2. Attendance can be saved for any date.
-3. Daily billing runs for any date. Only director pauses stop it.
-4. The finance-settings retro billing stamps the *current* term on whatever date it bills.
-5. Enrolment, transfer and withdrawal dates are not checked against the attendance date.
+**Deferred.** Monthly and other fixed periods, per the instruction.
 
-**Proposed.**
+## 6. Calendar, attendance and levy eligibility (Implemented)
 
-- Add `Closure` and `School Day` event types with an end date.
-- On non-school days, skip daily levies, the same way a pause skips them, unless the day is an approved exceptional day.
-- Stamp retro bills with the term the service date falls in.
-- Ignore students outside their enrolment window.
+| Day | Routine attendance | Daily levies |
+|---|---|---|
+| Normal teaching day inside the term | allowed | as configured |
+| Weekend (outside `schoolWeekDays`, default Mon–Fri) | blocked | none |
+| Public holiday, mid-term break, school closure | blocked | none |
+| Before re-opening, after closing | blocked | none |
+| Exceptional school day, vacation session | allowed, optionally only for named classes | only the services the administrator ticked |
 
-**Owner decision:** whether non-school days should block attendance or only warn, and whether to skip levies automatically.
+- **Calendar** (`calendar-client.tsx`). It adds Mid-term Break, School Closure, Exceptional School Day and
+  Vacation Session, with a last day (up to 120 days), class limits and service toggles. Each date is written to
+  `schoolCalendarDays/{school}_{date}`. Deleting the event marks its days `Cleared` (kept for the audit trail).
+  "Apply holidays" converts Holiday events entered before this change.
+- **Write boundary** (`firestore.rules`):
+  - Attendance create requires the same school, plus a valid academic date or an administrator's
+    `eligibilityOverride` (reason of at least 5 characters, author equal to the signed-in user).
+  - Updates that keep the date are allowed, so corrections to an existing register still work.
+  - Daily-levy creates require a valid date, parsed from the bill id.
+  - Weekday arithmetic uses epoch days.
+- **Register** (`daily-attendance-sheet.tsx`, `useAcademicDay`):
+  - Uses the same `academicDayStatus` decision as the rules.
+  - Saving is disabled on blocked dates. Teachers are told to ask an administrator.
+  - Administrators can enter a reason and save an **authorised correction**. It is recorded on each record and in
+    the audit log as `STUDENT_ATTENDANCE_AUTHORISED_CORRECTION`.
+- **Offline sync.** A register refused by the rules is moved to a kept-aside list on the device, with a
+  notification. It is not retried for ever and not silently dropped.
+- **Levies.** All three daily paths use `decideDailyServiceCharges`, with day services from the calendar record:
+  - client batch and fallback;
+  - server action (biometric);
+  - Cloud Functions trigger and reconciliation.
 
-## 7. Parent Term Bill (Implemented)
+  Retrospective billing (finance settings) now goes through `billMultipleStudents`, with the same decision, and
+  skips days before the current term instead of stamping them with the current term.
+- **Missing term dates.** The register shows a warning and the rules cannot check the term window; nothing is
+  invented. Transition: before the rules are deployed, every school must have `termStartDate`/`termEndDate`
+  current in School Profile. A school whose `termEndDate` is in the past will have new registers refused.
+- **Unrecorded vs absent.**
+  - Billing and reversal act only on recorded statuses, so an unrecorded day is never charged and never
+    reversed.
+  - Report cards count `studentPresentDays` from per-student records over class register days. A student missing
+    from a day's register is therefore counted as not present, not as absent.
+  - The attendance report counts only recorded statuses.
+  - Not changed in this iteration (`JOINT_REVIEW`): showing "not recorded" separately on report cards changes a
+    printed figure.
+- **Enrolment dates.** Students carry only `enrollmentStatus`; there are no enrolment, transfer or withdrawal dates.
+  Inactive students are never billed. Adding the dates is a schema change (`OWNER_DECISION`).
 
-Preview, print, PDF and share from Student Billing and My Bills. It is read-only, creates no charges, and reconciles to the
-ledger: any difference is shown on the bill. Daily levies are listed separately and are not in the total. Bulk
-generation and parent-portal delivery are not built. Bulk generation would reuse `buildTermBill` per student and
-zip the PDFs client-side.
+## 7. Term Bill: individual and bulk (Implemented)
 
-## 8. Security note (pre-existing)
+- **One calculation.** `termBillForStudent` (`src/lib/term-bill-batch.ts`) is used by the individual dialog and by
+  bulk generation.
+  - Records are filtered to the student's identifiers and the school.
+  - Daily rates come from `resolveServiceCharge`, so an individual rate, discount or exemption appears exactly as
+    billing applies it.
+- **Bulk** (`BulkTermBillDialog`, accounts page, finance staff only):
+  - Scope: a class, selected students or the whole school (up to 1,500), for the current or next term.
+  - Preview with totals, then one combined PDF (each bill starts on a new page and is numbered on its own) or a
+    single student's PDF.
+  - Reads are in groups of 25 students (`studentId in` 30 ids, always with `schoolId`). Nothing is written or stored.
+- **Samples.** Six synthetic scenarios (daily/daily, fixed/daily, daily/fixed, fixed/fixed, exempt, individual
+  rate) plus a combined file. Each bill reconciles with a ledger difference of 0. They are in the session notes
+  folder `term-bill-samples/`.
+- **Deferred.** Parent-portal delivery and a server-side zip of individual PDFs.
 
-`schoolSettings`, its subcollections and `routes` can be read by any signed-in user of any school. This exposes
-rates, contacts and route assignments across schools. Tighten the rules to school membership in a separate reviewed change.
+## 8. Execution pathways
+
+| Pathway | Writes | Decision used | Idempotency |
+|---|---|---|---|
+| Attendance register, batch (`billMultipleStudents`) | client | shared decision | prefetch existing ids; rules stop a paid bill being reset |
+| Attendance register, single/fallback (`billStudentForAttendance`) | client | shared decision | per-bill existence check |
+| Retrospective billing (finance settings) | client | via `billMultipleStudents` | same |
+| Biometric (`billing-server.ts`) | server action | shared decision | `create` (ALREADY_EXISTS = already billed) |
+| Attendance trigger, reconciliation (Cloud Functions) | admin SDK | shared decision (`functions/lib`) | `batch.create`, per-op fallback |
+| Termly forms (`createTermlyServiceBills`) | client | `planTermlyServiceBills` | canonical + legacy id check; `set` without merge |
+| Manual "bill today" (accounts) | client | via `billMultipleStudents` | same |
+
+Equivalence is shown by `daily-billing.parity.test.ts`, `charging-build-parity.test.ts` and
+`daily-billing-integrity.test.ts`. The last covers concurrent runs, an interrupted run that is repeated, existing
+paid bills never rewritten, and suppression by fixed-term cover, calendar and exemption.
+
+**Deployment order (proposed, not done).**
+1. Correct term dates in every school profile.
+2. Merge after CI is green, including the emulator rules job.
+3. Deploy the Firestore rules together with the Cloud Functions.
+4. Promote Vercel manually.
+
+The new functions read `serviceArrangements` and `schoolCalendarDays`. With no records present they behave exactly
+as before, so functions-first is safe. The rules are the step that changes behaviour (refused registers on invalid
+dates), so they go with an announcement to schools.
+
+## 9. Security notes
+
+- Fixed here: the attendance create rule had no school check.
+- Pre-existing, HIGH, `JOINT_REVIEW`/`OWNER_DECISION`: the `financialRecords` read rule lets any signed-in member of
+  a school, parents included, read every bill in that school. Proposal: restrict parents and students via
+  `parentOwnsStudent`. This needs care because bills are keyed by several student-id forms.
+- Pre-existing:
+  - `canteen_headcounts` is writable by any signed-in user;
+  - `schoolSettings` and `routes` are readable across schools;
+  - teachers can read service-arrangement reasons.
+
+## 10. Outstanding-work register (cumulative)
+
+| # | Item | Class | State |
+|---|---|---|---|
+| 1 | Emulator run of `tests/rules/**` (17 billing/calendar tests) | VERIFICATION_REQUIRED | blocked: no Java locally |
+| 2 | Running-app screenshots (desktop and mobile) of register, calendar, bulk bills | VERIFICATION_REQUIRED | blocked: emulator |
+| 3 | `financialRecords` parent read scope | JOINT_REVIEW / OWNER_DECISION | proposed |
+| 4 | Enrolment, transfer and withdrawal dates | OWNER_DECISION | not built (schema) |
+| 5 | "Not recorded" on report cards | JOINT_REVIEW | assessed, not changed |
+| 6 | `schoolWeekDays` setting in School Profile UI | CLAUDE_FIX | data-only today |
+| 7 | Admin action "Move bill to the term it was created for" | OWNER_DECISION | proposed (§4) |
+| 8 | Monthly and other periods; parent-portal delivery | deferred | — |
+| 9 | `functions/lib/dashboard-aggregators.js` behind its source | CLAUDE_FIX | separate change |
+| 10 | Client batch billing still uses `set` with merge (rules block money loss) | CLAUDE_FIX | low |
+
+## 11. Verification record (this iteration)
+
+| Check | Result |
+|---|---|
+| Full Vitest suite (`--maxWorkers=4`) | 125 files, 4,203 tests passed, exit 0 |
+| Cloud Functions `tsc --noEmit` | exit 0 |
+| Root TypeScript ratchet | 407 errors (baseline file says 351). This is environmental: the same count appears on an untouched base, and none of the errors is in a file changed on this branch |
+| Firestore rules tests (`tests/rules/billing-calendar-arrangements.rules.test.ts`, 17) | **not executed**: no Java runtime for the emulator |
+| Running-app verification (desktop and mobile) | **not executed**: needs the emulator |
+| Term Bill PDFs | six scenarios plus a combined file, generated from synthetic data and viewed rendered |
