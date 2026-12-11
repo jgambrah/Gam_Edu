@@ -110,6 +110,8 @@ import { ExecutiveDirectorCockpit } from '@/components/dashboard/ExecutiveDirect
 import { ExecutiveCockpitHeader } from '@/components/dashboard/ExecutiveCockpitHeader';
 import { StudentSubjectRoadmap } from '@/components/curriculum/StudentSubjectRoadmap';
 import { computeFinancialMetrics, safeParseDate } from '@/lib/financial-analytics';
+import { useLinkedFinance } from '@/hooks/use-linked-finance';
+import { buildIdentityIndex, ownerKeyOf, resolveRecordOwner } from '@/lib/student-identity';
 
 function StatCard({ title, value, icon: Icon, link, isLoading, color = "text-indigo-600", subtitle }: any) {
   return (
@@ -5315,18 +5317,22 @@ function AccountantDashboard({
         if (!records || !students) return [];
         
         const activeStudents = students.filter((s: any) => (s.enrollmentStatus === 'Active' || !s.enrollmentStatus) && s.isArchived !== true);
+        // Each record is grouped under the ONE student it belongs to (BILL-17).
+        const identity = buildIdentityIndex(students as any[], null);
         const recordsByStudent: Record<string, any[]> = {};
         records.forEach((r: any) => { 
             if (r.isArchived === true) return;
-            if (!recordsByStudent[r.studentId]) recordsByStudent[r.studentId] = []; 
-            recordsByStudent[r.studentId].push(r); 
+            const who = resolveRecordOwner(r, identity);
+            if (who.status !== 'resolved') return;
+            if (!recordsByStudent[who.owner]) recordsByStudent[who.owner] = []; 
+            recordsByStudent[who.owner].push(r); 
         });
         
         return activeStudents.map((student: any) => {
             // A student's bills may be keyed by their uid, record id or admission number.
             const seen = new Set<string>();
             const studentRecords: any[] = [];
-            studentKeyOf(student).forEach((k: string) => (recordsByStudent[k] || []).forEach((r: any) => {
+            [ownerKeyOf(student)].forEach((k: string) => (recordsByStudent[k] || []).forEach((r: any) => {
                 const id = r.id || `${k}-${r.billedAmount}-${r.description}`;
                 if (!seen.has(id)) { seen.add(id); studentRecords.push(r); }
             }));
@@ -12019,10 +12025,14 @@ export default function DashboardClient() {
 
   // Director skips the full students sweep — uses summary doc counts instead.
   // Parent fetches only their linked children. Staff fetches up to 300 for feature operations.
-  const parentStudentIds = useMemo(
-    () => profile?.studentIds || profile?.student_ids || profile?.students || profile?.childrenIds || profile?.linkedStudentIds || profile?.linked_students || profile?.studentIDs || [],
-    [profile]
-  );
+  // Children from every approved linkage, verified on the server (BILL-26): the parent's record, the user
+  // profile, or the student's record naming the parent. The profile list is used until the server answers.
+  const linkedFinance = useLinkedFinance(role === 'Parent');
+  const parentStudentIds = useMemo(() => {
+    const fromProfile: string[] = profile?.studentIds || profile?.student_ids || profile?.students || profile?.childrenIds || profile?.linkedStudentIds || profile?.linked_students || profile?.studentIDs || [];
+    const fromServer = (linkedFinance.data?.children || []).map(c => c.uid || c.id);
+    return Array.from(new Set([...fromProfile, ...fromServer])).filter(Boolean);
+  }, [profile, linkedFinance.data]);
 
   const studentsQuery = useMemoFirebase(() => {
     if (!firestore || !schoolId) return null;
@@ -12251,24 +12261,21 @@ export default function DashboardClient() {
     parentChildren.forEach((c: any) => [c.uid, c.id, c.studentId, c.admissionNo, c.admissionNumber].filter(Boolean).forEach((k: any) => m.set(String(k), c.uid)));
     return m;
   }, [parentChildren]);
-  const parentAltKeys = useMemo(() => Array.from(parentKeyToChild.keys()).filter(k => !parentStudentIds.includes(k)).slice(0, 30), [parentKeyToChild, parentStudentIds]);
-  const parentAltKeysStr = parentAltKeys.join('|');
-  const parentAltRecordsQuery = useMemoFirebase(() => {
-    if (!firestore || !schoolId || !isParent || parentAltKeys.length === 0) return null;
-    return query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('studentId', 'in', parentAltKeys));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firestore, schoolId, isParent, parentAltKeysStr]);
-  const { data: parentAltRecords } = useCollection(parentAltRecordsQuery);
+  // Bills under other identifiers come from the server, verified (BILL-17): this combined query was refused as a
+  // whole by the rules whenever one identifier was a legacy number, silently hiding every alternate record.
+  const parentAltRecords: any[] = [];
 
   const parentFinancials = useMemo(() => {
     if (!isParent) return [];
     const byId = new Map<string, any>();
+    const verified = linkedFinance.data?.records || {};
+    Object.entries(verified).forEach(([owner, list]) => (list as any[]).forEach((r: any) => byId.set(r.id, { ...r, childUid: owner })));
     [...(parentRecords || []), ...(parentAltRecords || [])].forEach((r: any) => {
       const child = parentKeyToChild.get(String(r.studentId)) || (parentStudentIds.includes(r.studentId) ? r.studentId : null);
-      if (child) byId.set(r.id, { ...r, childUid: child });
+      if (child) byId.set(r.id, { ...r, childUid: child }); // the live copy wins
     });
     return Array.from(byId.values());
-  }, [isParent, parentRecords, parentAltRecords, parentKeyToChild, parentStudentIds]);
+  }, [isParent, parentRecords, parentAltRecords, parentKeyToChild, parentStudentIds, linkedFinance.data]);
 
   const activeChildId = selectedChildId || parentChildren?.[0]?.uid || '';
   const activeChild = useMemo(() => parentChildren?.find(c => c.uid === activeChildId), [parentChildren, activeChildId]);

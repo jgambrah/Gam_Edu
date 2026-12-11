@@ -23,17 +23,24 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { GenerateReceipt } from '../accounts/generate-receipt';
 import { compareTermIds, stampFromTermId } from '@/lib/term';
+import { useLinkedFinance } from '@/hooks/use-linked-finance';
 
-function BillPaymentsList({ record }: { record: FinancialRecord }) {
+/** Verified records of one child from the server (BILL-17), and whether the balance is not final. */
+interface LinkedChildFinance { records: any[]; payments: Record<string, any[]>; incomplete?: { count: number; amount: number } | null }
+const INCOMPLETE_NOTE = 'This balance may be incomplete: some earlier records could not be matched to this child with certainty and are being confirmed by the accounts office.';
+
+function BillPaymentsList({ record, preloaded }: { record: FinancialRecord; preloaded?: any[] }) {
     const firestore = useFirestore();
     const paymentsQuery = useMemoFirebase(() => {
-        if (!firestore || !record?.id) return null;
+        if (!firestore || !record?.id || preloaded) return null; // receipts of a legacy-numbered bill come from the server
         return query(
             collection(firestore, 'financialRecords', record.id, 'payments'),
             orderBy('paidAt', 'desc')
         );
     }, [firestore, record?.id]);
-    const { data: payments, isLoading } = useCollection<PaymentTransaction>(paymentsQuery);
+    const { data: livePayments, isLoading: liveLoading } = useCollection<PaymentTransaction>(paymentsQuery);
+    const payments = preloaded || livePayments;
+    const isLoading = preloaded ? false : liveLoading;
 
     if (isLoading) {
         return <div className="text-[10px] text-slate-400 p-2 animate-pulse font-bold uppercase">Loading transactions...</div>;
@@ -92,7 +99,7 @@ function BillPaymentsList({ record }: { record: FinancialRecord }) {
     );
 }
 
-function StudentBillView({ studentId }: { studentId: string }) {
+function StudentBillView({ studentId, linked = null, linkFailed = false }: { studentId: string; linked?: LinkedChildFinance | null; linkFailed?: boolean }) {
     const firestore = useFirestore();
     const { schoolId } = useCurrentSchool();
     const { user } = useUser();
@@ -139,12 +146,16 @@ function StudentBillView({ studentId }: { studentId: string }) {
         return () => { live = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [firestore, schoolId, altKeysStr]);
+    // The child's records: the live uid-keyed bills, plus the records the server verified (other canonical ids and
+    // legacy numbers belonging to this child alone). One entry per bill id; the live copy wins (BILL-17).
     const allRecords = useMemo(() => {
-        if (!uidRecords && !altRecords) return uidRecords;
+        const extra = linked ? linked.records : altRecords;
+        if (!uidRecords && !extra) return uidRecords;
         const m = new Map<string, FinancialRecord>();
-        [...(uidRecords || []), ...(altRecords || [])].forEach(r => m.set(r.id, r));
+        [...(extra || []), ...(uidRecords || [])].forEach(r => m.set(r.id, r));
         return Array.from(m.values());
-    }, [uidRecords, altRecords]);
+    }, [uidRecords, altRecords, linked]);
+    const incomplete = linked?.incomplete && linked.incomplete.count > 0 ? linked.incomplete : (linkFailed ? { count: 1, amount: 0 } : null);
 
     // Current view = open records only. Bills from a closed term are archived; whatever was left on them
     // is already on the "Arrears/Credit Brought Forward" record, so showing both would double the debt.
@@ -189,14 +200,13 @@ function StudentBillView({ studentId }: { studentId: string }) {
             setLoadingPayments(true);
             try {
                 const paymentPromises = records.map(async (rec) => {
-                    const q = query(
-                        collection(firestore, 'financialRecords', rec.id, 'payments'),
-                        orderBy('paidAt', 'desc')
-                    );
-                    const snap = await getDocs(q);
-                    const list = snap.docs.map(doc => ({
+                    const pre = linked?.payments?.[rec.id];
+                    const docs: Array<{ id: string; data: any }> = pre
+                        ? pre.map((p: any) => ({ id: p.id, data: p }))
+                        : (await getDocs(query(collection(firestore, 'financialRecords', rec.id, 'payments'), orderBy('paidAt', 'desc')))).docs.map(d => ({ id: d.id, data: d.data() }));
+                    const list = docs.map(doc => ({
                         id: doc.id,
-                        ...doc.data(),
+                        ...doc.data,
                         recordDescription: rec.description,
                         recordId: rec.id,
                         record: rec
@@ -245,7 +255,7 @@ function StudentBillView({ studentId }: { studentId: string }) {
             active = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [firestore, paidKey]);
+    }, [firestore, paidKey, linked]);
 
     const overallSummary = useMemo(() => {
         if (!records) return { totalBilled: 0, totalPaid: 0, totalWaivers: 0, balance: 0 };
@@ -435,6 +445,9 @@ function StudentBillView({ studentId }: { studentId: string }) {
 
     return (
         <Tabs value={billTab} onValueChange={setBillTab} className="w-full space-y-6">
+            {incomplete && (
+                <p data-testid="my-bills-incomplete" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">{INCOMPLETE_NOTE}</p>
+            )}
             {termPicker}
             <TabsList className="grid w-full grid-cols-3 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/50 backdrop-blur-sm max-w-lg mx-auto">
                 <TabsTrigger value="insights" className="rounded-xl font-black text-xs uppercase tracking-wider py-2.5">
@@ -680,7 +693,7 @@ function StudentBillView({ studentId }: { studentId: string }) {
                                                 {expandedPayments[rec.id] && (
                                                     <TableRow className="bg-slate-50/20 hover:bg-slate-50/20">
                                                         <TableCell colSpan={8} className="p-3 pl-8 bg-slate-50/10 border-t border-b border-slate-150">
-                                                            <BillPaymentsList record={rec} />
+                                                            <BillPaymentsList record={rec} preloaded={linked?.payments?.[rec.id]} />
                                                         </TableCell>
                                                     </TableRow>
                                                 )}
@@ -704,7 +717,7 @@ function StudentBillView({ studentId }: { studentId: string }) {
                 {/* Statement Generation */}
                 {student && (
                     <div className="flex flex-wrap justify-end gap-2 pt-2">
-                        <div><TermBillDialog student={student as any} records={records || []} /></div>
+                        <div><TermBillDialog student={student as any} records={records || []} incomplete={incomplete} /></div>
                         <div>
                         <GenerateStatement 
                             student={student as any}
@@ -801,14 +814,27 @@ function MyBillsPageContent() {
         return profile?.studentIds || profile?.student_ids || profile?.students || profile?.childrenIds || profile?.linkedStudentIds || profile?.linked_students || profile?.studentIDs || [];
     }, [profile]);
     
+    // Children and verified records from the server: all approved linkages (the parent's record, user profile,
+    // or the student's record naming the parent), the caller's school only (BILL-26, BILL-17).
+    const linkedFinance = useLinkedFinance(role === 'Parent' || role === 'Student');
+    const linkedChildren = linkedFinance.data?.children || [];
+    const childIds = useMemo(() => Array.from(new Set([...(studentIds as string[]), ...linkedChildren.map(c => c.uid || c.id)])).filter(Boolean), [studentIds, linkedChildren]);
+    const linkedFor = (ownerId: string): LinkedChildFinance | null => {
+        const d = linkedFinance.data;
+        if (!d) return null;
+        const child = d.children.find(c => c.uid === ownerId || c.id === ownerId);
+        const owner = child ? (child.uid || child.id) : ownerId;
+        return d.records[owner] ? { records: d.records[owner], payments: d.payments, incomplete: d.incomplete[owner] || null } : null;
+    };
+
     const { data: studentForStudentRole } = useCollection<Student>(
         useMemoFirebase(() => (role === 'Student' && user && firestore) ? query(collection(firestore, 'students'), where('uid', '==', user.uid)) : null, [firestore, user?.uid, role])
     );
     
     const activeChildId = useMemo(() => {
         if (role === 'Student') return studentForStudentRole?.[0]?.uid || '';
-        return selectedChildId || studentIds[0] || '';
-    }, [role, studentForStudentRole, selectedChildId, studentIds]);
+        return selectedChildId || childIds[0] || '';
+    }, [role, studentForStudentRole, selectedChildId, childIds]);
 
     const { data: students } = useCollection<Student>(
         useMemoFirebase(() => {
@@ -840,7 +866,7 @@ function MyBillsPageContent() {
                         <CardDescription className="text-xs font-bold uppercase tracking-widest text-slate-450 mt-1">A detailed summary of your bills and fees ledger</CardDescription>
                     </CardHeader>
                     <CardContent className="p-8">
-                        <StudentBillView studentId={student.uid} />
+                        <StudentBillView studentId={student.uid} linked={linkedFor(student.uid)} linkFailed={linkedFinance.failed} />
                     </CardContent>
                 </Card>
             </div>
@@ -848,7 +874,8 @@ function MyBillsPageContent() {
     }
 
     if (role === 'Parent') {
-        if (!studentIds || studentIds.length === 0) {
+        if (childIds.length === 0) {
+            if (linkedFinance.loading) return <div className="p-8 text-center text-xs font-bold uppercase text-slate-400">Loading…</div>;
             return (
                 <Card className="border-2 border-dashed bg-slate-50 max-w-2xl mx-auto rounded-[2rem] p-8">
                     <CardHeader className="text-center">
@@ -873,10 +900,10 @@ function MyBillsPageContent() {
                 </div>
 
                 {/* Child buttons */}
-                {students && students.length > 1 && (
+                {(() => { const list: any[] = linkedChildren.length ? linkedChildren : (students || []); return list.length > 1 && (
                     <div className="flex flex-wrap gap-2">
-                        {students.map((st: any) => {
-                            const targetId = st.id || st.uid;
+                        {list.map((st: any) => {
+                            const targetId = st.uid || st.id;
                             const on = activeChildId === targetId;
                             return (
                                 <button key={targetId} onClick={() => setSelectedChildId(targetId)}
@@ -887,11 +914,11 @@ function MyBillsPageContent() {
                             );
                         })}
                     </div>
-                )}
+                ); })()}
 
                 {activeChildId && (
                     <div className="animate-in fade-in duration-300">
-                        <StudentBillView key={activeChildId} studentId={activeChildId} />
+                        <StudentBillView key={activeChildId} studentId={activeChildId} linked={linkedFor(activeChildId)} linkFailed={linkedFinance.failed} />
                     </div>
                 )}
             </div>

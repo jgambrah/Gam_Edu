@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 
 import { OfflineSyncBanner } from '@/components/navigation/offline-sync-banner';
+import { getLinkedFinanceAction } from '@/app/actions/parent-finance';
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const { user, isUserLoading } = useUser();
@@ -85,10 +86,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               );
               const billsSnap = await getDocs(billsQ);
               let myDebt = 0;
+              const counted = new Set<string>();
               billsSnap.docs.forEach(d => {
                   const bill = d.data();
+                  counted.add(d.id);
                   myDebt += (bill.billedAmount - (bill.amountPaid || 0) - (bill.waiverAmount || 0));
               });
+              // Bills under the student's other identifiers, verified on the server (BILL-17): each counted once.
+              try {
+                  const res = await getLinkedFinanceAction(await user.getIdToken());
+                  if (res.ok) {
+                      Object.values(res.data.records).flat().forEach((bill: any) => {
+                          if (counted.has(bill.id) || bill.isArchived === true || !['Unpaid', 'Overdue'].includes(bill.status)) return;
+                          counted.add(bill.id);
+                          myDebt += (Number(bill.billedAmount) || 0) - (Number(bill.amountPaid) || 0) - (Number(bill.waiverAmount) || 0);
+                      });
+                  }
+              } catch { /* the uid-keyed total above still applies */ }
 
               const threshold = Number(data.debtorLockThreshold) || 0;
               if (myDebt > threshold) {
