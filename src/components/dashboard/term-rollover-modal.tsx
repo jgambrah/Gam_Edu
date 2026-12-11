@@ -52,6 +52,8 @@ interface Plan {
     recordsWithoutStudent: number;
   };
   blockers: Array<{ recordId: string; studentName: string; reason: string }>;
+  upcomingTermRecordIds?: string[];
+  raisedAfterTermEnd?: Array<{ recordId: string; studentName: string; description: string; amount: number }>;
   alreadyCompleted: boolean;
   resumePending?: boolean;
 }
@@ -234,6 +236,23 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
               <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-900 space-y-1">
                 <p className="font-bold">Resolve these before closing the term ({plan.blockers.length}):</p>
                 {plan.blockers.slice(0, 10).map(b => <p key={b.recordId}>• {b.studentName || b.recordId}: {b.reason}</p>)}
+              </div>
+            )}
+            {(plan.upcomingTermRecordIds?.length || 0) > 0 && (
+              <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-sm text-emerald-900">
+                {plan.upcomingTermRecordIds!.length} bill(s) are due on or after re-opening{plan.newTermStartDate ? ` (${plan.newTermStartDate})` : ''}.
+                They are {plan.toTerm.term} bills sent out early, so they will move into {plan.toTerm.term} as current bills, not arrears.
+              </div>
+            )}
+            {(plan.raisedAfterTermEnd?.length || 0) > 0 && (
+              <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900 space-y-1">
+                <p className="font-bold">
+                  {plan.raisedAfterTermEnd!.length} bill(s) were raised after this term ended but are due before re-opening, so they will be carried forward as arrears.
+                  If any are bills for {plan.toTerm.term}, edit them and set the due date to the re-opening date{plan.newTermStartDate ? ` (${plan.newTermStartDate})` : ''}, then review again.
+                </p>
+                {plan.raisedAfterTermEnd!.slice(0, 10).map(b => (
+                  <p key={b.recordId}>• {b.studentName || b.recordId}: {b.description} ({money(b.amount)})</p>
+                ))}
               </div>
             )}
             {plan.totals.recordsWithoutStudent > 0 && (

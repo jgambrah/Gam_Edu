@@ -53,6 +53,7 @@ import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatem
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { billStudentForAttendance } from '@/lib/billing';
 import { makeTermStamp, termStampOfRecord, currentTermFromProfile, stampFromTermId, compareTermIds } from '@/lib/term';
+import { BillForTermPicker, billingTermChoice, billingFormDefaults, type BillingTermChoice } from '@/components/finance/BillForTermPicker';
 import { summaryGrossDebt, summaryCredits, summaryYearPerformance, summaryDebtSplit } from '@/lib/finance-summary';
 
 /** termId (+ isArchived:false) for a new bill. academicYear/term are written by the caller as before. */
@@ -1205,7 +1206,7 @@ function SearchableSelect({
   );
 }
 
-function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdded, academicYear, term }: { setOpen: (open: boolean) => void; students: Student[], classes: Class[], schoolId: string, onRecordAdded: () => void, academicYear?: string, term?: string }) {
+function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdded, academicYear, term, termChoice }: { setOpen: (open: boolean) => void; students: Student[], classes: Class[], schoolId: string, onRecordAdded: () => void, academicYear?: string, term?: string, termChoice?: BillingTermChoice | null }) {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1223,7 +1224,7 @@ function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdd
       type: 'Tuition Fee', 
       description: '',
       billedAmount: 0, 
-      dueDate: new Date(),
+      ...billingFormDefaults(termChoice, normalizeAcademicYear(academicYear) || getDefaultAcademicYear(), term || 'Term 1'),
       isOpeningBalance: false 
     } 
   });
@@ -1358,6 +1359,8 @@ function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdd
                 }}
             />
 
+            {isOpeningBalance ? null : <BillForTermPicker choice={termChoice} form={form} />}
+
             <div className="grid grid-cols-2 gap-4">
                 <FormField 
                     control={form.control} 
@@ -1409,7 +1412,7 @@ function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdd
   );
 }
 
-function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded, academicYear, term }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, academicYear?: string, term?: string }) {
+function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded, academicYear, term, termChoice }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, academicYear?: string, term?: string, termChoice?: BillingTermChoice | null }) {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1424,9 +1427,7 @@ function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded,
         type: 'Tuition Fee', 
         description: '', 
         billedAmount: 0, 
-        dueDate: new Date(),
-        academicYear: defaultYear,
-        term: defaultTermValue
+        ...billingFormDefaults(termChoice, defaultYear, defaultTermValue),
       } 
     });
   
@@ -1556,6 +1557,7 @@ function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded,
                   );
                 }}
             />
+            <BillForTermPicker choice={termChoice} form={form} />
             <div className="grid grid-cols-2 gap-4">
                 <FormField 
                     control={form.control} 
@@ -1642,7 +1644,7 @@ function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded,
     );
 }
 
-function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAdded, defaultAcademicYear, defaultTerm }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, defaultAcademicYear?: string, defaultTerm?: string }) {
+function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAdded, defaultAcademicYear, defaultTerm, termChoice }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, defaultAcademicYear?: string, defaultTerm?: string, termChoice?: BillingTermChoice | null }) {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1670,11 +1672,9 @@ function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAd
     const form = useForm<z.infer<typeof termlyTransportSchema>>({ 
       resolver: zodResolver(termlyTransportSchema), 
       defaultValues: { 
-        academicYear: normalizeAcademicYear(defaultAcademicYear) || getDefaultAcademicYear(),
-        term: defaultTerm || 'Term 1',
+        ...billingFormDefaults(termChoice, normalizeAcademicYear(defaultAcademicYear) || getDefaultAcademicYear(), defaultTerm || 'Term 1'),
         targetType: 'all',
         targetId: '',
-        dueDate: new Date(),
         rateModel: 'route',
         flatAmount: 0
       } 
@@ -1795,6 +1795,7 @@ function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAd
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <BillForTermPicker choice={termChoice} form={form} />
             <div className="grid grid-cols-2 gap-4">
                 <FormField 
                     control={form.control} 
@@ -1961,7 +1962,7 @@ function TermlyTransportForm({ setOpen, classes, students, schoolId, onRecordsAd
     );
 }
 
-function TermlyCanteenForm({ setOpen, classes, students, schoolId, onRecordsAdded, defaultAcademicYear, defaultTerm }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, defaultAcademicYear?: string, defaultTerm?: string }) {
+function TermlyCanteenForm({ setOpen, classes, students, schoolId, onRecordsAdded, defaultAcademicYear, defaultTerm, termChoice }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, defaultAcademicYear?: string, defaultTerm?: string, termChoice?: BillingTermChoice | null }) {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1985,11 +1986,9 @@ function TermlyCanteenForm({ setOpen, classes, students, schoolId, onRecordsAdde
     const form = useForm<z.infer<typeof termlyCanteenSchema>>({ 
       resolver: zodResolver(termlyCanteenSchema), 
       defaultValues: { 
-        academicYear: normalizeAcademicYear(defaultAcademicYear) || getDefaultAcademicYear(),
-        term: defaultTerm || 'Term 1',
+        ...billingFormDefaults(termChoice, normalizeAcademicYear(defaultAcademicYear) || getDefaultAcademicYear(), defaultTerm || 'Term 1'),
         targetType: 'all',
         targetId: '',
-        dueDate: new Date(),
         rateModel: 'settings',
         flatAmount: 0
       } 
@@ -2102,6 +2101,7 @@ function TermlyCanteenForm({ setOpen, classes, students, schoolId, onRecordsAdde
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <BillForTermPicker choice={termChoice} form={form} />
             <div className="grid grid-cols-2 gap-4">
                 <FormField 
                     control={form.control} 
@@ -4265,6 +4265,14 @@ export default function AccountsPage() {
 
   const [isRolloverModalOpen, setIsRolloverModalOpen] = useState<boolean>(false);
   const activeTerm = detectedActiveTerm;
+
+  // "Bill for: This term / Next term" in the billing forms. Once the term has ended, new bills default to the
+  // coming term (bills sent before re-opening). Not offered while auditing a different academic year.
+  const billingChoice = useMemo(() => {
+    if (selectedAcademicYear && normalizeAcademicYear(selectedAcademicYear) !== normalizeAcademicYear(activeAcademicYear)) return null;
+    const profileForTerm = currentTermFromProfile(schoolProfile) ? schoolProfile : schoolSettings;
+    return billingTermChoice(profileForTerm, format(new Date(), 'yyyy-MM-dd'));
+  }, [schoolProfile, schoolSettings, selectedAcademicYear, activeAcademicYear]);
 
   // Term view: null = the current (open) ledger; otherwise a closed term, shown read-only.
   const [viewTermId, setViewTermId] = useState<string | null>(null);
@@ -6855,7 +6863,7 @@ export default function AccountsPage() {
                                     <PlusCircle className="h-5 w-5 text-blue-600" />
                                     <h3 className="font-bold text-blue-900 text-sm">Create Single Custom Bill</h3>
                                 </div>
-                                <FinancialRecordForm setOpen={() => setActiveForm(null)} students={students || []} classes={classes || []} schoolId={schoolId} onRecordAdded={forceRefetch} academicYear={effectiveAcademicYear} term={activeTerm} />
+                                <FinancialRecordForm setOpen={() => setActiveForm(null)} students={students || []} classes={classes || []} schoolId={schoolId} onRecordAdded={forceRefetch} academicYear={effectiveAcademicYear} term={activeTerm} termChoice={billingChoice} />
                             </div>
                         )}
                         
@@ -6865,7 +6873,7 @@ export default function AccountsPage() {
                                     <FileCog className="h-5 w-5 text-indigo-600" />
                                     <h3 className="font-bold text-indigo-900 text-sm">{"Bulk Class Billing Setup (Tuition / Levies)"}</h3>
                                 </div>
-                                <BulkBillingForm setOpen={() => setActiveForm(null)} classes={classes || []} students={students || []} schoolId={schoolId} onRecordsAdded={forceRefetch} academicYear={effectiveAcademicYear} term={activeTerm} />
+                                <BulkBillingForm setOpen={() => setActiveForm(null)} classes={classes || []} students={students || []} schoolId={schoolId} onRecordsAdded={forceRefetch} academicYear={effectiveAcademicYear} term={activeTerm} termChoice={billingChoice} />
                             </div>
                         )}
 
@@ -6875,7 +6883,7 @@ export default function AccountsPage() {
                                     <BusIcon className="h-5 w-5 text-amber-600" />
                                     <h3 className="font-bold text-amber-900 text-sm">Batch Bill Termly Transport Subscriptions</h3>
                                 </div>
-                                <TermlyTransportForm setOpen={() => setActiveForm(null)} classes={classes || []} students={students || []} schoolId={schoolId} onRecordsAdded={forceRefetch} defaultAcademicYear={effectiveAcademicYear} defaultTerm={activeTerm} />
+                                <TermlyTransportForm setOpen={() => setActiveForm(null)} classes={classes || []} students={students || []} schoolId={schoolId} onRecordsAdded={forceRefetch} defaultAcademicYear={effectiveAcademicYear} defaultTerm={activeTerm} termChoice={billingChoice} />
                             </div>
                         )}
 
@@ -6885,7 +6893,7 @@ export default function AccountsPage() {
                                     <Utensils className="h-5 w-5 text-emerald-600" />
                                     <h3 className="font-bold text-emerald-900 text-sm">Batch Bill Termly Canteen Subscriptions</h3>
                                 </div>
-                                <TermlyCanteenForm setOpen={() => setActiveForm(null)} classes={classes || []} students={students || []} schoolId={schoolId} onRecordsAdded={forceRefetch} defaultAcademicYear={effectiveAcademicYear} defaultTerm={activeTerm} />
+                                <TermlyCanteenForm setOpen={() => setActiveForm(null)} classes={classes || []} students={students || []} schoolId={schoolId} onRecordsAdded={forceRefetch} defaultAcademicYear={effectiveAcademicYear} defaultTerm={activeTerm} termChoice={billingChoice} />
                             </div>
                         )}
 

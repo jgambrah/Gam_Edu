@@ -5,6 +5,8 @@ import {
   nextTermStamp,
   stampFromTermId,
   termStampOfRecord,
+  isBillDueInUpcomingTerm,
+  isBillRaisedAfterTermEnd,
   type TermStamp,
 } from './term-utils';
 
@@ -109,6 +111,13 @@ export interface RolloverPlan {
     recordsWithoutStudent: number;
   };
   blockers: Array<{ recordId: string; studentName: string; reason: string }>;
+  /**
+   * Open bills stamped with the closing term but due on/after the re-opening date: next term's bills raised
+   * during the vacation. They are NOT carried forward as arrears; the rollover re-stamps them with the new term.
+   */
+  upcomingTermRecordIds: string[];
+  /** Bills raised after the term ended but not due in the new term: they WILL be carried as arrears. Review them. */
+  raisedAfterTermEnd: Array<{ recordId: string; studentName: string; description: string; amount: number }>;
   alreadyCompleted: boolean;
   /** An earlier run was interrupted after the school moved to the new term; confirming finishes it. */
   resumePending: boolean;
@@ -178,13 +187,15 @@ export async function resolveRolloverTerms(db: Db, schoolId: string): Promise<{ 
   return { from, to: nextTermStamp(from), profile };
 }
 
-/** Builds the plan from live data. Writes nothing. */
-async function computePlan(db: Db, schoolId: string, from: TermStamp, to: TermStamp, profile: any): Promise<RolloverPlan> {
+/** Builds the plan from live data. Writes nothing. Exported for tests. */
+export async function computePlan(db: Db, schoolId: string, from: TermStamp, to: TermStamp, profile: any): Promise<RolloverPlan> {
   const snap = await db.collection('financialRecords').where('schoolId', '==', schoolId).get();
 
   const byStudent = new Map<string, StudentRolloverLine>();
   const recordIds: string[] = [];
   const blockers: RolloverPlan['blockers'] = [];
+  const upcomingTermRecordIds: string[] = [];
+  const raisedAfterTermEnd: RolloverPlan['raisedAfterTermEnd'] = [];
   let recordsWithoutStudent = 0;
 
   snap.docs.forEach(d => {
@@ -192,6 +203,11 @@ async function computePlan(db: Db, schoolId: string, from: TermStamp, to: TermSt
     if (r.isArchived === true) return;
     const stamp = termStampOfRecord(r);
     if (stamp && stamp.termId === to.termId) return; // already belongs to the new term (e.g. its own B/F docs)
+    // Next term's bill sent out before re-opening (stamped with the closing term): keep it in the new term.
+    if (isBillDueInUpcomingTerm(r, profile?.nextTermDate)) {
+      upcomingTermRecordIds.push(d.id);
+      return;
+    }
 
     if (r.status === 'Pending Reversal') {
       blockers.push({ recordId: d.id, studentName: r.studentName || '', reason: 'Reversal awaiting approval' });
@@ -222,6 +238,9 @@ async function computePlan(db: Db, schoolId: string, from: TermStamp, to: TermSt
 
     recordIds.push(d.id);
     line.recordCount++;
+    if (raisedAfterTermEnd.length < 200 && isBillRaisedAfterTermEnd(r, profile?.termEndDate)) {
+      raisedAfterTermEnd.push({ recordId: d.id, studentName: r.studentName || '', description: r.description || r.type || 'Bill', amount: balanceOf(r) });
+    }
 
     const bal = balanceOf(r);
     if (bal > EPS) {
@@ -277,6 +296,8 @@ async function computePlan(db: Db, schoolId: string, from: TermStamp, to: TermSt
       recordsWithoutStudent,
     },
     blockers,
+    upcomingTermRecordIds,
+    raisedAfterTermEnd,
     alreadyCompleted: rolled.includes(from.termId),
     resumePending: false,
   };
@@ -288,7 +309,7 @@ export async function planTermRollover(schoolId: string): Promise<RolloverPlan> 
   const unfinished = await findUnfinishedRun(db, schoolId);
   if (unfinished) {
     // Show the frozen figures of the interrupted run; confirming finishes exactly that run.
-    const { students, recordIds } = await loadPlan(unfinished.ref, unfinished.data);
+    const { students, recordIds, upcomingTermRecordIds } = await loadPlan(unfinished.ref, unfinished.data);
     return {
       schoolId,
       fromTerm: unfinished.data.fromTerm,
@@ -298,6 +319,8 @@ export async function planTermRollover(schoolId: string): Promise<RolloverPlan> 
       recordIds,
       totals: unfinished.data.totals,
       blockers: [],
+      upcomingTermRecordIds,
+      raisedAfterTermEnd: [],
       alreadyCompleted: false,
       resumePending: true,
     };
@@ -316,6 +339,10 @@ async function savePlan(runRef: FirebaseFirestore.DocumentReference, plan: Rollo
   for (let i = 0; i < plan.recordIds.length; i += RECORD_IDS_PER_CHUNK) {
     writes.push([runRef.collection('records').doc(String(i / RECORD_IDS_PER_CHUNK)), { ids: plan.recordIds.slice(i, i + RECORD_IDS_PER_CHUNK) }]);
   }
+  const upcoming = plan.upcomingTermRecordIds || [];
+  for (let i = 0; i < upcoming.length; i += RECORD_IDS_PER_CHUNK) {
+    writes.push([runRef.collection('upcoming').doc(String(i / RECORD_IDS_PER_CHUNK)), { ids: upcoming.slice(i, i + RECORD_IDS_PER_CHUNK) }]);
+  }
   for (let i = 0; i < writes.length; i += 20) {
     const batch = db.batch();
     writes.slice(i, i + 20).forEach(([ref, data]) => batch.set(ref, data));
@@ -325,14 +352,16 @@ async function savePlan(runRef: FirebaseFirestore.DocumentReference, plan: Rollo
     planStored: true,
     studentChunks: Math.ceil(plan.students.length / STUDENTS_PER_CHUNK),
     recordChunks: Math.ceil(plan.recordIds.length / RECORD_IDS_PER_CHUNK),
+    upcomingChunks: Math.ceil(upcoming.length / RECORD_IDS_PER_CHUNK),
     totals: plan.totals,
     newTermStartDate: plan.newTermStartDate,
   }, { merge: true });
 }
 
-async function loadPlan(runRef: FirebaseFirestore.DocumentReference, run: any): Promise<{ students: StudentRolloverLine[]; recordIds: string[] }> {
+async function loadPlan(runRef: FirebaseFirestore.DocumentReference, run: any): Promise<{ students: StudentRolloverLine[]; recordIds: string[]; upcomingTermRecordIds: string[] }> {
   const students: StudentRolloverLine[] = [];
   const recordIds: string[] = [];
+  const upcomingTermRecordIds: string[] = [];
   for (let i = 0; i < (run.studentChunks || 0); i++) {
     const s = await runRef.collection('students').doc(String(i)).get();
     students.push(...((s.data()?.lines as StudentRolloverLine[]) || []));
@@ -341,7 +370,11 @@ async function loadPlan(runRef: FirebaseFirestore.DocumentReference, run: any): 
     const s = await runRef.collection('records').doc(String(i)).get();
     recordIds.push(...((s.data()?.ids as string[]) || []));
   }
-  return { students, recordIds };
+  for (let i = 0; i < (run.upcomingChunks || 0); i++) {
+    const s = await runRef.collection('upcoming').doc(String(i)).get();
+    upcomingTermRecordIds.push(...((s.data()?.ids as string[]) || []));
+  }
+  return { students, recordIds, upcomingTermRecordIds };
 }
 
 async function commitInChunks(db: Db, ops: Array<(b: FirebaseFirestore.WriteBatch) => void>, opsPerItem = 1) {
@@ -420,11 +453,12 @@ export async function executeTermFinancialRollover(
     // 2. Freeze the plan (or reload the frozen one).
     let students: StudentRolloverLine[];
     let recordIds: string[];
+    let upcomingTermRecordIds: string[] = [];
     let totals: RolloverPlan['totals'];
     let newTermStartDate: string | null;
 
     if (resumed) {
-      ({ students, recordIds } = await loadPlan(runRef, claim.run));
+      ({ students, recordIds, upcomingTermRecordIds } = await loadPlan(runRef, claim.run));
       totals = claim.run.totals;
       newTermStartDate = claim.run.newTermStartDate || null;
     } else {
@@ -436,6 +470,7 @@ export async function executeTermFinancialRollover(
       await savePlan(runRef, plan);
       students = plan.students;
       recordIds = plan.recordIds;
+      upcomingTermRecordIds = plan.upcomingTermRecordIds;
       totals = plan.totals;
       newTermStartDate = plan.newTermStartDate;
     }
@@ -583,6 +618,27 @@ export async function executeTermFinancialRollover(
           update.creditCarriedForward = round2(-bal);
         }
         ops.push(b => b.update(snap.ref, update));
+      });
+      await commitInChunks(db, ops);
+    }
+
+    // 5b. Next term's bills raised before re-opening: re-stamp them with the new term so they show as the
+    //     current bill (they were left open and out of the arrears above). Safe to repeat.
+    for (let i = 0; i < upcomingTermRecordIds.length; i += 200) {
+      const ids = upcomingTermRecordIds.slice(i, i + 200);
+      const snaps = await db.getAll(...ids.map(id => db.collection('financialRecords').doc(id)));
+      const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
+      snaps.forEach(snap => {
+        if (!snap.exists) return;
+        const r: any = snap.data();
+        if (r.isArchived === true || r.termId === to.termId) return;
+        ops.push(b => b.update(snap.ref, {
+          termId: to.termId,
+          academicYear: to.academicYear,
+          term: to.term,
+          termBeforeRollover: r.termId || null,
+          restampedByRolloverId: rolloverId,
+        }));
       });
       await commitInChunks(db, ops);
     }

@@ -119,6 +119,75 @@ export function termStampOfRecord(r: any): TermStamp | null {
   return stampFromTermId(r.termId) || makeTermStamp(r.academicYear, r.term);
 }
 
+// ── Bills raised before the school re-opens ─────────────────────────────────────────────────────────
+// Schools send next term's bills during the vacation, while the School Profile still points at the term
+// that is closing. These helpers decide which term such a bill belongs to.
+
+/** A date-only "yyyy-MM-dd" for a Firestore Timestamp, Date, {seconds} or date string; '' when unreadable. */
+export function dayKeyOf(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '';
+  let ms = NaN;
+  const v: any = value;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return v.trim();
+  if (typeof v?.toMillis === 'function') ms = v.toMillis();
+  else if (typeof v?.seconds === 'number') ms = v.seconds * 1000;
+  else if (v instanceof Date) ms = v.getTime();
+  else ms = new Date(v).getTime();
+  if (!Number.isFinite(ms)) return '';
+  // +12h: a date picked at local midnight east of UTC is stored a few hours before UTC midnight.
+  return new Date(ms + 12 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** A balance carried from an earlier term (Arrears / Credit Brought Forward, opening balance). */
+export function isCarriedBalanceRecord(r: any): boolean {
+  return r?.isCarryForward === true || r?.isOpeningBalance === true || r?.category === 'Arrears' ||
+    /brought forward|opening balance|arrears/i.test(`${r?.title || ''} ${r?.description || ''}`);
+}
+
+/**
+ * True when an open bill is really for the term that is about to start: it is due on or after the
+ * re-opening date (`nextTermStartDate`, "yyyy-MM-dd"). The end-of-term rollover keeps such a bill as a
+ * bill of the new term instead of folding it into the arrears brought forward.
+ */
+export function isBillDueInUpcomingTerm(r: any, nextTermStartDate: unknown): boolean {
+  const start = dayKeyOf(nextTermStartDate);
+  if (!start || !r || isCarriedBalanceRecord(r)) return false;
+  const due = dayKeyOf(r.dueDate);
+  return !!due && due >= start;
+}
+
+/**
+ * True when a bill was raised after the closing term ended (during the vacation) but is not due in the
+ * new term. It may be next term's bill stamped with the old term; the rollover lists it for review.
+ */
+export function isBillRaisedAfterTermEnd(r: any, termEndDate: unknown): boolean {
+  const end = dayKeyOf(termEndDate);
+  if (!end || !r || isCarriedBalanceRecord(r)) return false;
+  if (/\(daily\)/i.test(String(r.type || ''))) return false; // daily levies follow attendance dates
+  const created = dayKeyOf(r.createdAt);
+  return !!created && created > end;
+}
+
+/**
+ * The term a NEW bill should be stamped with by default.
+ * Once the current term has ended (its end date has passed) — or a re-opening date is set and today is
+ * after the current term's end — new bills are most likely for the coming term, so the next term is the
+ * default. `today` is "yyyy-MM-dd".
+ */
+export function defaultBillingTerm(
+  profile: any,
+  today: string,
+): { stamp: TermStamp; isNextTerm: boolean; dueDate: string | null } | null {
+  const current = currentTermFromProfile(profile);
+  if (!current) return null;
+  const end = dayKeyOf(profile?.termEndDate);
+  const reopen = dayKeyOf(profile?.nextTermDate);
+  if (end && today > end) {
+    return { stamp: nextTermStamp(current), isNextTerm: true, dueDate: reopen || null };
+  }
+  return { stamp: current, isNextTerm: false, dueDate: null };
+}
+
 /** Order two canonical term ids. Negative when a is earlier. Unparseable ids sort first. */
 export function compareTermIds(a: string, b: string): number {
   const pa = parseTermId(a);
