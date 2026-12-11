@@ -117,7 +117,7 @@ describe('Student Term Bill', () => {
       dailyRates: [{ service: 'Canteen', rate: 10, basis: 'B4 rate' }, { service: 'Transport', rate: 8, basis: 'Route: Kasoa' }] });
     const pdf = buildTermBillPdf({ bill, student: { name: 'Ama Mensah', code: 'SS-2026-0001', className: 'Basic 4' }, school: { name: 'Test School' }, compress: false });
     const text = pdf.output();
-    for (const s of ['TERM BILL', 'TB-2026-2027_T2-STU1', 'GHS 1,310.00', 'GHS 310.00', 'GHS 1,500.00', 'NET AMOUNT PAYABLE', 'GHS 18.00', 'NOT INCLUDED']) {
+    for (const s of ['TERM BILL', 'TB-2026-2027_T2-STU1', 'GHS 1,310.00', 'GHS 310.00', 'GHS 1,500.00', 'NET AMOUNT PAYABLE', 'GHS 18.00', 'NOT included in the amount payable', 'BALANCES AS AT']) {
       expect(text).toContain(s);
     }
   });

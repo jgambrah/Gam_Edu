@@ -20,7 +20,8 @@ describe('Term Bill preview', () => {
     render(<TermBillPreview bill={bill} studentName="Ama Mensah" studentCode="SS-1" className="Basic 4" schoolName="Test School" />);
     expect(screen.getByText('A. PREVIOUS ACCOUNT BALANCE')).toBeInTheDocument();
     expect(screen.getByText(/D\. DAILY LEVIES/)).toBeInTheDocument();
-    expect(screen.getByText('Net amount payable')).toBeInTheDocument();
+    expect(screen.getByText(/^Net amount payable as at /)).toBeInTheDocument();
+    expect(screen.getByTestId('term-bill-payable').textContent).toContain('NET AMOUNT PAYABLE');
     expect(bill.summary.netPayable).toBe(1400); // 300 + 1200 − 100
     const text = screen.getByTestId('term-bill-preview').textContent || '';
     const pdfText = buildTermBillPdf({ bill, student: { name: 'Ama Mensah' }, school: { name: 'Test School' }, compress: false }).output();

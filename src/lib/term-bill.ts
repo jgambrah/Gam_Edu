@@ -35,6 +35,19 @@ export interface DailyRateLine {
   basis: string;
 }
 
+/**
+ * How a service is charged for this student, for section D. Distinguishes an approved EXEMPTION from simply
+ * not using the service, a fixed-term charge (in section B) from a daily one, and an individual rate that
+ * could not be confirmed (never replaced by the standard rate).
+ */
+export type DailyServiceStatus = 'daily' | 'term' | 'exempt' | 'not-used' | 'no-rate' | 'conflict' | 'unknown';
+export interface DailyServiceLine {
+  service: 'Canteen' | 'Transport';
+  status: DailyServiceStatus;
+  rate?: number;
+  basis?: string;
+}
+
 export interface TermBill {
   reference: string;
   term: TermStamp;
@@ -59,6 +72,10 @@ export interface TermBill {
     rates: DailyRateLine[];
     combinedRate: number;
     incurred: { count: number; billed: number; paid: number; unpaid: number };
+    /** Per-service status (absent on bills built without it). */
+    services?: DailyServiceLine[];
+    /** False when an individual rate may apply but could not be read: no daily rate is shown. */
+    ratesConfirmed?: boolean;
   };
   summary: {
     previousBalance: number;
@@ -86,6 +103,8 @@ export interface TermBillInput {
   termStartDate?: string | null;
   reopeningDate?: string | null;
   dailyRates?: DailyRateLine[];
+  dailyServices?: DailyServiceLine[];
+  ratesConfirmed?: boolean;
   today: string; // yyyy-MM-dd
 }
 
@@ -195,7 +214,11 @@ export function buildTermBill(input: TermBillInput): TermBill {
       netCharges: r2(grossCharges - totalDiscounts),
       paymentsOnTermBills,
     },
-    daily: { rates, combinedRate: r2(rates.reduce((s, x) => s + x.rate, 0)), incurred },
+    daily: {
+      rates, combinedRate: r2(rates.reduce((s, x) => s + x.rate, 0)), incurred,
+      ...(input.dailyServices ? { services: input.dailyServices } : {}),
+      ...(input.ratesConfirmed === false ? { ratesConfirmed: false } : {}),
+    },
     summary: {
       previousBalance: previousTotal,
       currentCharges: grossCharges,
@@ -227,32 +250,80 @@ export function studentDailyRates(
   className?: string,
   opts: { arrangements?: Iterable<Partial<ServiceArrangement>> | null; dayKey?: string } = {},
 ): DailyRateLine[] {
-  const out: DailyRateLine[] = [];
-  if (!student) return out;
+  return studentDailyServices(student, canteenSettings, routes, className, opts)
+    .filter(l => l.status === 'daily' && !!l.rate && l.rate > 0)
+    .map(l => ({ service: l.service, rate: l.rate as number, basis: l.basis || '' }));
+}
+
+/**
+ * Section D status of each service for a student (same decision as billing). With `ratesUnknown` (the
+ * student's individual arrangements could not be read) every service is 'unknown' and no rate is given.
+ */
+export function studentDailyServices(
+  student: any,
+  canteenSettings: any,
+  routes: Array<{ id: string; name?: string; dailyRate?: number; termlyRate?: number; stops?: Array<{ assignedStudentIds?: string[] }> }>,
+  className?: string,
+  opts: { arrangements?: Iterable<Partial<ServiceArrangement>> | null; dayKey?: string; ratesUnknown?: boolean } = {},
+): DailyServiceLine[] {
+  if (!student) return [];
+  const label = (s: 'canteen' | 'transport') => (s === 'canteen' ? 'Canteen' : 'Transport') as 'Canteen' | 'Transport';
+  if (opts.ratesUnknown) return (['canteen', 'transport'] as const).map(s => ({ service: label(s), status: 'unknown' as const }));
   const keys = [student.uid, student.id].filter(Boolean) as string[];
-  const route = (routes || []).find(rt => (rt.stops || []).some(s => (s.assignedStudentIds || []).some(id => keys.includes(id))))
+  const route = (routes || []).find(rt => (rt.stops || []).some(st => (st.assignedStudentIds || []).some(id => keys.includes(id))))
     || (routes || []).find(rt => rt.id === (student.busRouteId || student.routeId));
+  const std = (service: 'canteen' | 'transport') => resolveServiceCharge({
+    service, period: 'Daily', student: { ...student, uid: student.uid || student.id }, studentKeys: keys,
+    dayKey: opts.dayKey || '', arrangements: null, rates: { canteen: canteenSettings || null, route: route || null },
+  });
   const standardBasis = (source: ServiceChargeDecision['source']): string =>
     source === 'class' ? (className ? `${className} rate` : 'Class rate')
       : source === 'route' ? (route?.name ? `Route: ${route.name}` : 'Route rate')
       : 'School rate';
-  const basisOf = (d: ServiceChargeDecision, service: 'canteen' | 'transport'): string => {
-    if (d.discountPercent) {
-      // A discount on the standard rate: name that rate (the individual rate is the discounted one).
-      const std = resolveServiceCharge({ service, period: 'Daily', student: { ...student, uid: student.uid || student.id }, studentKeys: keys, dayKey: opts.dayKey || '', arrangements: null, rates: { canteen: canteenSettings || null, route: route || null } });
-      const base = d.source === 'student' && d.baseAmount !== null && std.amount !== d.baseAmount ? 'Individual rate' : standardBasis(std.source);
-      return `${base} less ${d.discountPercent}% discount`;
-    }
-    return d.source === 'student' ? 'Individual rate' : standardBasis(d.source);
-  };
-  for (const service of ['canteen', 'transport'] as const) {
+  return (['canteen', 'transport'] as const).map(service => {
     const d = resolveServiceCharge({
       service, period: 'Daily', student: { ...student, uid: student.uid || student.id }, studentKeys: keys,
       dayKey: opts.dayKey || '', arrangements: opts.arrangements || null,
       rates: { canteen: canteenSettings || null, route: route || null },
     });
-    if (d.method !== 'Daily' || d.amount === null || !(d.amount > 0)) continue;
-    out.push({ service: service === 'canteen' ? 'Canteen' : 'Transport', rate: r2(d.amount), basis: basisOf(d, service) });
+    const svc = label(service);
+    if (d.reason === 'conflicting-arrangements') return { service: svc, status: 'conflict' as const };
+    if (d.reason === 'exempt') return { service: svc, status: 'exempt' as const };
+    if (d.method === 'None' || d.reason === 'not-subscribed') return { service: svc, status: 'not-used' as const };
+    if (d.method === 'Term') return { service: svc, status: 'term' as const };
+    if (d.amount === null || !(d.amount > 0)) return { service: svc, status: 'no-rate' as const };
+    let basis: string;
+    if (d.discountPercent) {
+      const s0 = std(service);
+      const base = d.source === 'student' && d.baseAmount !== null && s0.amount !== d.baseAmount ? 'Individual rate' : standardBasis(s0.source);
+      basis = `${base} less ${d.discountPercent}% discount`;
+    } else basis = d.source === 'student' ? 'Individual rate' : standardBasis(d.source);
+    return { service: svc, status: 'daily' as const, rate: r2(d.amount), basis };
+  });
+}
+
+/** How daily levies are charged — the same rule as the billing code (present/late on a school day the service runs). */
+export const DAILY_CHARGING_BASIS =
+  'Daily levies are charged only for each school day the student is marked present or late and uses the service. ' +
+  'They are not charged on weekends, holidays, breaks or closures, and future daily levies are NOT included in the amount payable.';
+
+/** Section D wording for one service (shared by the on-screen preview and the PDF). */
+export function describeDailyService(l: DailyServiceLine): { label: string; amount: number | null; note: string } {
+  const s = l.service;
+  switch (l.status) {
+    case 'daily': return { label: `${s}: per school day attended`, amount: l.rate ?? null, note: l.basis || '' };
+    case 'term': return { label: `${s}: fixed for the term`, amount: null, note: 'Charged once in section B; no daily charge.' };
+    case 'exempt': return { label: `${s}: exempt`, amount: null, note: 'Approved exemption; no charge.' };
+    case 'not-used': return { label: `${s}: not used`, amount: null, note: 'The student does not use this service.' };
+    case 'no-rate': return { label: `${s}: no rate set`, amount: null, note: 'Nothing is charged until the school sets a rate.' };
+    case 'conflict': return { label: `${s}: rate under review`, amount: null, note: 'Please contact the accounts office.' };
+    default: return { label: `${s}: individual rate not confirmed`, amount: null, note: 'Ask the accounts office for this student\'s daily rate.' };
   }
-  return out;
+}
+
+/** "1 Dec 2026" */
+export function formatBillDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(`${iso}T00:00:00`);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }

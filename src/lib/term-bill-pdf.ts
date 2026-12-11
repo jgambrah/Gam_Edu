@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { hexToRgb, money, safe, imageFormatOf, type RGB } from '@/lib/statement-pdf';
-import type { TermBill, TermBillLine } from '@/lib/term-bill';
+import { DAILY_CHARGING_BASIS, describeDailyService, type TermBill, type TermBillLine, type DailyServiceLine } from '@/lib/term-bill';
 
 /**
  * The Student Term Bill as a text-based A4 PDF (same approach as the Account Statement PDF: sharp, small,
@@ -110,6 +110,21 @@ export function buildTermBillPdf(input: TermBillPdfInput): jsPDF {
   cell('PAYMENT DUE', fmtDate(bill.paymentDueDate), W - M - 5, 'right');
   y += 18;
 
+  // ---------- Amount payable (prominent) ----------
+  {
+    const credit = bill.summary.netPayable < 0;
+    const c = credit ? emerald : primary;
+    setFill(c); pdf.roundedRect(M, y - 2, W - 2 * M, 15, 3, 3, 'F');
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9);
+    pdf.text(credit ? 'CREDIT IN YOUR FAVOUR' : 'NET AMOUNT PAYABLE', M + 5, y + 4);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7);
+    pdf.text(safe(`Balance as at ${fmtDate(bill.issueDate)}${!credit && bill.paymentDueDate ? ` - due by ${fmtDate(bill.paymentDueDate)}` : ''}`), M + 5, y + 9);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15);
+    pdf.text(money(Math.abs(bill.summary.netPayable)), W - M - 5, y + 7.5, { align: 'right' });
+    y += 19;
+  }
+
   const ensure = (h: number) => { if (y + h > bottom) { pdf.addPage(); y = 18; } };
 
   const sectionTitle = (t: string) => {
@@ -157,27 +172,34 @@ export function buildTermBillPdf(input: TermBillPdfInput): jsPDF {
   y += 3;
 
   // ---------- C. Payment summary ----------
-  sectionTitle('C.  PAYMENT SUMMARY');
+  sectionTitle(`C.  PAYMENT SUMMARY (BALANCES AS AT ${safe(fmtDate(bill.issueDate).toUpperCase())})`);
   const s = bill.summary;
   row('Previous net balance (A)', s.previousBalance);
   row('Current term charges (B, before discounts)', s.currentCharges);
   if (s.discounts) row('Less discounts and scholarships', -s.discounts);
   if (s.payments) row('Less payments received on this term\'s fees', -s.payments);
-  if (Math.abs(s.dailyLeviesUnpaid) > 0.009) row('Daily levies already charged this term (unpaid)', s.dailyLeviesUnpaid);
-  totalRow(s.netPayable < 0 ? 'CREDIT IN YOUR FAVOUR' : 'NET AMOUNT PAYABLE', s.netPayable, s.netPayable < 0 ? emerald : primary);
+  if (Math.abs(s.dailyLeviesUnpaid) > 0.009) row('Daily levies already charged this term and not yet paid', s.dailyLeviesUnpaid);
+  totalRow(`${s.netPayable < 0 ? 'CREDIT IN YOUR FAVOUR' : 'NET AMOUNT PAYABLE'} AS AT ${safe(fmtDate(bill.issueDate).toUpperCase())}`, s.netPayable, s.netPayable < 0 ? emerald : primary);
   y += 3;
 
   // ---------- D. Daily levies ----------
-  if (bill.daily.rates.length || bill.daily.incurred.count) {
-    sectionTitle('D.  DAILY LEVIES (NOT INCLUDED IN THE TERM FEES ABOVE)');
-    bill.daily.rates.forEach(r => row(`${r.service} — per day attended`, r.rate, { indent: 2, note: r.basis }));
-    if (bill.daily.rates.length > 1) row('Combined daily rate', bill.daily.combinedRate, { bold: true, indent: 2 });
+  // Legacy bills (no per-service status) show their daily rates as before.
+  const services: DailyServiceLine[] = bill.daily.services
+    || bill.daily.rates.map(r => ({ service: r.service, status: 'daily' as const, rate: r.rate, basis: r.basis }));
+  if (services.length || bill.daily.incurred.count) {
+    sectionTitle('D.  DAILY LEVIES');
     if (bill.daily.incurred.count) {
-      row(`Already charged this term: ${bill.daily.incurred.count} charge(s), ${money(bill.daily.incurred.billed)}; unpaid`, bill.daily.incurred.unpaid, { indent: 2 });
+      row('Already charged this term (included in C above)', null, { bold: true });
+      row(`${bill.daily.incurred.count} daily charge(s): ${money(bill.daily.incurred.billed)} charged, ${money(bill.daily.incurred.paid)} paid; unpaid`, bill.daily.incurred.unpaid, { indent: 2 });
     }
-    ensure(10);
+    if (services.length) {
+      row('Daily rates from now on (NOT included in the amount payable)', null, { bold: true });
+      services.forEach(l => { const d = describeDailyService(l); row(d.label, d.amount, { indent: 2, note: d.note }); });
+      if (bill.daily.rates.length > 1) row('Combined daily rate', bill.daily.combinedRate, { bold: true, indent: 2 });
+    }
+    ensure(12);
     pdf.setFont('helvetica', 'italic'); pdf.setFontSize(7); setText(amber);
-    const note = pdf.splitTextToSize('Daily levies are charged for each day the service is used and are paid separately. Future daily charges are NOT included in the term fees or the amount payable above.', W - 2 * M - 4);
+    const note = pdf.splitTextToSize(DAILY_CHARGING_BASIS, W - 2 * M - 4);
     pdf.text(note, M + 2, y); y += note.length * 3.5 + 3;
   }
 

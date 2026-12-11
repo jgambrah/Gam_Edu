@@ -99,6 +99,7 @@ export function BulkTermBillDialog({ schoolId, students, classes }: { schoolId: 
         canteen: canteenSnap.exists() ? canteenSnap.data() : null,
         routes: routeSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })),
         arrangements: arrSnap ? arrSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) : [],
+        arrangementsUnavailable: !arrSnap,
         rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
         classNames,
       };

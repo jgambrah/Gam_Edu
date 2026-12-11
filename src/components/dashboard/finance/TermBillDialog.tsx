@@ -14,7 +14,7 @@ import { useCurrentSchool } from '@/hooks/use-current-school';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { formatStudentId } from '@/lib/student-utils';
-import { type TermBill, type TermBillLine } from '@/lib/term-bill';
+import { DAILY_CHARGING_BASIS, describeDailyService, formatBillDate, type DailyServiceLine, type TermBill, type TermBillLine } from '@/lib/term-bill';
 import { termBillForStudent } from '@/lib/term-bill-batch';
 import { buildTermBillPdf } from '@/lib/term-bill-pdf';
 import { billingTermChoice } from '@/components/finance/BillForTermPicker';
@@ -112,10 +112,11 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
       canteen,
       routes,
       arrangements,
+      arrangementsUnavailable: arrangementsLoaded !== true,
       rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
       classNames: className && student.classId ? { [student.classId]: className } : undefined,
     });
-  }, [term, student, records, isNext, profile, canteen, routes, arrangements, className, today, schoolId]);
+  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, className, today, schoolId]);
 
   const studentName = `${student?.firstName || ''} ${student?.lastName || ''}`.trim();
   const fileName = `Term_Bill_${studentName}_${term?.termId || ''}.pdf`.replace(/\s+/g, '_');
@@ -216,6 +217,9 @@ function Total({ label, amount, strong }: { label: string; amount: number; stron
 export function TermBillPreview({ bill, studentName, studentCode, className, schoolName }: { bill: TermBill; studentName: string; studentCode?: string; className?: string; schoolName?: string }) {
   const p = bill.previous;
   const s = bill.summary;
+  const services: DailyServiceLine[] = bill.daily.services
+    || bill.daily.rates.map(r => ({ service: r.service, status: 'daily' as const, rate: r.rate, basis: r.basis }));
+  const asAt = formatBillDate(bill.issueDate);
   return (
     <div className="space-y-4 rounded-lg bg-white p-5 text-slate-800 shadow-sm" data-testid="term-bill-preview">
       <div className="flex items-start justify-between border-b pb-3">
@@ -232,6 +236,14 @@ export function TermBillPreview({ bill, studentName, studentCode, className, sch
         <div><p className="text-[10px] font-bold text-slate-400">STUDENT</p><p className="font-semibold">{studentName}</p><p className="font-mono text-xs text-slate-500">{studentCode}</p></div>
         <div><p className="text-[10px] font-bold text-slate-400">CLASS</p><p>{className || '—'}</p></div>
         <div><p className="text-[10px] font-bold text-slate-400">RE-OPENING · DUE</p><p>{bill.reopeningDate || '—'} · {bill.paymentDueDate || '—'}</p></div>
+      </div>
+
+      <div data-testid="term-bill-payable" className={`flex items-center justify-between rounded-lg px-4 py-3 text-white ${s.netPayable < 0 ? 'bg-emerald-600' : 'bg-indigo-700'}`}>
+        <div>
+          <p className="text-sm font-black">{s.netPayable < 0 ? 'CREDIT IN YOUR FAVOUR' : 'NET AMOUNT PAYABLE'}</p>
+          <p className="text-xs opacity-90">Balance as at {asAt}{s.netPayable >= 0 && bill.paymentDueDate ? ` · due by ${formatBillDate(bill.paymentDueDate)}` : ''}</p>
+        </div>
+        <p className="text-2xl font-black tabular-nums">{cedi(Math.abs(s.netPayable))}</p>
       </div>
 
       <section>
@@ -251,26 +263,40 @@ export function TermBillPreview({ bill, studentName, studentCode, className, sch
       </section>
 
       <section>
-        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">C. PAYMENT SUMMARY</h3>
+        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">C. PAYMENT SUMMARY (BALANCES AS AT {asAt.toUpperCase()})</h3>
         <div className="flex justify-between py-0.5 text-sm"><span>Previous net balance (A)</span><span>{cedi(s.previousBalance)}</span></div>
         <div className="flex justify-between py-0.5 text-sm"><span>Current term charges (B, before discounts)</span><span>{cedi(s.currentCharges)}</span></div>
         {s.discounts > 0 && <div className="flex justify-between py-0.5 text-sm"><span>Less discounts and scholarships</span><span>{cedi(-s.discounts)}</span></div>}
         {s.payments > 0 && <div className="flex justify-between py-0.5 text-sm"><span>Less payments received on this term&apos;s fees</span><span>{cedi(-s.payments)}</span></div>}
-        {Math.abs(s.dailyLeviesUnpaid) > 0.009 && <div className="flex justify-between py-0.5 text-sm"><span>Daily levies already charged this term (unpaid)</span><span>{cedi(s.dailyLeviesUnpaid)}</span></div>}
-        <Total label={s.netPayable < 0 ? 'Credit in your favour' : 'Net amount payable'} amount={s.netPayable} strong />
+        {Math.abs(s.dailyLeviesUnpaid) > 0.009 && <div className="flex justify-between py-0.5 text-sm"><span>Daily levies already charged this term and not yet paid</span><span>{cedi(s.dailyLeviesUnpaid)}</span></div>}
+        <Total label={`${s.netPayable < 0 ? 'Credit in your favour' : 'Net amount payable'} as at ${asAt}`} amount={s.netPayable} strong />
       </section>
 
-      {(bill.daily.rates.length > 0 || bill.daily.incurred.count > 0) && (
-        <section>
-          <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">D. DAILY LEVIES (NOT INCLUDED IN THE TERM FEES)</h3>
-          {bill.daily.rates.map(r => (
-            <div key={r.service} className="flex justify-between py-0.5 pl-3 text-sm"><span>{r.service} — per day attended <span className="text-xs text-slate-500">({r.basis})</span></span><span>{cedi(r.rate)}</span></div>
-          ))}
-          {bill.daily.rates.length > 1 && <div className="flex justify-between py-0.5 pl-3 text-sm font-semibold"><span>Combined daily rate</span><span>{cedi(bill.daily.combinedRate)}</span></div>}
+      {(services.length > 0 || bill.daily.incurred.count > 0) && (
+        <section data-testid="term-bill-daily">
+          <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">D. DAILY LEVIES</h3>
           {bill.daily.incurred.count > 0 && (
-            <div className="flex justify-between py-0.5 pl-3 text-sm"><span>Already charged this term: {bill.daily.incurred.count} charge(s), {cedi(bill.daily.incurred.billed)}; unpaid</span><span>{cedi(bill.daily.incurred.unpaid)}</span></div>
+            <>
+              <p className="pt-1 text-sm font-medium">Already charged this term (included in C above)</p>
+              <div className="flex justify-between py-0.5 pl-3 text-sm"><span>{bill.daily.incurred.count} daily charge(s): {cedi(bill.daily.incurred.billed)} charged, {cedi(bill.daily.incurred.paid)} paid; unpaid</span><span>{cedi(bill.daily.incurred.unpaid)}</span></div>
+            </>
           )}
-          <p className="pt-1 text-xs italic text-amber-700">Daily levies are charged for each day the service is used and paid separately. Future daily charges are not included in the term fees or the amount payable.</p>
+          {services.length > 0 && (
+            <>
+              <p className="pt-1 text-sm font-medium">Daily rates from now on (not included in the amount payable)</p>
+              {services.map(l => {
+                const d = describeDailyService(l);
+                return (
+                  <div key={l.service} data-status={l.status} className="flex justify-between py-0.5 pl-3 text-sm">
+                    <span>{d.label} {d.note && <span className="text-xs text-slate-500">({d.note})</span>}</span>
+                    <span>{d.amount !== null ? cedi(d.amount) : ''}</span>
+                  </div>
+                );
+              })}
+              {bill.daily.rates.length > 1 && <div className="flex justify-between py-0.5 pl-3 text-sm font-semibold"><span>Combined daily rate</span><span>{cedi(bill.daily.combinedRate)}</span></div>}
+            </>
+          )}
+          <p className="pt-1 text-xs italic text-amber-700">{DAILY_CHARGING_BASIS}</p>
         </section>
       )}
 

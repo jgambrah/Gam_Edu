@@ -2,7 +2,7 @@
  * Term Bills for one or many students — ONE calculation for the individual Term Bill dialog and for bulk
  * generation, so the two can never disagree. Read-only: nothing here writes or charges anything.
  */
-import { buildTermBill, studentDailyRates, type TermBill } from '@/lib/term-bill';
+import { buildTermBill, studentDailyServices, type TermBill } from '@/lib/term-bill';
 import type { ServiceArrangement } from '@/lib/service-charging';
 import type { TermStamp } from '@/lib/term';
 
@@ -20,6 +20,8 @@ export interface TermBillContext {
   /** The day whose rates are shown (term reopening for a bill prepared in advance, else today). */
   rateDay: string;
   classNames?: Record<string, string>;
+  /** The approved arrangements could not be read: individual rates are unknown, so no daily rate is shown. */
+  arrangementsUnavailable?: boolean;
 }
 
 /** Every identifier a bill may carry for this student (bills are keyed by several student-ID forms). */
@@ -44,7 +46,15 @@ export function termBillForStudent(student: any, records: any[], ctx: TermBillCo
     records: own,
     termStartDate: ctx.termStartDate,
     reopeningDate: ctx.reopeningDate,
-    dailyRates: studentDailyRates(student, ctx.canteen, ctx.routes, className, { arrangements: ctx.arrangements, dayKey: ctx.rateDay }),
+    ...(() => {
+      const services = studentDailyServices(student, ctx.canteen, ctx.routes, className,
+        { arrangements: ctx.arrangements, dayKey: ctx.rateDay, ratesUnknown: ctx.arrangementsUnavailable === true });
+      return {
+        dailyServices: services,
+        dailyRates: services.filter(l => l.status === 'daily' && !!l.rate).map(l => ({ service: l.service, rate: l.rate as number, basis: l.basis || '' })),
+        ratesConfirmed: ctx.arrangementsUnavailable !== true,
+      };
+    })(),
     today: ctx.today,
   });
 }

@@ -77,3 +77,32 @@ describe('bulk Term Bills', () => {
     expect(JSON.stringify(records)).toBe(before);
   });
 });
+
+import { describeDailyService } from '@/lib/term-bill';
+
+describe('Term Bill section D statuses', () => {
+  const st = { uid: 'u7', id: 'u7', classId: 'b4', canteenBillingMode: 'Termly', usesBusService: false };
+  it('exempt, not used, fixed term and daily are distinct', () => {
+    const rows = termBillsForStudents([students[3], st, students[2]], records, ctx);
+    expect(rows[0].bill.daily.services?.map(s => s.status)).toEqual(['exempt', 'not-used']);
+    expect(rows[1].bill.daily.services?.map(s => s.status)).toEqual(['term', 'not-used']);
+    expect(rows[2].bill.daily.services?.[0]).toMatchObject({ status: 'daily', rate: 6, basis: 'Individual rate' });
+    expect(describeDailyService({ service: 'Canteen', status: 'exempt' }).label).toBe('Canteen: exempt');
+    expect(describeDailyService({ service: 'Canteen', status: 'not-used' }).label).toBe('Canteen: not used');
+  });
+  it('when arrangements cannot be read, no rate is shown (never the standard rate)', () => {
+    const b = termBillForStudent(students[0], records, { ...ctx, arrangementsUnavailable: true });
+    expect(b.daily.rates).toEqual([]);
+    expect(b.daily.ratesConfirmed).toBe(false);
+    expect(b.daily.services?.every(s => s.status === 'unknown' && s.rate === undefined)).toBe(true);
+    // amounts payable and accrued charges are unchanged
+    expect(b.summary).toEqual(termBillForStudent(students[0], records, ctx).summary);
+  });
+  it('future daily rates never change the amount payable', () => {
+    const withRates = termBillForStudent(students[1], records, ctx);
+    const noRates = termBillForStudent(students[1], records, { ...ctx, canteen: null, routes: [] });
+    expect(withRates.daily.rates.length).toBe(2);
+    expect(noRates.daily.rates.length).toBe(0);
+    expect(withRates.summary.netPayable).toBe(noRates.summary.netPayable);
+  });
+});
