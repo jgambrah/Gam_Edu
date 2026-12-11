@@ -20,6 +20,7 @@
  * records it includes. Records for LATER terms (prepared in advance) are excluded and counted separately.
  */
 import { compareTermIds, termStampOfRecord, isCarriedBalanceRecord, dayKeyOf, type TermStamp } from '@/lib/term';
+import { resolveServiceCharge, type ServiceArrangement, type ServiceChargeDecision } from '@/lib/service-charging';
 
 export interface TermBillLine {
   recordId: string;
@@ -213,34 +214,39 @@ export function buildTermBill(input: TermBillInput): TermBill {
 }
 
 /**
- * The daily rates that apply to a student, from the school's EXISTING configuration:
- *  - Canteen: only when the student is on daily canteen (canteenBillingMode 'Daily' or unset, usesCanteen ≠ false).
- *    Rate: class rate when the canteen pricing model is 'Class-Based', else the school's flat daily rate.
- *  - Transport: only for daily bus subscribers (usesBusService and transportBillingModel 'Daily').
- *    Rate: the daily rate of the route the student is assigned to (route stops), else the student's routeId.
- * Rates of 0 / missing are left out (no rate → nothing is shown or charged). Termly services are not daily.
+ * The daily rates that apply to a student — the SAME decision the daily billing paths make
+ * (resolveServiceCharge in functions/src/service-charging.ts): an approved individual arrangement first
+ * (own rate, discount, exemption or a switch between daily and termly), then the class or route rate, then
+ * the school rate. Class-Based canteen pricing never falls back to the school rate. A rate of 0 / missing or
+ * an exemption is left out (nothing is shown or charged). Termly services are not daily.
  */
 export function studentDailyRates(
   student: any,
   canteenSettings: any,
-  routes: Array<{ id: string; name?: string; dailyRate?: number; stops?: Array<{ assignedStudentIds?: string[] }> }>,
+  routes: Array<{ id: string; name?: string; dailyRate?: number; termlyRate?: number; stops?: Array<{ assignedStudentIds?: string[] }> }>,
   className?: string,
+  opts: { arrangements?: Iterable<Partial<ServiceArrangement>> | null; dayKey?: string } = {},
 ): DailyRateLine[] {
   const out: DailyRateLine[] = [];
   if (!student) return out;
-  const canteenDaily = student.usesCanteen !== false && (student.canteenBillingMode === 'Daily' || !student.canteenBillingMode);
-  if (canteenDaily && canteenSettings) {
-    const classBased = canteenSettings.pricingModel === 'Class-Based';
-    const rate = classBased ? Number(canteenSettings.classRates?.[student.classId]) || 0 : Number(canteenSettings.dailyRate) || 0;
-    if (rate > 0) out.push({ service: 'Canteen', rate: r2(rate), basis: classBased ? (className ? `${className} rate` : 'Class rate') : 'School rate' });
-  }
-  const transportDaily = student.usesBusService === true && student.transportBillingModel === 'Daily';
-  if (transportDaily) {
-    const keys = [student.uid, student.id].filter(Boolean);
-    const route = routes.find(rt => (rt.stops || []).some(s => (s.assignedStudentIds || []).some(id => keys.includes(id))))
-      || routes.find(rt => rt.id === (student.busRouteId || student.routeId));
-    const rate = Number(route?.dailyRate) || 0;
-    if (rate > 0) out.push({ service: 'Transport', rate: r2(rate), basis: route?.name ? `Route: ${route.name}` : 'Route rate' });
+  const keys = [student.uid, student.id].filter(Boolean) as string[];
+  const route = (routes || []).find(rt => (rt.stops || []).some(s => (s.assignedStudentIds || []).some(id => keys.includes(id))))
+    || (routes || []).find(rt => rt.id === (student.busRouteId || student.routeId));
+  const basisOf = (d: ServiceChargeDecision): string => {
+    const disc = d.discountPercent ? ` (${d.discountPercent}% discount)` : '';
+    if (d.source === 'student') return `Individual rate${disc}`;
+    if (d.source === 'class') return (className ? `${className} rate` : 'Class rate') + disc;
+    if (d.source === 'route') return (route?.name ? `Route: ${route.name}` : 'Route rate') + disc;
+    return 'School rate' + disc;
+  };
+  for (const service of ['canteen', 'transport'] as const) {
+    const d = resolveServiceCharge({
+      service, period: 'Daily', student: { ...student, uid: student.uid || student.id }, studentKeys: keys,
+      dayKey: opts.dayKey || '', arrangements: opts.arrangements || null,
+      rates: { canteen: canteenSettings || null, route: route || null },
+    });
+    if (d.method !== 'Daily' || d.amount === null || !(d.amount > 0)) continue;
+    out.push({ service: service === 'canteen' ? 'Canteen' : 'Transport', rate: r2(d.amount), basis: basisOf(d) });
   }
   return out;
 }

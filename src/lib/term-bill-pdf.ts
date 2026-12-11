@@ -22,6 +22,8 @@ export interface TermBillPdfInput {
     accountsContact?: string;
   };
   compress?: boolean;
+  /** Append this bill to an existing document (bulk generation): it starts on a new page and is numbered on its own. */
+  appendTo?: jsPDF | null;
 }
 
 const fmtDate = (iso: string | null | undefined) => {
@@ -40,7 +42,9 @@ export function buildTermBillPdf(input: TermBillPdfInput): jsPDF {
   const emerald: RGB = [5, 150, 105];
   const amber: RGB = [180, 83, 9];
 
-  const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: input.compress !== false });
+  const pdf = input.appendTo || new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: input.compress !== false });
+  if (input.appendTo) pdf.addPage();
+  const firstPage = pdf.getNumberOfPages();
   const W = pdf.internal.pageSize.getWidth();
   const H = pdf.internal.pageSize.getHeight();
   const M = 14;
@@ -189,11 +193,12 @@ export function buildTermBillPdf(input: TermBillPdfInput): jsPDF {
   if (school.accountsContact) { pdf.text(safe(`Accounts office: ${school.accountsContact}`), M, y); y += 4; }
 
   const pages = pdf.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
+  for (let i = firstPage; i <= pages; i++) {
     pdf.setPage(i);
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); setText(slate400);
     pdf.text(safe(`${school.name || ''} - Term Bill ${bill.reference}`), M, H - 8);
-    pdf.text(`Page ${i} of ${pages}`, W - M, H - 8, { align: 'right' });
+    pdf.text(`Page ${i - firstPage + 1} of ${pages - firstPage + 1}`, W - M, H - 8, { align: 'right' });
   }
+  pdf.setPage(pages);
   return pdf;
 }

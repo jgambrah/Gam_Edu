@@ -53,6 +53,7 @@ import { GenerateReceipt } from './generate-receipt';
 import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatement';
 import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
 import { ServiceArrangementsDialog } from '@/components/dashboard/finance/ServiceArrangementsDialog';
+import { BulkTermBillDialog } from '@/components/dashboard/finance/BulkTermBillDialog';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { billMultipleStudents } from '@/lib/billing';
 import { makeTermStamp, termStampOfRecord, currentTermFromProfile, stampFromTermId, compareTermIds } from '@/lib/term';
@@ -6675,6 +6676,8 @@ export default function AccountsPage() {
                                 >
                                     <Printer className="mr-2 h-4 w-4" /> Parent Debt Letters
                                 </Button>
+
+                                {schoolId && <BulkTermBillDialog schoolId={schoolId} students={students} classes={classes || []} />}
 
                                 <Button
                                     variant="outline"

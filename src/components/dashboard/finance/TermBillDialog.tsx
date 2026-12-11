@@ -14,14 +14,15 @@ import { useCurrentSchool } from '@/hooks/use-current-school';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { formatStudentId } from '@/lib/student-utils';
-import { buildTermBill, studentDailyRates, type TermBill, type TermBillLine } from '@/lib/term-bill';
+import { type TermBill, type TermBillLine } from '@/lib/term-bill';
+import { termBillForStudent } from '@/lib/term-bill-batch';
 import { buildTermBillPdf } from '@/lib/term-bill-pdf';
 import { billingTermChoice } from '@/components/finance/BillForTermPicker';
 import type { TermStamp } from '@/lib/term';
 
 const cedi = (n: number) => `${n < 0 ? '-' : ''}GH₵${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-async function logoAsDataUrl(url?: string): Promise<string> {
+export async function logoAsDataUrl(url?: string): Promise<string> {
   if (!url) return '';
   try {
     const fetchUrl = url.startsWith('https://firebasestorage.googleapis.com') ? `/api/proxy-image?url=${encodeURIComponent(url)}` : url;
@@ -30,6 +31,17 @@ async function logoAsDataUrl(url?: string): Promise<string> {
     const blob = await res.blob();
     return await new Promise(resolve => { const r = new FileReader(); r.onloadend = () => resolve(String(r.result || '')); r.readAsDataURL(blob); });
   } catch { return ''; }
+}
+
+/** School details printed on every Term Bill (individual and bulk). */
+export function termBillSchoolInfo(profile: any, logo: string) {
+  return {
+    name: profile?.name, motto: profile?.motto, address: profile?.address,
+    contactLine: [profile?.phone, profile?.email, profile?.website || profile?.schoolWebsite].filter(Boolean).join(' | '),
+    logoDataUrl: logo || undefined, primaryColor: profile?.brandColor, secondaryColor: profile?.secondaryColor,
+    paymentInstructions: profile?.billPaymentInstructions, notes: profile?.billNotes,
+    accountsContact: profile?.accountsContact || profile?.phone,
+  };
 }
 
 export interface TermBillDialogProps {
@@ -48,6 +60,7 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   const [logo, setLogo] = useState('');
   const [canteen, setCanteen] = useState<any>(null);
   const [routes, setRoutes] = useState<any[]>([]);
+  const [arrangements, setArrangements] = useState<any[]>([]);
 
   const settingsRef = useMemoFirebase(() => (firestore && schoolId ? doc(firestore, 'schoolSettings', schoolId) : null), [firestore, schoolId]);
   const { data: profile } = useDoc<any>(settingsRef);
@@ -59,6 +72,13 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
     getDoc(doc(firestore, 'schoolSettings', schoolId, 'rates', 'canteen')).then(s => live && setCanteen(s.exists() ? s.data() : null)).catch(() => undefined);
     getDocs(query(collection(firestore, 'routes'), where('schoolId', '==', schoolId)))
       .then(s => live && setRoutes(s.docs.map(d => ({ id: d.id, ...(d.data() as any) })))).catch(() => undefined);
+    // Approved individual rates/exemptions of this student (shown on the bill exactly as billing applies them).
+    const keys = [student?.uid, student?.id].filter(Boolean).slice(0, 10);
+    if (keys.length) {
+      getDocs(query(collection(firestore, 'serviceArrangements'), where('schoolId', '==', schoolId), where('studentId', 'in', keys)))
+        .then(s => live && setArrangements(s.docs.map(d => ({ id: d.id, ...(d.data() as any) })).filter(a => a.status === 'Approved')))
+        .catch(() => undefined);
+    }
     logoAsDataUrl(profile?.logoUrl).then(v => live && setLogo(v));
     return () => { live = false; };
   }, [open, firestore, schoolId, profile?.logoUrl]);
@@ -73,17 +93,20 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   const isNext = !!choice && term?.termId === choice.next.termId;
 
   const bill: TermBill | null = useMemo(() => {
-    if (!term || !student) return null;
-    return buildTermBill({
-      studentKey: student.uid || student.id || '',
+    if (!term || !student || !schoolId) return null;
+    return termBillForStudent(student, records || [], {
+      schoolId,
       term,
-      records: records || [],
       termStartDate: isNext ? profile?.nextTermDate : profile?.termStartDate,
       reopeningDate: isNext ? profile?.nextTermDate || null : profile?.termStartDate || null,
-      dailyRates: studentDailyRates(student, canteen, routes, className),
       today,
+      canteen,
+      routes,
+      arrangements,
+      rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
+      classNames: className && student.classId ? { [student.classId]: className } : undefined,
     });
-  }, [term, student, records, isNext, profile, canteen, routes, className, today]);
+  }, [term, student, records, isNext, profile, canteen, routes, arrangements, className, today, schoolId]);
 
   const studentName = `${student?.firstName || ''} ${student?.lastName || ''}`.trim();
   const fileName = `Term_Bill_${studentName}_${term?.termId || ''}.pdf`.replace(/\s+/g, '_');
@@ -95,13 +118,7 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
       const pdf = buildTermBillPdf({
         bill,
         student: { name: studentName, code: formatStudentId(student), className },
-        school: {
-          name: profile?.name, motto: profile?.motto, address: profile?.address,
-          contactLine: [profile?.phone, profile?.email, profile?.website || profile?.schoolWebsite].filter(Boolean).join(' | '),
-          logoDataUrl: logo || undefined, primaryColor: profile?.brandColor, secondaryColor: profile?.secondaryColor,
-          paymentInstructions: profile?.billPaymentInstructions, notes: profile?.billNotes,
-          accountsContact: profile?.accountsContact || profile?.phone,
-        },
+        school: termBillSchoolInfo(profile, logo),
       });
       if (action === 'download') { pdf.save(fileName); return; }
       if (action === 'print') {
