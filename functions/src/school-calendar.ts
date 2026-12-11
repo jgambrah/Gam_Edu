@@ -148,3 +148,63 @@ const STATUS_TEXT: Record<AcademicDayStatus, string> = {
 export function describeAcademicDayStatus(status: AcademicDayStatus): string {
   return STATUS_TEXT[status];
 }
+
+// ── Calendar events → per-day records ───────────────────────────────────────────────────────────────
+
+/** School-calendar event types that decide attendance and daily charges, and the day kind they create. */
+export const CALENDAR_EVENT_DAY_KIND: Record<string, CalendarDayKind> = {
+  Holiday: 'Public Holiday',
+  'Public Holiday': 'Public Holiday',
+  'Mid-term Break': 'Mid-term Break',
+  'School Closure': 'School Closure',
+  'Exceptional School Day': 'Exceptional School Day',
+  'Vacation Session': 'Vacation Session',
+};
+
+export const MAX_CALENDAR_RANGE_DAYS = 120;
+
+export function addDaysToKey(dayKey: string, n: number): string {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/**
+ * The per-day records (`schoolCalendarDays`) an event creates, one per date from `fromDate` to `toDate`
+ * (inclusive). Empty for ordinary events (meetings, sports…). Throws on a reversed or over-long range.
+ */
+export function calendarDayRecordsForEvent(e: {
+  schoolId: string;
+  eventId: string;
+  type: string;
+  fromDate: string;
+  toDate?: string | null;
+  classIds?: string[] | null;
+  services?: { canteen?: boolean; transport?: boolean } | null;
+  reason?: string;
+  updatedBy: string;
+}): Array<CalendarDayRecord & { schoolId: string; dateStr: string; eventId: string; updatedBy: string }> {
+  const kind = CALENDAR_EVENT_DAY_KIND[e.type];
+  if (!kind) return [];
+  const to = e.toDate || e.fromDate;
+  if (!isDayKey(e.fromDate) || !isDayKey(to)) throw new Error('Dates must be yyyy-MM-dd.');
+  if (to < e.fromDate) throw new Error('The last day is before the first day.');
+  const open = OPEN_DAY_KINDS.includes(kind);
+  const out: Array<CalendarDayRecord & { schoolId: string; dateStr: string; eventId: string; updatedBy: string }> = [];
+  for (let day = e.fromDate; day <= to; day = addDaysToKey(day, 1)) {
+    if (out.length >= MAX_CALENDAR_RANGE_DAYS) throw new Error(`A calendar period can cover at most ${MAX_CALENDAR_RANGE_DAYS} days.`);
+    out.push({
+      schoolId: e.schoolId,
+      dateStr: day,
+      kind,
+      attendance: open ? 'open' : 'closed',
+      ...(open ? {
+        classIds: e.classIds && e.classIds.length ? [...e.classIds] : null,
+        services: { canteen: e.services?.canteen === true, transport: e.services?.transport === true },
+      } : {}),
+      reason: e.reason || '',
+      eventId: e.eventId,
+      updatedBy: e.updatedBy,
+    });
+  }
+  return out;
+}

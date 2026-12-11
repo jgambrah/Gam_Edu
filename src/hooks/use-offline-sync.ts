@@ -43,6 +43,7 @@ export interface OfflineGradeBatch {
 export type OfflineQueueItem = OfflineAttendanceBatch | OfflineGradeBatch;
 
 const ATTENDANCE_QUEUE_KEY = 'gam_offline_attendance_queue_v1';
+const ATTENDANCE_REJECTED_KEY = 'gam_offline_attendance_rejected_v1';
 const GRADES_QUEUE_KEY = 'gam_offline_grades_queue_v1';
 
 export function useOfflineSync() {
@@ -158,9 +159,24 @@ export function useOfflineSync() {
               }, { merge: true });
             }
             await batch.commit();
-          } catch (err) {
+          } catch (err: any) {
             console.error('Failed to sync attendance batch:', batchItem, err);
-            remainingAttendance.push(batchItem);
+            if (err?.code === 'permission-denied') {
+              // Refused by the rules (e.g. the date is not a school day): retrying cannot succeed. Keep it aside
+              // (never silently dropped) so an administrator can record it as an authorised correction.
+              try {
+                const rejected = JSON.parse(localStorage.getItem(ATTENDANCE_REJECTED_KEY) || '[]');
+                rejected.push({ ...batchItem, rejectedAt: Date.now(), reason: 'permission-denied' });
+                localStorage.setItem(ATTENDANCE_REJECTED_KEY, JSON.stringify(rejected));
+              } catch {}
+              toast({
+                variant: 'destructive',
+                title: 'Offline register not saved',
+                description: `The register for ${batchItem.dateStr} was refused (the date may not be a school day). It is kept on this device; ask an administrator.`,
+              });
+            } else {
+              remainingAttendance.push(batchItem);
+            }
           }
         }
         localStorage.setItem(ATTENDANCE_QUEUE_KEY, JSON.stringify(remainingAttendance));

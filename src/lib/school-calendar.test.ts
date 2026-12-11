@@ -64,3 +64,27 @@ describe('academicDayStatus', () => {
     expect(calendarDayDocId('s1', '2027-01-16')).toBe('s1_2027-01-16');
   });
 });
+
+import { addDaysToKey, calendarDayRecordsForEvent } from './school-calendar';
+
+describe('calendarDayRecordsForEvent', () => {
+  const base = { schoolId: 's1', eventId: 'e1', updatedBy: 'admin-1' };
+  it('a mid-term break range becomes one closed record per day, across a month end', () => {
+    const r = calendarDayRecordsForEvent({ ...base, type: 'Mid-term Break', fromDate: '2027-02-26', toDate: '2027-03-02' });
+    expect(r.map(x => x.dateStr)).toEqual(['2027-02-26', '2027-02-27', '2027-02-28', '2027-03-01', '2027-03-02']);
+    expect(r.every(x => x.attendance === 'closed' && x.kind === 'Mid-term Break' && x.eventId === 'e1')).toBe(true);
+    expect(addDaysToKey('2028-02-28', 1)).toBe('2028-02-29');
+  });
+  it('a legacy Holiday is a public holiday; ordinary events create nothing', () => {
+    expect(calendarDayRecordsForEvent({ ...base, type: 'Holiday', fromDate: '2027-03-08' })).toMatchObject([{ kind: 'Public Holiday', attendance: 'closed', dateStr: '2027-03-08' }]);
+    expect(calendarDayRecordsForEvent({ ...base, type: 'Meeting', fromDate: '2027-03-08' })).toEqual([]);
+  });
+  it('open sessions carry classes and services (off unless enabled)', () => {
+    const [v] = calendarDayRecordsForEvent({ ...base, type: 'Vacation Session', fromDate: '2027-04-20', classIds: ['jhs3'], services: { canteen: true } });
+    expect(v).toMatchObject({ attendance: 'open', classIds: ['jhs3'], services: { canteen: true, transport: false } });
+  });
+  it('refuses reversed or over-long ranges', () => {
+    expect(() => calendarDayRecordsForEvent({ ...base, type: 'School Closure', fromDate: '2027-03-08', toDate: '2027-03-01' })).toThrow();
+    expect(() => calendarDayRecordsForEvent({ ...base, type: 'School Closure', fromDate: '2027-01-01', toDate: '2027-12-31' })).toThrow();
+  });
+});

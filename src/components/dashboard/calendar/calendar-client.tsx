@@ -2,9 +2,12 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { useRole } from '@/context/role-context';
-import { collection, query, orderBy, addDoc, deleteDoc, doc, Timestamp, serverTimestamp, where , onSnapshot } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, deleteDoc, doc, Timestamp, serverTimestamp, where , onSnapshot, getDocs, writeBatch } from 'firebase/firestore';
+import { CALENDAR_EVENT_DAY_KIND, calendarDayDocId, calendarDayRecordsForEvent } from '@/lib/school-calendar';
+import { dayKeyOf } from '@/lib/term';
+import { logAuditEvent } from '@/lib/audit';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, 
   MapPin, Clock, Trash2, Loader2, Info, Wand2 
@@ -30,13 +33,16 @@ import { generateEvent } from '@/ai/flows/generate-event-flow';
 import { useCurrentSchool } from '@/hooks/use-current-school'; // SAAS IMPORT
 
 // --- TYPES ---
-type EventType = 'Academic' | 'Holiday' | 'Sports' | 'Meeting' | 'Event';
+type EventType = 'Academic' | 'Holiday' | 'Sports' | 'Meeting' | 'Event'
+  | 'Mid-term Break' | 'School Closure' | 'Exceptional School Day' | 'Vacation Session';
 
 interface SchoolEvent {
   id: string;
   title: string;
   description?: string;
   date: Timestamp;
+  /** Last day (yyyy-MM-dd) of a multi-day period; absent for one-day events. */
+  endDateStr?: string;
   type: EventType;
   location?: string;
   time?: string;
@@ -50,7 +56,22 @@ const EVENT_COLORS: Record<EventType, string> = {
   'Sports': 'bg-green-100 text-green-700 border-green-200',
   'Meeting': 'bg-purple-100 text-purple-700 border-purple-200',
   'Event': 'bg-orange-100 text-orange-700 border-orange-200',
+  'Mid-term Break': 'bg-rose-100 text-rose-700 border-rose-200',
+  'School Closure': 'bg-rose-200 text-rose-800 border-rose-300',
+  'Exceptional School Day': 'bg-sky-100 text-sky-700 border-sky-200',
+  'Vacation Session': 'bg-teal-100 text-teal-700 border-teal-200',
 };
+
+/** Types that decide attendance and daily charges (written to schoolCalendarDays as well). */
+const isAcademicDayType = (t: string) => !!CALENDAR_EVENT_DAY_KIND[t];
+const isOpenSessionType = (t: string) => t === 'Exceptional School Day' || t === 'Vacation Session';
+
+/** Does an event (one day, or a period up to endDateStr) cover this calendar day? */
+function eventCovers(e: SchoolEvent, day: Date): boolean {
+  const start = dayKeyOf(e.date);
+  const key = format(day, 'yyyy-MM-dd');
+  return !!start && key >= start && key <= (e.endDateStr || start);
+}
 
 // --- COMPONENT: Add Event Form ---
 function AddEventForm({ open, setOpen, selectedDate, schoolId }: { open: boolean, setOpen: (o: boolean) => void, selectedDate: Date, schoolId: string }) {
@@ -66,6 +87,12 @@ function AddEventForm({ open, setOpen, selectedDate, schoolId }: { open: boolean
     const [time, setTime] = useState('');
     const [location, setLocation] = useState('');
     const [description, setDescription] = useState('');
+    const [endDateStr, setEndDateStr] = useState('');
+    const [classIds, setClassIds] = useState<string[]>([]);
+    const [services, setServices] = useState<{ canteen: boolean; transport: boolean }>({ canteen: false, transport: false });
+    const { user } = useUser();
+    const classesQuery = useMemoFirebase(() => (firestore && schoolId && open) ? query(collection(firestore, 'classes'), where('schoolId', '==', schoolId)) : null, [firestore, schoolId, open]);
+    const { data: classList } = useCollection<any>(classesQuery);
 
     const handleGenerateWithAI = async () => {
       if (!aiKeyPoints.trim()) {
@@ -94,21 +121,44 @@ function AddEventForm({ open, setOpen, selectedDate, schoolId }: { open: boolean
         setIsSubmitting(true);
         try {
             const eventDate = new Date(dateStr);
-            
-            await addDoc(collection(firestore, 'school_calendar'), {
+            const academic = isAcademicDayType(type);
+            const lastDay = academic && endDateStr ? endDateStr : '';
+            // Validate the range before anything is written.
+            const preview = academic ? calendarDayRecordsForEvent({ schoolId, eventId: 'preview', type, fromDate: dateStr, toDate: lastDay || null, updatedBy: user?.uid || '' }) : [];
+
+            const eventRef = await addDoc(collection(firestore, 'school_calendar'), {
                 title,
                 type,
                 description,
                 location,
                 time,
                 date: Timestamp.fromDate(eventDate),
+                ...(lastDay ? { endDateStr: lastDay } : {}),
+                ...(academic && isOpenSessionType(type) ? { classIds, services } : {}),
                 createdAt: serverTimestamp(),
                 schoolId: schoolId // SAAS
             });
 
-            toast({ title: 'Success', description: 'Event added to calendar.' });
+            if (academic) {
+                // The attendance register and daily charges read these per-day records (Firestore rules too).
+                const records = calendarDayRecordsForEvent({
+                    schoolId, eventId: eventRef.id, type, fromDate: dateStr, toDate: lastDay || null,
+                    classIds: isOpenSessionType(type) ? classIds : null, services: isOpenSessionType(type) ? services : null,
+                    reason: title, updatedBy: user?.uid || '',
+                });
+                const batch = writeBatch(firestore);
+                records.forEach(r => batch.set(doc(firestore, 'schoolCalendarDays', calendarDayDocId(schoolId, r.dateStr)), { ...r, updatedAt: serverTimestamp() }));
+                await batch.commit();
+                void logAuditEvent({
+                    firestore, schoolId, userId: user?.uid, userName: user?.displayName || user?.email || 'Administrator',
+                    action: 'ACADEMIC_CALENDAR_DAYS_SET',
+                    details: `${type}: ${dateStr}${lastDay ? ` to ${lastDay}` : ''} (${preview.length} day(s)) — ${title}`,
+                }).catch(() => undefined);
+            }
+
+            toast({ title: 'Success', description: academic ? 'Added. Attendance and daily charges follow this from now on.' : 'Event added to calendar.' });
             setOpen(false);
-            setTitle(''); setDescription(''); setTime(''); setLocation(''); setAiKeyPoints('');
+            setTitle(''); setDescription(''); setTime(''); setLocation(''); setAiKeyPoints(''); setEndDateStr(''); setClassIds([]); setServices({ canteen: false, transport: false });
         } catch (error: any) {
             toast({ variant: 'destructive', title: 'Error', description: error.message });
         } finally {
@@ -161,6 +211,38 @@ function AddEventForm({ open, setOpen, selectedDate, schoolId }: { open: boolean
                             </Select>
                         </div>
                     </div>
+                    {isAcademicDayType(type) && (
+                        <div className="space-y-3 rounded-lg border bg-slate-50 p-3">
+                            <p className="text-xs text-slate-600">
+                                {isOpenSessionType(type)
+                                    ? 'Attendance may be recorded on these days. Daily charges apply only to the services ticked.'
+                                    : 'No routine attendance and no daily canteen or transport charges on these days.'}
+                            </p>
+                            <div className="space-y-2">
+                                <Label>Last day (optional, for a period)</Label>
+                                <Input type="date" value={endDateStr} min={dateStr} onChange={e => setEndDateStr(e.target.value)} />
+                            </div>
+                            {isOpenSessionType(type) && (
+                                <>
+                                    <div className="flex flex-wrap gap-4 text-sm">
+                                        <label className="flex items-center gap-2"><input type="checkbox" checked={services.canteen} onChange={e => setServices(s => ({ ...s, canteen: e.target.checked }))} /> Charge canteen</label>
+                                        <label className="flex items-center gap-2"><input type="checkbox" checked={services.transport} onChange={e => setServices(s => ({ ...s, transport: e.target.checked }))} /> Charge transport</label>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label>Classes (none ticked = whole school)</Label>
+                                        <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto text-xs">
+                                            {(classList || []).map((c: any) => (
+                                                <label key={c.id} className="flex items-center gap-1 rounded border bg-white px-2 py-1">
+                                                    <input type="checkbox" checked={classIds.includes(c.id)} onChange={e => setClassIds(ids => e.target.checked ? [...ids, c.id] : ids.filter(x => x !== c.id))} />
+                                                    {c.name || c.id}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    )}
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2"><Label>Time (Optional)</Label><Input value={time} onChange={e => setTime(e.target.value)} placeholder="09:00 AM" /></div>
                         <div className="space-y-2"><Label>Location (Optional)</Label><Input value={location} onChange={e => setLocation(e.target.value)} placeholder="Main Hall" /></div>
@@ -182,6 +264,8 @@ export default function SchoolCalendarPageContent() {
   const { schoolId, loading: isLoadingSchool } = useCurrentSchool();
 
   const canManage = ['Administrator', 'Director'].includes(role || '');
+  const { user } = useUser();
+  const [isSyncingHolidays, setIsSyncingHolidays] = useState(false);
 
   // Calendar Navigation State
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -245,12 +329,24 @@ export default function SchoolCalendarPageContent() {
   // Filter events for the selected date
   const selectedDayEvents = useMemo(() => {
       if (!events) return [];
-      return events.filter(e => isSameDay(e.date.toDate(), selectedDate));
+      return events.filter(e => eventCovers(e, selectedDate));
   }, [events, selectedDate]);
 
   const handleDelete = async (id: string) => {
       if (!confirm("Delete this event?") || !firestore) return;
       try {
+          const ev = events?.find(e => e.id === id);
+          if (ev && isAcademicDayType(ev.type) && schoolId) {
+              // Its days return to the normal rules. Records are kept (marked Cleared) for the audit trail.
+              const snap = await getDocs(query(collection(firestore, 'schoolCalendarDays'), where('schoolId', '==', schoolId), where('eventId', '==', id)));
+              if (!snap.empty) {
+                  const batch = writeBatch(firestore);
+                  snap.docs.forEach(d => batch.set(d.ref, { ...d.data(), kind: 'Cleared', attendance: 'routine', clearedFromEventType: ev.type, updatedBy: user?.uid || '', updatedAt: serverTimestamp() }));
+                  await batch.commit();
+              }
+              void logAuditEvent({ firestore, schoolId, userId: user?.uid, userName: user?.displayName || user?.email || 'Administrator',
+                  action: 'ACADEMIC_CALENDAR_DAYS_CLEARED', details: `${ev.type} "${ev.title}" removed (${snap.size} day(s) back to normal rules)` }).catch(() => undefined);
+          }
           await deleteDoc(doc(firestore, 'school_calendar', id));
           toast({ title: "Deleted" });
       } catch (e: any) {
@@ -258,8 +354,48 @@ export default function SchoolCalendarPageContent() {
       }
   };
 
+  // Holidays added before the attendance controls existed have no per-day records yet (the rules cannot see them).
+  const legacyHolidays = useMemo(() => (events || []).filter(e => e.type === 'Holiday'), [events]);
+  const applyLegacyHolidays = async () => {
+      if (!firestore || !schoolId || legacyHolidays.length === 0) return;
+      setIsSyncingHolidays(true);
+      try {
+          const existing = await getDocs(query(collection(firestore, 'schoolCalendarDays'), where('schoolId', '==', schoolId)));
+          const have = new Set(existing.docs.map(d => d.id));
+          const batch = writeBatch(firestore);
+          let n = 0;
+          for (const ev of legacyHolidays) {
+              const from = dayKeyOf(ev.date);
+              if (!from) continue;
+              for (const r of calendarDayRecordsForEvent({ schoolId, eventId: ev.id, type: 'Holiday', fromDate: from, toDate: ev.endDateStr || null, reason: ev.title, updatedBy: user?.uid || '' })) {
+                  const id = calendarDayDocId(schoolId, r.dateStr);
+                  if (have.has(id) || n >= 400) continue;
+                  batch.set(doc(firestore, 'schoolCalendarDays', id), { ...r, updatedAt: serverTimestamp() });
+                  have.add(id);
+                  n++;
+              }
+          }
+          if (n > 0) await batch.commit();
+          void logAuditEvent({ firestore, schoolId, userId: user?.uid, userName: user?.displayName || user?.email || 'Administrator',
+              action: 'ACADEMIC_CALENDAR_HOLIDAYS_APPLIED', details: `${n} holiday day(s) applied to attendance and daily charges` }).catch(() => undefined);
+          toast({ title: 'Holidays applied', description: n > 0 ? `${n} holiday day(s) now block routine attendance and daily charges.` : 'All holidays were already applied.' });
+      } catch (e: any) {
+          toast({ variant: 'destructive', title: 'Error', description: e.message });
+      } finally {
+          setIsSyncingHolidays(false);
+      }
+  };
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
+      {canManage && schoolId && legacyHolidays.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p>Holidays on this calendar decide attendance and daily charges once applied. Apply any added earlier.</p>
+          <Button size="sm" variant="outline" onClick={applyLegacyHolidays} disabled={isSyncingHolidays}>
+            {isSyncingHolidays && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Apply holidays
+          </Button>
+        </div>
+      )}
       
       {/* STANDARDIZED SECTION HERO BANNER */}
       <SectionHeroBanner
@@ -315,7 +451,7 @@ export default function SchoolCalendarPageContent() {
                           const isCurrentMonth = isSameMonth(day, currentMonth);
                           
                           // Find events for this specific day
-                          const dayEvents = events?.filter(e => isSameDay(e.date.toDate(), day)) || [];
+                          const dayEvents = events?.filter(e => eventCovers(e, day)) || [];
 
                           return (
                               <div 

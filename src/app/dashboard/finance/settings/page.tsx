@@ -36,7 +36,9 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Class, Student } from '@/lib/types';
 import { TermRolloverModal } from '@/components/dashboard/term-rollover-modal';
-import { fetchCurrentTermStamp } from '@/lib/billing';
+import { billMultipleStudents } from '@/lib/billing';
+import { schoolDayDateStr, schoolDayFromDateStr } from '@/lib/attendance-date';
+import { dayKeyOf } from '@/lib/term';
 
 const canteenRateSchema = z.object({
     pricingModel: z.enum(['Flat', 'Class-Based']),
@@ -545,148 +547,77 @@ function RetrospectiveBilling({ schoolId }: { schoolId: string }) {
         toast({ title: "Reprocessing billing...", description: `Scanning attendance records...`});
 
         try {
-            const start = startOfDay(dateRange.from);
-            const end = dateRange.to ? endOfDay(dateRange.to) : endOfDay(dateRange.from);
+            // Same path as the attendance register (src/lib/billing.ts → shared service-charging decision): rates,
+            // individual arrangements, academic calendar, pauses, fixed-term cover; existing bills never touched.
+            const fromKey = schoolDayDateStr(dateRange.from);
+            const toKey = schoolDayDateStr(dateRange.to || dateRange.from);
+            const [schoolSnap, settingsSnap] = await Promise.all([
+                getDoc(doc(firestore, 'schools', schoolId)),
+                getDoc(doc(firestore, 'schoolSettings', schoolId)),
+            ]);
+            const schoolProfile: any = { ...(settingsSnap.exists() ? settingsSnap.data() : {}), ...(schoolSnap.exists() ? schoolSnap.data() : {}) };
+            const termStart = dayKeyOf(schoolProfile.termStartDate);
 
-            // Fetch Canteen Settings
-            const canteenSettingsSnap = await getDoc(doc(firestore, 'schoolSettings', schoolId, 'rates', 'canteen'));
-            const canteenData = canteenSettingsSnap.data();
-            const canteenModel = canteenData?.pricingModel || 'Flat';
-            const globalCanteenRate = canteenData?.dailyRate || 0;
-            const classCanteenRates = canteenData?.classRates || {};
-
-            // Fetch ALL Transport Routes
-            const routesQuery = query(collection(firestore, 'routes'), where('schoolId', '==', schoolId));
-            const routesSnap = await getDocs(routesQuery);
-            const routeRatesMap = new Map<string, any>();
-            routesSnap.docs.forEach(doc => {
-                routeRatesMap.set(doc.id, doc.data());
+            const studentsSnap = await getDocs(query(collection(firestore, 'students'), where('schoolId', '==', schoolId)));
+            const studentByKey = new Map<string, Student>();
+            studentsSnap.docs.forEach(d => {
+                const data: any = d.data();
+                const st = { ...data, id: d.id, uid: data.uid || d.id } as Student;
+                studentByKey.set(d.id, st);
+                studentByKey.set(st.uid, st);
             });
 
-            // Fetch Students
-            const studentsQuery = query(collection(firestore, 'students'), where('schoolId', '==', schoolId));
-            const studentsSnap = await getDocs(studentsQuery);
-            const studentMap = new Map<string, { usesBus: boolean, routeId: string, transportMode: string, canteenMode: string, status: string }>();
-
-            studentsSnap.docs.forEach(doc => {
-                const data = doc.data();
-                studentMap.set(doc.id, { 
-                    usesBus: data.usesBusService === true, 
-                    routeId: data.routeId || '',
-                    transportMode: data.transportBillingModel || 'Daily',
-                    canteenMode: data.canteenBillingMode || 'Daily',
-                    status: data.enrollmentStatus || 'Active'
-                });
-            });
-            
-            const attendanceQuery = query(
+            const attendanceSnapshot = await getDocs(query(
                 collection(firestore, 'attendance'),
                 where('schoolId', '==', schoolId),
                 where('status', 'in', ['Present', 'Late'])
-            );
-
-            const attendanceSnapshot = await getDocs(attendanceQuery);
-            let recordsToProcess = attendanceSnapshot.docs;
-            
-            recordsToProcess = recordsToProcess.filter(doc => {
-                const data = doc.data();
-                const date = data.date.toDate();
-                return date >= start && date <= end;
+            ));
+            const presentByDay = new Map<string, Map<string, Student>>();
+            const closedTermDays = new Set<string>();
+            let considered = 0;
+            attendanceSnapshot.docs.forEach(d => {
+                const r: any = d.data();
+                const key = typeof r.dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.dateStr) ? r.dateStr : dayKeyOf(r.date);
+                if (!key || key < fromKey || key > toKey) return;
+                const st = studentByKey.get(r.studentId);
+                if (!st || (st as any).enrollmentStatus === 'Inactive') return;
+                considered++;
+                // A day before the current term started belongs to a closed term: billing it now would put it in
+                // this term's bills. Such days need a closed-term correction instead.
+                if (termStart && key < termStart) { closedTermDays.add(key); return; }
+                if (!presentByDay.has(key)) presentByDay.set(key, new Map());
+                presentByDay.get(key)!.set(st.uid, st);
             });
 
-            if(recordsToProcess.length === 0) {
+            if (considered === 0) {
                 toast({ title: 'Nothing to Process', description: 'No "Present" or "Late" records found.' });
-                setIsProcessing(false);
                 return;
             }
-            
-            // Planned new bills. Existing bills are never overwritten (that used to reset paid bills to
-            // amountPaid 0, and could re-open bills archived by a term rollover).
-            const planned: { ref: any; data: Record<string, any> }[] = [];
-            const currentTerm = await fetchCurrentTermStamp(firestore, schoolId);
-            const termFields = currentTerm ? { ...currentTerm, isArchived: false } : { isArchived: false };
-            
-            for (const attendanceDoc of recordsToProcess) {
-                const record = attendanceDoc.data();
-                const studentInfo = studentMap.get(record.studentId);
 
-                if (!studentInfo || studentInfo.status === 'Inactive') continue;
-
-                const recordDate = record.date.toDate();
-                const dateKey = format(recordDate, 'yyyy-MM-dd');
-
-                if (studentInfo.canteenMode === 'Daily') {
-                    let studentCanteenRate = 0;
-                    if (canteenModel === 'Flat') {
-                        studentCanteenRate = globalCanteenRate;
-                    } else if (canteenModel === 'Class-Based') {
-                        studentCanteenRate = classCanteenRates[record.classId] || 0;
-                    }
-
-                    if (studentCanteenRate > 0) {
-                        const canteenRecordId = `canteen-${record.studentId}-${dateKey}`;
-                        const financialRecordRef = doc(firestore, 'financialRecords', canteenRecordId);
-                        planned.push({ ref: financialRecordRef, data: {
-                            billedAmount: Number(studentCanteenRate),
-                            studentId: record.studentId, 
-                            studentName: record.studentName, 
-                            classId: record.classId,
-                            type: 'Canteen Fee (Daily)', 
-                            description: `Canteen - ${format(recordDate, 'PPP')}`, 
-                            status: 'Unpaid', 
-                            dueDate: Timestamp.fromDate(recordDate),
-                            createdAt: serverTimestamp(), 
-                            amountPaid: 0, 
-                            schoolId,
-                            ...termFields,
-                        } });
-                    }
-                }
-
-                if (studentInfo.usesBus && studentInfo.routeId && studentInfo.transportMode === 'Daily') {
-                    const specificTransportRate = routeRatesMap.get(studentInfo.routeId)?.dailyRate || 0;
-
-                    if (specificTransportRate > 0) {
-                        const transportRecordId = `transport-${record.studentId}-${dateKey}`;
-                        const financialRecordRef = doc(firestore, 'financialRecords', transportRecordId);
-                        
-                        planned.push({ ref: financialRecordRef, data: {
-                            billedAmount: Number(specificTransportRate),
-                            studentId: record.studentId, 
-                            studentName: record.studentName, 
-                            classId: record.classId,
-                            type: 'Transport Fee (Daily)', 
-                            description: `Transport - ${format(recordDate, 'PPP')}`, 
-                            status: 'Unpaid', 
-                            dueDate: Timestamp.fromDate(recordDate),
-                            createdAt: serverTimestamp(), 
-                            amountPaid: 0, 
-                            schoolId,
-                            ...termFields,
-                        } });
-                    }
-                }
+            let totalBilled = 0;
+            let failed = 0;
+            const errors: string[] = [];
+            for (const key of Array.from(presentByDay.keys()).sort()) {
+                const day = schoolDayFromDateStr(key);
+                if (!day) continue;
+                const res = await billMultipleStudents(firestore, Array.from(presentByDay.get(key)!.values()), day, schoolId);
+                totalBilled += res.totalBilled;
+                failed += res.failed;
+                errors.push(...res.errors);
             }
+            const closedNote = closedTermDays.size ? ` ${closedTermDays.size} day(s) before this term started were skipped (closed term).` : '';
+            toast({
+                variant: failed ? 'destructive' : undefined,
+                title: failed ? 'Finished with errors' : 'Success!',
+                description: `Billed GHS ${totalBilled.toFixed(2)} of missing daily charges over ${presentByDay.size} day(s). Existing bills were left unchanged; non-school days, exempt and termly students are not charged.${closedNote}${failed ? ` ${failed} student(s) failed: ${errors.slice(0, 3).join('; ')}` : ''}`,
+            });
 
-            const toCreate: typeof planned = [];
-            for (let i = 0; i < planned.length; i += 100) {
-                const slice = planned.slice(i, i + 100);
-                const snaps = await Promise.all(slice.map(p => getDoc(p.ref)));
-                snaps.forEach((snap, idx) => { if (!snap.exists()) toCreate.push(slice[idx]); });
-            }
-            for (let i = 0; i < toCreate.length; i += 400) {
-                const billingBatch = writeBatch(firestore);
-                toCreate.slice(i, i + 400).forEach(p => billingBatch.set(p.ref, p.data));
-                await billingBatch.commit();
-            }
-            toast({ title: 'Success!', description: `Created ${toCreate.length} missing bill(s) from ${recordsToProcess.length} attendance records. ${planned.length - toCreate.length} already existed and were left unchanged.` });
-            
             await logAuditEvent({
                 firestore,
                 schoolId,
                 userName: profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Anonymous'),
                 action: 'RUN_RETRO_BILLING',
-                details: `Reprocessed retrospective billing for date range ${format(start, 'yyyy-MM-dd')} to ${format(end, 'yyyy-MM-dd')} (${recordsToProcess.length} attendance records)`
+                details: `Reprocessed retrospective billing for ${fromKey} to ${toKey} (${considered} attendance records, GHS ${totalBilled.toFixed(2)} billed, ${closedTermDays.size} closed-term day(s) skipped, ${failed} failed)`
             });
         } catch (error: any) {
             console.error('Error reprocessing billing:', error);

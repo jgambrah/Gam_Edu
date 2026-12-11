@@ -41,7 +41,7 @@ import { logAuditEvent } from '@/lib/audit';
 import { triggerStudentBadgeEvent } from '@/lib/achievement-utils';
 import { findPauseForDate, isServicePausedOnDate } from '@/lib/billing-pause';
 import { useBillingPauses } from './billing-pause-card';
-import { SchoolDayNotice } from './school-day-notice';
+import { SchoolDayNotice, useAcademicDay } from './school-day-notice';
 
 const attendanceRecordSchema = z.object({
   id: z.string().optional(),
@@ -124,6 +124,15 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
 
     const [billingProgress, setBillingProgress] = useState<string | null>(null);
     const [hasExistingRecords, setHasExistingRecords] = useState(false);
+
+    // Academic calendar: a routine register is saved only on a valid school day (the Firestore rules apply the
+    // same decision). Administrators may record an authorised correction with a reason, kept on the records.
+    const academicDay = useAcademicDay(schoolId, selectedDateStr, selectedClassId || null);
+    const canAuthoriseAttendance = ['director', 'administrator', 'admin'].includes(String(role || '').toLowerCase());
+    const [overrideReason, setOverrideReason] = useState('');
+    useEffect(() => { setOverrideReason(''); }, [selectedDateStr, selectedClassId]);
+    const dayBlocked = academicDay.loaded && academicDay.result !== null && !academicDay.result.attendanceAllowed && !hasExistingRecords;
+    const overrideReady = canAuthoriseAttendance && overrideReason.trim().length >= 5;
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     const [pendingData, setPendingData] = useState<AttendanceFormData | null>(null);
 
@@ -362,6 +371,10 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
         try {
             const dateStr = schoolDayDateStr(selectedDate);
             const canonicalDayUtc = Timestamp.fromDate(schoolDayStartUtc(selectedDate));
+            // Recorded on every record of an authorised correction (the rules require reason + author).
+            const overrideFields = dayBlocked && overrideReady
+                ? { eligibilityOverride: { reason: overrideReason.trim(), by: user?.uid || '', status: academicDay.result?.status || '' } }
+                : {};
             // A day that belongs to a closed term is read-only (its attendance was summarised when the term closed).
             const closedCheck = await getDoc(doc(firestore, 'attendance', `${schoolId}_${selectedClassId}_${dateStr}`));
             if (closedCheck.exists() && (closedCheck.data() as any)?.isArchived === true) {
@@ -409,6 +422,7 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
                 
                 batch.set(recordRef, {
                     ...dataToSave,
+                    ...overrideFields,
                     date: canonicalDayUtc,
                     dateStr,
                     schoolId: schoolId,
@@ -428,6 +442,7 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
 
             batch.set(aggDocRef, {
                 id: aggDocId,
+                ...overrideFields,
                 schoolId,
                 classId: selectedClassId,
                 className,
@@ -563,8 +578,8 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
                 firestore,
                 schoolId,
                 userName: user?.displayName || user?.email || 'Staff Member',
-                action: 'STUDENT_ATTENDANCE_TAKEN',
-                details: `Class: ${className} | Date: ${dateStr} | Summary - Present: ${presentCount}, Absent: ${absentCount}, Late: ${lateCount}, Excused: ${excusedCount} | Canteen Meals: ${canteenMealsCount}`,
+                action: 'eligibilityOverride' in overrideFields ? 'STUDENT_ATTENDANCE_AUTHORISED_CORRECTION' : 'STUDENT_ATTENDANCE_TAKEN',
+                details: `Class: ${className} | Date: ${dateStr} | Summary - Present: ${presentCount}, Absent: ${absentCount}, Late: ${lateCount}, Excused: ${excusedCount} | Canteen Meals: ${canteenMealsCount}${'eligibilityOverride' in overrideFields ? ` | Authorised correction on a non-school day (${academicDay.result?.status}): ${overrideReason.trim()}` : ''}`,
                 userId: user?.uid
             }).catch(auditErr => {
                 console.error("Failed to log attendance audit event:", auditErr);
@@ -679,6 +694,16 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
     }
 
     const handlePreSubmit = (data: AttendanceFormData) => {
+        if (dayBlocked && !overrideReady) {
+            toast({
+                variant: 'destructive',
+                title: 'Not a school day',
+                description: canAuthoriseAttendance
+                    ? 'Add the session to the school calendar, or enter a reason to record an authorised correction.'
+                    : 'This date is not a school day. Ask an administrator to add the session to the school calendar.',
+            });
+            return;
+        }
         setPendingData(data);
         setIsConfirmOpen(true);
     };
@@ -774,7 +799,14 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
                 </CardDescription>
             </CardHeader>
             <CardContent className="px-0 flex-1 flex flex-col pb-0">
-                <SchoolDayNotice schoolId={schoolId} dayKey={selectedDateStr} />
+                <SchoolDayNotice
+                    dayKey={selectedDateStr}
+                    state={academicDay}
+                    hasExistingRecords={hasExistingRecords}
+                    canAuthorise={canAuthoriseAttendance}
+                    overrideReason={overrideReason}
+                    onOverrideReasonChange={setOverrideReason}
+                />
                 {activePause && (
                     <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -1094,7 +1126,7 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
                             <Button
                                 onClick={form.handleSubmit(handlePreSubmit)}
                                 className="w-full md:w-auto h-11 px-6 font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-xl shadow-lg shadow-teal-950/20 transition-all duration-200 hover:shadow-teal-500/20 active:scale-[0.98]"
-                                disabled={isLoading || isLocked}
+                                disabled={isLoading || isLocked || (dayBlocked && !overrideReady)}
                             >
                                 {isLoading ? (
                                     <>
