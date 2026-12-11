@@ -77,6 +77,10 @@ export default function SchoolProfilePage() {
   const [logoUrl, setLogoUrl] = useState('');
   const [brandColor, setBrandColor] = useState('#2563eb');
   const [secondaryColor, setSecondaryColor] = useState('');
+  // Printed on Term Bills (how to pay, notes, accounts contact).
+  const [billPaymentInstructions, setBillPaymentInstructions] = useState('');
+  const [billNotes, setBillNotes] = useState('');
+  const [accountsContact, setAccountsContact] = useState('');
   const [headmasterSignature, setHeadmasterSignature] = useState<string>('');
   const [allowAdminFinanceAccess, setAllowAdminFinanceAccess] = useState(true);
   const [allowAdminBillingToggles, setAllowAdminBillingToggles] = useState(false);
@@ -193,6 +197,9 @@ export default function SchoolProfilePage() {
         setLogoUrl(profile.logoUrl || '');
         setBrandColor(profile.brandColor || '#2563eb');
         setSecondaryColor(profile.secondaryColor || '');
+        setBillPaymentInstructions(profile.billPaymentInstructions || '');
+        setBillNotes(profile.billNotes || '');
+        setAccountsContact(profile.accountsContact || '');
         setHeadmasterSignature(profile.headmasterSignature || profile.headmasterSignatureUrl || '');
         setFacebookUrl(profile.facebookUrl || '');
         setInstagramUrl(profile.instagramUrl || '');
@@ -357,6 +364,9 @@ export default function SchoolProfilePage() {
         const brandingData = {
             name, motto, address, phone, whatsappNumber, email, website, logoUrl, brandColor,
             secondaryColor,
+            billPaymentInstructions: billPaymentInstructions.trim(),
+            billNotes: billNotes.trim(),
+            accountsContact: accountsContact.trim(),
             headmasterSignature,
             headmasterSignatureUrl: headmasterSignature,
             customDomain: customDomain.trim(),
@@ -644,6 +654,14 @@ export default function SchoolProfilePage() {
                             <div className="space-y-2"><Label className="font-bold">Motto / Slogan</Label><Input value={motto} onChange={e => setMotto(e.target.value)} placeholder="e.g. Excellence & Integrity" className="h-12 border-2 rounded-xl" /></div>
                         </div>
                         <div className="space-y-2"><Label className="font-bold">Physical Address</Label><Textarea value={address} onChange={e => setAddress(e.target.value)} placeholder="e.g. 123 Education Street, Accra, Ghana" rows={3} className="border-2 rounded-xl" /></div>
+                        <div className="space-y-3 rounded-xl border-2 border-dashed p-4" data-testid="term-bill-settings">
+                            <p className="text-sm font-bold">Term Bill: payment details</p>
+                            <div className="space-y-2"><Label className="font-bold">How to pay</Label><Textarea value={billPaymentInstructions} onChange={e => setBillPaymentInstructions(e.target.value)} placeholder="e.g. Pay at the accounts office (cash or MoMo 024 000 0000) or to Bank X, account 000000. Quote the bill reference." rows={3} className="border-2 rounded-xl" /></div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2"><Label className="font-bold">Accounts office contact</Label><Input value={accountsContact} onChange={e => setAccountsContact(e.target.value)} placeholder="e.g. 030 000 0000 (Accounts)" className="h-11 border-2 rounded-xl" /></div>
+                                <div className="space-y-2"><Label className="font-bold">Notes on every bill (optional)</Label><Input value={billNotes} onChange={e => setBillNotes(e.target.value)} placeholder="e.g. Fees are due on re-opening day." className="h-11 border-2 rounded-xl" /></div>
+                            </div>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
                             <div className="space-y-2"><Label className="flex items-center gap-2 font-bold"><Phone className="h-3 w-3"/> Phone</Label><Input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+233..." className="h-11 border-2 rounded-xl" /></div>
                             <div className="space-y-2"><Label className="flex items-center gap-2 font-bold"><MessageCircle className="h-3 w-3 text-emerald-600"/> WhatsApp</Label><Input value={whatsappNumber} onChange={e => setWhatsappNumber(e.target.value)} placeholder="e.g. +233241234567" className="h-11 border-2 rounded-xl" /></div>
