@@ -5,6 +5,7 @@
 import { buildTermBill, studentDailyServices, type TermBill } from '@/lib/term-bill';
 import type { ServiceArrangement } from '@/lib/service-charging';
 import type { TermStamp } from '@/lib/term';
+import { buildIdentityIndex, recordsOfStudent, unresolvedRecordsFor, type IdentityIndex } from '@/lib/student-identity';
 
 export interface TermBillContext {
   schoolId: string;
@@ -22,6 +23,11 @@ export interface TermBillContext {
   classNames?: Record<string, string>;
   /** The approved arrangements could not be read: individual rates are unknown, so no daily rate is shown. */
   arrangementsUnavailable?: boolean;
+  /** The school's financial identity index (all its students). Without it, only this student's own
+   *  identifiers are used and shared numbers cannot be detected. */
+  identity?: IdentityIndex;
+  /** Set by the parent portal when the server could not establish every record (balance not final). */
+  incomplete?: { count: number; amount: number } | null;
 }
 
 /** Every identifier a bill may carry for this student (bills are keyed by several student-ID forms). */
@@ -36,9 +42,15 @@ export function isRecordOfStudent(r: any, keys: Set<string>): boolean {
 }
 
 export function termBillForStudent(student: any, records: any[], ctx: TermBillContext): TermBill {
-  const keys = new Set(studentRecordKeys(student));
-  // Only this student's records of this school — a stray record of another student or school never shows.
-  const own = (records || []).filter(r => isRecordOfStudent(r, keys) && (!r?.schoolId || r.schoolId === ctx.schoolId));
+  // Only this student's records of this school, each attributed to exactly one student (BILL-17): a record of
+  // another student or school, or one filed under a number shared with another student, never shows.
+  const index = ctx.identity || buildIdentityIndex([{ ...student, schoolId: student?.schoolId || ctx.schoolId }], ctx.schoolId);
+  const sameSchool = (records || []).filter(r => !r?.schoolId || r.schoolId === ctx.schoolId);
+  const own = recordsOfStudent(student, sameSchool, index);
+  const unresolved = ctx.identity ? unresolvedRecordsFor(student, sameSchool, index).filter(r => r?.isArchived !== true) : [];
+  const incomplete = ctx.incomplete && ctx.incomplete.count > 0
+    ? ctx.incomplete
+    : unresolved.length ? { count: unresolved.length, amount: unresolved.reduce((s, r) => s + ((Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0)), 0) } : null;
   const className = ctx.classNames?.[student?.classId] || student?.className;
   return buildTermBill({
     studentKey: student?.uid || student?.id || '',
@@ -56,6 +68,7 @@ export function termBillForStudent(student: any, records: any[], ctx: TermBillCo
       };
     })(),
     today: ctx.today,
+    incomplete,
   });
 }
 

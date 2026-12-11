@@ -1,3 +1,5 @@
+import { verifiedFinancialKeys } from '@/lib/student-identity';
+import { clientStudentFinder } from '@/lib/student-identity-firestore';
 import {
   Firestore,
   collection,
@@ -268,7 +270,9 @@ export async function setStudentCreditMarker(firestore: Firestore, studentDocId:
 export async function applyHeldCreditAfterBilling(firestore: Firestore, schoolId: string, student: any): Promise<number> {
   try {
     if (!student?.hasAccountCredit) return 0;
-    const keys = [student.uid, student.id, student.studentId, student.admissionNo, student.admissionNumber].filter(Boolean);
+    // Only identifiers verified to belong to this student alone (BILL-17): credit never moves onto another
+    // student's bill through a shared admission/student number.
+    const keys = await verifiedFinancialKeys(student, clientStudentFinder(firestore, schoolId));
     const res = await reallocateExistingOverpayments({ firestore, schoolId, studentKeys: keys, performedBy: 'Auto-credit (billing)' });
     await setStudentCreditMarker(firestore, student.id || student.uid, res.remainingCredit);
     student.hasAccountCredit = res.remainingCredit > EPS;

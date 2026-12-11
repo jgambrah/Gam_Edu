@@ -1,5 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { termStampOfRecord } from '@/lib/term';
+import { verifiedFinancialKeys } from '@/lib/student-identity';
 
 /**
  * Server (admin SDK) version of the held-credit application used after biometric attendance billing.
@@ -38,7 +39,15 @@ async function fetchRecords(db: FirebaseFirestore.Firestore, schoolId: string, k
 export async function applyHeldCreditAfterBillingServer(db: FirebaseFirestore.Firestore, schoolId: string, student: any): Promise<number> {
   try {
     if (!student?.hasAccountCredit) return 0;
-    const keys = [student.uid, student.id, student.studentId, student.admissionNo, student.admissionNumber].filter(Boolean);
+    // Only identifiers verified to belong to this student alone (BILL-17).
+    const keys = await verifiedFinancialKeys(student, async (field, key) => {
+      if (field === 'id') {
+        const s = await db.collection('students').doc(key).get();
+        return s.exists && (s.data() as any)?.schoolId === schoolId ? [String((s.data() as any)?.uid || s.id)] : [];
+      }
+      const snap = await db.collection('students').where('schoolId', '==', schoolId).where(field, '==', key).limit(2).get();
+      return snap.docs.map(d => String((d.data() as any)?.uid || d.id));
+    });
     let moved = 0;
 
     const initial = await fetchRecords(db, schoolId, keys);

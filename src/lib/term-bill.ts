@@ -91,6 +91,9 @@ export interface TermBill {
     difference: number;
     excludedLaterTermBills: { count: number; balance: number };
   };
+  /** Records that may belong to this student but could not be attributed safely (BILL-17): the balance shown is
+   *  not final until the accounts office confirms them. */
+  incomplete?: { count: number; amount: number };
 }
 
 export interface TermBillInput {
@@ -106,6 +109,7 @@ export interface TermBillInput {
   dailyServices?: DailyServiceLine[];
   ratesConfirmed?: boolean;
   today: string; // yyyy-MM-dd
+  incomplete?: { count: number; amount: number } | null;
 }
 
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -233,6 +237,7 @@ export function buildTermBill(input: TermBillInput): TermBill {
       difference: r2(netPayable - ledger),
       excludedLaterTermBills: later,
     },
+    ...(input.incomplete && input.incomplete.count > 0 ? { incomplete: { count: input.incomplete.count, amount: r2(input.incomplete.amount) } } : {}),
   };
 }
 

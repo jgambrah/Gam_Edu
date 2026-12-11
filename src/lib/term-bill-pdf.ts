@@ -124,6 +124,11 @@ export function buildTermBillPdf(input: TermBillPdfInput): jsPDF {
     pdf.text(money(Math.abs(bill.summary.netPayable)), W - M - 5, y + 7.5, { align: 'right' });
     y += 19;
   }
+  if (bill.incomplete) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); setText(amber);
+    const t = pdf.splitTextToSize(safe('This balance may be incomplete: some earlier records could not be matched to this student with certainty and are being confirmed by the accounts office.'), W - 2 * M);
+    pdf.text(t, M, y); y += t.length * 3.6 + 2;
+  }
 
   const ensure = (h: number) => { if (y + h > bottom) { pdf.addPage(); y = 18; } };
 

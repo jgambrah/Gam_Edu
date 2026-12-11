@@ -50,9 +50,11 @@ export interface TermBillDialogProps {
   records: any[];
   className?: string;
   triggerLabel?: string;
+  /** Records that may be this student's but could not be attributed safely (BILL-17): the bill says the balance is not final. */
+  incomplete?: { count: number; amount: number } | null;
 }
 
-export function TermBillDialog({ student, records, className, triggerLabel = 'Term Bill' }: TermBillDialogProps) {
+export function TermBillDialog({ student, records, className, triggerLabel = 'Term Bill', incomplete = null }: TermBillDialogProps) {
   const firestore = useFirestore();
   const { schoolId } = useCurrentSchool();
   const [open, setOpen] = useState(false);
@@ -115,8 +117,9 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
       arrangementsUnavailable: arrangementsLoaded !== true,
       rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
       classNames: className && student.classId ? { [student.classId]: className } : undefined,
+      incomplete,
     });
-  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, className, today, schoolId]);
+  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, className, today, schoolId, incomplete?.count, incomplete?.amount]);
 
   const studentName = `${student?.firstName || ''} ${student?.lastName || ''}`.trim();
   const fileName = `Term_Bill_${studentName}_${term?.termId || ''}.pdf`.replace(/\s+/g, '_');
@@ -238,6 +241,9 @@ export function TermBillPreview({ bill, studentName, studentCode, className, sch
         <div><p className="text-[10px] font-bold text-slate-400">RE-OPENING · DUE</p><p>{bill.reopeningDate || '—'} · {bill.paymentDueDate || '—'}</p></div>
       </div>
 
+      {bill.incomplete && (
+        <p data-testid="term-bill-incomplete" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">This balance may be incomplete: some earlier records could not be matched to this student with certainty and are being confirmed by the accounts office.</p>
+      )}
       <div data-testid="term-bill-payable" className={`flex items-center justify-between rounded-lg px-4 py-3 text-white ${s.netPayable < 0 ? 'bg-emerald-600' : 'bg-indigo-700'}`}>
         <div>
           <p className="text-sm font-black">{s.netPayable < 0 ? 'CREDIT IN YOUR FAVOUR' : 'NET AMOUNT PAYABLE'}</p>

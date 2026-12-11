@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from 'recharts';
 import { computeFinancialMetrics, getActiveTermBounds, safeParseDate } from '@/lib/financial-analytics';
+import { buildIdentityIndex, ownerKeyOf, resolveRecordOwner } from '@/lib/student-identity';
 
 interface FinancialDashboardViewProps {
   students: any[];
@@ -439,14 +440,13 @@ export function FinancialDashboardView({
     let totalOutstanding = 0;
     let totalSponsoredOutstanding = 0;
     if (financialRecords) {
+      // Each record's student, resolved once (BILL-17): a number shared by two students names neither.
+      const identity = buildIdentityIndex((students || []) as any[], null);
+      const byOwner = new Map<string, any>((students || []).map((s: any) => [ownerKeyOf(s), s]));
       financialRecords.forEach((r: any) => {
         if (r.status === 'Pending Reversal') return;
-        const studentObj = students?.find((s: any) => 
-          s.uid === r.studentId || 
-          s.id === r.studentId || 
-          s.studentId === r.studentId || 
-          s.admissionNo === r.studentId
-        );
+        const who = resolveRecordOwner(r, identity);
+        const studentObj = who.status === 'resolved' ? byOwner.get(who.owner) : undefined;
         const isActive = !studentObj || studentObj.enrollmentStatus === 'Active' || !studentObj.enrollmentStatus;
         if (!isActive) return;
 

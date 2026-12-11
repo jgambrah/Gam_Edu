@@ -105,6 +105,9 @@ import { sendSchoolSMSAction } from '@/app/actions/sms';
 import { getPublicInvoiceDetails } from '@/app/actions/public-payment';
 import { useDashboardSummary } from '@/hooks/use-dashboard-summary';
 import { normalizeAcademicYear, getAcademicYearStart, isPriorAcademicYear, isSameAcademicYear, getDefaultAcademicYear } from '@/lib/financials';
+import { attributeRecords, buildIdentityIndex, lookupKeysOf, ownerKeyOf, resolveRecordOwner, verifiedFinancialKeys } from '@/lib/student-identity';
+import { clientStudentFinder } from '@/lib/student-identity-firestore';
+import { FinancialIdentityProvider, ownRecords, unresolvedFor, useFinancialIdentity } from '@/components/dashboard/finance/financial-identity';
 import { fetchStudentRecords, orderAllocationTargets, planAllocation, reallocateExistingOverpayments, recordBalance, setStudentCreditMarker } from '@/lib/credit-allocation';
 
 const extendedFinancialRecordSchema = financialRecordSchema.extend({
@@ -2237,9 +2240,22 @@ function RecordPaymentDialog({ record, open, setOpen, onUpdate }: { record: Fina
                         const byUid = await getDocs(query(collection(firestore, 'students'), where('schoolId', '==', schoolId), where('uid', '==', record.studentId), limit(1)));
                         if (!byUid.empty) owner = { id: byUid.docs[0].id, ...byUid.docs[0].data() };
                     }
-                } catch { /* fall back to the bill's own ids */ }
-                const keys = [record.studentId, (record as any).studentUid, owner?.id, owner?.uid, owner?.studentId, owner?.admissionNo, owner?.admissionNumber].filter(Boolean);
-                const studentRecs = await fetchStudentRecords(firestore, schoolId, Array.from(new Set(keys)));
+                } catch { /* resolved below, or no allocation */ }
+                // BILL-17: the surplus may go only to bills verified to be this same student's. A bill filed under a
+                // legacy number is linked to a student only if that number identifies exactly one student.
+                const finder = clientStudentFinder(firestore, schoolId);
+                if (!owner && record.studentId) {
+                    try {
+                        const hits = new Set<string>();
+                        for (const field of ['studentId', 'admissionNumber', 'admissionNo'] as const) (await finder(field, String(record.studentId))).forEach(o => hits.add(o));
+                        if (hits.size === 1) {
+                            const only = await getDoc(doc(firestore, 'students', Array.from(hits)[0]));
+                            if (only.exists()) owner = { id: only.id, ...only.data() };
+                        }
+                    } catch { /* unresolved: no allocation to other bills */ }
+                }
+                const keys = owner ? await verifiedFinancialKeys(owner, finder) : [];
+                const studentRecs = keys.length ? await fetchStudentRecords(firestore, schoolId, keys) : [];
                 allocationCandidates = orderAllocationTargets(studentRecs, record).slice(0, 12); // one save may pay at most ~12 other bills (security-rule check limit); any rest stays as credit
             }
             const allocatedTo: { description: string; portion: number }[] = [];
@@ -2600,22 +2616,18 @@ function StudentLedgerDetail({
         }
     }, [student, schoolId, firestore]);
     
+    // BILL-17: only records attributed to THIS student (a number shared with another student is not used).
+    const identityIndex = useFinancialIdentity();
     const effectiveRecords = useMemo(() => {
-        const sKeys = new Set([student.id, student.uid, student.studentId, (student as any).admissionNo, (student as any).admissionNumber].filter(Boolean));
-        const isStudentRecord = (r: FinancialRecord) => {
-            if (!r) return false;
-            return sKeys.has(r.studentId) || 
-                   sKeys.has((r as any).studentUid) || 
-                   sKeys.has((r as any).uid) || 
-                   sKeys.has((r as any).admissionNumber) || 
-                   sKeys.has((r as any).admissionNo);
-        };
-
         const map = new Map<string, FinancialRecord>();
-        (records || []).filter(isStudentRecord).forEach(r => map.set(r.id, r));
-        (studentArchiveRecords || []).filter(isStudentRecord).forEach(r => map.set(r.id, r));
-        return Array.from(map.values()).filter(r => isVisibleInLedger(r, viewTermId));
-    }, [student, records, studentArchiveRecords, viewTermId]);
+        [...(records || []), ...(studentArchiveRecords || [])].forEach(r => r && map.set(r.id, r));
+        return ownRecords(student as any, Array.from(map.values()), identityIndex, schoolId).filter(r => isVisibleInLedger(r, viewTermId));
+    }, [student, records, studentArchiveRecords, viewTermId, identityIndex, schoolId]);
+    const unresolvedForStudent = useMemo(() => {
+        const map = new Map<string, FinancialRecord>();
+        [...(records || []), ...(studentArchiveRecords || [])].forEach(r => r && map.set(r.id, r));
+        return unresolvedFor(student as any, Array.from(map.values()), identityIndex).filter(r => (r as any).isArchived !== true);
+    }, [student, records, studentArchiveRecords, identityIndex]);
 
     // Ledger date for a bill = its due date (what the filter button advertises), falling back to creation date.
     const getLedgerDate = (rec: FinancialRecord): Date | null => {
@@ -2715,7 +2727,7 @@ function StudentLedgerDetail({
             : `Hold GH₵${overpaymentRepair.surplus.toFixed(2)} as credit? It will be applied automatically as new daily bills are created.`)) return;
         setIsReallocating(true);
         try {
-            const keys = [student.id, student.uid, student.studentId, (student as any).admissionNo, (student as any).admissionNumber].filter(Boolean) as string[];
+            const keys = await verifiedFinancialKeys(student as any, clientStudentFinder(firestore, schoolId)); // BILL-17
             const res = await reallocateExistingOverpayments({ firestore, schoolId, studentKeys: keys, performedBy: user?.displayName || user?.email || 'Staff' });
             await setStudentCreditMarker(firestore, student.id || student.uid, res.remainingCredit);
             toast({
@@ -2799,7 +2811,13 @@ function StudentLedgerDetail({
                   </Badge>
                 )}
                 {student && (<GenerateStatement student={student} records={filteredRecords} allRecords={effectiveRecords} dateRange={dateRange} summary={overallSummary} />)}
-                {student && !isClosedTermView && (<TermBillDialog student={student} records={effectiveRecords} />)}
+                {student && !isClosedTermView && (<TermBillDialog student={student} records={effectiveRecords}
+                    incomplete={unresolvedForStudent.length ? { count: unresolvedForStudent.length, amount: unresolvedForStudent.reduce((t, r) => t + (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0), 0) } : null} />)}
+                {unresolvedForStudent.length > 0 && (
+                    <p data-testid="ledger-unresolved" className="w-full text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        {unresolvedForStudent.length} record(s) filed under a number this student shares with another student are not included in this balance. Correct the student identifier on those bills.
+                    </p>
+                )}
                 {student && schoolId && !isClosedTermView && (<ServiceArrangementsDialog student={student} schoolId={schoolId} />)}
               </div>
           </div>
@@ -3148,6 +3166,7 @@ function ParentLetterPrintArea({
   records,
   schoolProfile
 }: ParentLetterPrintAreaProps) {
+  const identityIndex = useFinancialIdentity();
   const parent = parents?.find(p => p.id === parentId || p.uid === parentId);
   if (!parent) return null;
 
@@ -3161,8 +3180,7 @@ function ParentLetterPrintArea({
   const parentChildren = students?.filter(s => parent.studentIds?.includes(s.uid) || parent.studentIds?.includes(s.id)) || [];
 
   const childrenDebts = parentChildren.map(s => {
-    const keys = new Set([s.uid, s.id, s.studentId, (s as any).admissionNo, (s as any).admissionNumber].filter(Boolean).map(String));
-    const studentRecords = records?.filter(r => keys.has(String(r.studentId)) && r.status !== 'Pending Reversal' && (r as any).isArchived !== true) || [];
+    const studentRecords = ownRecords(s as any, records || [], identityIndex, (s as any).schoolId).filter(r => r.status !== 'Pending Reversal' && (r as any).isArchived !== true);
     const totalBilled = studentRecords.reduce((sum, r) => sum + (Number(r.billedAmount) || 0), 0);
     const totalPaid = studentRecords.reduce((sum, r) => sum + (Number(r.amountPaid) || 0) + (Number(r.waiverAmount) || 0), 0);
     const balance = totalBilled - totalPaid;
@@ -4484,6 +4502,8 @@ export default function AccountsPage() {
       // Same rule as the Director dashboard summary: active (or no status) and not archived.
       return rawStudents.filter(s => (s.enrollmentStatus === 'Active' || !s.enrollmentStatus) && (s as any).isArchived !== true);
   }, [rawStudents]);
+  // Financial identity (BILL-17): every record is attributed to at most one student of this school.
+  const identityIndex = useMemo(() => (rawStudents && rawStudents.length ? buildIdentityIndex(rawStudents as any[], schoolId) : null), [rawStudents, schoolId]);
 
   const classesQuery = useMemoFirebase(() => (firestore && schoolId) ? query(collection(firestore, 'classes'), where('schoolId', '==', schoolId)) : null, [firestore, schoolId]);
   const { data: classes } = useCollection<Class>(classesQuery);
@@ -4492,6 +4512,16 @@ export default function AccountsPage() {
   const needParents = parentLettersOpen || activePrintType === 'parent-letter';
   const parentsQuery = useMemoFirebase(() => (firestore && schoolId && needParents) ? query(collection(firestore, 'parents'), where('schoolId', '==', schoolId)) : null, [firestore, schoolId, needParents]);
   const { data: parents, isLoading: isLoadingParents } = useCollection<any>(parentsQuery);
+
+  // Records that cannot be attributed to exactly one student (shared or unknown identifier): never counted for a
+  // student, never silently dropped — shown to the accounts office with their total.
+  const unattributed = useMemo(() => {
+    if (!isLedgerLoaded || !records || !identityIndex) return null;
+    const open = records.filter(r => r.status !== 'Pending Reversal' && (r as any).isArchived !== true);
+    const a = attributeRecords(open, identityIndex);
+    const bal = (list: FinancialRecord[]) => Math.round(list.reduce((t, r) => t + (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0), 0) * 100) / 100;
+    return { ambiguous: a.ambiguous.length, ambiguousBalance: bal(a.ambiguous), unmatched: a.unmatched.length, unmatchedBalance: bal(a.unmatched) };
+  }, [isLedgerLoaded, records, identityIndex]);
 
   // Debtors from the loaded school ledger (with the fee breakdown).
   const ledgerDebtors = useMemo((): any[] => {
@@ -4502,14 +4532,15 @@ export default function AccountsPage() {
       if (r.status === 'Pending Reversal') return;
       // A closed term's bills are archived; what was left on them is on the Brought Forward bill already.
       if ((r as any).isArchived === true) return;
-      if (!studentRecordsMap[r.studentId]) {
-        studentRecordsMap[r.studentId] = [];
-      }
-      studentRecordsMap[r.studentId].push(r);
+      const who = identityIndex ? resolveRecordOwner(r, identityIndex) : null;
+      const key = who ? (who.status === 'resolved' ? who.owner : '') : r.studentId;
+      if (!key) return; // shared or unknown identifier: listed as unattributed, never counted for a student
+      if (!studentRecordsMap[key]) studentRecordsMap[key] = [];
+      studentRecordsMap[key].push(r);
     });
 
     return students.map(s => {
-      const sKeys = [s.id, s.uid, s.studentId, (s as any).admissionNo, (s as any).admissionNumber].filter(Boolean);
+      const sKeys = identityIndex ? [ownerKeyOf(s)] : [s.id, s.uid, s.studentId, (s as any).admissionNo, (s as any).admissionNumber].filter(Boolean);
       const seenIds = new Set<string>();
       const recs: FinancialRecord[] = [];
       sKeys.forEach(k => {
@@ -4709,6 +4740,7 @@ export default function AccountsPage() {
         .flatMap(s => [s.uid, s.id, s.studentId, (s as any).admissionNo, (s as any).admissionNumber])
         .filter(Boolean)
     );
+    const activeOwners = new Set(students.map(s => ownerKeyOf(s as any)).filter(Boolean));
     // "Current Term Only" compares canonical term ids (e.g. "2026-2027_T1"). The old text match compared
     // "first term" with ids like "2026-2027_t1" (never equal, so stamped bills vanished) and matched every
     // year's "First Term" (so last year's first-term bills were counted as this term's).
@@ -4720,7 +4752,13 @@ export default function AccountsPage() {
 
     return records.filter(r => {
       if (r.status === 'Pending Reversal') return false;
-      if (activeStudentIds.size > 0 && r.studentId && !activeStudentIds.has(r.studentId)) return false;
+      if (activeStudentIds.size > 0 && r.studentId) {
+        // Attributed records follow their student; a record under a shared number (not attributed to anyone)
+        // is still a school obligation; an unknown identifier is treated as before.
+        const who = identityIndex ? resolveRecordOwner(r, identityIndex) : null;
+        if (who && who.status === 'resolved') { if (!activeOwners.has(who.owner)) return false; }
+        else if (!(who && who.status === 'ambiguous') && !activeStudentIds.has(r.studentId)) return false;
+      }
       if (advisoryScope === 'current-term' && activeTermStamp) {
         // Balances carried into this term (Arrears / Credit Brought Forward, opening balances) belong to it.
         if (isCarriedIntoTerm(r)) return true;
@@ -4869,7 +4907,8 @@ export default function AccountsPage() {
     const year = normalizeAcademicYear(effectiveAcademicYear) || activeTermStamp?.academicYear || '';
     const now = Date.now();
     return students.map(student => {
-      const keys = Array.from(new Set([student.id, student.uid, student.studentId, (student as any).admissionNo, (student as any).admissionNumber].filter(Boolean).map(String)));
+      // Only identifiers that belong to this student alone (a shared number is not added to anyone).
+      const keys = identityIndex ? lookupKeysOf(student as any, identityIndex) : Array.from(new Set([student.id, student.uid, student.studentId, (student as any).admissionNo, (student as any).admissionNumber].filter(Boolean).map(String)));
       let debt = 0, credit = 0, c = 0, a30 = 0, a60 = 0, a90 = 0, oldest = 0, yb = 0, yp = 0, yw = 0;
       keys.forEach(k => {
         const e = map[k];
@@ -4903,14 +4942,13 @@ export default function AccountsPage() {
   const debtorsHaveBreakdown = isLedgerLoaded;
   // One pupil's balance for the letters preview: from the loaded ledger, else the balance index.
   const letterBalanceFor = useCallback((s: any): number | null => {
-    const keys = new Set([s.uid, s.id, s.studentId, s.admissionNo, s.admissionNumber].filter(Boolean).map(String));
     if (isLedgerLoaded && records) {
-      return Math.round(records.filter(r => keys.has(String(r.studentId)) && r.status !== 'Pending Reversal' && (r as any).isArchived !== true)
+      return Math.round(ownRecords(s, records, identityIndex, schoolId).filter(r => r.status !== 'Pending Reversal' && (r as any).isArchived !== true)
         .reduce((sum, r) => sum + (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0), 0) * 100) / 100;
     }
     const row = indexRows?.find((r: any) => r.student.uid === s.uid || r.student.id === s.id);
     return row ? row.balance : null;
-  }, [isLedgerLoaded, records, indexRows]);
+  }, [isLedgerLoaded, records, indexRows, identityIndex, schoolId]);
 
   const classGroupedDebtors = useMemo(() => {
     const groups: Record<string, typeof debtors> = {};
@@ -5027,8 +5065,11 @@ export default function AccountsPage() {
     const performanceSet = new Set(performanceRecords);
     const recordsByStudent: Record<string, FinancialRecord[]> = {};
     advisoryActiveRecords.forEach(r => {
-      if (!recordsByStudent[r.studentId]) recordsByStudent[r.studentId] = [];
-      recordsByStudent[r.studentId].push(r);
+      const who = identityIndex ? resolveRecordOwner(r, identityIndex) : null;
+      const key = who ? (who.status === 'resolved' ? who.owner : '') : r.studentId;
+      if (!key) return;
+      if (!recordsByStudent[key]) recordsByStudent[key] = [];
+      recordsByStudent[key].push(r);
     });
 
     return classes.map(c => {
@@ -5039,7 +5080,7 @@ export default function AccountsPage() {
       let owed = 0;
 
       classStudents.forEach(s => {
-        const sKeys = [s.id, s.uid, s.studentId, (s as any).admissionNo, (s as any).admissionNumber].filter(Boolean);
+        const sKeys = identityIndex ? [ownerKeyOf(s)] : [s.id, s.uid, s.studentId, (s as any).admissionNo, (s as any).admissionNumber].filter(Boolean);
         const seenIds = new Set<string>();
         sKeys.forEach(k => {
           (recordsByStudent[k] || []).forEach(r => {
@@ -5082,7 +5123,9 @@ export default function AccountsPage() {
     const recordsByStudent: Record<string, FinancialRecord[]> = {};
     if (records && records.length > 0) {
       records.forEach(r => { 
-        const keys = [r.studentId, (r as any).studentUid, (r as any).uid, (r as any).admissionNumber, (r as any).admissionNo].filter(Boolean) as string[];
+        // Each record is grouped under the ONE student it belongs to (BILL-17).
+        const who = identityIndex ? resolveRecordOwner(r, identityIndex) : null;
+        const keys = (who ? (who.status === 'resolved' ? [who.owner] : []) : [r.studentId, (r as any).studentUid, (r as any).uid, (r as any).admissionNumber, (r as any).admissionNo].filter(Boolean)) as string[];
         const seenForThisRecord = new Set<string>();
         keys.forEach(k => {
           if (!seenForThisRecord.has(k)) {
@@ -5099,8 +5142,14 @@ export default function AccountsPage() {
       const seenIds = new Set<string>();
       const studentRecords: FinancialRecord[] = [];
       
+      const owner = ownerKeyOf(student as any);
+      const ownedHere = (r: FinancialRecord) => {
+        if (!identityIndex) return true;
+        const w = resolveRecordOwner(r, identityIndex);
+        return w.status === 'resolved' && w.owner === owner;
+      };
       // Pull from full-school records if available
-      sKeys.forEach(k => {
+      (identityIndex ? [owner] : sKeys).forEach(k => {
         (recordsByStudent[k] || []).forEach(r => {
           const recKey = r.id || `${r.studentId}-${r.billedAmount}-${(r as any).date || (r as any).dueDate || ''}`;
           if (!seenIds.has(recKey)) {
@@ -5112,7 +5161,7 @@ export default function AccountsPage() {
 
       // Pull from on-demand cached records if available (only those visible in the selected term view)
       sKeys.forEach(k => {
-        (cachedStudentRecords[k] || []).filter(r => isVisibleInLedger(r, viewTermId)).forEach(r => {
+        (cachedStudentRecords[k] || []).filter(r => isVisibleInLedger(r, viewTermId) && ownedHere(r)).forEach(r => {
           const recKey = r.id || `${r.studentId}-${r.billedAmount}-${(r as any).date || (r as any).dueDate || ''}`;
           if (!seenIds.has(recKey)) {
             seenIds.add(recKey);
@@ -5125,7 +5174,7 @@ export default function AccountsPage() {
       // Balance from the server index when this student's ledger has not been opened (current term view only).
       const indexMap = !viewTermId ? balanceIndex?.byStudent : undefined;
       const indexBalance = indexMap
-        ? Array.from(new Set(sKeys.map(String))).reduce((t, k) => t + (Number(indexMap[k]?.debt) || 0) - (Number(indexMap[k]?.credit) || 0), 0)
+        ? (identityIndex ? lookupKeysOf(student as any, identityIndex) : Array.from(new Set(sKeys.map(String)))).reduce((t, k) => t + (Number(indexMap[k]?.debt) || 0) - (Number(indexMap[k]?.credit) || 0), 0)
         : null;
       const fromIndex = !isLoaded && indexBalance !== null;
       const activeRecords = studentRecords.filter(r => r.status !== 'Pending Reversal');
@@ -5575,7 +5624,16 @@ export default function AccountsPage() {
   }
 
   return (
+    <FinancialIdentityProvider students={rawStudents as any[]} schoolId={schoolId}>
     <div className="space-y-6 accounts-page-container pb-20 sm:pb-24">
+        {unattributed && (unattributed.ambiguous + unattributed.unmatched) > 0 && (
+          <div data-testid="unattributed-records" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <b>Records not attributed to a student:</b>{' '}
+            {unattributed.ambiguous > 0 && <>{unattributed.ambiguous} under a number shared by more than one student (balance GH₵{unattributed.ambiguousBalance.toFixed(2)}){unattributed.unmatched > 0 ? '; ' : ''}</>}
+            {unattributed.unmatched > 0 && <>{unattributed.unmatched} under an identifier that matches no current student record (balance GH₵{unattributed.unmatchedBalance.toFixed(2)})</>}.
+            {' '}They are not included in any student's balance. Correct the student identifier on these bills.
+          </div>
+        )}
         {/* PREMIUM gradient hero banner */}
         <div className="bg-gradient-to-r from-teal-600 via-emerald-600 to-green-700 text-white p-6 rounded-2xl shadow-lg relative overflow-hidden">
             <div className="absolute right-0 top-0 translate-x-1/4 -translate-y-1/4 w-80 h-80 bg-white/10 rounded-full blur-2xl pointer-events-none" />
@@ -6677,7 +6735,7 @@ export default function AccountsPage() {
                                     <Printer className="mr-2 h-4 w-4" /> Parent Debt Letters
                                 </Button>
 
-                                {schoolId && <BulkTermBillDialog schoolId={schoolId} students={students} classes={classes || []} />}
+                                {schoolId && <BulkTermBillDialog schoolId={schoolId} students={students} allStudents={rawStudents as any[]} classes={classes || []} />}
 
                                 <Button
                                     variant="outline"
@@ -8187,5 +8245,6 @@ export default function AccountsPage() {
           </div>
         )}
     </div>
+    </FinancialIdentityProvider>
   );
 }

@@ -24,6 +24,7 @@ import {
 import { billingTermChoice } from '@/components/finance/BillForTermPicker';
 import { logoAsDataUrl, termBillSchoolInfo } from './TermBillDialog';
 import type { jsPDF } from 'jspdf';
+import { buildIdentityIndex } from '@/lib/student-identity';
 
 const cedi = (n: number) => `${n < 0 ? '-' : ''}GH₵${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 type Scope = 'class' | 'selected' | 'school';
@@ -41,7 +42,7 @@ export async function loadRecordsForStudents(firestore: any, schoolId: string, s
   return Array.from(map.values());
 }
 
-export function BulkTermBillDialog({ schoolId, students, classes }: { schoolId: string; students: any[]; classes: Array<{ id: string; name?: string }> }) {
+export function BulkTermBillDialog({ schoolId, students, classes, allStudents }: { schoolId: string; students: any[]; classes: Array<{ id: string; name?: string }>; /** every student of the school, withdrawn included (identity resolution) */ allStudents?: any[] }) {
   const firestore = useFirestore();
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<any>(null);
@@ -102,6 +103,9 @@ export function BulkTermBillDialog({ schoolId, students, classes }: { schoolId: 
         arrangementsUnavailable: !arrSnap,
         rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
         classNames,
+        // The whole school's students (the dialog is given all of them): a number shared by two students is
+        // detected and never attributed to either (BILL-17).
+        identity: buildIdentityIndex(allStudents && allStudents.length ? allStudents : students, schoolId),
       };
       const out: TermBillBatchRow[] = [];
       const groups = chunk(targets, TERM_BILL_BATCH_SIZE);

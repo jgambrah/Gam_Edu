@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { buildIdentityIndex, resolveRecordOwner } from './student-identity';
 import {
   currentTermFromProfile,
   nextTermStamp,
@@ -122,6 +123,12 @@ export interface RolloverPlan {
    * executing the close requires acknowledging them. Never re-classified automatically.
    */
   reviewItems: Array<{ recordId: string; studentName: string; description: string; amount: number; termId: string | null; reasons: RolloverReviewReason[] }>;
+  /**
+   * Financial identity (BILL-17): records filed under a legacy student number that identifies exactly one
+   * student are carried under that student's canonical id (one balance per student, never two). Ambiguous or
+   * unmatched identifiers keep their own key, exactly as before, and are listed here for the accounts office.
+   */
+  identity?: { legacyMatched: number; ambiguous: number; unmatched: number; items: Array<{ recordId: string; studentId: string; studentName: string; amount: number; issue: 'ambiguous' | 'unmatched' }> };
   alreadyCompleted: boolean;
   /** An earlier run was interrupted after the school moved to the new term; confirming finishes it. */
   resumePending: boolean;
@@ -194,6 +201,15 @@ export async function resolveRolloverTerms(db: Db, schoolId: string): Promise<{ 
 /** Builds the plan from live data. Writes nothing. Exported for tests. */
 export async function computePlan(db: Db, schoolId: string, from: TermStamp, to: TermStamp, profile: any): Promise<RolloverPlan> {
   const snap = await db.collection('financialRecords').where('schoolId', '==', schoolId).get();
+  // The school's students, for identity resolution. If they cannot be read, every record keeps its own key
+  // (the behaviour before identity resolution).
+  let schoolStudents: any[] = [];
+  try {
+    const st = await db.collection('students').where('schoolId', '==', schoolId).get();
+    schoolStudents = st.docs.map(x => ({ id: x.id, ...(x.data() as any) }));
+  } catch { schoolStudents = []; }
+  const identityIndex = buildIdentityIndex(schoolStudents, schoolId);
+  const identity: NonNullable<RolloverPlan['identity']> = { legacyMatched: 0, ambiguous: 0, unmatched: 0, items: [] };
 
   const byStudent = new Map<string, StudentRolloverLine>();
   const recordIds: string[] = [];
@@ -221,10 +237,21 @@ export async function computePlan(db: Db, schoolId: string, from: TermStamp, to:
       return;
     }
 
-    const studentId = String(r.studentId || '').trim();
-    if (!studentId) {
+    const rawStudentId = String(r.studentId || '').trim();
+    if (!rawStudentId) {
       recordsWithoutStudent++;
       return; // left untouched; listed in the dry run so it can be fixed by hand
+    }
+    let studentId = rawStudentId;
+    if (schoolStudents.length) {
+      const who = resolveRecordOwner({ ...r, id: d.id }, identityIndex);
+      if (who.status === 'resolved') {
+        studentId = who.owner;
+        if (who.via === 'legacy') identity.legacyMatched++;
+      } else if (who.status === 'ambiguous' || who.status === 'unmatched') {
+        identity[who.status]++;
+        if (identity.items.length < 500) identity.items.push({ recordId: d.id, studentId: rawStudentId, studentName: r.studentName || '', amount: balanceOf(r), issue: who.status });
+      }
     }
 
     let line = byStudent.get(studentId);
@@ -305,6 +332,7 @@ export async function computePlan(db: Db, schoolId: string, from: TermStamp, to:
     blockers,
     upcomingTermBills,
     reviewItems,
+    identity,
     alreadyCompleted: rolled.includes(from.termId),
     resumePending: false,
   };

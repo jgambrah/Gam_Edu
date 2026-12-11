@@ -8,6 +8,7 @@ exports.executeTermFinancialRollover = executeTermFinancialRollover;
 exports.reconcileCorrectedTerm = reconcileCorrectedTerm;
 const app_1 = require("firebase-admin/app");
 const firestore_1 = require("firebase-admin/firestore");
+const student_identity_1 = require("./student-identity");
 const term_utils_1 = require("./term-utils");
 /**
  * END-OF-TERM FINANCIAL ROLLOVER
@@ -118,6 +119,18 @@ async function resolveRolloverTerms(db, schoolId) {
 /** Builds the plan from live data. Writes nothing. Exported for tests. */
 async function computePlan(db, schoolId, from, to, profile) {
     const snap = await db.collection('financialRecords').where('schoolId', '==', schoolId).get();
+    // The school's students, for identity resolution. If they cannot be read, every record keeps its own key
+    // (the behaviour before identity resolution).
+    let schoolStudents = [];
+    try {
+        const st = await db.collection('students').where('schoolId', '==', schoolId).get();
+        schoolStudents = st.docs.map(x => (Object.assign({ id: x.id }, x.data())));
+    }
+    catch (_a) {
+        schoolStudents = [];
+    }
+    const identityIndex = (0, student_identity_1.buildIdentityIndex)(schoolStudents, schoolId);
+    const identity = { legacyMatched: 0, ambiguous: 0, unmatched: 0, items: [] };
     const byStudent = new Map();
     const recordIds = [];
     const blockers = [];
@@ -142,10 +155,24 @@ async function computePlan(db, schoolId, from, to, profile) {
             blockers.push({ recordId: d.id, studentName: r.studentName || '', reason: 'Reversal awaiting approval' });
             return;
         }
-        const studentId = String(r.studentId || '').trim();
-        if (!studentId) {
+        const rawStudentId = String(r.studentId || '').trim();
+        if (!rawStudentId) {
             recordsWithoutStudent++;
             return; // left untouched; listed in the dry run so it can be fixed by hand
+        }
+        let studentId = rawStudentId;
+        if (schoolStudents.length) {
+            const who = (0, student_identity_1.resolveRecordOwner)(Object.assign(Object.assign({}, r), { id: d.id }), identityIndex);
+            if (who.status === 'resolved') {
+                studentId = who.owner;
+                if (who.via === 'legacy')
+                    identity.legacyMatched++;
+            }
+            else if (who.status === 'ambiguous' || who.status === 'unmatched') {
+                identity[who.status]++;
+                if (identity.items.length < 500)
+                    identity.items.push({ recordId: d.id, studentId: rawStudentId, studentName: r.studentName || '', amount: balanceOf(r), issue: who.status });
+            }
         }
         let line = byStudent.get(studentId);
         if (!line) {
@@ -223,6 +250,7 @@ async function computePlan(db, schoolId, from, to, profile) {
         blockers,
         upcomingTermBills,
         reviewItems,
+        identity,
         alreadyCompleted: rolled.includes(from.termId),
         resumePending: false,
     };
