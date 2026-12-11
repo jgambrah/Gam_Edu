@@ -43,13 +43,14 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       const db = ctx.firestore();
       const people: Array<[string, string, string]> = [
         ['teacher-1', S, 'Teacher'], ['acc-1', S, 'Accountant'], ['dir-1', S, 'Director'], ['admin-1', S, 'Administrator'],
-        ['parent-1', S, 'Parent'], ['teacher-b', OTHER, 'Teacher'], ['acc-b', OTHER, 'Accountant'], ['dir-b', OTHER, 'Director'],
+        ['parent-1', S, 'Parent'], ['parent-x', S, 'Parent'], ['teacher-b', OTHER, 'Teacher'], ['acc-b', OTHER, 'Accountant'], ['dir-b', OTHER, 'Director'],
       ];
       for (const [uid, schoolId, role] of people) {
         await setDoc(doc(db, 'users', uid), { schoolId, role });
         if (role !== 'Parent') await setDoc(doc(db, 'staff', uid), { schoolId, role });
       }
       await setDoc(doc(db, 'parents', 'parent-1'), { schoolId: S, studentIds: ['stu-1'] });
+      await setDoc(doc(db, 'parents', 'parent-x'), { schoolId: S, studentIds: ['stu-9'] });
       await setDoc(doc(db, 'schools', S), { termStartDate: '2027-01-11', termEndDate: '2027-04-09' });
       await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-03-08`), { schoolId: S, dateStr: '2027-03-08', kind: 'Public Holiday', attendance: 'closed', updatedBy: 'admin-1' });
       await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-01-16`), { schoolId: S, dateStr: '2027-01-16', kind: 'Exceptional School Day', attendance: 'open', services: { canteen: true }, updatedBy: 'admin-1' });
@@ -161,10 +162,15 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       await assertFails(setDoc(doc(db, 'serviceArrangements', 'b4'), arrangement({ reason: '' })));
       await assertFails(setDoc(doc(db, 'serviceArrangements', 'b5'), arrangement({ requestedBy: 'someone-else' })));
     });
-    it('school staff read; parents and other schools do not', async () => {
+    // BILL-24: approved policy (abe19350) — a LINKED parent may read their own child's APPROVED arrangement;
+    // unapproved arrangements, unlinked parents and other schools stay refused.
+    it('school staff read; a linked parent reads only the approved arrangement; others do not', async () => {
       await assertSucceeds(getDoc(doc(as('teacher-1'), 'serviceArrangements', 'approved-1')));
       await assertSucceeds(getDocs(query(collection(as('acc-1'), 'serviceArrangements'), where('schoolId', '==', S))));
-      await assertFails(getDoc(doc(as('parent-1'), 'serviceArrangements', 'approved-1')));
+      await assertSucceeds(getDoc(doc(as('parent-1'), 'serviceArrangements', 'approved-1')));   // linked, approved
+      await assertFails(getDoc(doc(as('parent-1'), 'serviceArrangements', 'pending-1')));       // linked, not approved
+      await assertFails(getDoc(doc(as('parent-x'), 'serviceArrangements', 'approved-1')));      // not linked
+      await assertFails(getDocs(query(collection(as('parent-1'), 'serviceArrangements'), where('schoolId', '==', S))));
       await assertFails(getDoc(doc(as('acc-b'), 'serviceArrangements', 'approved-1')));
       await assertFails(setDoc(doc(as('acc-b'), 'serviceArrangements', 'x'), arrangement({ requestedBy: 'acc-b' })));
     });
