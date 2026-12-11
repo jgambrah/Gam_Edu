@@ -52,11 +52,17 @@ interface Plan {
     recordsWithoutStudent: number;
   };
   blockers: Array<{ recordId: string; studentName: string; reason: string }>;
-  upcomingTermRecordIds?: string[];
-  raisedAfterTermEnd?: Array<{ recordId: string; studentName: string; description: string; amount: number }>;
+  upcomingTermBills?: { count: number; amount: number };
+  reviewItems?: Array<{ recordId: string; studentName: string; description: string; amount: number; termId: string | null; reasons: string[] }>;
   alreadyCompleted: boolean;
   resumePending?: boolean;
 }
+
+const REVIEW_REASON: Record<string, string> = {
+  'no-term-stamp': 'no term recorded',
+  'raised-after-term-end': 'raised after the term ended',
+  'due-on-or-after-reopening': 'due on/after re-opening',
+};
 
 const money = (n: number) => `GH₵${(Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -71,6 +77,7 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
   const [loading, setLoading] = useState<'idle' | 'planning' | 'executing'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [reviewAcknowledged, setReviewAcknowledged] = useState(false);
   const [search, setSearch] = useState('');
   const [result, setResult] = useState<any>(null);
 
@@ -80,7 +87,7 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
     if (!val) {
       setPlan(null);
       setError(null);
-      setConfirmed(false);
+      setConfirmed(false); setReviewAcknowledged(false);
       setSearch('');
       setResult(null);
     }
@@ -102,7 +109,7 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
   const runDryRun = async () => {
     setLoading('planning');
     setError(null);
-    setConfirmed(false);
+    setConfirmed(false); setReviewAcknowledged(false);
     try {
       setPlan(await callApi({ mode: 'dry-run' }));
     } catch (e: any) {
@@ -117,7 +124,7 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
     setLoading('executing');
     setError(null);
     try {
-      const data = await callApi({ mode: 'execute', expectedFromTermId: plan.fromTerm.termId });
+      const data = await callApi({ mode: 'execute', expectedFromTermId: plan.fromTerm.termId, reviewAcknowledged });
       setResult(data);
       toast({
         title: data.alreadyCompleted ? 'Term was already closed' : 'Term closed',
@@ -140,6 +147,7 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
       .slice(0, 300);
   }, [plan, search]);
 
+  const needsReview = (plan?.reviewItems?.length || 0) > 0 && !reviewAcknowledged;
   const blocked = !!plan && (plan.blockers.length > 0 || plan.alreadyCompleted);
 
   return (
@@ -238,21 +246,27 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
                 {plan.blockers.slice(0, 10).map(b => <p key={b.recordId}>• {b.studentName || b.recordId}: {b.reason}</p>)}
               </div>
             )}
-            {(plan.upcomingTermRecordIds?.length || 0) > 0 && (
+            {(plan.upcomingTermBills?.count || 0) > 0 && (
               <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-sm text-emerald-900">
-                {plan.upcomingTermRecordIds!.length} bill(s) are due on or after re-opening{plan.newTermStartDate ? ` (${plan.newTermStartDate})` : ''}.
-                They are {plan.toTerm.term} bills sent out early, so they will move into {plan.toTerm.term} as current bills, not arrears.
+                {plan.upcomingTermBills!.count} bill(s) ({money(plan.upcomingTermBills!.amount)} outstanding) were prepared for a later term
+                (for example {plan.toTerm.term} fees sent before re-opening). They are not part of this close and stay as they are.
               </div>
             )}
-            {(plan.raisedAfterTermEnd?.length || 0) > 0 && (
+            {(plan.reviewItems?.length || 0) > 0 && (
               <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900 space-y-1">
                 <p className="font-bold">
-                  {plan.raisedAfterTermEnd!.length} bill(s) were raised after this term ended but are due before re-opening, so they will be carried forward as arrears.
-                  If any are bills for {plan.toTerm.term}, edit them and set the due date to the re-opening date{plan.newTermStartDate ? ` (${plan.newTermStartDate})` : ''}, then review again.
+                  {plan.reviewItems!.length} bill(s) are recorded for {plan.fromTerm.term} (or have no term) but their dates suggest they may be {plan.toTerm.term} fees.
+                  As recorded, they will be carried forward as arrears.
                 </p>
-                {plan.raisedAfterTermEnd!.slice(0, 10).map(b => (
-                  <p key={b.recordId}>• {b.studentName || b.recordId}: {b.description} ({money(b.amount)})</p>
+                <p>If any is really a {plan.toTerm.term} bill, open it in Student Billing → Edit Bill, set “Bill for” to Next term, then refresh this dry run.</p>
+                {plan.reviewItems!.slice(0, 15).map(b => (
+                  <p key={b.recordId}>• {b.studentName || b.recordId}: {b.description} ({money(b.amount)}) — {b.reasons.map(r => REVIEW_REASON[r] || r).join(", ")}</p>
                 ))}
+                {plan.reviewItems!.length > 15 && <p>…and {plan.reviewItems!.length - 15} more.</p>}
+                <label className="flex items-start gap-2 pt-1 font-semibold">
+                  <input type="checkbox" className="mt-1" checked={reviewAcknowledged} onChange={e => setReviewAcknowledged(e.target.checked)} />
+                  I have reviewed these bills; the ones still recorded for {plan.fromTerm.term} should be carried forward.
+                </label>
               </div>
             )}
             {plan.totals.recordsWithoutStudent > 0 && (
@@ -297,7 +311,7 @@ export function TermRolloverModal({ schoolId, onSuccess, open: openProp, onOpenC
 
             <div className="flex justify-end gap-3">
               <Button variant="outline" onClick={runDryRun} disabled={loading !== 'idle'}>Refresh dry run</Button>
-              <Button onClick={execute} disabled={!confirmed || blocked || loading !== 'idle'} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-2">
+              <Button onClick={execute} disabled={!confirmed || blocked || needsReview || loading !== 'idle'} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-2">
                 {loading === 'executing' ? <><Loader2 className="h-4 w-4 animate-spin" /> Closing term…</> : 'Close term'}
               </Button>
             </div>

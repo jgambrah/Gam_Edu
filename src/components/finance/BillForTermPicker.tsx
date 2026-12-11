@@ -51,27 +51,30 @@ export function billingFormDefaults(choice: BillingTermChoice | null | undefined
 /**
  * "Bill for: This term / Next term" switch for the billing forms. Sets the form's academicYear, term and
  * (for next term) due date = re-opening date. Renders nothing when the school's current term is not set.
+ * adjustDueDate=false (editing an existing bill): only the term changes; the due date and an unset term are
+ * left exactly as they are.
  */
-export function BillForTermPicker({ choice, form }: { choice?: BillingTermChoice | null; form: UseFormReturn<any> }) {
+export function BillForTermPicker({ choice, form, adjustDueDate = true }: { choice?: BillingTermChoice | null; form: UseFormReturn<any>; adjustDueDate?: boolean }) {
   const year = form.watch('academicYear');
   const term = form.watch('term');
   const selectedId = makeTermStamp(year, term)?.termId || '';
 
   // Keep the forms' academicYear/term filled even when the user never touches the switch.
   useEffect(() => {
-    if (!choice) return;
+    if (!choice || !adjustDueDate) return;
     if (!form.getValues('academicYear') || !form.getValues('term')) {
       const st = choice.defaultIsNext ? choice.next : choice.current;
       form.setValue('academicYear', st.academicYear);
       form.setValue('term', termFormValue(st));
     }
-  }, [choice, form]);
+  }, [choice, form, adjustDueDate]);
 
   if (!choice) return null;
 
   const pick = (st: TermStamp, isNext: boolean) => {
     form.setValue('academicYear', st.academicYear, { shouldDirty: true });
     form.setValue('term', termFormValue(st), { shouldDirty: true });
+    if (!adjustDueDate) return;
     if (isNext && choice.reopenDate) form.setValue('dueDate', new Date(`${choice.reopenDate}T00:00:00`), { shouldDirty: true });
     if (!isNext) form.setValue('dueDate', new Date(), { shouldDirty: true });
   };
@@ -81,6 +84,7 @@ export function BillForTermPicker({ choice, form }: { choice?: BillingTermChoice
     { st: choice.next, isNext: true, label: 'Next term' },
   ];
   const isNextSelected = selectedId === choice.next.termId;
+  const recordedElsewhere = selectedId && selectedId !== choice.current.termId && !isNextSelected ? `${term} ${year}` : '';
 
   return (
     <div className="space-y-1.5" data-testid="bill-for-term">
@@ -102,6 +106,7 @@ export function BillForTermPicker({ choice, form }: { choice?: BillingTermChoice
           </button>
         ))}
       </div>
+      {recordedElsewhere && <p className="text-[11px] text-slate-500">Currently recorded for {recordedElsewhere}.</p>}
       {isNextSelected ? (
         <p className="flex items-start gap-1.5 text-[11px] text-emerald-700">
           <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" />

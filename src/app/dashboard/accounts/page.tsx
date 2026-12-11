@@ -448,12 +448,14 @@ function ApplyWaiverDialog({ record, open, setOpen, onUpdate }: { record: Financ
 function EditRecordDialog({ 
     record, 
     activeAcademicYear,
+    termChoice,
     open, 
     setOpen, 
     onUpdate 
 }: { 
     record: FinancialRecord, 
     activeAcademicYear?: string,
+    termChoice?: BillingTermChoice | null,
     open: boolean, 
     setOpen: (open: boolean) => void, 
     onUpdate: () => void 
@@ -539,7 +541,7 @@ function EditRecordDialog({
                 const cur: any = snap.data();
                 if (cur.isArchived === true) throw new Error('This bill belongs to a closed term and cannot be edited.');
                 const changes: Record<string, any> = {};
-                (['type', 'description', 'billedAmount'] as const).forEach(k => { if (cur[k] !== sanitizedPayload[k]) changes[k] = { from: cur[k] ?? null, to: sanitizedPayload[k] ?? null }; });
+                (['type', 'description', 'billedAmount', 'termId'] as const).forEach(k => { if (k in sanitizedPayload && cur[k] !== sanitizedPayload[k]) changes[k] = { from: cur[k] ?? null, to: sanitizedPayload[k] ?? null }; });
                 tx.update(recordRef, {
                     ...sanitizedPayload,
                     status: standardStatus(newBilled, Number(cur.amountPaid) || 0, Number(cur.waiverAmount) || 0, cur.status),
@@ -632,6 +634,10 @@ function EditRecordDialog({
                               );
                             }}/>
                         </div>
+                        {/* Which academic term this bill is for (e.g. correct a next-term bill recorded under the closing term). */}
+                        {!(record as any).isCarryForward && !(record as any).isOpeningBalance && (record as any).category !== 'Arrears' && (
+                            <BillForTermPicker choice={termChoice} form={form} adjustDueDate={false} />
+                        )}
                         {!isDirector && (
                             <div className="space-y-1.5">
                                 <label className="text-sm font-medium">Reason for the change <span className="text-rose-600">*</span></label>
@@ -7766,6 +7772,7 @@ export default function AccountsPage() {
             <EditRecordDialog 
                 record={editingRecord} 
                 activeAcademicYear={effectiveAcademicYear || activeAcademicYear}
+                termChoice={billingChoice}
                 open={true} 
                 setOpen={() => setEditingRecord(null)} 
                 onUpdate={() => handleRecordUpdate(editingRecord?.studentId)} 

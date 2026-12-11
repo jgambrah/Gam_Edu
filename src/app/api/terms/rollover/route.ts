@@ -7,13 +7,14 @@ export const maxDuration = 300; // large schools: archiving thousands of bills t
 /**
  * POST /api/terms/rollover
  *   { schoolId, mode: 'dry-run' }                                → plan only, nothing written
- *   { schoolId, mode: 'execute', expectedFromTermId: '2025-2026_T1' } → closes that term
+ *   { schoolId, mode: 'execute', expectedFromTermId: '2025-2026_T1', reviewAcknowledged? } → closes that term
+ *     (reviewAcknowledged is required when the dry run lists bills whose dates suggest a different term)
  * Administrators only. The term to close always comes from the school profile, never from the client.
  */
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { schoolId, mode, expectedFromTermId } = body || {};
+    const { schoolId, mode, expectedFromTermId, reviewAcknowledged } = body || {};
 
     if (!schoolId || (mode !== 'dry-run' && mode !== 'execute')) {
       return NextResponse.json({ error: "Missing schoolId, or mode is not 'dry-run' / 'execute'." }, { status: 400 });
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
     const result = await executeTermFinancialRollover(schoolId, {
       expectedFromTermId,
       performedBy: adminUser.name,
+      reviewAcknowledged: reviewAcknowledged === true,
     });
     return NextResponse.json(result);
   } catch (error: any) {

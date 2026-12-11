@@ -4,7 +4,7 @@
  * Bug: such a bill was stamped with the closing term (the School Profile still pointed at it), so the
  * end-of-term rollover folded it into "Arrears Brought Forward" — it showed as opening balance, not as the
  * current bill. Fix: (1) the billing forms offer/ default to "Next term" once the term has ended;
- * (2) the rollover keeps any open bill due on/after the re-opening date in the new term and re-stamps it.
+ * (2) the rollover treats the term a bill was created for as authoritative and only FLAGS date-ambiguous bills.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -123,58 +123,57 @@ function fakeDb(records: Record<string, any>) {
   } as any;
 }
 
-describe('end-of-term rollover plan', () => {
+describe('end-of-term rollover plan (explicit term is authoritative; dates are review evidence only)', () => {
   const from = makeTermStamp('2026-2027', 'First Term')!;
   const to = makeTermStamp('2026-2027', 'Second Term')!;
-  const base = { schoolId: 's1', studentId: 'stu1', studentName: 'Ama Mensah', amountPaid: 0, waiverAmount: 0, ...from };
+  const base = { schoolId: 's1', studentId: 'stu1', studentName: 'Ama Mensah', amountPaid: 0, waiverAmount: 0 };
 
-  it('keeps next term bills raised before re-opening out of the arrears, and lists them for re-stamping', async () => {
+  it('keeps a bill created for next term out of the arrears, whatever its due date', async () => {
     const db = fakeDb({
-      oldTuition: { ...base, type: 'Tuition Fee', billedAmount: 500, amountPaid: 300, dueDate: ts('2026-09-08T00:00:00Z'), createdAt: ts('2026-09-01T09:00:00Z') },
-      nextTermBill: { ...base, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2027-01-12T00:00:00Z'), createdAt: ts('2026-12-15T09:00:00Z') },
+      oldTuition: { ...base, ...from, type: 'Tuition Fee', billedAmount: 500, amountPaid: 300, dueDate: ts('2026-09-08T00:00:00Z'), createdAt: ts('2026-09-01T09:00:00Z') },
+      nextTermBill: { ...base, ...to, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2026-12-20T00:00:00Z'), createdAt: ts('2026-12-15T09:00:00Z') },
     });
     const plan = await computePlan(db, 's1', from, to, profile);
-    expect(plan.upcomingTermRecordIds).toEqual(['nextTermBill']);
     expect(plan.recordIds).toEqual(['oldTuition']);
     expect(plan.totals.arrearsCarried).toBe(200); // only the unpaid part of the old bill, not the 900
-    expect(plan.raisedAfterTermEnd).toEqual([]);
+    expect(plan.upcomingTermBills).toEqual({ count: 1, amount: 900 });
+    expect(plan.reviewItems).toEqual([]);
   });
 
-  it('warns about a bill raised in the vacation that is due before re-opening (will be carried as arrears)', async () => {
+  it('does NOT move a closing-term bill just because it is due after re-opening; flags it when raised in the vacation', async () => {
     const db = fakeDb({
-      vacationBill: { ...base, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2026-12-15T00:00:00Z'), createdAt: ts('2026-12-15T09:00:00Z') },
+      vacationBill: { ...base, ...from, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2027-01-12T00:00:00Z'), createdAt: ts('2026-12-15T09:00:00Z') },
     });
     const plan = await computePlan(db, 's1', from, to, profile);
-    expect(plan.upcomingTermRecordIds).toEqual([]);
     expect(plan.recordIds).toEqual(['vacationBill']);
-    expect(plan.raisedAfterTermEnd.map(b => b.recordId)).toEqual(['vacationBill']);
     expect(plan.totals.arrearsCarried).toBe(900);
+    expect(plan.reviewItems.map(b => b.recordId)).toEqual(['vacationBill']);
   });
 
   it('still carries an opening balance forward even if its due date is after re-opening', async () => {
     const db = fakeDb({
-      opening: { ...base, type: 'Other', isOpeningBalance: true, description: 'Opening Balance', billedAmount: 150, dueDate: ts('2027-01-20T00:00:00Z') },
+      opening: { ...base, ...from, type: 'Other', isOpeningBalance: true, description: 'Opening Balance', billedAmount: 150, dueDate: ts('2027-01-20T00:00:00Z') },
     });
     const plan = await computePlan(db, 's1', from, to, profile);
-    expect(plan.upcomingTermRecordIds).toEqual([]);
+    expect(plan.reviewItems).toEqual([]);
     expect(plan.totals.arrearsCarried).toBe(150);
   });
 
-  it('behaves as before when no re-opening date is set', async () => {
+  it('keeps explicit next-term bills out of the arrears even with no re-opening date', async () => {
     const db = fakeDb({
-      nextTermBill: { ...base, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2027-01-12T00:00:00Z') },
+      nextTermBill: { ...base, ...to, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2027-01-12T00:00:00Z') },
     });
     const plan = await computePlan(db, 's1', from, to, { ...profile, nextTermDate: null });
-    expect(plan.upcomingTermRecordIds).toEqual([]);
-    expect(plan.totals.arrearsCarried).toBe(900);
+    expect(plan.recordIds).toEqual([]);
+    expect(plan.totals.arrearsCarried).toBe(0);
   });
 
-  it('leaves bills already stamped with the new term alone', async () => {
+  it('does not count this rollover\'s own brought-forward documents as upcoming bills', async () => {
     const db = fakeDb({
-      stamped: { ...base, ...to, type: 'Tuition Fee', billedAmount: 900, dueDate: ts('2027-01-12T00:00:00Z') },
+      abf: { ...base, ...to, type: 'Arrears Brought Forward', category: 'Arrears', rolloverId: 'x', billedAmount: 200 },
     });
     const plan = await computePlan(db, 's1', from, to, profile);
-    expect(plan.upcomingTermRecordIds).toEqual([]);
     expect(plan.recordIds).toEqual([]);
+    expect(plan.upcomingTermBills.count).toBe(0);
   });
 });

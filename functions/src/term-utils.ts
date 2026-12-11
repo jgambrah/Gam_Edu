@@ -145,9 +145,9 @@ export function isCarriedBalanceRecord(r: any): boolean {
 }
 
 /**
- * True when an open bill is really for the term that is about to start: it is due on or after the
- * re-opening date (`nextTermStartDate`, "yyyy-MM-dd"). The end-of-term rollover keeps such a bill as a
- * bill of the new term instead of folding it into the arrears brought forward.
+ * Supplementary evidence only: an open bill due on or after the re-opening date (`nextTermStartDate`,
+ * "yyyy-MM-dd"). It never decides a bill's term on its own: an outgoing-term bill may legitimately be
+ * given a later due date. The rollover uses it to flag ambiguous records for review.
  */
 export function isBillDueInUpcomingTerm(r: any, nextTermStartDate: unknown): boolean {
   const start = dayKeyOf(nextTermStartDate);
@@ -166,6 +166,46 @@ export function isBillRaisedAfterTermEnd(r: any, termEndDate: unknown): boolean 
   if (/\(daily\)/i.test(String(r.type || ''))) return false; // daily levies follow attendance dates
   const created = dayKeyOf(r.createdAt);
   return !!created && created > end;
+}
+
+export type RolloverReviewReason = 'no-term-stamp' | 'raised-after-term-end' | 'due-on-or-after-reopening';
+
+/**
+ * How the end-of-term rollover treats one open record when `closing` closes.
+ *
+ * The academic period a bill was created for (its termId / academicYear + term) is AUTHORITATIVE:
+ *  - stamped with a LATER term than the one closing → 'keep' (an upcoming-term bill prepared in advance; it is
+ *    left untouched whatever its due date, and whether or not a re-opening date is set);
+ *  - stamped with the closing term or an earlier one → 'carry' (its balance goes into the brought-forward
+ *    figure, even if its due date was extended past re-opening);
+ *  - no usable stamp (legacy) → 'carry', as before.
+ * Dates are only supplementary evidence: they add review reasons, never change the action.
+ */
+export function classifyRecordForRollover(
+  r: any,
+  closing: TermStamp,
+  calendar: { termEndDate?: unknown; nextTermDate?: unknown } | null | undefined,
+): { action: 'keep' | 'carry'; stamp: TermStamp | null; reviewReasons: RolloverReviewReason[] } {
+  const stamp = termStampOfRecord(r);
+  if (stamp && compareTermIds(stamp.termId, closing.termId) > 0) {
+    return { action: 'keep', stamp, reviewReasons: [] };
+  }
+  const reviewReasons: RolloverReviewReason[] = [];
+  if (!isCarriedBalanceRecord(r)) {
+    // Raised during the vacation, or due after re-opening, yet stamped with the closing term (or with no
+    // term at all): possibly next term's bill created before the "Bill for" choice existed. Only a person
+    // can tell, so it is listed — never moved automatically. Legacy bills dated inside the term are not listed.
+    const raisedLate = isBillRaisedAfterTermEnd(r, calendar?.termEndDate);
+    const dueLate = isBillDueInUpcomingTerm(r, calendar?.nextTermDate);
+    if (!stamp && (raisedLate || dueLate)) reviewReasons.push('no-term-stamp');
+    if (raisedLate) {
+      reviewReasons.push('raised-after-term-end');
+      if (dueLate) reviewReasons.push('due-on-or-after-reopening');
+    } else if (!stamp && dueLate) {
+      reviewReasons.push('due-on-or-after-reopening');
+    }
+  }
+  return { action: 'carry', stamp, reviewReasons };
 }
 
 /**

@@ -5,8 +5,8 @@ import {
   nextTermStamp,
   stampFromTermId,
   termStampOfRecord,
-  isBillDueInUpcomingTerm,
-  isBillRaisedAfterTermEnd,
+  classifyRecordForRollover,
+  type RolloverReviewReason,
   type TermStamp,
 } from './term-utils';
 
@@ -15,8 +15,11 @@ import {
  *
  * Closes the school's current term (read from the school profile) and opens the next one:
  *
- *  1. Every open bill that is not already in the next term — current-term bills, older unpaid bills and
- *     legacy bills with no term stamp — is included. Each student's NET balance is calculated
+ *  1. Every open bill of the closing term or an earlier one — current-term bills, older unpaid bills and
+ *     legacy bills with no term stamp — is included. A bill's term is the academic period it was created
+ *     for (termId / academicYear + term), never its due date: bills prepared for a LATER term are left
+ *     untouched, and a closing-term bill with an extended due date is still carried. Records whose dates
+ *     suggest a different term than their stamp are listed for review (see classifyRecordForRollover). Each student's NET balance is calculated
  *     (bills − payments − waivers, so an overpaid bill offsets an unpaid one).
  *  2. Net owing  → one "Arrears Brought Forward" bill in the new term, status 'Unpaid', itemised by fee
  *                  type, listing the bills it replaces.
@@ -111,13 +114,14 @@ export interface RolloverPlan {
     recordsWithoutStudent: number;
   };
   blockers: Array<{ recordId: string; studentName: string; reason: string }>;
+  /** Open bills already prepared for a later term (upcoming-term billing): left untouched by this close. */
+  upcomingTermBills: { count: number; amount: number };
   /**
-   * Open bills stamped with the closing term but due on/after the re-opening date: next term's bills raised
-   * during the vacation. They are NOT carried forward as arrears; the rollover re-stamps them with the new term.
+   * Records carried as arrears whose dates suggest they may belong to the coming term (e.g. raised during the
+   * vacation before the "Bill for" choice existed). Listed for an authorised person to confirm or correct;
+   * executing the close requires acknowledging them. Never re-classified automatically.
    */
-  upcomingTermRecordIds: string[];
-  /** Bills raised after the term ended but not due in the new term: they WILL be carried as arrears. Review them. */
-  raisedAfterTermEnd: Array<{ recordId: string; studentName: string; description: string; amount: number }>;
+  reviewItems: Array<{ recordId: string; studentName: string; description: string; amount: number; termId: string | null; reasons: RolloverReviewReason[] }>;
   alreadyCompleted: boolean;
   /** An earlier run was interrupted after the school moved to the new term; confirming finishes it. */
   resumePending: boolean;
@@ -194,18 +198,21 @@ export async function computePlan(db: Db, schoolId: string, from: TermStamp, to:
   const byStudent = new Map<string, StudentRolloverLine>();
   const recordIds: string[] = [];
   const blockers: RolloverPlan['blockers'] = [];
-  const upcomingTermRecordIds: string[] = [];
-  const raisedAfterTermEnd: RolloverPlan['raisedAfterTermEnd'] = [];
+  const upcomingTermBills = { count: 0, amount: 0 };
+  const reviewItems: RolloverPlan['reviewItems'] = [];
   let recordsWithoutStudent = 0;
 
   snap.docs.forEach(d => {
     const r: any = d.data();
     if (r.isArchived === true) return;
-    const stamp = termStampOfRecord(r);
-    if (stamp && stamp.termId === to.termId) return; // already belongs to the new term (e.g. its own B/F docs)
-    // Next term's bill sent out before re-opening (stamped with the closing term): keep it in the new term.
-    if (isBillDueInUpcomingTerm(r, profile?.nextTermDate)) {
-      upcomingTermRecordIds.push(d.id);
+    // The academic period the bill was created for decides; dates are only evidence for review.
+    const { action, stamp, reviewReasons } = classifyRecordForRollover(r, from, profile);
+    if (action === 'keep') {
+      // A later term's bill (prepared in advance, or this rollover's own B/F docs on a retry): untouched.
+      if (stamp?.termId !== to.termId || !(r.isCarryForward || r.rolloverId)) {
+        upcomingTermBills.count++;
+        upcomingTermBills.amount = round2(upcomingTermBills.amount + balanceOf(r));
+      }
       return;
     }
 
@@ -238,8 +245,8 @@ export async function computePlan(db: Db, schoolId: string, from: TermStamp, to:
 
     recordIds.push(d.id);
     line.recordCount++;
-    if (raisedAfterTermEnd.length < 200 && isBillRaisedAfterTermEnd(r, profile?.termEndDate)) {
-      raisedAfterTermEnd.push({ recordId: d.id, studentName: r.studentName || '', description: r.description || r.type || 'Bill', amount: balanceOf(r) });
+    if (reviewReasons.length && reviewItems.length < 500) {
+      reviewItems.push({ recordId: d.id, studentName: r.studentName || '', description: r.description || r.type || 'Bill', amount: balanceOf(r), termId: stamp?.termId || null, reasons: reviewReasons });
     }
 
     const bal = balanceOf(r);
@@ -296,20 +303,20 @@ export async function computePlan(db: Db, schoolId: string, from: TermStamp, to:
       recordsWithoutStudent,
     },
     blockers,
-    upcomingTermRecordIds,
-    raisedAfterTermEnd,
+    upcomingTermBills,
+    reviewItems,
     alreadyCompleted: rolled.includes(from.termId),
     resumePending: false,
   };
 }
 
 /** DRY RUN — what the rollover would do right now. Writes nothing. */
-export async function planTermRollover(schoolId: string): Promise<RolloverPlan> {
-  const db = getAdminDb();
+export async function planTermRollover(schoolId: string, dbArg?: Db): Promise<RolloverPlan> {
+  const db = dbArg || getAdminDb();
   const unfinished = await findUnfinishedRun(db, schoolId);
   if (unfinished) {
     // Show the frozen figures of the interrupted run; confirming finishes exactly that run.
-    const { students, recordIds, upcomingTermRecordIds } = await loadPlan(unfinished.ref, unfinished.data);
+    const { students, recordIds } = await loadPlan(unfinished.ref, unfinished.data);
     return {
       schoolId,
       fromTerm: unfinished.data.fromTerm,
@@ -319,8 +326,8 @@ export async function planTermRollover(schoolId: string): Promise<RolloverPlan> 
       recordIds,
       totals: unfinished.data.totals,
       blockers: [],
-      upcomingTermRecordIds,
-      raisedAfterTermEnd: [],
+      upcomingTermBills: unfinished.data.upcomingTermBills || { count: 0, amount: 0 },
+      reviewItems: [],
       alreadyCompleted: false,
       resumePending: true,
     };
@@ -339,10 +346,6 @@ async function savePlan(runRef: FirebaseFirestore.DocumentReference, plan: Rollo
   for (let i = 0; i < plan.recordIds.length; i += RECORD_IDS_PER_CHUNK) {
     writes.push([runRef.collection('records').doc(String(i / RECORD_IDS_PER_CHUNK)), { ids: plan.recordIds.slice(i, i + RECORD_IDS_PER_CHUNK) }]);
   }
-  const upcoming = plan.upcomingTermRecordIds || [];
-  for (let i = 0; i < upcoming.length; i += RECORD_IDS_PER_CHUNK) {
-    writes.push([runRef.collection('upcoming').doc(String(i / RECORD_IDS_PER_CHUNK)), { ids: upcoming.slice(i, i + RECORD_IDS_PER_CHUNK) }]);
-  }
   for (let i = 0; i < writes.length; i += 20) {
     const batch = db.batch();
     writes.slice(i, i + 20).forEach(([ref, data]) => batch.set(ref, data));
@@ -352,16 +355,16 @@ async function savePlan(runRef: FirebaseFirestore.DocumentReference, plan: Rollo
     planStored: true,
     studentChunks: Math.ceil(plan.students.length / STUDENTS_PER_CHUNK),
     recordChunks: Math.ceil(plan.recordIds.length / RECORD_IDS_PER_CHUNK),
-    upcomingChunks: Math.ceil(upcoming.length / RECORD_IDS_PER_CHUNK),
+    upcomingTermBills: plan.upcomingTermBills,
+    reviewItemCount: plan.reviewItems.length,
     totals: plan.totals,
     newTermStartDate: plan.newTermStartDate,
   }, { merge: true });
 }
 
-async function loadPlan(runRef: FirebaseFirestore.DocumentReference, run: any): Promise<{ students: StudentRolloverLine[]; recordIds: string[]; upcomingTermRecordIds: string[] }> {
+async function loadPlan(runRef: FirebaseFirestore.DocumentReference, run: any): Promise<{ students: StudentRolloverLine[]; recordIds: string[] }> {
   const students: StudentRolloverLine[] = [];
   const recordIds: string[] = [];
-  const upcomingTermRecordIds: string[] = [];
   for (let i = 0; i < (run.studentChunks || 0); i++) {
     const s = await runRef.collection('students').doc(String(i)).get();
     students.push(...((s.data()?.lines as StudentRolloverLine[]) || []));
@@ -370,11 +373,7 @@ async function loadPlan(runRef: FirebaseFirestore.DocumentReference, run: any): 
     const s = await runRef.collection('records').doc(String(i)).get();
     recordIds.push(...((s.data()?.ids as string[]) || []));
   }
-  for (let i = 0; i < (run.upcomingChunks || 0); i++) {
-    const s = await runRef.collection('upcoming').doc(String(i)).get();
-    upcomingTermRecordIds.push(...((s.data()?.ids as string[]) || []));
-  }
-  return { students, recordIds, upcomingTermRecordIds };
+  return { students, recordIds };
 }
 
 async function commitInChunks(db: Db, ops: Array<(b: FirebaseFirestore.WriteBatch) => void>, opsPerItem = 1) {
@@ -394,9 +393,9 @@ async function commitInChunks(db: Db, ops: Array<(b: FirebaseFirestore.WriteBatc
  */
 export async function executeTermFinancialRollover(
   schoolId: string,
-  options: { expectedFromTermId?: string; performedBy?: string } = {}
+  options: { expectedFromTermId?: string; performedBy?: string; reviewAcknowledged?: boolean; /** tests only */ db?: Db } = {}
 ): Promise<RolloverResult> {
-  const db = getAdminDb();
+  const db = options.db || getAdminDb();
   const performedBy = options.performedBy || 'Admin';
   // An interrupted run is always finished first, with its own (frozen) terms — the profile may already
   // point at the new term because the pointer moves before the bills are archived.
@@ -453,12 +452,11 @@ export async function executeTermFinancialRollover(
     // 2. Freeze the plan (or reload the frozen one).
     let students: StudentRolloverLine[];
     let recordIds: string[];
-    let upcomingTermRecordIds: string[] = [];
     let totals: RolloverPlan['totals'];
     let newTermStartDate: string | null;
 
     if (resumed) {
-      ({ students, recordIds, upcomingTermRecordIds } = await loadPlan(runRef, claim.run));
+      ({ students, recordIds } = await loadPlan(runRef, claim.run));
       totals = claim.run.totals;
       newTermStartDate = claim.run.newTermStartDate || null;
     } else {
@@ -467,10 +465,13 @@ export async function executeTermFinancialRollover(
         await runRef.set({ status: 'blocked', leaseUntil: null, blockers: plan.blockers.slice(0, 50) }, { merge: true });
         throw new Error(`${plan.blockers.length} bill(s) have a reversal awaiting approval. Approve or reject them, then run the rollover again.`);
       }
+      if (plan.reviewItems.length > 0 && !options.reviewAcknowledged) {
+        await runRef.set({ status: 'needs-review', leaseUntil: null, reviewItemCount: plan.reviewItems.length }, { merge: true });
+        throw new Error(`${plan.reviewItems.length} bill(s) may belong to the coming term. Review them in the dry run (correct their term if needed) and confirm you have reviewed them.`);
+      }
       await savePlan(runRef, plan);
       students = plan.students;
       recordIds = plan.recordIds;
-      upcomingTermRecordIds = plan.upcomingTermRecordIds;
       totals = plan.totals;
       newTermStartDate = plan.newTermStartDate;
     }
@@ -622,27 +623,6 @@ export async function executeTermFinancialRollover(
       await commitInChunks(db, ops);
     }
 
-    // 5b. Next term's bills raised before re-opening: re-stamp them with the new term so they show as the
-    //     current bill (they were left open and out of the arrears above). Safe to repeat.
-    for (let i = 0; i < upcomingTermRecordIds.length; i += 200) {
-      const ids = upcomingTermRecordIds.slice(i, i + 200);
-      const snaps = await db.getAll(...ids.map(id => db.collection('financialRecords').doc(id)));
-      const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
-      snaps.forEach(snap => {
-        if (!snap.exists) return;
-        const r: any = snap.data();
-        if (r.isArchived === true || r.termId === to.termId) return;
-        ops.push(b => b.update(snap.ref, {
-          termId: to.termId,
-          academicYear: to.academicYear,
-          term: to.term,
-          termBeforeRollover: r.termId || null,
-          restampedByRolloverId: rolloverId,
-        }));
-      });
-      await commitInChunks(db, ops);
-    }
-
     // 6. Credit markers on students (used by the auto-credit logic when new bills are raised).
     const markerOps = students
       .filter(s => s.credit > EPS || s.net < -EPS)
@@ -652,6 +632,15 @@ export async function executeTermFinancialRollover(
       }).catch(() => undefined)); // studentId may not be a student doc id on very old records
     for (let i = 0; i < markerOps.length; i += 50) await Promise.all(markerOps.slice(i, i + 50));
 
+    // 6b. Payments, waivers or reversals recorded on these bills after the plan was frozen (e.g. a cashier
+    //     receipting while the close ran) change what is really owed. Post the difference as an adjustment in
+    //     the new term instead of editing the brought-forward bill. Idempotent: earlier adjustments are netted.
+    const drift = await reconcileCorrectedTerm(schoolId, from.termId, performedBy, db, {
+      reArchive: false,
+      label: 'Balance change while the term was closing',
+      auditAction: 'TERM_ROLLOVER_DRIFT_RECONCILED',
+    });
+
     // 7. Done.
     await runRef.set({
       status: 'completed',
@@ -659,6 +648,8 @@ export async function executeTermFinancialRollover(
       completedAt: FieldValue.serverTimestamp(),
       completedBy: performedBy,
       studentNetCount: studentNet.size,
+      driftAdjustments: drift.adjustments,
+      driftNetChange: drift.netChange,
     }, { merge: true });
 
     await db.collection('auditLogs').add({
@@ -697,8 +688,15 @@ export async function executeTermFinancialRollover(
  * CURRENT term as an adjustment (never by editing the brought-forward bill, which may already be paid).
  * Re-archives the corrected bills. Safe to run more than once.
  */
-export async function reconcileCorrectedTerm(schoolId: string, closedTermId: string, performedBy = 'System'): Promise<{ adjustments: number; netChange: number }> {
-  const db = getAdminDb();
+export async function reconcileCorrectedTerm(
+  schoolId: string,
+  closedTermId: string,
+  performedBy = 'System',
+  dbArg?: Db,
+  opts: { reArchive?: boolean; label?: string; auditAction?: string } = {},
+): Promise<{ adjustments: number; netChange: number }> {
+  const db = dbArg || getAdminDb();
+  const reArchive = opts.reArchive !== false;
   const closed = stampFromTermId(closedTermId);
   if (!closed) throw new Error(`Unknown term id ${closedTermId}`);
 
@@ -762,14 +760,14 @@ export async function reconcileCorrectedTerm(schoolId: string, closedTermId: str
     if (delta > 0) {
       ops.push(b => b.set(ref, {
         ...base, type: 'Arrears Adjustment', category: 'Arrears',
-        description: `Correction to ${closed.term} ${closed.academicYear} arrears`,
+        description: opts.label ? `${opts.label} (${closed.term} ${closed.academicYear})` : `Correction to ${closed.term} ${closed.academicYear} arrears`,
         billedAmount: delta, amountPaid: 0, waiverAmount: 0, status: 'Unpaid',
       }));
     } else {
       const credit = round2(-delta);
       ops.push(b => b.set(ref, {
         ...base, type: 'Credit Adjustment', category: 'Credit',
-        description: `Correction to ${closed.term} ${closed.academicYear} balance (credit)`,
+        description: opts.label ? `${opts.label} (${closed.term} ${closed.academicYear}, credit)` : `Correction to ${closed.term} ${closed.academicYear} balance (credit)`,
         billedAmount: 0, amountPaid: credit, waiverAmount: 0, status: 'Paid',
       }));
       ops.push(b => b.set(ref.collection('payments').doc('ADJ'), {
@@ -783,18 +781,22 @@ export async function reconcileCorrectedTerm(schoolId: string, closedTermId: str
   });
 
   // Re-archive anything un-archived for the correction window.
-  snap.docs.forEach(d => {
-    if (d.data().isArchived !== true) ops.push(b => b.update(d.ref, { isArchived: true, unlockedForCorrection: false }));
-  });
+  if (reArchive) {
+    snap.docs.forEach(d => {
+      if (d.data().isArchived !== true) ops.push(b => b.update(d.ref, { isArchived: true, unlockedForCorrection: false }));
+    });
+  }
 
   await commitInChunks(db, ops);
   // Credit markers are separate: a studentId on an old record may not be a student doc id.
   await Promise.all(creditStudents.map(sid =>
     db.collection('students').doc(sid).update({ hasAccountCredit: true }).catch(() => undefined)));
 
-  await db.collection('auditLogs').add({
-    action: 'TERM_CORRECTION_RECONCILED', schoolId, closedTermId, rolloverId, adjustments, netChange, performedBy,
-    createdAt: FieldValue.serverTimestamp(),
-  });
+  if (reArchive || adjustments > 0) {
+    await db.collection('auditLogs').add({
+      action: opts.auditAction || 'TERM_CORRECTION_RECONCILED', schoolId, closedTermId, rolloverId, adjustments, netChange, performedBy,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
   return { adjustments, netChange };
 }
