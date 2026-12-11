@@ -42,6 +42,7 @@ import { triggerStudentBadgeEvent } from '@/lib/achievement-utils';
 import { findPauseForDate, isServicePausedOnDate } from '@/lib/billing-pause';
 import { useBillingPauses } from './billing-pause-card';
 import { SchoolDayNotice, useAcademicDay } from './school-day-notice';
+import { CalendarReadinessPanel, useCalendarReadiness } from '@/components/dashboard/calendar/CalendarReadinessPanel';
 
 const attendanceRecordSchema = z.object({
   id: z.string().optional(),
@@ -133,6 +134,8 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
     useEffect(() => { setOverrideReason(''); }, [selectedDateStr, selectedClassId]);
     const dayBlocked = academicDay.loaded && academicDay.result !== null && !academicDay.result.attendanceAllowed && !hasExistingRecords;
     const overrideReady = canAuthoriseAttendance && overrideReason.trim().length >= 5;
+    // Administrators see calendar problems that would refuse registers (e.g. the term end date has passed).
+    const calendarReadinessState = useCalendarReadiness(canAuthoriseAttendance ? schoolId : null);
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     const [pendingData, setPendingData] = useState<AttendanceFormData | null>(null);
 
@@ -799,6 +802,9 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
                 </CardDescription>
             </CardHeader>
             <CardContent className="px-0 flex-1 flex flex-col pb-0">
+                {calendarReadinessState?.status === 'blocking' && (
+                    <div className="mb-4"><CalendarReadinessPanel readiness={calendarReadinessState} /></div>
+                )}
                 <SchoolDayNotice
                     dayKey={selectedDateStr}
                     state={academicDay}

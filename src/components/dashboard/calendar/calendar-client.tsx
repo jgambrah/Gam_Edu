@@ -8,6 +8,7 @@ import { collection, query, orderBy, addDoc, deleteDoc, doc, Timestamp, serverTi
 import { CALENDAR_EVENT_DAY_KIND, calendarDayDocId, calendarDayRecordsForEvent } from '@/lib/school-calendar';
 import { dayKeyOf } from '@/lib/term';
 import { logAuditEvent } from '@/lib/audit';
+import { CalendarReadinessPanel, useCalendarReadiness } from './CalendarReadinessPanel';
 import { 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, 
   MapPin, Clock, Trash2, Loader2, Info, Wand2 
@@ -307,6 +308,7 @@ export default function SchoolCalendarPageContent() {
   }, [firestore, schoolId]);
 
   const isLoading = isLoadingEvents || isLoadingSchool;
+  const readiness = useCalendarReadiness(canManage ? schoolId : null, events?.length);
 
   // Generate Calendar Grid
   const daysInGrid = useMemo(() => {
@@ -388,6 +390,7 @@ export default function SchoolCalendarPageContent() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
+      {canManage && <CalendarReadinessPanel readiness={readiness} />}
       {canManage && schoolId && legacyHolidays.length > 0 && (
         <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
           <p>Holidays on this calendar decide attendance and daily charges once applied. Apply any added earlier.</p>
