@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { DateRange } from 'react-day-picker';
 import { DatePickerWithRange } from '@/components/ui/date-picker-with-range';
 import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatement';
+import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
 import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { PaystackButton } from 'react-paystack';
@@ -691,7 +692,9 @@ function StudentBillView({ studentId }: { studentId: string }) {
 
                 {/* Statement Generation */}
                 {student && (
-                    <div className="flex justify-end pt-2">
+                    <div className="flex flex-wrap justify-end gap-2 pt-2">
+                        <div><TermBillDialog student={student as any} records={records || []} /></div>
+                        <div>
                         <GenerateStatement 
                             student={student as any}
                             records={filteredRecords}
@@ -699,6 +702,7 @@ function StudentBillView({ studentId }: { studentId: string }) {
                             dateRange={dateRange}
                             summary={overallSummary}
                         />
+                        </div>
                     </div>
                 )}
             </TabsContent>

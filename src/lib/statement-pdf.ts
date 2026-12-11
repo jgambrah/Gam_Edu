@@ -34,9 +34,9 @@ export interface StatementPdfInput {
   compress?: boolean;
 }
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
-function hexToRgb(hex: string | undefined, fallback: RGB): RGB {
+export function hexToRgb(hex: string | undefined, fallback: RGB): RGB {
   if (!hex) return fallback;
   let h = hex.trim().replace('#', '');
   if (h.length === 3) h = h.split('').map(c => c + c).join('');
@@ -45,13 +45,13 @@ function hexToRgb(hex: string | undefined, fallback: RGB): RGB {
 }
 
 // The built-in PDF fonts cannot draw the cedi sign (₵), so amounts are written as "GHS".
-function money(n: number): string {
+export function money(n: number): string {
   const abs = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${n < 0 ? '-' : ''}GHS ${abs}`;
 }
 
 // Keep text inside the built-in font's character set (e.g. replace the cedi sign, smart quotes, bullets).
-function safe(text: string | undefined | null): string {
+export function safe(text: string | undefined | null): string {
   return String(text ?? '')
     .replace(/GH₵|₵/g, 'GHS ')
     .replace(/[‘’]/g, "'")
@@ -61,7 +61,7 @@ function safe(text: string | undefined | null): string {
     .replace(/[^\x00-\xFF]/g, '');
 }
 
-function imageFormatOf(dataUrl: string): string | null {
+export function imageFormatOf(dataUrl: string): string | null {
   const m = /^data:image\/(png|jpe?g|webp)/i.exec(dataUrl);
   if (!m) return null;
   const f = m[1].toLowerCase();

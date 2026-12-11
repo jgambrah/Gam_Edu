@@ -50,6 +50,7 @@ import { StudentDisplay } from '@/components/student-display';
 import { searchStudent, generateNextReceiptId, sendPaymentNotificationToParent } from '@/lib/student-utils';
 import { GenerateReceipt } from './generate-receipt';
 import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatement';
+import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { billStudentForAttendance } from '@/lib/billing';
 import { makeTermStamp, termStampOfRecord, currentTermFromProfile, stampFromTermId, compareTermIds } from '@/lib/term';
@@ -2905,6 +2906,7 @@ function StudentLedgerDetail({
                   </Badge>
                 )}
                 {student && (<GenerateStatement student={student} records={filteredRecords} allRecords={effectiveRecords} dateRange={dateRange} summary={overallSummary} />)}
+                {student && !isClosedTermView && (<TermBillDialog student={student} records={effectiveRecords} />)}
               </div>
           </div>
 

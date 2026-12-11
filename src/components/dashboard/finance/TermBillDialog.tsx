@@ -1,0 +1,256 @@
+'use client';
+
+/**
+ * Student Term Bill — preview, print, PDF download and share (phone share sheet: WhatsApp, email…).
+ * Read-only: it is computed from the bills already loaded for the student and never writes anything.
+ * Distinct from the Account Statement (GenerateStatement) and the Payment Receipt.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { format } from 'date-fns';
+import { FileText, Download, Loader2, Printer, Share2 } from 'lucide-react';
+import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCurrentSchool } from '@/hooks/use-current-school';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { formatStudentId } from '@/lib/student-utils';
+import { buildTermBill, studentDailyRates, type TermBill, type TermBillLine } from '@/lib/term-bill';
+import { buildTermBillPdf } from '@/lib/term-bill-pdf';
+import { billingTermChoice } from '@/components/finance/BillForTermPicker';
+import type { TermStamp } from '@/lib/term';
+
+const cedi = (n: number) => `${n < 0 ? '-' : ''}GH₵${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+async function logoAsDataUrl(url?: string): Promise<string> {
+  if (!url) return '';
+  try {
+    const fetchUrl = url.startsWith('https://firebasestorage.googleapis.com') ? `/api/proxy-image?url=${encodeURIComponent(url)}` : url;
+    const res = await fetch(fetchUrl);
+    if (!res.ok) return '';
+    const blob = await res.blob();
+    return await new Promise(resolve => { const r = new FileReader(); r.onloadend = () => resolve(String(r.result || '')); r.readAsDataURL(blob); });
+  } catch { return ''; }
+}
+
+export interface TermBillDialogProps {
+  student: any;
+  /** The student's bills already loaded by the page (any term). */
+  records: any[];
+  className?: string;
+  triggerLabel?: string;
+}
+
+export function TermBillDialog({ student, records, className, triggerLabel = 'Term Bill' }: TermBillDialogProps) {
+  const firestore = useFirestore();
+  const { schoolId } = useCurrentSchool();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [logo, setLogo] = useState('');
+  const [canteen, setCanteen] = useState<any>(null);
+  const [routes, setRoutes] = useState<any[]>([]);
+
+  const settingsRef = useMemoFirebase(() => (firestore && schoolId ? doc(firestore, 'schoolSettings', schoolId) : null), [firestore, schoolId]);
+  const { data: profile } = useDoc<any>(settingsRef);
+
+  // Rates are read only when the dialog is opened (2 small reads), and never written.
+  useEffect(() => {
+    if (!open || !firestore || !schoolId) return;
+    let live = true;
+    getDoc(doc(firestore, 'schoolSettings', schoolId, 'rates', 'canteen')).then(s => live && setCanteen(s.exists() ? s.data() : null)).catch(() => undefined);
+    getDocs(query(collection(firestore, 'routes'), where('schoolId', '==', schoolId)))
+      .then(s => live && setRoutes(s.docs.map(d => ({ id: d.id, ...(d.data() as any) })))).catch(() => undefined);
+    logoAsDataUrl(profile?.logoUrl).then(v => live && setLogo(v));
+    return () => { live = false; };
+  }, [open, firestore, schoolId, profile?.logoUrl]);
+
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const choice = useMemo(() => billingTermChoice(profile, today), [profile, today]);
+  const [termId, setTermId] = useState<string>('');
+  useEffect(() => {
+    if (choice && !termId) setTermId((choice.defaultIsNext ? choice.next : choice.current).termId);
+  }, [choice, termId]);
+  const term: TermStamp | null = choice ? (termId === choice.next.termId ? choice.next : choice.current) : null;
+  const isNext = !!choice && term?.termId === choice.next.termId;
+
+  const bill: TermBill | null = useMemo(() => {
+    if (!term || !student) return null;
+    return buildTermBill({
+      studentKey: student.uid || student.id || '',
+      term,
+      records: records || [],
+      termStartDate: isNext ? profile?.nextTermDate : profile?.termStartDate,
+      reopeningDate: isNext ? profile?.nextTermDate || null : profile?.termStartDate || null,
+      dailyRates: studentDailyRates(student, canteen, routes, className),
+      today,
+    });
+  }, [term, student, records, isNext, profile, canteen, routes, className, today]);
+
+  const studentName = `${student?.firstName || ''} ${student?.lastName || ''}`.trim();
+  const fileName = `Term_Bill_${studentName}_${term?.termId || ''}.pdf`.replace(/\s+/g, '_');
+
+  const run = async (action: 'download' | 'print' | 'share') => {
+    if (!bill) return;
+    setBusy(true);
+    try {
+      const pdf = buildTermBillPdf({
+        bill,
+        student: { name: studentName, code: formatStudentId(student), className },
+        school: {
+          name: profile?.name, motto: profile?.motto, address: profile?.address,
+          contactLine: [profile?.phone, profile?.email, profile?.website || profile?.schoolWebsite].filter(Boolean).join(' | '),
+          logoDataUrl: logo || undefined, primaryColor: profile?.brandColor, secondaryColor: profile?.secondaryColor,
+          paymentInstructions: profile?.billPaymentInstructions, notes: profile?.billNotes,
+          accountsContact: profile?.accountsContact || profile?.phone,
+        },
+      });
+      if (action === 'download') { pdf.save(fileName); return; }
+      if (action === 'print') {
+        pdf.autoPrint();
+        const win = window.open(pdf.output('bloburl') as unknown as string, '_blank');
+        if (!win) pdf.save(fileName);
+        return;
+      }
+      const file = new File([pdf.output('blob')], fileName, { type: 'application/pdf' });
+      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (nav.share && nav.canShare?.({ files: [file] })) {
+        try { await nav.share({ files: [file], title: `Term Bill — ${studentName}` }); }
+        catch (e: any) { if (e?.name !== 'AbortError') throw e; }
+      } else {
+        pdf.save(fileName);
+      }
+    } catch (e) {
+      console.error('Term bill PDF failed:', e);
+      alert('Could not create the term bill. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="w-full"><FileText className="mr-2 h-4 w-4" /> {triggerLabel}</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Term Bill</DialogTitle>
+          <DialogDescription>Previous balance, this term&apos;s fees and daily levies for {studentName || 'the student'}. Nothing is charged by creating it.</DialogDescription>
+        </DialogHeader>
+
+        {choice && (
+          <div className="flex gap-2" role="group" aria-label="Term">
+            {[choice.current, choice.next].map(t => (
+              <Button key={t.termId} size="sm" variant={term?.termId === t.termId ? 'default' : 'outline'} onClick={() => setTermId(t.termId)}>
+                {t.term} {t.academicYear}
+              </Button>
+            ))}
+          </div>
+        )}
+
+        <div className="max-h-[60vh] overflow-y-auto rounded-lg bg-slate-100 p-3">
+          {!bill ? (
+            <p className="p-6 text-center text-sm text-slate-500">Set the current academic year and term in School Profile to create term bills.</p>
+          ) : (
+            <TermBillPreview bill={bill} studentName={studentName} studentCode={formatStudentId(student)} className={className} schoolName={profile?.name} />
+          )}
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => run('share')} disabled={!bill || busy}><Share2 className="mr-2 h-4 w-4" /> Share</Button>
+          <Button variant="outline" onClick={() => run('print')} disabled={!bill || busy}><Printer className="mr-2 h-4 w-4" /> Print</Button>
+          <Button onClick={() => run('download')} disabled={!bill || busy} className="bg-indigo-600 hover:bg-indigo-700">
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />} Download PDF
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Lines({ items, sign = 1 }: { items: TermBillLine[]; sign?: number }) {
+  return (
+    <>
+      {items.map(l => (
+        <div key={l.recordId + l.label} className="flex justify-between py-0.5 pl-3 text-sm">
+          <span>{l.label}</span><span className="tabular-nums">{cedi(sign * l.amount)}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Total({ label, amount, strong }: { label: string; amount: number; strong?: boolean }) {
+  return (
+    <div className={`mt-1 flex justify-between rounded bg-slate-100 px-2 py-1 text-sm font-semibold ${strong ? 'text-base' : ''} ${amount < 0 ? 'text-emerald-700' : ''}`}>
+      <span>{label}</span><span className="tabular-nums">{cedi(amount)}</span>
+    </div>
+  );
+}
+
+export function TermBillPreview({ bill, studentName, studentCode, className, schoolName }: { bill: TermBill; studentName: string; studentCode?: string; className?: string; schoolName?: string }) {
+  const p = bill.previous;
+  const s = bill.summary;
+  return (
+    <div className="space-y-4 rounded-lg bg-white p-5 text-slate-800 shadow-sm" data-testid="term-bill-preview">
+      <div className="flex items-start justify-between border-b pb-3">
+        <div>
+          <p className="text-lg font-bold uppercase">{schoolName || 'School'}</p>
+          <p className="text-xs text-slate-500">Ref {bill.reference} · Issued {bill.issueDate}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xl font-black">TERM BILL</p>
+          <p className="text-sm">{bill.term.term} {bill.term.academicYear}</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+        <div><p className="text-[10px] font-bold text-slate-400">STUDENT</p><p className="font-semibold">{studentName}</p><p className="font-mono text-xs text-slate-500">{studentCode}</p></div>
+        <div><p className="text-[10px] font-bold text-slate-400">CLASS</p><p>{className || '—'}</p></div>
+        <div><p className="text-[10px] font-bold text-slate-400">RE-OPENING · DUE</p><p>{bill.reopeningDate || '—'} · {bill.paymentDueDate || '—'}</p></div>
+      </div>
+
+      <section>
+        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">A. PREVIOUS ACCOUNT BALANCE</h3>
+        {!p.fees.length && !p.dailyLevies.length && !p.credits.length && <p className="py-1 text-sm text-slate-500">No balance brought forward from earlier terms</p>}
+        {p.fees.length > 0 && <><p className="pt-1 text-sm font-medium">Outstanding fees from earlier terms</p><Lines items={p.fees} /></>}
+        {p.dailyLevies.length > 0 && <><p className="pt-1 text-sm font-medium">Unpaid daily levies (earlier)</p><Lines items={p.dailyLevies} /></>}
+        {p.credits.length > 0 && <><p className="pt-1 text-sm font-medium">Credits and adjustments</p><Lines items={p.credits} /></>}
+        <Total label={p.total < 0 ? 'Net credit brought forward' : 'Net balance brought forward'} amount={p.total} />
+      </section>
+
+      <section>
+        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">B. {bill.term.term.toUpperCase()} FEES</h3>
+        {bill.current.charges.length ? <Lines items={bill.current.charges} /> : <p className="py-1 text-sm text-slate-500">No fees billed for this term yet</p>}
+        {bill.current.discounts.length > 0 && <Lines items={bill.current.discounts} sign={-1} />}
+        <Total label="Total term fees" amount={bill.current.netCharges} />
+      </section>
+
+      <section>
+        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">C. PAYMENT SUMMARY</h3>
+        <div className="flex justify-between py-0.5 text-sm"><span>Previous net balance (A)</span><span>{cedi(s.previousBalance)}</span></div>
+        <div className="flex justify-between py-0.5 text-sm"><span>Current term charges (B, before discounts)</span><span>{cedi(s.currentCharges)}</span></div>
+        {s.discounts > 0 && <div className="flex justify-between py-0.5 text-sm"><span>Less discounts and scholarships</span><span>{cedi(-s.discounts)}</span></div>}
+        {s.payments > 0 && <div className="flex justify-between py-0.5 text-sm"><span>Less payments received on this term&apos;s fees</span><span>{cedi(-s.payments)}</span></div>}
+        {Math.abs(s.dailyLeviesUnpaid) > 0.009 && <div className="flex justify-between py-0.5 text-sm"><span>Daily levies already charged this term (unpaid)</span><span>{cedi(s.dailyLeviesUnpaid)}</span></div>}
+        <Total label={s.netPayable < 0 ? 'Credit in your favour' : 'Net amount payable'} amount={s.netPayable} strong />
+      </section>
+
+      {(bill.daily.rates.length > 0 || bill.daily.incurred.count > 0) && (
+        <section>
+          <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">D. DAILY LEVIES (NOT INCLUDED IN THE TERM FEES)</h3>
+          {bill.daily.rates.map(r => (
+            <div key={r.service} className="flex justify-between py-0.5 pl-3 text-sm"><span>{r.service} — per day attended <span className="text-xs text-slate-500">({r.basis})</span></span><span>{cedi(r.rate)}</span></div>
+          ))}
+          {bill.daily.rates.length > 1 && <div className="flex justify-between py-0.5 pl-3 text-sm font-semibold"><span>Combined daily rate</span><span>{cedi(bill.daily.combinedRate)}</span></div>}
+          {bill.daily.incurred.count > 0 && (
+            <div className="flex justify-between py-0.5 pl-3 text-sm"><span>Already charged this term: {bill.daily.incurred.count} charge(s), {cedi(bill.daily.incurred.billed)}; unpaid</span><span>{cedi(bill.daily.incurred.unpaid)}</span></div>
+          )}
+          <p className="pt-1 text-xs italic text-amber-700">Daily levies are charged for each day the service is used and paid separately. Future daily charges are not included in the term fees or the amount payable.</p>
+        </section>
+      )}
+
+      {bill.reconciliation.excludedLaterTermBills.count > 0 && (
+        <p className="text-xs text-slate-500">{bill.reconciliation.excludedLaterTermBills.count} bill(s) prepared for a later term are not on this bill.</p>
+      )}
+    </div>
+  );
+}
