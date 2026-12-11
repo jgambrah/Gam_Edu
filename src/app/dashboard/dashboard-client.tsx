@@ -2742,7 +2742,7 @@ function DirectorDashboard({
   const pendingRequisitionsQuery = useMemoFirebase(() => (firestore && schoolId) ? query(collection(firestore, 'canteen_requisitions'), where('schoolId', '==', schoolId), orderBy('createdAt', 'desc')) : null, [firestore, schoolId]);
   const { data: canteenRequisitions } = useCollection<any>(pendingRequisitionsQuery);
 
-  const pendingWaiverRequestsQuery = useMemoFirebase(() => (firestore && schoolId) ? query(collection(firestore, 'waiverRequests'), where('schoolId', '==', schoolId), where('status', '==', 'Pending'), orderBy('createdAt', 'desc')) : null, [firestore, schoolId]);
+  const pendingWaiverRequestsQuery = useMemoFirebase(() => (firestore && schoolId && hasFinanceAccess) ? query(collection(firestore, 'waiverRequests'), where('schoolId', '==', schoolId), where('status', '==', 'Pending'), orderBy('createdAt', 'desc')) : null, [firestore, schoolId, hasFinanceAccess]);
   const { data: pendingWaivers } = useCollection<any>(pendingWaiverRequestsQuery);
 
   const pendingFeeReversalsQuery = useMemoFirebase(() => (firestore && schoolId && hasFinanceAccess) ? query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('status', '==', 'Pending Reversal')) : null, [firestore, schoolId, hasFinanceAccess]);

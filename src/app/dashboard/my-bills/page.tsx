@@ -123,11 +123,22 @@ function StudentBillView({ studentId }: { studentId: string }) {
         return Array.from(new Set([s.id, s.uid, s.studentId, s.admissionNo, s.admissionNumber].filter(Boolean).map(String))).filter(k => k !== studentId).slice(0, 10);
     }, [student, studentId]);
     const altKeysStr = altKeys.join('|');
-    const { data: altRecords } = useCollection<FinancialRecord>(useMemoFirebase(() => {
-        if (!firestore || !schoolId || altKeys.length === 0) return null;
-        return query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('studentId', 'in', altKeys));
+    // One read per identifier: a parent may only read bills filed under an identifier linked to them, and a
+    // single refused identifier must not hide the others (an 'in' query is refused as a whole).
+    const [altRecords, setAltRecords] = useState<FinancialRecord[] | null>(null);
+    useEffect(() => {
+        if (!firestore || !schoolId || altKeys.length === 0) { setAltRecords(null); return; }
+        let live = true;
+        Promise.allSettled(altKeys.map(k => getDocs(query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('studentId', '==', k)))))
+            .then(results => {
+                if (!live) return;
+                const out: FinancialRecord[] = [];
+                results.forEach(r => { if (r.status === 'fulfilled') r.value.docs.forEach(d => out.push({ id: d.id, ...(d.data() as any) } as FinancialRecord)); });
+                setAltRecords(out);
+            });
+        return () => { live = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [firestore, schoolId, altKeysStr]));
+    }, [firestore, schoolId, altKeysStr]);
     const allRecords = useMemo(() => {
         if (!uidRecords && !altRecords) return uidRecords;
         const m = new Map<string, FinancialRecord>();

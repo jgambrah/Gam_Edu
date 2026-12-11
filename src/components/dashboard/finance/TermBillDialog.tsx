@@ -61,6 +61,9 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   const [canteen, setCanteen] = useState<any>(null);
   const [routes, setRoutes] = useState<any[]>([]);
   const [arrangements, setArrangements] = useState<any[]>([]);
+  // null = still loading / could not be read: individual rates are then unknown, so no daily rate is printed
+  // (never a standard rate that might be wrong for this student).
+  const [arrangementsLoaded, setArrangementsLoaded] = useState<boolean | null>(null);
 
   const settingsRef = useMemoFirebase(() => (firestore && schoolId ? doc(firestore, 'schoolSettings', schoolId) : null), [firestore, schoolId]);
   const { data: profile } = useDoc<any>(settingsRef);
@@ -73,12 +76,18 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
     getDocs(query(collection(firestore, 'routes'), where('schoolId', '==', schoolId)))
       .then(s => live && setRoutes(s.docs.map(d => ({ id: d.id, ...(d.data() as any) })))).catch(() => undefined);
     // Approved individual rates/exemptions of this student (shown on the bill exactly as billing applies them).
-    const keys = [student?.uid, student?.id].filter(Boolean).slice(0, 10);
-    if (keys.length) {
-      getDocs(query(collection(firestore, 'serviceArrangements'), where('schoolId', '==', schoolId), where('studentId', 'in', keys)))
-        .then(s => live && setArrangements(s.docs.map(d => ({ id: d.id, ...(d.data() as any) })).filter(a => a.status === 'Approved')))
-        .catch(() => undefined);
-    }
+    // One query per identifier, filtered to Approved (the only ones a parent may read); a refused identifier
+    // (not linked to this parent) is skipped, but if none can be read the rates are treated as unknown.
+    const keys = Array.from(new Set([student?.uid, student?.id].filter(Boolean)));
+    setArrangementsLoaded(null);
+    Promise.allSettled(keys.map(k => getDocs(query(collection(firestore, 'serviceArrangements'),
+      where('schoolId', '==', schoolId), where('studentId', '==', k), where('status', '==', 'Approved')))))
+      .then(results => {
+        if (!live) return;
+        const ok = results.filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled');
+        setArrangements(ok.flatMap(r => r.value.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) }))));
+        setArrangementsLoaded(keys.length === 0 || ok.length > 0);
+      });
     logoAsDataUrl(profile?.logoUrl).then(v => live && setLogo(v));
     return () => { live = false; };
   }, [open, firestore, schoolId, profile?.logoUrl]);
