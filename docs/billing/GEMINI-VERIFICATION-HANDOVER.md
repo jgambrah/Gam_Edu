@@ -231,3 +231,58 @@ Developer results: 113 targeted unit tests passed (17 files), including the new 
 - Accountant uses the Missing Bill Detector for a day with a student on an approved individual rate and one covered by a termly bill: the individual rate is charged, the covered student is not charged, and running it twice creates nothing new.
 - When charging fails (for example, block the network after the attendance commit), the toast says the charges are pending with the accounts office. It must not claim automatic completion.
 - Server billing modes are not changed.
+
+## 12. Final operational corrective iteration (successor of `9eed6358`): BILL-29 absence recovery, BILL-30, BILL-31, deployment
+
+Commits: `fd20ab30` (BILL-29 absence recovery), `577a8557` (BILL-30 lifecycle panel), then the documentation commit.
+The report is in billing doc §21. **No Firestore rules or Cloud Functions source changed**, so the rules
+fingerprint and the functions build are those of `9eed6358`.
+
+**Developer results:**
+- 132 targeted tests passed (20 files), including the new `billing-recovery` (10) and `term-lifecycle` (3) suites and the identity fixtures (1,292 / 1,304 / 10,158 / 10,170).
+- Root `tsc`: 356 errors at `9eed6358` and 356 at the candidate, with no new error files.
+- Functions `tsc`: exit 0.
+- **Not run:** rules emulator tests, the running app, and the full suite.
+
+**Work the figures out yourself.** Rates: canteen class b4 GH₵12; route GH₵10 a day.
+
+### 12.1 BILL-29: absence recovery (Finance Settings → Missing Bill Detector), as Accountant
+1. Day D, class b4. Save a register online with student A Present (daily canteen and bus). Turn the network off; mark A Absent and save offline. Close the tab before it syncs. Alternatively, as a teacher, block the levy delete (for example by revoking the role briefly in the test project) so the correction fails. Expected: A's levies (12 + 10) still stand while A is recorded Absent.
+2. Pay A's canteen levy GH₵12 in full (cash receipt). Pay student B's transport levy GH₵4 of 10, then leave B recorded Excused with its levy standing, the same way.
+3. Scan D. Expected:
+   - A transport (unpaid): **remove**.
+   - A canteen (paid 12): **void, credit 12**.
+   - B transport (paid 4): **void, credit 4**.
+   - Students with no attendance record are not listed.
+   - A termly canteen bill of an absent student is not listed and is untouched.
+4. Without ticking "I have reviewed", Apply is disabled. Tick it and apply. Expected:
+   - transport removed;
+   - canteen billed 0 with paid 12 kept and its receipt unchanged;
+   - B billed 0 with paid 4 kept;
+   - `hasAccountCredit: true` on A and B, and their credit (12 and 4) shown in Accounts;
+   - the credit is **not** moved by the recovery. Apply it from Accounts (overpayment repair) and check the allocation.
+   - One `auditLogs` entry `ABSENCE_LEVY_RECOVERY`.
+5. Apply the same scan again (or re-scan). Expected: nothing changed, nothing new listed, no second credit.
+6. Changed attendance: scan; then, as a teacher, re-mark a listed student Present; then apply. Expected: that levy is **skipped**, not removed.
+7. Interrupted: start an apply with several levies and cut the network part-way. Expected: failed items are reported; re-scan and apply complete the rest; the final state equals one clean run.
+8. Missing charges on the same day: students covered by a termly bill, exempt, on a zero individual rate, or with transport paused appear only in the "Not listed" summary, not as exceptions. A levy voided by absence for a student now recorded Present is listed as *restore* at its original amount.
+9. Isolation: an Accountant of school B scanning D sees none of A's levies. A teacher cannot open Finance Settings, and the rules refuse their direct deletes of paid levies and their updates other than void/restore.
+10. Server billing mode is unchanged for every school.
+
+### 12.2 BILL-30: term lifecycle panel (Finance Settings, top)
+1. Before closing T2: the panel shows Second Term active, its dates and the next re-opening date. With `termEndDate` in the past, it shows "ended … has not been closed".
+2. Run End of Term from the panel (dry run, then close). Expected: the panel shows Third Term **active**, with the banner "Second Term … was closed … and Third Term became the active term in the same step". There is no activation button. A warning asks for the new term's closing date (the rollover clears it). T2 is listed under Closed terms as "Closed, read-only".
+3. Advance bills for T3 (GH₵700 in your fixture) are still open, and the combined obligations and reconciliation are unchanged from your accepted run (GH₵10,870; difference GH₵0.00).
+4. There is no reopen control anywhere in Finance Settings. An academic correction window opened from Academic Reports shows as "Academic correction window until …" on that closed term only.
+5. The proposal in billing doc §21.3 is for the owner. Nothing to test.
+
+### 12.3 BILL-31: Paystack button (test keys only)
+Seed exactly the configuration in billing doc §21.4:
+- `schoolSettings/{A}`: `enablePaystack: true` **and** `paystackPubKey: pk_test_…`;
+- parent with role `Parent`, linked to the child;
+- an unpaid, non-archived bill.
+
+Open My Bills → child → **Ledger**. Expected: **Pay Online** on the unpaid row; none on paid or archived rows; none for a Student account. Then remove `enablePaystack` and check the button disappears. This confirms the earlier non-render was the fixture. If it still does not render with this configuration, report the exact documents, the role, and the console output: that would be a real defect. Do not complete live payments.
+
+### 12.4 Deployment guidance
+Review billing doc §21.5, which replaces §19.7. Please verify on the emulator, if you can, that the **new app works under the old (`7d185a0d`) rules**. This is a developer analysis only, and the corrected order depends on it.

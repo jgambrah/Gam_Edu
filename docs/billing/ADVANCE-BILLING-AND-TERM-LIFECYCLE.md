@@ -479,6 +479,9 @@ Compatibility: attendance billing, absence reversal, offline replay and server b
 | BILL-27 | Legacy attendance without schoolId | Implemented (§19.4); ownership from student/class, else super admin only; verification pending |
 | BILL-28 | Evaluation limits on legitimate teacher charging (4 emulator failures) | Corrected (§20.1): teacher check first, same permissions; emulator re-verification pending |
 | BILL-29 | Non-teacher attendance charging continuity | Corrected (§20.2): attendance writers = charging roles; offline registers charged; reconciliation via shared decision; honest pending messages; verification pending |
+| BILL-29 (final) | Stale daily levies after failed absence corrections | Corrected (§21.1, `fd20ab30`): finance-controlled absence recovery in the Missing Bill Detector; verification pending |
+| BILL-30 | Term lifecycle management not reachable from finance | Assessed (§21.2); read-only lifecycle panel (`577a8557`); financial reopening not built (proposal §21.3, owner decision) |
+| BILL-31 | Parent Paystack button not rendered in the synthetic portal | Diagnosed (§21.4): fixture configuration, no regression; no production change; re-verification with the documented fixture |
 
 ## 19. Final substantive iteration (baseline `1dd93345`): role-scoped access, identity resolution, parent linkage, legacy attendance
 
@@ -572,6 +575,9 @@ It refuses to run without `FIRESTORE_EMULATOR_HOST` unless `--owner-approved-pro
 
 ### 19.7 Deployment implications
 
+> **Superseded by §21.5** (final operational iteration). "Deploy the rules and the app in the same release" could
+> break the older app's teacher charging; §21.5 gives the corrected order.
+
 - **Rules and app together.** Deploy the rules and the app in the same release. Older app builds still use the `documentId() in` service-bill query from teachers' sessions; once the rules are live it is refused, which would stop their client charging until the new build is loaded. The server reconciliation covers the gap.
 - **Server action.** The parent server action needs the Admin SDK credentials already used by other server actions (`FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`). Without them parents still see their uid-keyed bills, with the "not final" banner.
 - **Cloud Functions.** `functions/lib/financial-rollover.js` and the new `functions/lib/student-identity.js` change. The rollover plan gains `identity` (optional, non-blocking); deploy the functions for the server rollover to use it.
@@ -630,3 +636,234 @@ The permissions are identical. `isAcademicByRole()` differs from `isAcademicStaf
 ### 20.3 Deployment dependencies added
 
 None beyond §19.7. The rules and app must still be deployed together. The narrower attendance writers take effect with the rules, and the app's register page already matched them.
+
+## 21. Final operational corrective iteration (baseline `9eed6358`): BILL-29 absence recovery, BILL-30, BILL-31, deployment
+
+Accepted and not reopened: advance billing via the UI; individual, class and school-wide Term Bills; PDF, print and
+share; no writes during Term Bill generation; financial close and rollover; preservation of incoming-term advance
+bills; reconciliation with zero difference; Paystack webhook posting and idempotency; finance application of held
+credit; mobile layout. The shared identity resolver, Term Bill calculations, payment allocation and rollover logic
+are unchanged. No Firestore rules change in this iteration, so the rules fingerprint is the one at `9eed6358`.
+
+### 21.1 BILL-29: finance-controlled absence recovery (`fd20ab30`)
+
+**Gap.** The Missing Bill Detector found students recorded Present/Late with no levy. It did not find the opposite:
+a daily levy still standing for a student recorded Absent/Excused because the absence correction never ran or
+failed (offline device, rules refusal, a crash). In `off` and `dry-run` server modes nothing else corrects it, and
+the server never deletes in any mode.
+
+**What was added** (Finance Settings → Billing Reconciliation → Missing Bill Detector, a separate section
+"Absence corrections not applied"):
+
+| # | Requirement | How |
+|---|---|---|
+| 1 | Identify applicable levies of students explicitly recorded absent | Attendance for the date is deduplicated to one status per student (`deduplicateAttendanceForDate`, as the reports do). Only `Absent` and `Excused` count, which are the statuses the register's own correction acts on. For each such student only the two deterministic ids `canteen-{uid}-{date}` and `transport-{uid}-{date}` are read. |
+| 2 | Shared decisions | Missing charges: `dailyDecisionFor` → `decideDailyServiceCharges` (register, offline replay and server use the same decision). Reversal: `absenceReversalFor`, now the single decision behind `reverseDailyBillsForAbsence` as well. Its behaviour is unchanged; the extraction is mechanical. |
+| 3 | School, student, date, service and period boundaries | A levy is eligible only if its `schoolId` is the school's, its `type` is the daily type of that service, its `studentId` is the student's uid, it is not archived or `closedInTermId`, and its `termId` (when present) is the current term. Otherwise it is listed as *unresolved* and not changed. The date and service are fixed by the id. |
+| 4 | Missing attendance is never absence | A student with no record that day is never considered. If the record is removed between preview and apply, the levy is *skipped*. |
+| 5 | No fixed-term or unrelated charges | Only the two daily-levy ids are ever read or written. Termly bills, tuition and all other charges are out of reach. |
+| 6 | Preview before authorised action | A table of eligible levies with billed and paid amounts and the intended correction, plus a list of unresolved ones. "Apply corrections" is enabled only after the reviewer ticks "I have reviewed these levies". The page is limited to Administrator, Director and Accountant, and the Firestore rules allow these writes to finance roles only. |
+| 7 | Unpaid levies reversed by the established pathway | Deleted, exactly as the register's correction does (rules: `isUnpaidDailyBill`). |
+| 8 | Paid levies: payment kept, credit recognised | Voided (billed 0, `originalBilledAmount` kept, waiver cleared and kept in `originalWaiverAmount`, `voided`, `voidReason`). `amountPaid` is never touched, so the payment and its receipt stay. The surplus on the voided levy is the student's credit. A waiver-only levy is voided with no credit. |
+| 9 | Finance-controlled application of held credit | The recovery does **not** move the credit. It sets the existing `hasAccountCredit` marker; finance applies it from Accounts (overpayment repair) or Bulk Daily Receipts, as before. |
+| 10 | No duplicate corrections or credits | Each levy is re-read in a Firestore transaction. Voided means *already corrected*; missing means *already removed*. No credit document is created (the credit is the payment kept on the levy), so nothing can be credited twice. |
+| 11 | Revalidation before applying | Attendance is re-read immediately before applying. Each levy is compared with its preview fingerprint (amounts, payment, waiver, void/archive, term, school, student, type) inside the transaction. Any difference means *skipped, scan again*. |
+| 12 | Clear results | Each levy reports `applied`, `already-corrected`, `skipped`, `unresolved` or `failed`, with a reason. Totals cover amount removed and credit held. One `auditLogs` entry (`ABSENCE_LEVY_RECOVERY`) lists every item, and the page says if the audit entry could not be written. |
+| 13 | Interrupted operations recoverable | Each levy is its own transaction, so nothing is half-done. A re-scan shows exactly what is left and applying it ends in the same state as one uninterrupted run (tested). |
+| 14 | Authorisation and tenant isolation | It runs in the finance user's session under the existing rules; no rules change and no new permission. Reads are `schoolId`-scoped, and other-school levies are refused by the plan as well. |
+
+**Missing-charge list.** It now asks the shared decision for each present student. Students covered by a termly
+bill, exempt, on a zero individual rate, with no rate, paused or on a non-service day are counted in a one-line
+summary and are no longer listed as exceptions. A levy voided by an earlier absence correction for a student now
+recorded present is listed as *restore*. The existing Fix path (`billMultipleStudents`) already restores such
+levies at their original amount.
+
+**Not changed:** server billing modes (no school's mode is changed), rules, the register's own correction, the
+rollover, Term Bills and payment allocation.
+
+**Evidence** (`src/lib/billing-recovery.test.ts`, 10 tests; the expected figures are worked out by hand in the test
+comments). The rates are canteen b4 GH₵12 and route GH₵10.
+- *Missing charges:* s1 12 + 10, s2 transport 10 (canteen covered by the termly bill), and a voided s6 levy restored
+  at 12, giving 44. Exempt, no-rate and covered students are counted, not listed. When transport is paused, only
+  canteen is listed. A repeat scan after charging lists nothing.
+- *Unpaid absence reversals:* a1 canteen 12 and transport 10 are removed.
+- *Paid absence reversals:* a2 is voided and keeps its 12 paid as credit; a3 (Excused) is voided and keeps its
+  4 paid as credit; a4 (waived only) is voided with no credit. Removed in total: 56; credit held: 16. The
+  `hasAccountCredit` marker is set once each for a2 and a3.
+- *Untouched:* the student with no attendance, the present student, the closed-term, other-term, other-school,
+  non-daily and unknown-student levies, and the termly bill.
+- *Repeated reconciliation:* applying the same preview again changes nothing, raises no new credit, and a re-scan
+  finds nothing.
+- *Changed attendance:* a1 re-marked present, a4's record removed, and a2 receiving another payment are all
+  skipped and left unchanged.
+- *Interrupted processing:* if a write is lost mid-run, or the run stops after two levies, a re-scan and apply
+  ends identical to an uninterrupted run, with no duplicate credit.
+- *Attendance cannot be re-read:* nothing changes.
+
+**Limitations.** A payment recorded in the instant between the attendance re-read and the transaction is still
+caught, because the levy is re-checked inside the transaction. An attendance change in that same instant is not
+caught: attendance is a query and cannot be read inside a client transaction. The window is milliseconds, and a
+later re-scan shows it. The recovery is per date, run by finance; it is not automatic.
+
+### 21.2 BILL-30: term lifecycle — what the existing mechanisms do
+
+| Stage | Mechanism | What it actually does |
+|---|---|---|
+| Preparing the incoming term | School Profile `nextTermDate`; `BillForTermPicker` ("Bill for: Next term") on single, bulk and termly forms | Advance bills are stamped with the next `termId` and stay open through the close (accepted). |
+| Closing the outgoing term | Finance Settings / Accounts → End of Term (`TermRolloverModal` → `/api/terms/rollover`, administrators only by `requireSchoolAdmin`) | Dry run, review gate, then `executeTermFinancialRollover`: frozen plan, lease, resumable, drift reconcile. Bills of the term are archived with `closedInTermId`. |
+| Financial rollover | Same call | Balances carried as `abf_`/`cbf_` documents. Duplicate rollover is prevented by `rolledOverTermIds` and the run record. |
+| Activating the incoming term | **Same call** | Sets `currentTermId`, `term`, `academicYear`, `termStatus: 'Active'` and `termStartDate` (= `nextTermDate`), clears `termEndDate`/`nextTermDate`, and records `lastRolledOverTermId`. It stores the closed term's dates and `rolloverId` in `schoolSettings/{school}/terms/{termId}`. No second activation step exists or is needed. |
+| Correcting a closed term | `TermManagementModal` → `/api/terms/unlock` → `requestTermUnlock` (Academic Reports only); the scheduled `term-safety-net` re-lock → `relockAcademicTerm` + `reconcileCorrectedTerm` | An **academic** correction window (1–72 h): it marks the term document unlocked, deletes report snapshots, and optionally (`updateRawRecords`, not sent by the modal) un-archives that term's records, bills included. On expiry it re-archives and posts any balance change as a Credit Adjustment in the current term. |
+| Reopening a closed term | none | Not available. |
+
+**Why `TermManagementModal` is not mounted in Finance Settings.** Its semantics do not fit financial correction:
+- It is passed a `currentTermId`. From finance after rollover, that would be the **active** term, not the closed one.
+- `requestTermUnlock` does not check that the term is closed.
+- It deletes **all** of the school's `academic_report_snapshots`, not only that term's.
+- As used, it does not un-archive bills, so financially it does nothing. With `updateRawRecords` it would un-archive the closed term's bills while the carried Arrears B/F still stands, until the re-lock reconciles.
+- It keeps `closedInTermId`, so editing a bill's term during the window is undone by the re-lock (§4).
+
+These are recorded as `JOINT_REVIEW` (academic owner), not changed here.
+
+**Implemented (`577a8557`), minimum and read-only.** A *Term lifecycle* panel at the top of Finance Settings shows:
+- the active term and its dates, and the next re-opening date;
+- after a rollover, the message "*X* was closed on *date* and *Y* became the active term in the same step. No separate activation is needed";
+- warnings: no current term; a term marked closed that is still current; no closing date (the rollover clears it); dates reversed; a term past its end date and not closed; no re-opening date;
+- the five-step workflow in plain words;
+- the closed terms (dates, close date), marked "Closed, read-only" or "Academic correction window until …";
+- the existing End of Term action (dry run first), re-used unchanged.
+
+It writes nothing. Tests: `src/lib/term-lifecycle.test.ts` (3), using the profile exactly as the rollover leaves it.
+
+### 21.3 BILL-30: proposal — controlled correction of a closed term (not implemented; owner decision)
+
+Full financial reopening (un-archiving a closed term's bills and re-running or reversing its rollover) would need
+new architecture. A reopened term would have to:
+- reverse or re-plan carried Arrears/Credit B/F documents that may already be part-paid;
+- re-point receipts;
+- keep incoming-term advance bills out;
+- and protect duplicate-rollover markers.
+
+It is therefore **not** proposed. The safe alternative keeps the closed term closed and corrects through the
+current term:
+
+1. **Finance correction entry (most cases).** An authorised finance user posts the correction in the **active**
+   term: a Credit Adjustment for an over-charge, or a new bill for an under-charge. It references the closed
+   record (`correctsRecordId`, `correctsTermId`) and needs a reason and an audit entry. Arrears B/F, receipts,
+   advance bills and the closed ledger stay untouched. This uses existing bill and adjustment shapes and needs no
+   rules change if done by finance roles. Effort: about 1 day plus tests.
+2. **Misfiled bill (§4).** An owner-approved administrator action, "Move to the term it was created for". It applies
+   §4 step 1 on one bill, then runs `reconcileCorrectedTerm` immediately (one Credit Adjustment, idempotent, already
+   tested in `term-rollover-integrity.test.ts`). It does not depend on the academic unlock window. It is
+   server-side (Admin SDK route with `requireSchoolAdmin`), one bill at a time, with an audit entry and recorded
+   rollback. Effort: 1–2 days plus emulator verification.
+3. **Academic unlock hardening (`JOINT_REVIEW`).** Refuse to unlock a term that is not in `rolledOverTermIds`. Scope
+   the snapshot deletion to the term. Keep `updateRawRecords` off for `financialRecords` unless item 2's
+   reconciliation runs in the same request.
+
+Each preserves ledger integrity, payments and receipts, carried arrears, advance bills, the audit history,
+authorised access and duplicate-rollover prevention. Decision needed: whether to build items 1 and 2.
+
+### 21.4 BILL-31: parent Paystack button — diagnosis and disposition
+
+**Expected configuration** (unchanged since `fixed-version` at `7d185a0d`; the button code on this branch is
+identical to the base, checked with `git diff 7d185a0d..9eed6358 -- src/app/dashboard/my-bills/page.tsx`):
+
+| Item | Value |
+|---|---|
+| Public-key field | `paystackPubKey` (a Paystack public key `pk_test_…`/`pk_live_…`) |
+| Document read by My Bills | **`schoolSettings/{schoolId}`** (not `schools/{schoolId}`). School Profile writes both copies; a seed must write `schoolSettings`. |
+| Required switch | `enablePaystack: true` on the same document. **Both** fields are required. |
+| Secret key (webhook only, not the button) | `schoolSecrets/{schoolId}.paystackSecKey` (fallback: `schoolSettings`/`schools`). Needed for the payment to post, not for the button to render. |
+
+**Visibility conditions** (all must hold):
+1. The signed-in role is exactly `Parent`. Students and staff never see it.
+2. The parent's school (from `parents/{uid}`/`users/{uid}`.`schoolId`) is the school of the settings document.
+3. `enablePaystack` and `paystackPubKey` are both truthy on `schoolSettings/{schoolId}`.
+4. The bill row's balance is more than GH₵0.01.
+5. The bill is not archived (a closed term's bill has no button).
+6. The button is per bill row in the **Ledger** tab. The Insights tab shows a "Pay online" button that switches to the Ledger, filtered to unpaid. That one is not the Paystack button.
+
+**Finding.** No code path renders it from `paystackPubKey` alone, and nothing on this branch changed those
+conditions. The only Paystack seeding script in the repository (`scratch/test-webhook.js`) writes `paystackPubKey`
+**without** `enablePaystack`. A fixture seeded the same way would hide the button. Gemini's fixture itself was not
+available to the developer, so this is the most likely cause, not a proven one. Other fixture causes that produce
+the same symptom:
+- the key is on `schools/{id}` only;
+- the role context does not resolve the account as `Parent` (check `users/{uid}.role`);
+- the bill is fully paid or archived;
+- the parent looked at the Insights tab.
+
+**Disposition:** fixture-only, so there is no production change. The Paystack Online Payment Centre stays deferred.
+
+**Correct synthetic configuration** (test project or emulator only; never live keys):
+
+```
+schoolSettings/{schoolA}: { enablePaystack: true, paystackPubKey: "pk_test_<test-mode public key>" }
+users/{parentUid}:        { role: "Parent", schoolId: "schoolA" }
+parents/{parentUid}:      { schoolId: "schoolA", studentIds: ["<child uid>"] }
+financialRecords/{id}:    { schoolId: "schoolA", studentId: "<child uid>", billedAmount: 100, amountPaid: 0, waiverAmount: 0, isArchived: false, ... }
+```
+
+Then: sign in as the parent, open My Bills, choose the child, open **Ledger**, and the row shows **Pay Online**.
+Opening the Paystack inline window needs network access to `js.paystack.co`. Completing a test payment and the
+webhook also needs `schoolSecrets/{schoolA}.paystackSecKey = "sk_test_…"` and the test-mode webhook URL. No live
+payment.
+
+### 21.5 Deployment guidance (corrected; nothing deployed)
+
+**What was wrong.** §19.7 said to deploy the rules and the app "in the same release". A Vercel promotion is
+manual, and open browser tabs, installed PWAs and offline devices keep running the **older app** for hours or days.
+Under the new rules those older clients lose operations that are still legitimate:
+- the teacher's `documentId() in` service-bill lookup is refused. The older app (`fixed-version` `7d185a0d`,
+  `src/lib/billing.ts`) has no fallback to per-id reads for this refusal, so its client charging stops or degrades
+  (§19.7);
+- the older app's non-academic register takers are refused attendance writes;
+- older parent clients' alternate-identifier queries are refused. They are silently dropped, as before, so balances may be understated until the new app loads.
+
+§8 also put the rules before the Vercel promotion, which makes this worse.
+
+**Mixed-version compatibility (kept as requirements):**
+
+| Combination | Expected | Basis |
+|---|---|---|
+| New app + old rules | works | New reads fall back when refused (arrangements, calendar days, `serviceBillsByIds` per-id fallback). Every write the new app makes is allowed by the wider old rules. Exception: calendar days (`schoolCalendarDays`) and individual-rate requests cannot be saved until the new rules are live. Developer analysis, **not** emulator-verified against the old rules. |
+| Old app + new rules | **degraded** (see above) | Rules analysis (§19.1, §20) |
+| New functions + old or new app | works | New parameters and reads are optional; no records means the old behaviour (§8) |
+| Old functions + new app | works | The app does not depend on new functions output; the rollover plan's `identity` is optional |
+
+**Dependencies:**
+- **App version.** Must be live **before** the rules.
+- **Firestore rules.** Change behaviour: financial confidentiality, attendance writers, calendar enforcement, legacy attendance ownership.
+- **Cloud Functions.** `functions/lib` is committed. Deploy before or with the app; they are independent of the rules.
+- **Parent server action.** Needs `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY` in Vercel. Without them parents see uid-keyed bills with the "not final" banner.
+- **Academic calendar readiness.** Every school's `termStartDate`/`termEndDate` must be correct (readiness report, §12), or registers are refused once the rules are live.
+- **Server billing modes.** Unchanged. In `off`/`dry-run` schools, levies missed while older clients run under the new rules must be recorded by finance with the Missing Bill Detector. Absences not corrected are recovered with §21.1.
+- **Legacy financial record assessment** (§19.6). Run it on a synthetic copy, then with owner approval read-only on production, **before** the rules. Unowned legacy attendance becomes super-admin-only.
+
+**Corrected order (owner approval at each step):**
+1. CI green on the merged branch, including the emulator rules job; Gemini acceptance.
+2. Readiness report and legacy assessment (read-only) show no blocking school, or the owner accepts the listed ones.
+3. Deploy Cloud Functions.
+4. Promote the Vercel build manually. Verify on `https://gam-it-service.app` with dry runs and read-only checks only. Confirm the parent server-action credentials.
+5. Wait until older clients have refreshed. Prefer a non-teaching day or the vacation, and ask schools to reload or reinstall. Then deploy the Firestore rules (both files are identical; record the fingerprint).
+6. For school days between steps 4 and 5 and the first day after step 5, finance runs the Missing Bill Detector (charges and absence recovery) for `off`/`dry-run` schools.
+7. Re-verify live behaviour on the production URL.
+
+**Rollback.**
+- Order: roll back the rules **first**, then the app. An older app under the new rules is the degraded combination.
+- Rolled-back rules re-widen staff financial access until redeployed.
+- **Rolling back code does not reverse financial transactions.** Rollovers, carried balances, archived bills, levies created, voided or removed, credits held, receipts and audit entries stay as they are. Any correction to them is a separate, approved financial correction (§4, §21.3).
+
+### 21.6 Verification record (this iteration; developer, Windows, no emulator)
+
+| Check | Result |
+|---|---|
+| Targeted Vitest (20 files: new `billing-recovery` and `term-lifecycle`; `register-charging`, identity fixtures, daily-billing parity and integrity, charging and rollover build parity, rollover integrity, Term Bill, bulk, preview, parent finance server, legacy assessment, attendance summary, calendar readiness, school calendar, svg-sanitizer, architecture boundaries) | **132 passed**, 0 failed |
+| Protected figures asserted in those tests | S1 1,292 / 1,304 and six-student 10,158 / 10,170 (`student-identity.test.ts`): passed |
+| Advance bills GH₵700, combined post-rollover GH₵10,870, reconciliation difference GH₵0.00 | **Not re-measured here.** These are Gemini's running-app figures. No file in their path changed: `git diff 9eed6358..HEAD` touches no `functions/`, rules, identity, Term Bill, credit-allocation or rollover file. |
+| Root TypeScript | 356 errors at `9eed6358` and 356 at the candidate; no file has new errors |
+| Cloud Functions `tsc --noEmit` | exit 0 (no functions source changed; no lib rebuild) |
+| Firestore rules | unchanged, so the rules fingerprint is that of `9eed6358`. **Rules emulator tests: NOT RUN** (no Java runtime) |
+| Running app (desktop and mobile) | **NOT RUN** |
+| Full Vitest suite | **NOT RUN** at this candidate |
