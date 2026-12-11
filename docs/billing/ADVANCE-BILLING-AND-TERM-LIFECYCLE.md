@@ -312,6 +312,8 @@ dates), so they go with an announcement to schools.
 
 ## 13. Financial access: who can read what
 
+> **Superseded by §19.1** (BILL-16 implemented). The table below is the state before this iteration.
+
 School membership comes from the user's profile `schoolId`. Financial authorisation is a separate question, answered by role:
 
 | Data | Read by | Notes |
@@ -463,8 +465,8 @@ Compatibility: attendance billing, absence reversal, offline replay and server b
 
 | ID | Item | Status |
 |---|---|---|
-| BILL-16 | Staff financial confidentiality | Assessed (§16); Option A awaiting coordinator approval |
-| BILL-17 | Admission-number bills in the parent portal | Assessed (§17); short-term server action awaiting approval |
+| BILL-16 | Staff financial confidentiality | Implemented, Option A interim (§19.1); emulator verification pending; permanent fix = server-side charging (§19.8) |
+| BILL-17 | Financial identity resolution across ten pathways | Implemented (§19.2); fixtures reconcile (1,292/1,304; 10,158/10,170); verification pending |
 | BILL-18 | Calendar readiness and safe rollout | Unchanged and preserved; enforcement extended to class moves (BILL-22) |
 | BILL-19 | Rules compilation | CLOSED (Gemini) |
 | BILL-20 | Running-app verification | Gemini preparing the isolated environment |
@@ -472,3 +474,110 @@ Compatibility: attendance billing, absence reversal, offline replay and server b
 | BILL-22 | Attendance school isolation | Corrected (`d1539d8d`); emulator verification pending |
 | BILL-23 | Linked-parent rules evaluation | Corrected (`87a49685`); emulator verification pending |
 | BILL-24 | Outdated arrangements test | Corrected (`130dbabe`); emulator verification pending |
+| BILL-25 | Expression limits on denied attendance operations | Narrow reduction (§19.5); keep monitoring |
+| BILL-26 | Parent linkage via the student record | Implemented (§19.3); verification pending |
+| BILL-27 | Legacy attendance without schoolId | Implemented (§19.4); ownership from student/class, else super admin only; verification pending |
+
+## 19. Final substantive iteration (baseline `1dd93345`): role-scoped access, identity resolution, parent linkage, legacy attendance
+
+### 19.1 BILL-16: role-access matrix (as implemented, Option A, interim)
+
+The rules (`firestore.rules`, mirrored byte-for-byte in `src/firestore.rules`) are the control; the app only stops running queries the rules would refuse. Finance access is `isFinanceRole()`: the administrator roles (`isAdminRole`: Director, Administrator, Principal, Headmaster/Headmistress, Head Teacher, Registrar, Admissions, Owner, Deputy Head, Vice Principal) and Accountant, Finance, Bursar, Cashier, Accounts Officer, Finance Officer. `isFinanceStaff()` itself is not changed (it has 37 other uses); the financial collections no longer use it.
+
+| Role | Bills (`financialRecords`) | Receipts | Waiver requests | Individual rates | Payment vouchers |
+|---|---|---|---|---|---|
+| Finance roles and administrators (same school) | read, list, create, update, delete (existing integrity rules unchanged) | read, create, update | read; create (finance); approve (Director) | read; create/approve as before | read, write |
+| Teachers and other academic roles (`isAcademicStaff`) | **service bills only**: `get` by id of `Canteen/Transport Fee (Daily)` and `Canteen/Transport Fee (Termly)`; create a daily levy (calendar-checked, nothing paid or waived); void/restore a daily levy (only the void/restore fields); delete an unpaid daily levy. No lists; no tuition, ICT, arrears or other bills. | none | none | read (attendance charging needs the approved rate) | none |
+| Librarian | create an `Library Overdue Fine` bill (no `type`, nothing paid or waived, own school); nothing else | none | none | none | none |
+| Cook, transport staff/driver, cleaner, security, nurse, secretary, receptionist, HR and any other staff role | none | none | none | none | none |
+| Parent linked to the student (any of the three linkages) | the child's bills | the child's receipts | the child's requests | the child's **Approved** arrangements | none |
+| Student | own bills | own receipts | own requests | own **Approved** arrangements | none |
+| Staff of another school | none | none | none | none | none |
+
+Knowing a bill's id is not entitlement: a `get` of an existing non-service bill is refused to everyone but finance roles and the child's family; a `get` of a service bill is refused to non-academic staff and to other schools. A `get` of an id that does not exist yet stays allowed (attendance charging checks before creating).
+
+App changes: the gradebook Fee History tab, its query and the "Owes / Fees Paid" badge are shown only to finance roles (`src/lib/finance-access.ts`, which mirrors `isFinanceRole()`); the SMS page loads unpaid bills only for finance roles (fee-reminder audiences are empty for other staff); attendance charging reads service bills through `serviceBillsByIds` (`src/lib/billing.ts`): one `documentId() in` query per 30 ids where the caller may list, otherwise one `get` per id (teachers). Reversal logs and payment vouchers: finance roles only.
+
+Limitations of the interim fix:
+- Teachers can still read the service bills (canteen/transport amounts) of the students of their school, by id. Reading them by id needs the student's uid and the date. They cannot list them.
+- A non-academic register-taker (e.g. a secretary who takes a register) can still save attendance, but the client charging in that session is refused. The day's levies then come from the server reconciliation (`serverDailyBillingMode`) or from a teacher/finance re-run.
+- For teachers, the fixed-term check makes one read per candidate id (up to 14 per student for legacy termly ids) instead of one query per 30 ids. This costs more reads per register but is still small.
+- `isAcademicStaff()` includes administrator roles, which already have finance access.
+
+The smallest safe alternative, and the permanent fix (post-vacation roadmap), is server-side charging. The attendance write (already observed by `onAttendanceWrittenBill`) becomes the only input; bills are created, voided and restored by the server. Teachers then need no bill access at all, and the service-bill exception above is removed.
+
+### 19.2 BILL-17: financial identity resolution policy
+
+One resolver (`functions/src/student-identity.ts`, re-exported as `src/lib/student-identity.ts`) decides which student a record belongs to:
+
+1. **School scope.** Only students and records of the same school are considered; a record of another school is `other-school` and never attributed.
+2. **Canonical identifiers first.** The record's `studentUid`, `studentId` and `uid` are matched against each student's uid and document id. One owner → resolved (canonical). Two different owners named on one record → ambiguous.
+3. **Legacy identifiers, verified.** Only when no canonical identifier matches, the record's `studentId`, `admissionNumber` and `admissionNo` are matched against the students' `studentId`, `admissionNumber` and `admissionNo`. A number carried by exactly one student of the school → resolved (legacy). A number carried by two or more → ambiguous.
+4. **Unmatched** records (no student of the school carries the identifier) are listed, not attributed.
+
+Every record is attributed to at most one student, once (records are de-duplicated by id). Ambiguous and unmatched records are **never silently attributed and never silently dropped**. They appear in the staff Accounts banner ("unattributed records", `data-testid="unattributed-records"`) and in the rollover plan (`plan.identity`). A student whose numbers they carry has their balance marked **not final**: the Term Bill and preview notice, the ledger note, and the parent My Bills banner. The parent sees only the notice, never the other record's amount.
+
+Pathways:
+
+| # | Pathway | Implementation |
+|---|---|---|
+| 1 | Staff Accounts (debtors, advisories, index, class performance, letters, ledger) | `identityIndex` of all students; owner-based grouping; ledger via `ownRecords`/`unresolvedFor`; banner of unattributed records |
+| 2 | Individual Term Bill | `TermBillDialog` gets the ledger's attributed records and the `incomplete` notice |
+| 3 | Bulk Term Bills | `ctx.identity` from all students of the school (withdrawn included) |
+| 4 | Parent My Bills | server action `getLinkedFinanceAction` (ID token verified): verified legacy records merged by id; banner when incomplete |
+| 5 | Parent Term Bill | My Bills passes the verified records and `incomplete` |
+| 6 | Receipts | receipts of legacy-numbered bills are returned by the server action (the client cannot read them); canonical ones are read as before |
+| 7 | Payment allocation | the surplus goes only to bills under `verifiedFinancialKeys` (a shared number is excluded); an unidentifiable bill's surplus is not allocated to other bills |
+| 8 | Student debt restriction | the uid total plus the verified legacy bills from the server action, each bill counted once |
+| 9 | Advance billing (held credit after billing) | `verifiedFinancialKeys`, client and server |
+| 10 | Term closure and rollover | `computePlan` groups by resolved owner; ambiguous/unmatched balances carry on their own line as before and are listed in `plan.identity` |
+
+Amounts and the ledger are unchanged. Nothing is rewritten, re-filed or migrated.
+
+Reconciliation fixture (synthetic, `src/lib/student-identity.test.ts`). S1 canonical balance GH₵1,292, and GH₵1,304 with the GH₵12 legacy admission-number obligation. Six students: canonical GH₵10,158, complete GH₵10,170. The individual Term Bill, bulk total, attribution and rollover all agree, and a record passed twice is counted once.
+
+### 19.3 BILL-26: parent linkage
+
+My Bills and the parent dashboard discover children from all approved linkages. These are the same three the rules accept:
+- the parent's own record (`parents/{uid}` id lists);
+- the user profile (`users/{uid}` id lists);
+- the student's record (`students/{id}.parentId | parentUid | guardianId == uid`).
+
+Discovery runs on the server (`src/lib/parent-finance-server.ts`), within the caller's school only. A child found through several linkages is listed once. Nothing is written, so no duplicate relationship records are created. Unknown ids, other schools' students and two students sharing one uid are skipped. A caller who is neither a parent nor a student is refused. Paystack in the parent portal is unchanged.
+
+### 19.4 BILL-27: legacy attendance ownership
+
+An attendance record without `schoolId` is no longer treated as belonging to the requester's school. `attendanceOwnedByMySchool()` decides ownership in this order:
+1. the record's `schoolId`;
+2. otherwise its student's record (`students/{studentId}.schoolId`);
+3. otherwise its class's record (`classes/{classId}.schoolId`).
+
+If none of these establishes ownership, only the super administrator may update or delete the record; an administrator role alone is not enough. A legacy record may be given its verified school (`schoolId` set to the owner's school) in a correction, but never another. Corrections and offline sync of owned records are unchanged. Reads were already school-scoped (a record without `schoolId` is readable only by its student and the super administrator). No historical record is modified.
+
+**Resolution pathway:** run the read-only assessment (19.6) to find unowned records, then have the super administrator correct or attach them after owner approval.
+
+### 19.5 BILL-25: expression complexity
+
+The attendance create/update/delete rules evaluated `isTeacher() || isStaff() || isAdmin()`, and `isStaff()` is already part of `isTeacher()`. On a denied request every alternative is evaluated, so `isStaff()` ran twice. It is now `isTeacher() || isAdmin()`: the same people are allowed, with fewer expressions per denial. The financial rules use `isFinanceRole()` (role-list only) instead of `isFinanceStaff()` (staff-document lookups too), which also reduces work. No other change was narrow enough to be semantics-preserving. Keep monitoring the emulator for limit errors (Gemini).
+
+### 19.6 Read-only assessment
+
+`scripts/legacy-record-assessment.ts` (logic in `src/lib/legacy-record-assessment.ts`, unit-tested) reports counts and totals only:
+- **Bills per school:** canonical, legacy-unique, ambiguous and unmatched, each with a count and outstanding total, plus the number of students affected.
+- **Attendance:** records with `schoolId`; legacy records owned via the student or via the class; conflicting; unowned; and per owning school.
+
+It refuses to run without `FIRESTORE_EMULATOR_HOST` unless `--owner-approved-production` is given. It was **not** run against production.
+
+### 19.7 Deployment implications
+
+- **Rules and app together.** Deploy the rules and the app in the same release. Older app builds still use the `documentId() in` service-bill query from teachers' sessions; once the rules are live it is refused, which would stop their client charging until the new build is loaded. The server reconciliation covers the gap.
+- **Server action.** The parent server action needs the Admin SDK credentials already used by other server actions (`FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`). Without them parents still see their uid-keyed bills, with the "not final" banner.
+- **Cloud Functions.** `functions/lib/financial-rollover.js` and the new `functions/lib/student-identity.js` change. The rollover plan gains `identity` (optional, non-blocking); deploy the functions for the server rollover to use it.
+- **Before deploying the rules,** run the assessment on a synthetic copy and, with owner approval, on production. Unowned legacy attendance records become super-admin-only.
+
+### 19.8 Post-vacation roadmap (server-side)
+
+1. Server-side attendance charging (create, void and restore levies on the attendance trigger), then remove the teacher service-bill exception.
+2. Re-file legacy-numbered bills under canonical ids, after owner approval and with an audit trail. Ambiguous ones are resolved by finance staff.
+3. Attach verified `schoolId` to legacy attendance records, after owner approval.
+4. Move the remaining client-side financial aggregation (dashboard totals) to server summaries.

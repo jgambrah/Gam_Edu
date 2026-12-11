@@ -191,3 +191,24 @@ Re-run the rules suites (`npm run test:rules`), which now have 32 billing rules 
 - **Rules fingerprint:** both files `cf2536bafb915734faf49b89f2f5d7cc80d0d92584d877290c7770603882dd2a` (LF).
 
 BILL-16 and BILL-17 are proposals only (report §§16–17). Nothing to verify there yet.
+
+## 10. Final substantive iteration (successor of `1dd93345`)
+
+Developer results (no emulator here): 152 targeted unit tests passed (identity resolver and fixtures, parent finance server, assessment, rollover parity and integrity, Term Bill, bulk, attendance and billing-adjacent suites). The rules suites parse and skip without the emulator. Root `tsc`: 407 errors, the same as the baseline; none in changed files. The functions build is clean.
+
+Mandatory checks (emulator and running app):
+- **BILL-16 rules** (`tests/rules/financial-privacy.rules.test.ts`, "BILL-16: role-scoped access"):
+  - Teachers: tuition bills, lists, receipts and waivers are refused. Service bills by id, void/restore and unpaid delete succeed. A termly bill cannot be voided.
+  - Librarian: may create a fine only.
+  - Cook, driver, nurse, secretary and HR: refused everything.
+  - Bursar: full ledger.
+  - `daily-billing-batch.rules.test.ts`: a teacher's 70-bill batch must still pass. **Report any lookup or expression limit error.**
+- **BILL-27 rules** (`billing-calendar-arrangements.rules.test.ts`): legacy records owned via the student or class are correctable by their school only. Unowned ones are refused even to administrators.
+- **Running app, teacher:** save a register, mark a student absent and then present again. The levy is created, voided and restored, and the console shows no `permission-denied` apart from the expected fall-back of the `documentId in` query. The gradebook shows no Fee History tab and no fee badge.
+- **Running app, cook/secretary:** dashboards load without financial data. The SMS page shows no fee-reminder audience.
+- **Running app, parent linked only through `students/{id}.parentUid`:** the child appears in My Bills.
+- **Running app, parent with a legacy GH₵12 bill under the child's admission number (unique):** My Bills, the Term Bill and the debt lock include it, and its receipt is listed.
+- **Running app, two students sharing an admission number:** neither parent sees the shared bill. Both see the "may be incomplete" banner. Staff Accounts shows the unattributed-records banner.
+- **Fixtures:** the six-student synthetic school reconciles to GH₵10,158 canonical and GH₵10,170 complete in Accounts, bulk Term Bills and the rollover preview.
+- **Paystack:** the parent-portal button still opens for a linked child's unpaid bill (test keys only).
+- **Rules fingerprint:** see the freeze report. Both files must be identical.
