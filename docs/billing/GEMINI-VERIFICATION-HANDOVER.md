@@ -212,3 +212,22 @@ Mandatory checks (emulator and running app):
 - **Fixtures:** the six-student synthetic school reconciles to GH₵10,158 canonical and GH₵10,170 complete in Accounts, bulk Term Bills and the rollover preview.
 - **Paystack:** the parent-portal button still opens for a linked child's unpaid bill (test keys only).
 - **Rules fingerprint:** see the freeze report. Both files must be identical.
+
+## 11. Surgical correction (successor of `2932d09a`): BILL-28, BILL-29
+
+Developer results: 113 targeted unit tests passed (17 files), including the new `register-charging` tests and the identity fixtures (1,292 / 1,304 / 10,158 / 10,170 unchanged). The rules suites parse and skip without the emulator; there are 41 rules tests in the three billing files. Root `tsc`: 407 errors, the same as the baseline.
+
+**Mandatory emulator checks:**
+- **BILL-28:** the four failures from your run on `2932d09a` must now pass. These include the teacher's 70-levy batch (`daily-billing-batch.rules.test.ts`) and the teacher service-bill operations: get, void, restore, unpaid delete and approved-arrangement reads. **If any still fails, send the exact test name and the full emulator message.** The developer did not have your log and derived the cause from the BILL-16 change.
+- All BILL-16 confidentiality cases must still pass unchanged.
+- **BILL-29** (`billing-calendar-arrangements.rules.test.ts`):
+  - a Class Teacher and an Accountant may write attendance;
+  - a cook, a secretary and a librarian may not create, update or delete it;
+  - all BILL-22 and BILL-27 cases unchanged.
+
+**Mandatory running-app checks:**
+- Teacher saves a register online: levies are created. Marking a student absent removes the unpaid levy; marking them present again restores it.
+- Teacher saves a register offline, then reconnects: the replay creates the same levies (no duplicates if saved again) and corrects absences.
+- Accountant uses the Missing Bill Detector for a day with a student on an approved individual rate and one covered by a termly bill: the individual rate is charged, the covered student is not charged, and running it twice creates nothing new.
+- When charging fails (for example, block the network after the attendance commit), the toast says the charges are pending with the accounts office. It must not claim automatic completion.
+- Server billing modes are not changed.

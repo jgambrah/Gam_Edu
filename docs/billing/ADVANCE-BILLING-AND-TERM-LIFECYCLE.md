@@ -477,6 +477,8 @@ Compatibility: attendance billing, absence reversal, offline replay and server b
 | BILL-25 | Expression limits on denied attendance operations | Narrow reduction (§19.5); keep monitoring |
 | BILL-26 | Parent linkage via the student record | Implemented (§19.3); verification pending |
 | BILL-27 | Legacy attendance without schoolId | Implemented (§19.4); ownership from student/class, else super admin only; verification pending |
+| BILL-28 | Evaluation limits on legitimate teacher charging (4 emulator failures) | Corrected (§20.1): teacher check first, same permissions; emulator re-verification pending |
+| BILL-29 | Non-teacher attendance charging continuity | Corrected (§20.2): attendance writers = charging roles; offline registers charged; reconciliation via shared decision; honest pending messages; verification pending |
 
 ## 19. Final substantive iteration (baseline `1dd93345`): role-scoped access, identity resolution, parent linkage, legacy attendance
 
@@ -581,3 +583,50 @@ It refuses to run without `FIRESTORE_EMULATOR_HOST` unless `--owner-approved-pro
 2. Re-file legacy-numbered bills under canonical ids, after owner approval and with an audit trail. Ambiguous ones are resolved by finance staff.
 3. Attach verified `schoolId` to legacy attendance records, after owner approval.
 4. Move the remaining client-side financial aggregation (dashboard totals) to server summaries.
+
+## 20. Surgical correction (baseline `2932d09a`): BILL-28 and BILL-29
+
+### 20.1 BILL-28: evaluation limits on legitimate teacher charging (corrected)
+
+**Cause.** BILL-16 placed `isFinanceRole()` before the academic check in every attendance-charging rule:
+- service-bill `get`;
+- daily-levy `create`;
+- void/restore `update`;
+- unpaid `delete`;
+- approved-arrangement reads.
+
+A teacher evaluates that check in full (the admin and super-admin checks plus two role look-ups) and fails it before reaching their own branch. That added the work to every document of a 70-levy batch and to each single operation. Before BILL-16, a teacher was admitted by `isStaff()` after one staff-document check.
+
+**Fix.** A new `isAcademicByRole()` (`isSignedIn() && isAcademicRole(getUserRole())`) is evaluated **first** in those five places; `isFinanceRole()` runs only when it fails. A teacher's evaluation is now about as cheap as before BILL-16.
+
+The permissions are identical. `isAcademicByRole()` differs from `isAcademicStaff()` only for the super administrator, who is allowed by `isFinanceRole()` (or `canReadBill()`) in each of these rules. No branch was added and no condition removed. The calendar, integrity, tenant and parent checks are untouched, and both rules files are identical.
+
+**Evidence available to the developer.** Gemini's exact failure log was not available in the shared notes or on the remote. The correction is derived from the difference between `1dd93345` (where these operations passed) and `2932d09a`. Gemini must confirm on the emulator that the four failures are cleared (handover §11).
+
+**Cost.** No new document lookups and no new reads or writes. Fewer expressions per teacher operation.
+
+### 20.2 BILL-29: non-teacher attendance charging continuity (assessment and disposition)
+
+| Question | Finding (at `2932d09a`) | After this correction |
+|---|---|---|
+| 1. Who may take attendance | **App:** the register page admits Teacher, Administrator, Director, Admin and Accountant; the teacher dashboard admits Teacher. **Rules:** any staff role (`isTeacher()` includes `isStaff()`): cooks, drivers, librarians, nurses, secretaries and others. | **Rules** now admit academic staff and finance roles only (`isAcademicByRole() \|\| isFinanceRole()`). These are the same people who may record levies, a superset of the app's register roles. |
+| 2. How levies are recorded per role | Teachers/academic staff: client charging (service-bill exception). Administrators/Accountant: client charging (finance). Other staff: attendance saved, charging refused. **Offline registers (every role): never charged when replayed.** | Every role that can save a register can charge it. Offline registers are charged when replayed (`chargeSavedRegister`, same decision as the register page). |
+| 3. Are all eligible charges eventually recorded? | Only where server billing is `live`, or when finance ran the Missing Bill Detector. That tool billed a raw rate, ignoring approved individual rates, fixed-term cover and pauses, and it silently skipped students whose document id is not their uid. | Online and offline registers are charged by the taker's device. Anything left (device failure) is recorded by finance with the Missing Bill Detector, which now uses the shared decision and finds every student. In `live` schools the server also completes it. |
+| 4. How pending charging is communicated | The register page said billing "is being completed automatically in the background" even where server billing is off. | The register page and the offline sync say plainly that charges could not be recorded from this device and are completed by automatic billing where it is on, otherwise by the accounts office (Missing Bill Detector). |
+| 5. Attendance corrections and unpaid levies | Client only (`reverseDailyBillsForAbsence`, run by the register page). The server (v1) never deletes and counts `wouldDelete` only. Offline corrections were not applied. | Same client correction, also on offline replay. A teacher's absence correction on an already **paid** levy voids it and keeps the money as credit. The credit can no longer be moved onto other bills from a teacher's session (BILL-16), so the student is flagged `hasAccountCredit` and finance applies it (Bulk Daily Receipts / Accounts). |
+| 6. Repeated reconciliation and duplicates | Deterministic bill ids (`canteen-{uid}-{date}`, `transport-{uid}-{date}`). Existing bills are never overwritten, a voided one is restored, and server and client share the ids. | Unchanged. Every new path goes through `billMultipleStudents`, so a register charged twice, or by device then server then finance, produces one bill per service and day. |
+| 7. Server mode `off` / `dry-run` / `live` | `off`: no server charging. `dry-run`: logs only. `live`: the trigger (20 s after the save) and three daily reconciliations create missing levies; no deletes. | Unchanged; **no school's mode is changed**. With the client paths above, `off` and `dry-run` schools no longer depend on the server for registers saved in the app. |
+| 8. Safe interim workflow without wider staff access | — | Yes, as implemented. No staff role gained financial access. Non-academic staff lost the ability to write student attendance, which the app never offered them. |
+
+**Disposition:** implemented as a small, backward-compatible correction (BILL-29). It reuses the existing, tested charging code and adds no new charging logic.
+
+**Limitations that remain:**
+- If charging fails on the device (network, a rules refusal) in an `off` or `dry-run` school, it needs finance to run the Missing Bill Detector for that date. Nothing is lost, but it is not automatic.
+- The Missing Bill Detector does not apply absence corrections. It lists students marked present with no levy. Students covered for the term, or on a zero individual rate, are listed but correctly not charged, so they reappear on a re-scan. These are false positives, not charges.
+- A teacher's absence correction of a **paid** levy leaves the credit for finance to apply (flag set).
+- Charging an offline register adds one students-of-the-class query per replayed register. Its levy reads are those of an online save.
+- **Owner decision:** non-academic staff can no longer write student attendance in the rules. If any school relies on, for example, a secretary taking registers through the API, give that person an academic role or record the register as an administrator.
+
+### 20.3 Deployment dependencies added
+
+None beyond §19.7. The rules and app must still be deployed together. The narrower attendance writers take effect with the rules, and the app's register page already matched them.
