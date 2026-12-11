@@ -239,20 +239,30 @@ dates), so they go with an announcement to schools.
   - `schoolSettings` and `routes` are readable across schools;
   - teachers can read service-arrangement reasons.
 
-## 10. Outstanding-work register (cumulative)
+## 10. Outstanding-work register (cumulative; updated at the second iteration)
 
 | # | Item | Class | State |
 |---|---|---|---|
-| 1 | Emulator run of `tests/rules/**` (17 billing/calendar tests) | VERIFICATION_REQUIRED | blocked: no Java locally |
-| 2 | Running-app screenshots (desktop and mobile) of register, calendar, bulk bills | VERIFICATION_REQUIRED | blocked: emulator |
-| 3 | `financialRecords` parent read scope | JOINT_REVIEW / OWNER_DECISION | proposed |
-| 4 | Enrolment, transfer and withdrawal dates | OWNER_DECISION | not built (schema) |
-| 5 | "Not recorded" on report cards | JOINT_REVIEW | assessed, not changed |
-| 6 | `schoolWeekDays` setting in School Profile UI | CLAUDE_FIX | data-only today |
-| 7 | Admin action "Move bill to the term it was created for" | OWNER_DECISION | proposed (§4) |
-| 8 | Monthly and other periods; parent-portal delivery | deferred | — |
-| 9 | `functions/lib/dashboard-aggregators.js` behind its source | CLAUDE_FIX | separate change |
-| 10 | Client batch billing still uses `set` with merge (rules block money loss) | CLAUDE_FIX | low |
+| 1 | Emulator run of every billing rules test: `billing-calendar-arrangements` (17) and `financial-privacy` (11) | VERIFICATION_REQUIRED (Gemini) | written, not executed |
+| 2 | Running-app checks on desktop and mobile (register, calendar, readiness panel, individual and bulk Term Bill, My Bills as a parent) | VERIFICATION_REQUIRED (Gemini) | not executed |
+| 3 | Independent financial reconciliation of the Term Bill scenarios and the rollover | VERIFICATION_REQUIRED (Gemini) | developer values only |
+| 4 | `financialRecords` parent read scope | done (`abe19350`) | needs emulator verification |
+| 5 | Teachers and other non-finance staff can read every bill in their school (`isFinanceStaff()` includes `isStaff()`) | JOINT_REVIEW | kept: attendance billing runs in teachers' sessions (§13) |
+| 6 | Bills filed under an admission number are not visible to parents (cannot be linked safely) | OWNER_DECISION | proposed: backfill `studentUid` on such bills (§13) |
+| 7 | Enrolment, withdrawal, transfer and transport dates | OWNER_DECISION | design proposed (§14), not built |
+| 8 | Report-card "not recorded" | done (`b55fadb0`, provisional note) | needs running-app check |
+| 9 | `schoolWeekDays` setting in the School Profile screen | CLAUDE_FIX (low) | data-only today; Mon–Fri default |
+| 10 | Admin action "Move bill to the term it was created for" | OWNER_DECISION | proposed (§4) |
+| 11 | `functions/lib/dashboard-aggregators.js` behind its source | CLAUDE_FIX | separate change |
+| 12 | Client batch billing still uses `set` with merge (rules block money loss) | CLAUDE_FIX (low) | open |
+| 13 | Hard-coded individual administrator overrides inside `isAdmin()` (one uid, one email) | JOINT_REVIEW | pre-existing; not changed |
+| 14 | `canteen_headcounts` writable by any signed-in user; `schoolSettings` and `routes` readable across schools | JOINT_REVIEW | pre-existing |
+| — | Monthly or other periods; parent-portal delivery; Paystack Online Payment Centre | deferred | separate workstreams |
+
+**Production acceptance blockers:**
+- items 1–3 (Gemini verification);
+- every school's term dates correct before the rules deploy, confirmed with the readiness report (§12);
+- owner approval to push, merge and deploy.
 
 ## 11. Verification record (this iteration)
 
@@ -264,3 +274,103 @@ dates), so they go with an announcement to schools.
 | Firestore rules tests (`tests/rules/billing-calendar-arrangements.rules.test.ts`, 17) | **not executed**: no Java runtime for the emulator |
 | Running-app verification (desktop and mobile) | **not executed**: needs the emulator |
 | Term Bill PDFs | six scenarios plus a combined file, generated from synthetic data and viewed rendered |
+
+## 12. Second iteration (since `bbfc213e`)
+
+| Commit | Requirement | Implemented | Developer-tested | Unexecuted / needs Gemini |
+|---|---|---|---|---|
+| `abe19350` | A. Parent financial privacy | rules for bills, receipts (sub-collection and collection group), waiver requests; linked-parent read of approved arrangements; My Bills reads alternate ids one by one; dashboard waiver query only for finance | typecheck | `tests/rules/financial-privacy.rules.test.ts` (11) |
+| `b55fadb0` | B. Attendance reporting policy | `src/lib/attendance-summary.ts`; report cards store rate, completeness and provisional status (`attendancePolicy: 'recorded-v1'`); provisional note printed | 7 unit tests | running-app check of generated cards |
+| `d537914f` | C. Calendar readiness | `src/lib/calendar-readiness.ts`, admin panel (calendar page; attendance page when blocking), read-only `scripts/calendar-readiness-report.ts` | 6 unit tests | emulator run of the script on synthetic data |
+| `77feaf23`, `c2d2664b` | D. Term Bill refinements | School Profile payment instructions, accounts contact and notes; balance as-at date; prominent payable or credit box; section D separates charges so far (in C) from future rates (not in C); per-service status (daily, fixed for the term, exempt, not used, no rate, under review, individual rate not confirmed) | 22 Term Bill tests; six sample PDFs regenerated, ledger difference 0, viewed rendered | print and share on a phone |
+| (this document) | E. Lifecycle dates | design proposal (§14) | — | owner decision |
+
+**Attendance definitions (B).**
+- Present and Late count as presence. Absent counts as absence. Excused is counted separately.
+- An unrecorded school day is not an absence.
+- Non-school days and future days are excluded, using the same calendar decision as the register and the rules.
+- Recorded attendance rate = presence ÷ recorded days, where recorded days include excused.
+- Completeness = recorded days ÷ expected school days so far.
+- A card is provisional when completeness is below 100%.
+- Issued cards are not recomputed. Cards without `attendancePolicy` print exactly as before.
+- The attendance report page counts recorded statuses only, which is consistent with this policy.
+- End-of-term reporting reads the stored report-card fields.
+
+**Calendar rollout (C).** The controls are unchanged. Safe order:
+1. Release the dashboard, so the readiness panel is visible.
+2. Ask schools to fix their dates.
+3. Run the readiness report (read-only; owner approval needed for production).
+4. Deploy the rules only when no school is `blocking` that is actually in session.
+
+`term-ended` is blocking by design: when a school is on vacation, refusing registers is correct.
+
+**Term Bill (D).**
+- Future daily levies remain outside the amount payable. Daily charges already made stay in it ("charged so far").
+- When individual arrangements cannot be read, no daily rate is printed: the standard rate is never substituted.
+- Logo, brand colours, payment instructions, notes and the accounts contact come from School Profile.
+- Viewing, printing, downloading or sharing a bill writes nothing.
+
+## 13. Financial access: who can read what
+
+School membership comes from the user's profile `schoolId`. Financial authorisation is a separate question, answered by role:
+
+| Data | Read by | Notes |
+|---|---|---|
+| Bills (`financialRecords`) | super admin; staff of the same school (`isFinanceStaff()`: administrators, finance roles **and any staff role**, e.g. teachers, cooks, drivers); the student (own bills); a parent linked to the bill's `studentId` | Linkage: `parents/{uid}` id arrays, `users/{uid}` id arrays, or `students/{id}.parentId/parentUid/guardianId`. No link, or no `studentId`, means no parent access. |
+| Receipts (`financialRecords/*/payments`, collection group) | same as bills, using the receipt's (or its bill's) `studentId` | The school-wide receipt feed is staff only. |
+| Waiver requests | same as bills, within the school | Previously readable by any signed-in user of any school. |
+| Individual rates (`serviceArrangements`) | finance roles, administrators, teachers, Director/Owner (approvers) of the school; a linked parent or the student for **Approved** records only | Pending, rejected and revoked records are staff only. |
+| Writes | unchanged: finance staff create bills; receipts and waivers follow their existing rules; arrangements are approved by the Director or Owner | |
+
+**Excessive permissions, for review (not changed here):**
+- Every staff role can read every bill in its school. This is needed today because attendance billing runs in teachers' sessions; narrowing it requires moving that billing server-side.
+- Teachers can read arrangement reasons.
+- Hard-coded individual administrator overrides exist in `isAdmin()`.
+
+**Query pathways:**
+- My Bills: `studentId ==` the child's uid, plus one query per alternate id.
+- Term Bill dialog: the student's bills as loaded by the page, plus `serviceArrangements` by `studentId ==` each id with `status == Approved`.
+- Bulk Term Bills: staff only; `studentId in` groups of 30, always with `schoolId`.
+
+## 14. Proposal: student lifecycle dates (design only; not implemented)
+
+**Goal.** Know from which day a student is expected at school, in which class, and on which bus route, without
+inventing past dates.
+
+**New optional fields and records (backward-compatible).**
+- On `students/{id}`:
+  - `enrolledOn` (yyyy-MM-dd): first school day;
+  - `withdrawnOn`: last day, when `enrollmentStatus` becomes Withdrawn or Transferred out;
+  - `lifecycleSource`: `recorded` | `migrated-unknown`.
+- `studentClassHistory/{id}` (one record per change): `schoolId`, `studentId`, `classId`, `fromDate`, `toDate|null`, `reason` (Admission, Promotion, Transfer, Correction), `recordedBy`, `recordedAt`. The current class stays on the student document as today.
+- `transportAssignments/{id}`: `schoolId`, `studentId`, `routeId`, `stopId`, `fromDate`, `toDate|null`, `recordedBy`. Route stop arrays stay as they are and are kept in step.
+
+**No invented history.** Existing students get no dates (`lifecycleSource: 'migrated-unknown'`), and every check
+treats a missing date as "no limit", which is today's behaviour. Dates are recorded from the day the feature is
+used: admission sets `enrolledOn`, withdrawal sets `withdrawnOn`, and promotion or transfer closes one history
+record and opens the next. An administrator may enter a known past date with a reason; it is audited.
+
+**Effects.**
+- **Attendance:**
+  - The register lists a student only between `enrolledOn` and `withdrawnOn`.
+  - The rules can additionally refuse a record outside that window (optional and later; it needs a student read per record).
+  - `summariseAttendance` already accepts `enrolledFrom` and `enrolledTo`.
+- **Charging:**
+  - Daily levies use the same window.
+  - Termly bills for a student who joins mid-term remain a manual decision. Pro-rating is not proposed.
+  - Transport daily charges use the route assignment effective on the day, instead of the current route.
+- **Reporting:** report cards and attendance use the class in force on each date (from the history). Issued cards are unchanged.
+
+**Migration.**
+- Fields only: no change to existing documents is needed.
+- The history collections start empty and fill as changes happen.
+- New rules are needed for the two collections: admin write, school read.
+- Cost: one extra read per student where the date checks are used.
+
+**Decision needed:** owner approval before implementation.
+
+**Developer checks at the final candidate:**
+- 15 targeted test files: 143 tests passed.
+- Root TypeScript: 407, unchanged; none in changed files.
+- No Cloud Functions source changed, so there was no lib rebuild.
+- Not run: rules tests (17 + 11 + 3), the running app, and the full suite. These are assigned to Gemini; see `docs/billing/GEMINI-VERIFICATION-HANDOVER.md`.
