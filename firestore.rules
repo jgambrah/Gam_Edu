@@ -1050,6 +1050,30 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // BILL-27: which school an existing attendance record belongs to. A record that carries schoolId is that
+    // school's. A record written before schoolId was stored is judged by its student's record, or else by its
+    // class's record — never by the school of the person asking (an administrator role alone is no authority over
+    // an unrelated record). When neither is known, only the super administrator may change it.
+    function attendanceOwnedByMySchool() {
+      let rec = resource.data;
+      let mine = getUserSchoolId();
+      let sid = rec.get('studentId', '');
+      let cid = rec.get('classId', '');
+      return isSuperAdmin() || (mine != '' && (
+        rec.get('schoolId', '') != ''
+          ? rec.get('schoolId', '') == mine
+          : ((sid is string && sid != '' && exists(/databases/$(database)/documents/students/$(sid)))
+              ? get(/databases/$(database)/documents/students/$(sid)).data.get('schoolId', '') == mine
+              : (cid is string && cid != '' && exists(/databases/$(database)/documents/classes/$(cid))
+                  && get(/databases/$(database)/documents/classes/$(cid)).data.get('schoolId', '') == mine))));
+    }
+    // The school of an existing record cannot be changed; a legacy record may only be given its verified school.
+    function attendanceSchoolKept() {
+      return isSuperAdmin()
+        || request.resource.data.get('schoolId', '') == resource.data.get('schoolId', '')
+        || (resource.data.get('schoolId', '') == '' && request.resource.data.get('schoolId', '') == getUserSchoolId());
+    }
+
     match /attendance/{attendanceId} {
       // A document that does not exist yet may be looked up (e.g. today's register before it is first saved).
       allow get: if isSignedIn() && (resource == null || schoolRecordReadable());
@@ -1058,17 +1082,18 @@ service cloud.firestore {
       // write attendance, and days in a closed term are read-only except for administrators.
       // A new day's record must be for the writer's own school and on a valid academic day (or an authorised
       // exceptional session), unless an administrator records a correction with its reason.
-      allow create: if (isTeacher() || isStaff() || isAdmin()) && newDocInMySchool()
+      // (isStaff() is part of isTeacher(); BILL-25: the duplicate check is dropped, same people allowed.)
+      allow create: if (isTeacher() || isAdmin()) && newDocInMySchool()
         && (isSuperAdmin() || attendanceDateAllowed(request.resource.data) || attendanceOverrideRecorded(request.resource.data));
       // Corrections to an existing record stay possible (historical corrections are preserved); moving it to
       // another date is checked like a new record.
       // Updates and deletes: only staff of the record's own school, and the school cannot be changed (BILL-22;
       // before, staff of any school could edit or delete another school's attendance).
-      allow update: if (isTeacher() || isStaff() || isAdmin()) && docInMySchool() && notArchivedOrAdmin()
+      allow update: if (isTeacher() || isAdmin()) && attendanceOwnedByMySchool() && attendanceSchoolKept() && notArchivedOrAdmin()
         && ((request.resource.data.get('dateStr', null) == resource.data.get('dateStr', null)
              && request.resource.data.get('classId', null) == resource.data.get('classId', null))
             || isSuperAdmin() || attendanceDateAllowed(request.resource.data) || attendanceOverrideRecorded(request.resource.data));
-      allow delete: if (isTeacher() || isStaff() || isAdmin()) && existingDocInMySchool() && notArchivedOrAdmin();
+      allow delete: if (isTeacher() || isAdmin()) && attendanceOwnedByMySchool() && notArchivedOrAdmin();
 
       // The app and the Cloud Functions use no attendance sub-collections; clients may not create any
       // (before, any staff member of any school could write here). Reading stays school-scoped.

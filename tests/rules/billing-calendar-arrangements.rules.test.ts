@@ -58,6 +58,15 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-01-16`), { schoolId: S, dateStr: '2027-01-16', kind: 'Exceptional School Day', attendance: 'open', services: { canteen: true }, updatedBy: 'admin-1' });
       await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-04-20`), { schoolId: S, dateStr: '2027-04-20', kind: 'Vacation Session', attendance: 'open', classIds: ['jhs3'], updatedBy: 'admin-1' });
       await setDoc(doc(db, 'attendance', 'existing-holiday-record'), att('2027-03-08'));
+      // BILL-27: records written before schoolId was stored (synthetic)
+      const legacy = (extra: Record<string, any>) => { const a: any = { ...att('2027-01-13'), ...extra }; delete a.schoolId; return a; };
+      await setDoc(doc(db, 'students', 'stu-own'), { schoolId: S });
+      await setDoc(doc(db, 'students', 'stu-other'), { schoolId: OTHER });
+      await setDoc(doc(db, 'classes', 'cls-own'), { schoolId: S });
+      await setDoc(doc(db, 'attendance', 'legacy-own-student'), legacy({ studentId: 'stu-own' }));
+      await setDoc(doc(db, 'attendance', 'legacy-other-student'), legacy({ studentId: 'stu-other' }));
+      await setDoc(doc(db, 'attendance', 'legacy-own-class'), legacy({ studentId: '', classId: 'cls-own' }));
+      await setDoc(doc(db, 'attendance', 'legacy-unknown'), legacy({ studentId: 'stu-gone', classId: 'cls-gone' }));
       await setDoc(doc(db, 'serviceArrangements', 'approved-1'), arrangement({ status: 'Approved', approvedBy: 'dir-1' }));
       await setDoc(doc(db, 'serviceArrangements', 'pending-1'), arrangement({ rate: 5 }));
     });
@@ -105,6 +114,21 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       await assertFails(updateDoc(doc(as('parent-1'), 'attendance', 'existing-normal-record'), { status: 'Absent' }));
       await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record'), { status: 'Late' }));
       await assertSucceeds(deleteDoc(doc(as('admin-1'), 'attendance', 'existing-normal-record')));
+    });
+    // BILL-27: a record without schoolId belongs to its student's (or class's) school, never the requester's
+    it('legacy records without schoolId: ownership comes from the student or class record', async () => {
+      await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-own-student'), { status: 'Late' }));
+      await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-own-class'), { status: 'Late' }));
+      await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-own-student'), { schoolId: S }));   // given its verified school
+      await assertFails(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-own-class'), { schoolId: OTHER }));
+      await assertFails(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-other-student'), { status: 'Late' }));
+      await assertFails(deleteDoc(doc(as('admin-1'), 'attendance', 'legacy-other-student')));
+      await assertSucceeds(updateDoc(doc(as('teacher-b'), 'attendance', 'legacy-other-student'), { status: 'Late' })); // its real school
+    });
+    it('legacy records whose ownership cannot be established: refused, even to administrators', async () => {
+      await assertFails(updateDoc(doc(as('admin-1'), 'attendance', 'legacy-unknown'), { status: 'Late' }));
+      await assertFails(deleteDoc(doc(as('dir-1'), 'attendance', 'legacy-unknown')));
+      await assertFails(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-unknown'), { schoolId: S }));
     });
     it('attendance sub-documents: no client writes; reads stay within the school', async () => {
       await assertFails(setDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record', 'notes', 'n2'), { schoolId: S }));
