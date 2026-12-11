@@ -11,6 +11,7 @@ import type { Firestore } from 'firebase/firestore';
 import type { Student } from '@/lib/types';
 import { billMultipleStudents, reverseDailyBillsForAbsence } from '@/lib/billing';
 import { schoolDayFromDateStr } from '@/lib/attendance-date';
+import { isRecordedAbsence, isRecordedPresence } from '@/lib/billing-recovery';
 
 export interface RegisterEntry { studentId: string; status: string }
 export interface RegisterChargingResult {
@@ -44,10 +45,10 @@ export async function chargeSavedRegister(
   const present: Student[] = [];
   const absent: string[] = [];
   status.forEach((st, sid) => {
-    if (st === 'Present' || st === 'Late') {
+    if (isRecordedPresence(st)) {
       const s = byUid.get(sid);
       if (s) present.push(s); else out.unknownStudents++;
-    } else if (st === 'Absent' || st === 'Excused') absent.push(sid);
+    } else if (isRecordedAbsence(st)) absent.push(sid);
   });
   try {
     if (present.length) {

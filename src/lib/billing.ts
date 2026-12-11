@@ -11,6 +11,7 @@ import { isDailyTransportSubscriber, shouldBillDailyCanteen } from '@/lib/billin
 import { BILLING_PAUSE_DOC_PATH, isServicePausedOnDate, parseBillingPauses, type BillingPause } from '@/lib/billing-pause';
 import { parseTermId } from '@/lib/term';
 import { academicDayStatus, calendarDayDocId, type CalendarDayRecord } from '@/lib/school-calendar';
+import { absenceReversalFor } from '@/lib/billing-recovery';
 import {
   decideDailyServiceCharges,
   isArrangementWellFormed,
@@ -192,24 +193,14 @@ export async function reverseDailyBillsForAbsence(
 
     for (const s of snaps) {
       if (!s.exists()) continue;
-      const d: any = s.data();
-      if (d.voided || d.isArchived) continue;
-      const paid = Number(d.amountPaid) || 0;
-      const waiver = Number(d.waiverAmount) || 0;
-      if (paid + waiver <= 0.009) {
+      // The shared absence-correction decision (also used by finance's absence recovery, BILL-29).
+      const r = absenceReversalFor(s.data(), serverTimestamp());
+      if (r.op === 'none') continue;
+      if (r.op === 'delete') {
         batch.delete(s.ref);
       } else {
-        batch.update(s.ref, {
-          billedAmount: 0,
-          originalBilledAmount: Number(d.billedAmount) || 0,
-          waiverAmount: 0, // a waiver on a cancelled day is not money; only real cash becomes credit
-          originalWaiverAmount: waiver,
-          voided: true,
-          voidReason: 'Student marked absent/excused',
-          voidedAt: serverTimestamp(),
-          status: paid > 0.009 ? 'Paid' : 'Void',
-        });
-        if (paid > 0.009) createdCredit = true;
+        batch.update(s.ref, r.patch);
+        if (r.credit > 0) createdCredit = true;
       }
       ops++;
     }
