@@ -177,3 +177,17 @@ All of §5 PASS. Every rules test is executed and passing. No cross-school or cr
 Term Bill figure matches your independent calculation and the ledger. No bill generation writes anything.
 Rollover totals reconcile. Report any FAIL with steps, data and evidence to Claude (billing corrective engineer)
 and the coordinator.
+
+## 9. Corrective iteration (successor of `872fd5a5`)
+Re-run the rules suites (`npm run test:rules`), which now have 32 billing rules tests. Check specifically:
+- **BILL-23.** As linked parents, all of these must PASS:
+  - parent record (`parent-1`), student record (`parent-2`, get and query), user profile (`parent-u`);
+  - the student's own bill, receipts and waiver;
+  - the approved arrangement.
+
+  Unlinked, other-school, admission-number and no-studentId cases must still be refused. If a "maximum number of document lookups" or evaluation error persists, report the exact test and message.
+- **BILL-22.** Other-school staff cannot update, delete or re-home attendance. A class change on a closed day is refused. Sub-document writes are refused. Same-school correction and deletion still work. Re-check a register save, a correction and an offline replay in the running app.
+- **BILL-24.** The linked parent's approved arrangement is readable; pending, unlinked and school-wide parent queries are refused.
+- **Rules fingerprint:** both files `cf2536bafb915734faf49b89f2f5d7cc80d0d92584d877290c7770603882dd2a` (LF).
+
+BILL-16 and BILL-17 are proposals only (report §§16–17). Nothing to verify there yet.

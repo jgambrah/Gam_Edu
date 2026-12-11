@@ -374,3 +374,101 @@ record and opens the next. An administrator may enter a known past date with a r
 - Root TypeScript: 407, unchanged; none in changed files.
 - No Cloud Functions source changed, so there was no lib rebuild.
 - Not run: rules tests (17 + 11 + 3), the running app, and the full suite. These are assigned to Gemini; see `docs/billing/GEMINI-VERIFICATION-HANDOVER.md`.
+
+## 15. Third iteration: corrective (baseline `872fd5a5`)
+
+Gemini's emulator run at `872fd5a5` found 7 failures in 2 suites (1,152 passed). No failure log was handed
+over and no emulator was available here, so the causes below come from analysing the rules and tests. Gemini
+confirms them by re-running.
+
+| ID | Commit | Correction |
+|---|---|---|
+| BILL-23 | `87a49685` | **Linked parents could be refused because the request went over Firestore's per-request lookup limit.** For a parent or a student, the old order ran every staff check first (`isAdmin`, the finance-role list, `isStaff`), and each check repeated the identity lookups. `parentOwnsStudent` also fetched the parent record up to seven times. Now: each linkage source is read once; the student's and linked parent's path runs before the staff checks (bills, receipts, waivers, approved arrangements); `isFinanceStaff()` checks `isStaff()` first; receipts read their bill once. The same sources, fields and alternatives apply, so nobody gains access. Both linkage methods (parent record, student record) and the user-profile list are tested. |
+| BILL-24 | `130dbabe` | The arrangements test still expected a linked parent to be refused, which predates the approved policy in `abe19350`. Positive case: linked parent, approved arrangement. Negative cases: linked parent with a pending arrangement, unlinked parent, parent listing the whole school. |
+| BILL-22 | `d1539d8d` | **Attendance updates and deletes had no school check, and sub-documents accepted writes from any staff member of any school.** Now: updates need the record's own school and cannot change it; a change of date **or class** is checked like a new record; deletes need the record's own school; attendance sub-documents accept no client writes. The app and Cloud Functions use none (checked: the only attendance writes are `attendance/att-…` and the aggregated `attendance/{school}_{class}_{date}`, plus Admin SDK triggers). Unchanged: create rules (school, calendar, administrator override with reason), correcting an existing record on its own day, offline replay (re-checked as creates) and attendance billing. |
+
+The changes are compatible with existing data. Legacy attendance records without `schoolId` keep the existing
+`docInMySchool` treatment, which counts a missing school as the writer's own, as bills already do.
+
+**BILL-18.** No change was needed. The readiness script and panel are untouched. Calendar enforcement on
+creation is unchanged and now also applies to class moves. Advance billing (termly and next-term bills) is not
+calendar-checked, as before.
+
+**Rules fingerprints at the successor** (SHA-256 of the committed LF content; both files identical):
+`cf2536bafb915734faf49b89f2f5d7cc80d0d92584d877290c7770603882dd2a`. A Windows checkout with `core.autocrlf=true` gives a different value for the same content.
+
+**Rules test inventory:** 32 emulator tests (Gemini counted 30 before; 2 tests added, and assertions added to existing tests).
+
+## 16. BILL-16: staff financial confidentiality (assessment; proposal for approval, not implemented)
+
+**Actual permissions today** (bills, receipts, waiver requests, approved arrangements):
+- `isFinanceStaff()` includes `isStaff()`. That is any staff role or any `staff/{uid}` record: teachers, librarians, cooks, cleaners, drivers, security, nurses, secretaries, HR.
+- So every staff member can read **all** bills, receipts and waiver requests of their school. They can also create bills, and update them within the money-safety rules.
+
+**What each role actually needs:**
+
+| Role | Operational need | Today |
+|---|---|---|
+| Teachers taking the register | Read the deterministic daily-levy ids (`canteen-/transport-{uid}-{date}`); check whether the termly canteen or transport bill exists (`documentId in` chunks in `src/lib/billing.ts` lines 62 and 443); create daily levies; delete an **unpaid** daily levy when a student is re-marked absent; read Approved arrangements (rates). | All of that, plus every tuition bill, receipt and waiver |
+| Teachers (gradebook) | The fee-history panel in `gradebook2-manager.tsx` reads every bill of the class. It is a convenience, not an operational need. | Allowed |
+| Librarians | Create library-fine bills | Allowed (plus read everything) |
+| Finance roles, administrators, Director | Everything finance | Allowed |
+| Other staff (cook, driver, cleaner, security, nurse, secretary, HR…) | None | Read everything |
+
+**Existing server-side capability.** `onAttendanceWrittenBill`, plus three reconciliation schedules in `functions/src/daily-billing.ts`.
+- They create daily levies with the Admin SDK, per school, in `serverDailyBillingMode` off, dry-run or live.
+- v1 deliberately does **no server deletes**: absence reversal stays on the client.
+- So the server can already create levies. Reversal still needs the teacher's session.
+
+**Minimum safe remediation (Option A, narrow, backward-compatible; about 1 day of development plus Gemini re-verification):**
+1. Rules: a staff member who is not a finance role or administrator may read only canteen and transport bills, daily or termly (by `type`), plus lookups of bills that do not exist. Receipts and waiver requests become finance roles and administrators only (plus the linked parent and the student). Bill creation by non-finance staff is limited to daily levies and library fines. The existing unpaid-daily-levy delete stays.
+2. `src/lib/billing.ts`: replace the two `documentId in` termly-bill queries with per-id `getDoc`. A query cannot prove the `type` condition; the read count is unchanged.
+3. Gradebook fee history: show it only to finance roles and administrators.
+4. Tests: a rules matrix by role, plus the existing billing parity and integrity suites.
+
+Compatibility: attendance billing, absence reversal, offline replay and server billing are unchanged. Teachers lose visibility of tuition and receipts, which is the intent.
+
+**Option B (later; 2–4 days plus rollout):** move absence reversal server-side, switch `serverDailyBillingMode` to live per school, and remove client bill access for teachers entirely. Not proposed before vacation.
+
+**Interim safeguard until A is approved:** give staff accounts only to people who need the dashboard, and review staff roles per school.
+
+## 17. BILL-17: bills filed under an admission or student number (assessment; proposal for approval, not implemented)
+
+**Affected pathways:**
+- **My Bills (parent and student):** the primary query is `studentId ==` the child's uid. The alternates (doc id, the `studentId` school number, `admissionNo`, `admissionNumber`) are queried one by one. The rules refuse the admission-number and school-number keys (no linkage can be proven), and the page drops refused queries **silently**. The total, and the parent Term Bill's previous balance, can therefore be **understated**.
+- **Student debt lock-out** (`dashboard/layout.tsx`): uses the uid only, so it is understated the same way.
+- **Staff views:** unaffected.
+
+**Do new records still use legacy identifiers?** The automated paths all write `student.uid`: `billing.ts`, `billing-server.ts`, `termly-service-billing.ts`, `functions/src/daily-billing.ts`, and migration-created bills. Legacy keys come from older imports and manual entries; the accounts page copies an existing record's `studentId`. New legacy-keyed bills arise only from copies of old ones.
+
+**Options:**
+1. **Recommended short term (no data change, no rule widening):** a server action using the existing Admin SDK pattern in `src/app/actions`.
+   - It verifies on the server that the caller is a linked parent (the same three linkage sources) or the student.
+   - It resolves the child's legacy identifiers from `students/{id}` within the same school.
+   - It refuses if an identifier matches more than one student in that school.
+   - It returns those bills (or their totals) to My Bills and the Term Bill.
+   - Scope: about 1 day plus tests.
+2. **Long term:** stamp a canonical `studentUid` on legacy bills (a backfill, needing owner approval and a dry run), then let the rules check `studentUid`.
+3. **Identification:** a read-only report script, like `calendar-readiness-report.ts`. For each school it lists bills whose `studentId` matches no student doc id or uid, maps them uniquely through `studentId`/`admissionNumber`, and outputs counts and totals only. Run it on the emulator, or in production only with approval.
+
+**Parent-facing treatment of unresolved balances:** never hide them silently. When the server cannot match a bill uniquely, show: "Some earlier records are being confirmed by the accounts office; please contact them for your full balance." Never show another child's records.
+
+**Financial and privacy implications:**
+- Payment allocation is unaffected: receipts sit under their bill.
+- Admission numbers can repeat across schools, so every lookup is scoped by `schoolId`.
+- Duplicates within a school are refused, never guessed.
+- No production backfill without approval.
+
+## 18. Billing defect register (current)
+
+| ID | Item | Status |
+|---|---|---|
+| BILL-16 | Staff financial confidentiality | Assessed (§16); Option A awaiting coordinator approval |
+| BILL-17 | Admission-number bills in the parent portal | Assessed (§17); short-term server action awaiting approval |
+| BILL-18 | Calendar readiness and safe rollout | Unchanged and preserved; enforcement extended to class moves (BILL-22) |
+| BILL-19 | Rules compilation | CLOSED (Gemini) |
+| BILL-20 | Running-app verification | Gemini preparing the isolated environment |
+| BILL-21 | Rules mirror consistency | CLOSED (Gemini); mirror kept identical |
+| BILL-22 | Attendance school isolation | Corrected (`d1539d8d`); emulator verification pending |
+| BILL-23 | Linked-parent rules evaluation | Corrected (`87a49685`); emulator verification pending |
+| BILL-24 | Outdated arrangements test | Corrected (`130dbabe`); emulator verification pending |
