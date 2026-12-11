@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useAuth, useCollection, useDoc, useFirestore, useMemoFirebase, useUser } from '@/firebase'; 
 import { useRole } from '@/context/role-context';
+import { isFinanceRoleName } from '@/lib/finance-access';
 import { collection, query, where, orderBy, doc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { 
   TrendingUp, User, PlusCircle, Printer, Trophy, BookOpen, AlertCircle, FileText, Loader2, History, Settings2
@@ -378,8 +379,10 @@ export default function GradebookManager() {
   const { data: allSubjects, isLoading: isLoadingSubjects } = useCollection<Subject>(subjectsQuery);
 
   // 5. Fetch Financials (SAAS Aware)
+  // BILL-16: fee history is for finance staff and administrators only (not class teachers).
+  const canSeeFees = isFinanceRoleName(role);
   const financialRecordsQuery = useMemoFirebase(() => 
-    (firestore && selectedClassId && schoolId) ? query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('classId', '==', selectedClassId)) : null,
+    (firestore && selectedClassId && schoolId && canSeeFees) ? query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('classId', '==', selectedClassId)) : null,
   [firestore, selectedClassId, schoolId]);
   const { data: financialRecords, isLoading: isLoadingFinancial } = useCollection<FinancialRecord>(financialRecordsQuery);
 
@@ -531,9 +534,9 @@ export default function GradebookManager() {
                                         </div>
 
                                         <div className="flex items-center gap-3">
-                                            <Badge variant="outline" className={`${financials.balance > 0 ? "border-red-200 bg-red-50 text-red-700" : "border-green-200 bg-green-50 text-green-700"}`}>
+                                            {canSeeFees && <Badge variant="outline" className={`${financials.balance > 0 ? "border-red-200 bg-red-50 text-red-700" : "border-green-200 bg-green-50 text-green-700"}`}>
                                                 {financials.balance > 0 ? `Owes: GH₵${financials.balance.toFixed(2)}` : 'Fees Paid'}
-                                            </Badge>
+                                            </Badge>}
                                             <Badge className={student.average >= 50 ? "bg-indigo-600" : "bg-red-500"}>
                                                 Avg: {student.average.toFixed(1)}%
                                             </Badge>
@@ -545,7 +548,7 @@ export default function GradebookManager() {
                                         <div className="px-4 pt-2 border-b bg-white">
                                             <TabsList className="bg-transparent h-10 p-0">
                                                 <TabsTrigger value="academics" className="data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none shadow-none">Report Card</TabsTrigger>
-                                                <TabsTrigger value="financials" className="data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none shadow-none">Fee History</TabsTrigger>
+                                                {canSeeFees && <TabsTrigger value="financials" className="data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none shadow-none">Fee History</TabsTrigger>}
                                             </TabsList>
                                         </div>
 
@@ -564,12 +567,12 @@ export default function GradebookManager() {
                                             />
                                         </TabsContent>
 
-                                        <TabsContent value="financials" className="mt-0">
+                                        {canSeeFees && <TabsContent value="financials" className="mt-0">
                                             <FeeHistoryDetail 
                                                 student={student} 
                                                 financialRecords={financialRecords || []}
                                             />
-                                        </TabsContent>
+                                        </TabsContent>}
                                     </Tabs>
                                 </AccordionContent>
                             </AccordionItem>

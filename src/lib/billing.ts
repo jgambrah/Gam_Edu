@@ -32,6 +32,24 @@ export function fixedTermBillIdsFor(service: ServiceKind, studentUid: string, te
   ];
 }
 
+/**
+ * Service bills by their deterministic ids, in the same shape as the old `documentId() in` query results.
+ * Finance staff and administrators may list the school's bills, so one query per 30 ids is used. Teachers may
+ * only read service bills one by one (BILL-16: no list access to the school's bills), so when the query is
+ * refused each id is read on its own. A bill of another school is never returned.
+ */
+export async function serviceBillsByIds(firestore: Firestore, schoolId: string, ids: string[]): Promise<Array<{ docs: Array<{ id: string; data: () => any }> }>> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+  try {
+    return await Promise.all(chunks.map(chunk => getDocs(query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where(documentId(), 'in', chunk)))));
+  } catch (e: any) {
+    if (e?.code !== 'permission-denied') throw e;
+    const snaps = await Promise.all(ids.map(id => getDoc(doc(firestore, 'financialRecords', id))));
+    return [{ docs: snaps.filter(sn => sn.exists() && (sn.data() as any)?.schoolId === schoolId).map(sn => ({ id: sn.id, data: () => sn.data() })) }];
+  }
+}
+
 export interface DailyChargeInputs {
   arrangements: ServiceArrangement[];
   dayServices: { canteen: boolean; transport: boolean };
@@ -52,14 +70,12 @@ export async function loadDailyChargeInputs(
 ): Promise<DailyChargeInputs> {
   const warn = (what: string) => (e: unknown) => { console.warn(`Daily billing: could not read ${what}:`, e); return null; };
   const ids = termStamp ? studentUids.flatMap(uid => [...fixedTermBillIdsFor('canteen', uid, termStamp), ...fixedTermBillIdsFor('transport', uid, termStamp)]) : [];
-  const idChunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += 30) idChunks.push(ids.slice(i, i + 30));
   const [arrSnap, schoolSnap, settingsSnap, daySnap, fixedSnaps] = await Promise.all([
     getDocs(query(collection(firestore, 'serviceArrangements'), where('schoolId', '==', schoolId), where('status', '==', 'Approved'))).catch(warn('service arrangements')),
     getDoc(doc(firestore, 'schools', schoolId)).catch(warn('school profile')),
     getDoc(doc(firestore, 'schoolSettings', schoolId)).catch(warn('school settings')),
     getDoc(doc(firestore, 'schoolCalendarDays', calendarDayDocId(schoolId, dateStr))).catch(warn('calendar day')),
-    Promise.all(idChunks.map(chunk => getDocs(query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where(documentId(), 'in', chunk))))).catch(warn('fixed-term bills')),
+    (ids.length ? serviceBillsByIds(firestore, schoolId, ids) : Promise.resolve([])).catch(warn('fixed-term bills')),
   ]);
   const arrangements = (arrSnap?.docs || [])
     .map(d => ({ ...(d.data() as any), id: d.id }) as Partial<ServiceArrangement>)
@@ -423,10 +439,6 @@ export async function billMultipleStudents(
   // 1. Run all setup reads in parallel (1 network round-trip instead of 4+ sequential reads):
   //    canteen rates, transport routes, current term stamp, and existing daily bill IDs (in 30-ID chunks).
   const ids = students.flatMap(st => st?.uid ? [`canteen-${st.uid}-${dateStr}`, `transport-${st.uid}-${dateStr}`] : []);
-  const idChunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += 30) {
-    idChunks.push(ids.slice(i, i + 30));
-  }
 
   const [canteenResult, routesResult, termStamp, existingBillsResult, pauses] = await Promise.all([
     getDoc(doc(firestore, 'schoolSettings', schoolId, 'rates', 'canteen')).catch(err => {
@@ -438,11 +450,7 @@ export async function billMultipleStudents(
       return null;
     }),
     fetchCurrentTermStamp(firestore, schoolId),
-    Promise.all(
-      idChunks.map(chunk =>
-        getDocs(query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where(documentId(), 'in', chunk)))
-      )
-    ).catch((err: any) => {
+    serviceBillsByIds(firestore, schoolId, ids).catch((err: any) => {
       if (err?.message !== 'small-batch') console.warn("Could not fetch existing daily bills; checking per student instead:", err);
       return null;
     }),

@@ -26,6 +26,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { FinancialRecord, Student, Class } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useRole } from '@/context/role-context';
+import { isFinanceRoleName } from '@/lib/finance-access';
 import { Badge } from '@/components/ui/badge';
 import { SectionHeroBanner } from '@/components/common/SectionHeroBanner';
 
@@ -166,9 +167,12 @@ export default function BulkSMSPage() {
   const { data: classes } = useCollection<Class>(classesQuery);
 
   // 5. Debtors / Financial Records
+  // BILL-16: who owes what is finance information: only finance staff and administrators load it (fee-reminder
+  // audiences are empty for other staff).
+  const canSeeFees = isFinanceRoleName(profile?.role);
   const financialRecordsQuery = useMemoFirebase(
-    () => (firestore && schoolId) ? query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('status', 'in', ['Unpaid', 'Overdue'])) : null,
-    [firestore, schoolId]
+    () => (firestore && schoolId && canSeeFees) ? query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('status', 'in', ['Unpaid', 'Overdue'])) : null,
+    [firestore, schoolId, canSeeFees]
   );
   const { data: financialRecords } = useCollection<FinancialRecord>(financialRecordsQuery);
 
