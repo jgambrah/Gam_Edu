@@ -41,6 +41,7 @@ import { logAuditEvent } from '@/lib/audit';
 import { triggerStudentBadgeEvent } from '@/lib/achievement-utils';
 import { findPauseForDate, isServicePausedOnDate } from '@/lib/billing-pause';
 import { useBillingPauses } from './billing-pause-card';
+import { SchoolDayNotice } from './school-day-notice';
 
 const attendanceRecordSchema = z.object({
   id: z.string().optional(),
@@ -773,6 +774,7 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
                 </CardDescription>
             </CardHeader>
             <CardContent className="px-0 flex-1 flex flex-col pb-0">
+                <SchoolDayNotice schoolId={schoolId} dayKey={selectedDateStr} />
                 {activePause && (
                     <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
