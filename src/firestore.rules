@@ -1030,7 +1030,7 @@ service cloud.firestore {
       allow get, list: if readMySchool() && (
         (resource != null && resource.data.get('status', '') == 'Approved'
           && (resource.data.get('studentId', '') == request.auth.uid || parentOwnsStudent(resource.data.get('studentId', ''))))
-        || isFinanceRole() || isAcademicStaff() || isArrangementApprover()); // BILL-16: no general-staff access
+        || isAcademicByRole() || isFinanceRole() || isArrangementApprover()); // BILL-16: no general-staff access (BILL-28 order)
       allow create: if (isFinanceRole() || isArrangementApprover())
         && request.resource.data.get('schoolId', '') is string && request.resource.data.schoolId != '' && newDocInMySchool()
         && arrangementShapeOk(request.resource.data)
@@ -1411,6 +1411,11 @@ service cloud.firestore {
       return t in ['Canteen Fee (Daily)', 'Transport Fee (Daily)', 'Canteen Fee (Termly)', 'Transport Fee (Termly)'];
     }
     function isDailyLevyType(t) { return t in ['Canteen Fee (Daily)', 'Transport Fee (Daily)']; }
+    // BILL-28: the teacher's check, by role only and evaluated FIRST in the attendance-charging paths, so a
+    // teacher no longer evaluates (and fails) the whole finance-role check before reaching it — that pushed
+    // legitimate charging over the rules' evaluation limits. Same people as isAcademicStaff() except the super
+    // administrator, who is already allowed by isFinanceRole() in every rule that uses this.
+    function isAcademicByRole() { return isSignedIn() && isAcademicRole(getUserRole()); }
     function isLibraryFine(d) {
       return d.get('feeType', '') == 'Library Overdue Fine' && d.get('type', '') == ''
         && isAmount(d.get('billedAmount', null)) && d.billedAmount > 0 && d.billedAmount <= 10000;
@@ -1537,15 +1542,16 @@ service cloud.firestore {
     }
     match /financialRecords/{recordId} {
       // A bill that does not exist yet may be looked up (attendance billing checks before creating one).
-      allow get: if isSignedIn() && (resource == null || canReadBill()
-        || (billInMySchool() && isServiceBillType(resource.data.get('type', '')) && isAcademicStaff()));
+      allow get: if isSignedIn() && (resource == null
+        || (isServiceBillType(resource.data.get('type', '')) && isAcademicByRole() && billInMySchool())
+        || canReadBill());
       // Parents' and students' queries must be limited to their own child (studentId == / in), or they fail.
       allow list: if canReadBill();
       // A new bill starts with nothing paid and nothing waived: money paid arrives only through a receipt,
       // and a waiver only through the Director (otherwise a "pre-paid" bill could create fake credit).
       allow create: if newDocInMySchool()
-        && (isFinanceRole()
-            || (isDailyLevyType(request.resource.data.get('type', '')) && isAcademicStaff())
+        && ((isDailyLevyType(request.resource.data.get('type', '')) && isAcademicByRole())
+            || isFinanceRole()
             || (isLibraryFine(request.resource.data) && isLibrarian()))
         && ((request.resource.data.get('amountPaid', 0) == 0 && request.resource.data.get('waiverAmount', 0) == 0)
             || isSuperAdmin() || isReviewDirector())
@@ -1554,14 +1560,14 @@ service cloud.firestore {
         && (!(request.resource.data.get('type', '') in ['Canteen Fee (Daily)', 'Transport Fee (Daily)'])
             || isSuperAdmin() || dailyLevyDateAllowed(recordId, request.resource.data));
       allow update: if docInMySchool()
-        && (isFinanceRole() || (dailyVoidOrRestoreOnly() && isAcademicStaff()))
+        && ((dailyVoidOrRestoreOnly() && isAcademicByRole()) || isFinanceRole())
         && (resource.data.get('isArchived', false) != true || isAdmin())
         && waiverChangeAllowed()
         && amountPaidChangeAllowed(recordId);
       // Deleting a non-existent bill is a no-op (attendance corrections delete "just in case").
       // Staff may only remove an UNPAID daily canteen/transport bill (student re-marked absent).
       // Anything else requires an administrator, and archived records can never be deleted.
-      allow delete: if (isFinanceRole() || isAcademicStaff()) && (
+      allow delete: if (isAcademicByRole() || isFinanceRole()) && (
         resource == null ||
         (existingDocInMySchool() && (
           isUnpaidDailyBill(resource.data) ||
