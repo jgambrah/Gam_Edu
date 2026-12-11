@@ -978,15 +978,15 @@ service cloud.firestore {
       let p = recordId.split('-');
       let ds = p[p.size() - 3] + '-' + p[p.size() - 2] + '-' + p[p.size() - 1];
       let sid = d.get('schoolId', '');
-      let service = d.get('type', '') == 'Canteen Fee (Daily)' ? 'canteen' : 'transport';
+      let svc = d.get('type', '') == 'Canteen Fee (Daily)' ? 'canteen' : 'transport';
       return p.size() >= 5 && isDayKey(ds) && sid is string && sid != '' && (
         exists(calendarDayPath(sid, ds))
-          ? levyOnRecordedDay(get(calendarDayPath(sid, ds)).data, service, sid, ds)
+          ? levyOnRecordedDay(get(calendarDayPath(sid, ds)).data, svc, sid, ds)
           : routineSchoolDay(sid, ds));
     }
-    function levyOnRecordedDay(day, service, sid, ds) {
+    function levyOnRecordedDay(day, svc, sid, ds) {
       return day.get('attendance', 'routine') == 'open'
-        ? (day.get('services', null) is map && day.services.get(service, false) == true)
+        ? (day.get('services', null) is map && day.services.get(svc, false) == true)
         : (day.get('attendance', 'routine') == 'routine' && routineSchoolDay(sid, ds));
     }
 
