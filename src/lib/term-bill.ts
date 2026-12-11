@@ -232,12 +232,18 @@ export function studentDailyRates(
   const keys = [student.uid, student.id].filter(Boolean) as string[];
   const route = (routes || []).find(rt => (rt.stops || []).some(s => (s.assignedStudentIds || []).some(id => keys.includes(id))))
     || (routes || []).find(rt => rt.id === (student.busRouteId || student.routeId));
-  const basisOf = (d: ServiceChargeDecision): string => {
-    const disc = d.discountPercent ? ` (${d.discountPercent}% discount)` : '';
-    if (d.source === 'student') return `Individual rate${disc}`;
-    if (d.source === 'class') return (className ? `${className} rate` : 'Class rate') + disc;
-    if (d.source === 'route') return (route?.name ? `Route: ${route.name}` : 'Route rate') + disc;
-    return 'School rate' + disc;
+  const standardBasis = (source: ServiceChargeDecision['source']): string =>
+    source === 'class' ? (className ? `${className} rate` : 'Class rate')
+      : source === 'route' ? (route?.name ? `Route: ${route.name}` : 'Route rate')
+      : 'School rate';
+  const basisOf = (d: ServiceChargeDecision, service: 'canteen' | 'transport'): string => {
+    if (d.discountPercent) {
+      // A discount on the standard rate: name that rate (the individual rate is the discounted one).
+      const std = resolveServiceCharge({ service, period: 'Daily', student: { ...student, uid: student.uid || student.id }, studentKeys: keys, dayKey: opts.dayKey || '', arrangements: null, rates: { canteen: canteenSettings || null, route: route || null } });
+      const base = d.source === 'student' && d.baseAmount !== null && std.amount !== d.baseAmount ? 'Individual rate' : standardBasis(std.source);
+      return `${base} less ${d.discountPercent}% discount`;
+    }
+    return d.source === 'student' ? 'Individual rate' : standardBasis(d.source);
   };
   for (const service of ['canteen', 'transport'] as const) {
     const d = resolveServiceCharge({
@@ -246,7 +252,7 @@ export function studentDailyRates(
       rates: { canteen: canteenSettings || null, route: route || null },
     });
     if (d.method !== 'Daily' || d.amount === null || !(d.amount > 0)) continue;
-    out.push({ service: service === 'canteen' ? 'Canteen' : 'Transport', rate: r2(d.amount), basis: basisOf(d) });
+    out.push({ service: service === 'canteen' ? 'Canteen' : 'Transport', rate: r2(d.amount), basis: basisOf(d, service) });
   }
   return out;
 }
