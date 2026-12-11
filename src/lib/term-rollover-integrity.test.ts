@@ -11,7 +11,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FakeFirestore } from './__tests__/fake-admin-firestore';
-import { computePlan, executeTermFinancialRollover, planTermRollover } from '../../functions/src/financial-rollover';
+import { computePlan, executeTermFinancialRollover, planTermRollover, reconcileCorrectedTerm } from '../../functions/src/financial-rollover';
 import { classifyRecordForRollover, makeTermStamp } from '@/lib/term';
 
 const SCHOOL = 's1';
@@ -257,6 +257,30 @@ describe('execute: integrity', () => {
     expect(adj[0].data).toMatchObject({ type: 'Credit Adjustment', amountPaid: 100, adjustmentAmount: -100, termId: T2.termId });
     expect(openBalance('stu1')).toBe(round2(before - 100));
     expect(db.read(`termRollovers/${SCHOOL}__${T1.termId}__${T2.termId}`)).toMatchObject({ driftAdjustments: 1, driftNetChange: -100 });
+  });
+
+  it('historical correction: moving a misclassified bill out of a closed term credits the carried arrears exactly once', async () => {
+    // The original defect: a Second Term bill prepared before re-opening but stamped First Term, and the
+    // student's only First Term record. The close carried it as arrears.
+    bill('s9_pre', { studentId: 'stu9', studentName: 'Kofi Boateng', billedAmount: 800, ...T1, createdAt: d('2026-12-20'), dueDate: d('2027-01-12') });
+    await executeTermFinancialRollover(SCHOOL, { expectedFromTermId: T1.termId, reviewAcknowledged: true, db: db as any });
+    expect(rec(`abf_stu9_${T2.termId}`).billedAmount).toBe(800);
+    expect(openBalance('stu9')).toBe(800);
+
+    // Proposed correction (admin, after owner approval): restore the bill to the term it was created for…
+    const r = rec('s9_pre');
+    db.seed('financialRecords/s9_pre', { ...r, ...T2, isArchived: false, status: 'Unpaid', closedInTermId: null, correctedFromTermId: T1.termId });
+    // …then reconcile the closed term, which offsets the arrears instead of editing the brought-forward bill.
+    const res = await reconcileCorrectedTerm(SCHOOL, T1.termId, 'Owner-approved correction', db as any);
+    expect(res).toEqual({ adjustments: 1, netChange: -800 });
+    const adj = db.docsIn('financialRecords').filter(x => x.data.adjustsRolloverId && x.data.studentId === 'stu9');
+    expect(adj).toHaveLength(1);
+    expect(adj[0].data).toMatchObject({ type: 'Credit Adjustment', amountPaid: 800, adjustmentAmount: -800, termId: T2.termId, studentName: 'Kofi Boateng' });
+    // The family owes the same 800, now shown as the Second Term bill it always was; arrears net to zero.
+    expect(openBalance('stu9')).toBe(800);
+    // Running it again changes nothing.
+    expect(await reconcileCorrectedTerm(SCHOOL, T1.termId, 'again', db as any)).toEqual({ adjustments: 0, netChange: 0 });
+    expect(openBalance('stu9')).toBe(800);
   });
 
   it('refuses to close while records need review, then closes once they are acknowledged', async () => {

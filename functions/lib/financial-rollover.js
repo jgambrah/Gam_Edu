@@ -550,6 +550,7 @@ async function executeTermFinancialRollover(schoolId, options = {}) {
  * Re-archives the corrected bills. Safe to run more than once.
  */
 async function reconcileCorrectedTerm(schoolId, closedTermId, performedBy = 'System', dbArg, opts = {}) {
+    var _a;
     const db = dbArg || getAdminDb();
     const reArchive = opts.reArchive !== false;
     const closed = (0, term_utils_1.stampFromTermId)(closedTermId);
@@ -559,16 +560,20 @@ async function reconcileCorrectedTerm(schoolId, closedTermId, performedBy = 'Sys
         .where('schoolId', '==', schoolId)
         .where('closedInTermId', '==', closedTermId)
         .get();
-    if (snap.empty)
-        return { adjustments: 0, netChange: 0 };
-    const rolloverId = snap.docs[0].data().rolloverId;
+    // The run is found from the term itself, not only from a remaining record: a correction may have moved a
+    // student's last (or the school's last) closed-term bill out, and that student must still be credited.
+    const rolloverId = ((_a = snap.docs[0]) === null || _a === void 0 ? void 0 : _a.data().rolloverId) || (0, exports.rolloverIdFor)(closed.termId, (0, term_utils_1.nextTermStamp)(closed).termId);
     const runRef = db.collection('termRollovers').doc(`${schoolId}__${rolloverId}`);
     const runSnap = await runRef.get();
-    if (!runSnap.exists)
+    if (!runSnap.exists) {
+        if (snap.empty)
+            return { adjustments: 0, netChange: 0 };
         throw new Error(`Rollover record ${rolloverId} not found.`);
+    }
     const run = runSnap.data();
     const { students } = await loadPlan(runRef, run);
     const carried = new Map(students.map(s => [s.studentId, s.net]));
+    const planInfo = new Map(students.map(s => [s.studentId, { name: s.studentName, classId: s.classId }]));
     // Previously posted adjustments for this closed term.
     const adjSnap = await db.collection('financialRecords')
         .where('schoolId', '==', schoolId)
@@ -591,6 +596,14 @@ async function reconcileCorrectedTerm(schoolId, closedTermId, performedBy = 'Sys
         const cur = nowNet.get(sid) || { net: 0, name: r.studentName || 'Student', classId: r.classId || '' };
         cur.net = round2(cur.net + balanceOf(r));
         nowNet.set(sid, cur);
+    });
+    // Students the close carried a balance for, whose closed-term bills have all been moved out since: their
+    // closed-term net is now zero, so the whole carried balance must be reversed.
+    carried.forEach((_, sid) => {
+        if (!nowNet.has(sid)) {
+            const info = planInfo.get(sid);
+            nowNet.set(sid, { net: 0, name: (info === null || info === void 0 ? void 0 : info.name) || 'Student', classId: (info === null || info === void 0 ? void 0 : info.classId) || '' });
+        }
     });
     const profile = await readProfile(db, schoolId);
     const current = (0, term_utils_1.currentTermFromProfile)(profile);

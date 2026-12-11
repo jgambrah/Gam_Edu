@@ -704,15 +704,19 @@ export async function reconcileCorrectedTerm(
     .where('schoolId', '==', schoolId)
     .where('closedInTermId', '==', closedTermId)
     .get();
-  if (snap.empty) return { adjustments: 0, netChange: 0 };
-
-  const rolloverId = snap.docs[0].data().rolloverId as string;
+  // The run is found from the term itself, not only from a remaining record: a correction may have moved a
+  // student's last (or the school's last) closed-term bill out, and that student must still be credited.
+  const rolloverId = (snap.docs[0]?.data().rolloverId as string | undefined) || rolloverIdFor(closed.termId, nextTermStamp(closed).termId);
   const runRef = db.collection('termRollovers').doc(`${schoolId}__${rolloverId}`);
   const runSnap = await runRef.get();
-  if (!runSnap.exists) throw new Error(`Rollover record ${rolloverId} not found.`);
+  if (!runSnap.exists) {
+    if (snap.empty) return { adjustments: 0, netChange: 0 };
+    throw new Error(`Rollover record ${rolloverId} not found.`);
+  }
   const run: any = runSnap.data();
   const { students } = await loadPlan(runRef, run);
   const carried = new Map(students.map(s => [s.studentId, s.net]));
+  const planInfo = new Map(students.map(s => [s.studentId, { name: s.studentName, classId: s.classId }]));
 
   // Previously posted adjustments for this closed term.
   const adjSnap = await db.collection('financialRecords')
@@ -735,6 +739,15 @@ export async function reconcileCorrectedTerm(
     const cur = nowNet.get(sid) || { net: 0, name: r.studentName || 'Student', classId: r.classId || '' };
     cur.net = round2(cur.net + balanceOf(r));
     nowNet.set(sid, cur);
+  });
+
+  // Students the close carried a balance for, whose closed-term bills have all been moved out since: their
+  // closed-term net is now zero, so the whole carried balance must be reversed.
+  carried.forEach((_, sid) => {
+    if (!nowNet.has(sid)) {
+      const info = planInfo.get(sid);
+      nowNet.set(sid, { net: 0, name: info?.name || 'Student', classId: info?.classId || '' });
+    }
   });
 
   const profile = await readProfile(db, schoolId);
