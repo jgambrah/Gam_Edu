@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { useFirestore } from '@/firebase';
-import { collection, query, where, getDocs, writeBatch, doc, serverTimestamp, getDoc, Timestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc, Timestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
-import { deduplicateAttendanceForDate, schoolDayQueryBoundsUtc, schoolDayStartUtc, schoolTodayLocalDate } from '@/lib/attendance-date';
+import { deduplicateAttendanceForDate, schoolDayQueryBoundsUtc, schoolTodayLocalDate } from '@/lib/attendance-date';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { fetchCurrentTermStamp } from '@/lib/billing';
+import { chargeSavedRegister } from '@/lib/register-charging';
 import { isDailyTransportSubscriber, shouldBillDailyCanteen } from '@/lib/billing-predicates';
 
 interface MissingBillItem {
@@ -36,6 +36,8 @@ export function ManualBillingReconciliation({ schoolId }: { schoolId: string }) 
     const [isLoading, setIsLoading] = useState(false);
     const [isFixing, setIsFixing] = useState(false);
     const [missingBills, setMissingBills] = useState<MissingBillItem[]>([]);
+    // Students of the last scan, by uid (the register's studentId), for recording the charges (BILL-29).
+    const [scanStudents, setScanStudents] = useState<Map<string, any>>(new Map());
     const [selectedItems, setSelectedItems] = useState<string[]>([]); 
 
     // --- 1. SCAN LOGIC ---
@@ -71,7 +73,10 @@ export function ManualBillingReconciliation({ schoolId }: { schoolId: string }) 
             // C. Fetch Student Metadata (For subscription models)
             const studentsQuery = query(collection(firestore, 'students'), where('schoolId', '==', schoolId));
             const studentsSnap = await getDocs(studentsQuery);
-            const studentMap = new Map(studentsSnap.docs.map(d => [d.id, d.data()]));
+            // Registers name students by uid; a student whose document id differs from the uid was skipped before.
+            const studentMap = new Map<string, any>();
+            studentsSnap.docs.forEach(d => { const data: any = { id: d.id, ...d.data() }; data.uid = data.uid || d.id; studentMap.set(d.id, data); studentMap.set(data.uid, data); });
+            setScanStudents(studentMap);
 
             const { queryStart, queryEnd, targetDateStr: dateStr } = schoolDayQueryBoundsUtc(date);
 
@@ -176,37 +181,24 @@ export function ManualBillingReconciliation({ schoolId }: { schoolId: string }) 
     };
 
     // --- 2. FIX LOGIC ---
+    // BILL-29: the selected students' charges are recorded by the same shared daily decision the register page
+    // uses (calendar, pauses, approved individual rates, fixed-term cover), never with a raw rate: a student
+    // covered for the term, or on an approved individual rate, is charged exactly as attendance would have
+    // charged them. Idempotent: existing bills are never overwritten; a voided one is restored.
     const handleProcess = async () => {
         if (!firestore || !schoolId) return;
         setIsFixing(true);
-        const batch = writeBatch(firestore);
-        
         const itemsToProcess = missingBills.filter(item => selectedItems.includes(item.id));
-        const currentTerm = await fetchCurrentTermStamp(firestore, schoolId);
-        const termFields = currentTerm ? { ...currentTerm, isArchived: false } : { isArchived: false };
-        
-        itemsToProcess.forEach(item => {
-            const cleanId = item.id.substring(0, item.id.lastIndexOf('-'));
-            const ref = doc(firestore, 'financialRecords', cleanId);
-            batch.set(ref, {
-                billedAmount: item.amount,
-                studentId: item.studentId,
-                studentName: item.studentName,
-                classId: item.classId,
-                type: item.type === 'Canteen' ? 'Canteen Fee (Daily)' : 'Transport Fee (Daily)',
-                description: `${item.type} - ${format(date, 'PPP')}`,
-                status: 'Unpaid',
-                dueDate: Timestamp.fromDate(schoolDayStartUtc(date)),
-                createdAt: serverTimestamp(),
-                amountPaid: 0,
-                ...termFields,
-                schoolId: schoolId,
-            }, { merge: true });
-        });
-
+        const uids = Array.from(new Set(itemsToProcess.map(i => i.studentId)));
+        const students = uids.map(u => scanStudents.get(u)).filter(Boolean);
         try {
-            await batch.commit();
-            toast({ title: "Fixed!", description: `Generated ${itemsToProcess.length} invoices.` });
+            const dateStr = schoolDayQueryBoundsUtc(date).targetDateStr;
+            const res = await chargeSavedRegister(firestore, schoolId, dateStr, uids.map(u => ({ studentId: u, status: 'Present' })), students as any[]);
+            if (res.error && !res.billed) throw new Error(res.error);
+            toast({
+                title: res.error ? 'Partly recorded' : 'Charges recorded',
+                description: `${res.billed?.successful ?? 0} student(s) processed, GH₵${(res.billed?.totalBilled ?? 0).toFixed(2)} charged under the school's charging rules.${res.error ? ' ' + res.error + ' Scan again to see what is left.' : ''}`,
+            });
             setMissingBills(prev => prev.filter(p => !selectedItems.includes(p.id)));
             setSelectedItems([]);
         } catch (e: any) {

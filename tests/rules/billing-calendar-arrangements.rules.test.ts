@@ -44,6 +44,7 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       const people: Array<[string, string, string]> = [
         ['teacher-1', S, 'Teacher'], ['acc-1', S, 'Accountant'], ['dir-1', S, 'Director'], ['admin-1', S, 'Administrator'],
         ['parent-1', S, 'Parent'], ['parent-x', S, 'Parent'], ['teacher-b', OTHER, 'Teacher'], ['acc-b', OTHER, 'Accountant'], ['dir-b', OTHER, 'Director'],
+        ['cook-1', S, 'Cook'], ['sec-1', S, 'Secretary'], ['lib-1', S, 'Librarian'], ['class-t', S, 'Class Teacher'],
       ];
       for (const [uid, schoolId, role] of people) {
         await setDoc(doc(db, 'users', uid), { schoolId, role });
@@ -129,6 +130,17 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       await assertFails(updateDoc(doc(as('admin-1'), 'attendance', 'legacy-unknown'), { status: 'Late' }));
       await assertFails(deleteDoc(doc(as('dir-1'), 'attendance', 'legacy-unknown')));
       await assertFails(updateDoc(doc(as('teacher-1'), 'attendance', 'legacy-unknown'), { schoolId: S }));
+    });
+    // BILL-29: whoever may save a register may also record its levies (academic staff and finance roles)
+    it('attendance is written by academic staff and finance roles only', async () => {
+      await assertSucceeds(setDoc(doc(as('class-t'), 'attendance', 'b29-1'), att('2027-01-13')));
+      await assertSucceeds(setDoc(doc(as('acc-1'), 'attendance', 'b29-2'), att('2027-01-13')));
+      await assertSucceeds(updateDoc(doc(as('acc-1'), 'attendance', 'existing-normal-record'), { status: 'Late' }));
+      for (const uid of ['cook-1', 'sec-1', 'lib-1']) {
+        await assertFails(setDoc(doc(as(uid), 'attendance', `b29-${uid}`), att('2027-01-13')));
+        await assertFails(updateDoc(doc(as(uid), 'attendance', 'existing-normal-record'), { status: 'Absent' }));
+        await assertFails(deleteDoc(doc(as(uid), 'attendance', 'existing-normal-record')));
+      }
     });
     it('attendance sub-documents: no client writes; reads stay within the school', async () => {
       await assertFails(setDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record', 'notes', 'n2'), { schoolId: S }));

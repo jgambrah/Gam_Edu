@@ -549,12 +549,12 @@ export function DailyAttendanceSheet({ classId: propClassId }: { classId?: strin
             } else if (billingError) {
                 toast({
                     title: 'Attendance Saved 📅',
-                    description: `Attendance was saved. Daily billing is being completed automatically in the background (Canteen headcount: ${canteenMealsCount} meals).`
+                    description: `Attendance was saved, but the day's canteen/transport charges could not be recorded from this device. They are completed by the school's automatic billing where it is switched on, otherwise by the accounts office (Missing Bill Detector). Canteen headcount: ${canteenMealsCount} meals.`
                 });
             } else if (billingResult && billingResult.failed > 0) {
                 toast({
                     title: 'Attendance Saved 📅',
-                    description: `Attendance updated (${billingResult.successful} billed). Remaining ${billingResult.failed} bill(s) will be completed automatically.`
+                    description: `Attendance updated (${billingResult.successful} billed). ${billingResult.failed} charge(s) could not be recorded from this device; they are completed by the school's automatic billing where it is switched on, otherwise by the accounts office (Missing Bill Detector).`
                 });
             } else if (billingResult) {
                 toast({

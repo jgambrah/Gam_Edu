@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useFirestore } from '@/firebase';
-import { collection, writeBatch, doc, Timestamp } from 'firebase/firestore';
+import { collection, writeBatch, doc, Timestamp, getDocs, query, where } from 'firebase/firestore';
+import { chargeSavedRegister } from '@/lib/register-charging';
 import { schoolDayFromDateStr } from '@/lib/attendance-date';
 import { useToast } from '@/hooks/use-toast';
 
@@ -159,6 +160,27 @@ export function useOfflineSync() {
               }, { merge: true });
             }
             await batch.commit();
+            // BILL-29: an offline register is charged when it is replayed, exactly as the register page charges an
+            // online save (idempotent; never fails the sync). Before, replayed registers were never charged.
+            try {
+              const classStudents = await getDocs(query(collection(firestore, 'students'),
+                where('schoolId', '==', batchItem.schoolId), where('classId', '==', batchItem.classId)));
+              const charge = await chargeSavedRegister(firestore, batchItem.schoolId, batchItem.dateStr,
+                batchItem.records.map(r => ({ studentId: r.studentId, status: r.status })),
+                classStudents.docs.map(d => ({ id: d.id, ...(d.data() as any), uid: (d.data() as any).uid || d.id })));
+              if (charge.error || charge.unknownStudents > 0) {
+                toast({
+                  title: 'Register synced; charges pending',
+                  description: `The register for ${batchItem.dateStr} is saved, but some canteen/transport charges could not be recorded from this device. The accounts office will complete them (Missing Bill Detector).`,
+                });
+              }
+            } catch (chargeErr) {
+              console.warn('Offline register saved; charging left to reconciliation:', chargeErr);
+              toast({
+                title: 'Register synced; charges pending',
+                description: `The register for ${batchItem.dateStr} is saved, but its canteen/transport charges could not be recorded from this device. The accounts office will complete them (Missing Bill Detector).`,
+              });
+            }
           } catch (err: any) {
             console.error('Failed to sync attendance batch:', batchItem, err);
             if (err?.code === 'permission-denied') {

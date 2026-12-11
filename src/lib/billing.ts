@@ -1,6 +1,6 @@
 'use client';
 
-import { doc, getDoc, serverTimestamp, Timestamp, collection, writeBatch, query, where, getDocs, documentId } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, Timestamp, collection, writeBatch, query, where, getDocs, documentId, updateDoc } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import type { Student } from '@/lib/types';
 import { format, startOfDay } from 'date-fns';
@@ -218,8 +218,15 @@ export async function reverseDailyBillsForAbsence(
 
     if (createdCredit) {
       const keys = [student.uid, student.id, student.studentId, student.admissionNo, student.admissionNumber].filter(Boolean) as string[];
-      const res = await reallocateExistingOverpayments({ firestore, schoolId, studentKeys: keys, performedBy: 'Auto-credit (absence correction)' });
-      await setStudentCreditMarker(firestore, student.id || student.uid, res.remainingCredit);
+      try {
+        const res = await reallocateExistingOverpayments({ firestore, schoolId, studentKeys: keys, performedBy: 'Auto-credit (absence correction)' });
+        await setStudentCreditMarker(firestore, student.id || student.uid, res.remainingCredit);
+      } catch (creditErr) {
+        // BILL-29: a teacher may not read the student's other bills (BILL-16), so the credit cannot be moved from
+        // this session. It stays on the voided bill (nothing is lost); flag the student so finance applies it.
+        console.warn('Credit from the voided bill is held for the accounts office:', creditErr);
+        try { await updateDoc(doc(firestore, 'students', student.id || student.uid), { hasAccountCredit: true }); } catch { /* finance repair finds it */ }
+      }
     }
   } catch (e) {
     console.warn('Absence bill reversal skipped:', e);

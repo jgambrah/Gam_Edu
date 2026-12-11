@@ -1082,18 +1082,22 @@ service cloud.firestore {
       // write attendance, and days in a closed term are read-only except for administrators.
       // A new day's record must be for the writer's own school and on a valid academic day (or an authorised
       // exceptional session), unless an administrator records a correction with its reason.
-      // (isStaff() is part of isTeacher(); BILL-25: the duplicate check is dropped, same people allowed.)
-      allow create: if (isTeacher() || isAdmin()) && newDocInMySchool()
+      // BILL-29: student attendance is taken by academic staff (teachers, administrators) and finance roles —
+      // exactly the people who may also record the day's canteen/transport levies (BILL-16), so a register can
+      // never be saved by someone whose charging would be refused. The app's register page offers it only to
+      // Teacher, Administrator, Director, Admin and Accountant. Other staff roles (cook, driver, librarian,
+      // nurse, secretary, ...) may no longer write student attendance. Biometric scans are written by the server.
+      allow create: if (isAcademicByRole() || isFinanceRole()) && newDocInMySchool()
         && (isSuperAdmin() || attendanceDateAllowed(request.resource.data) || attendanceOverrideRecorded(request.resource.data));
       // Corrections to an existing record stay possible (historical corrections are preserved); moving it to
       // another date is checked like a new record.
       // Updates and deletes: only staff of the record's own school, and the school cannot be changed (BILL-22;
       // before, staff of any school could edit or delete another school's attendance).
-      allow update: if (isTeacher() || isAdmin()) && attendanceOwnedByMySchool() && attendanceSchoolKept() && notArchivedOrAdmin()
+      allow update: if (isAcademicByRole() || isFinanceRole()) && attendanceOwnedByMySchool() && attendanceSchoolKept() && notArchivedOrAdmin()
         && ((request.resource.data.get('dateStr', null) == resource.data.get('dateStr', null)
              && request.resource.data.get('classId', null) == resource.data.get('classId', null))
             || isSuperAdmin() || attendanceDateAllowed(request.resource.data) || attendanceOverrideRecorded(request.resource.data));
-      allow delete: if (isTeacher() || isAdmin()) && attendanceOwnedByMySchool() && notArchivedOrAdmin();
+      allow delete: if (isAcademicByRole() || isFinanceRole()) && attendanceOwnedByMySchool() && notArchivedOrAdmin();
 
       // The app and the Cloud Functions use no attendance sub-collections; clients may not create any
       // (before, any staff member of any school could write here). Reading stays school-scoped.
