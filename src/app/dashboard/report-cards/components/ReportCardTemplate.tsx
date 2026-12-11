@@ -173,6 +173,16 @@ export default function ReportCardTemplate({ data, classTeacherComment, headmast
                             </span>
                         </div>
                     )}
+                    {/* Cards made under the recorded-attendance policy: days counted are recorded days; an
+                        incomplete record is marked provisional. Earlier cards (no attendancePolicy) print as issued. */}
+                    {data.attendancePolicy === 'recorded-v1' && Number(data.attendanceExpectedDays) > 0 && (
+                        <div className="text-[8.5px] leading-tight text-slate-700 border-b border-slate-200 pb-1" data-testid="report-card-attendance-detail">
+                            {`Absent ${data.attendanceAbsentDays || 0} · Excused ${data.attendanceExcusedDays || 0}`}
+                            {data.attendanceProvisional
+                                ? ` · Provisional: ${data.attendanceUnrecordedDays || 0} of ${data.attendanceExpectedDays} school days not recorded`
+                                : ` · All ${data.attendanceExpectedDays} school days recorded`}
+                        </div>
+                    )}
                     {(data.reportCardPositionMode || 'both') === 'both' && (
                         <div className="flex justify-between items-center border-b border-slate-300 pb-1">
                             <span className="text-slate-955 font-black uppercase text-[9.5px] tracking-wider flex items-center gap-1.5">

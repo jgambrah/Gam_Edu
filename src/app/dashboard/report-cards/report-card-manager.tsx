@@ -8,6 +8,9 @@ import { logAuditEvent } from '@/lib/audit';
 import { stripUndefinedDeep } from '@/lib/firestore-sanitize';
 import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId } from 'firebase/firestore';
 import { useOnceQuery, readOnceCached, peekOnceCache } from '@/lib/firestore-once';
+import { attendanceReportFields, schoolDayChecker, summariseAttendance } from '@/lib/attendance-summary';
+import { schoolTodayDateStr } from '@/lib/attendance-date';
+import { dayKeyOf } from '@/lib/term';
 import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
 import { buildTermId, currentTermFromProfile } from '@/lib/term';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '@/components/ui/card';
@@ -413,6 +416,28 @@ export default function ReportCardManager() {
         const currentId = currentTermFromProfile(schoolProfile)?.termId;
         return !selectedTermId || !currentId || currentId === selectedTermId;
     }, [schoolProfile, selectedTermId]);
+    /**
+     * Attendance measures under the school's reporting policy (src/lib/attendance-summary.ts): only school days
+     * of the term up to today count, unrecorded days are not absences, and an incomplete record is provisional.
+     */
+    const loadAttendanceCalendar = async () => readOnceCached<any>(`rc:attcal:${schoolId}`, async () => {
+            const [holidays, days] = await Promise.all([
+                getDocs(query(collection(firestore!, 'school_calendar'), where('schoolId', '==', schoolId), where('type', '==', 'Holiday'))).catch(() => null),
+                getDocs(query(collection(firestore!, 'schoolCalendarDays'), where('schoolId', '==', schoolId))).catch(() => null),
+            ]);
+            const dayRecords: Record<string, any> = {};
+            (days?.docs || []).forEach(d => { const r: any = d.data(); if (r?.dateStr) dayRecords[r.dateStr] = r; });
+            return [{ legacyHolidays: (holidays?.docs || []).map(d => dayKeyOf((d.data() as any).date)).filter(Boolean), dayRecords }];
+        }, { ttlMs: 10 * 60 * 1000 }).then(r => r[0]);
+    const attendanceFieldsWith = (facts: any, records: any[], studentKeys: string[], termDates: { start: Date; end: Date }, classId: string) => {
+        const fromDate = format(termDates.start, 'yyyy-MM-dd');
+        const toDate = format(termDates.end, 'yyyy-MM-dd');
+        const isSchoolDay = schoolDayChecker({ termStartDate: fromDate, termEndDate: toDate, schoolWeekDays: schoolProfile?.schoolWeekDays, ...facts }, classId);
+        return attendanceReportFields(summariseAttendance({ records, studentKeys, fromDate, toDate, today: schoolTodayDateStr(), isSchoolDay }));
+    };
+    const attendanceMeasuresFor = async (records: any[], studentKeys: string[], termDates: { start: Date; end: Date }, classId: string) =>
+        attendanceFieldsWith(await loadAttendanceCalendar(), records, studentKeys, termDates, classId);
+
     const resolveTermDates = async (): Promise<{ start: Date; end: Date } | null> => {
         const toDate = (v: any): Date | null => {
             if (!v) return null;
@@ -903,6 +928,7 @@ export default function ReportCardManager() {
             // 2. Attendance Date Calculation (optional on Mock / Mid-Term if dates aren't configured yet)
             let totalClassDays = 0;
             let studentPresentDays = 0;
+            let attendanceFields: Record<string, any> = {};
             const termDates = await resolveTermDates();
             if (termDates) {
                 const tStartDate = termDates.start;
@@ -920,15 +946,12 @@ export default function ReportCardManager() {
                     { ttlMs: 5 * 60 * 1000 }
                 );
 
-                const uniqueDates = new Set(allAttRecords.map(r => 
-                    r.date?.toDate ? r.date.toDate().toDateString() : new Date(r.date).toDateString()
-                ));
-                totalClassDays = uniqueDates.size;
-
-                const studentAtt = allAttRecords.filter(r => 
-                    r.studentId === selectedStudentId && (r.status === 'Present' || r.status === 'Late')
-                );
-                studentPresentDays = studentAtt.length;
+                const selStu: any = (activeStudents || []).find((st: any) => (st.uid || st.id) === selectedStudentId) || {};
+                attendanceFields = await attendanceMeasuresFor(allAttRecords,
+                    [selectedStudentId, selStu.uid, selStu.id, selStu.studentId, selStu.admissionNo, selStu.admissionNumber].filter(Boolean),
+                    termDates, classId);
+                totalClassDays = attendanceFields.totalClassDays;
+                studentPresentDays = attendanceFields.studentPresentDays;
             } else if (!isSelectedCurrentTerm) {
                 const prevCard = classReportCards.find((r: any) => r.studentId === selectedStudentId);
                 totalClassDays = Number(prevCard?.totalClassDays) || 0;
@@ -1123,6 +1146,7 @@ export default function ReportCardManager() {
                     : (autoDecision === 'Repeated' ? currentClassName : (autoDecision === 'Graduated' ? 'Graduated' : '')),
                 studentPresentDays,
                 totalClassDays,
+                ...attendanceFields,
                 id: buildReportCardDocId(selectedStudentId, academicYear, term, reportSeries),
                 schoolName: (schoolProfile?.name || '')
                     .replace(/\bACADMY\b/gi, 'ACADEMY')
@@ -1188,6 +1212,7 @@ export default function ReportCardManager() {
 
             let allAttRecords: any[] = [];
             let totalClassDays = 0;
+            let attendanceCalendar: any = null;
             const termDates = await resolveTermDates();
             if (!termDates && !isSelectedCurrentTerm && !isSingleExamSeries) warnPastTermDatesUnknown();
             if (termDates) {
@@ -1207,6 +1232,7 @@ export default function ReportCardManager() {
                 );
                 const uniqueDates = new Set(allAttRecords.map(r => r.date?.toDate ? r.date.toDate().toDateString() : new Date(r.date).toDateString()));
                 totalClassDays = uniqueDates.size;
+                attendanceCalendar = await loadAttendanceCalendar();
             }
 
             const classTeacherId = targetClass?.teacherId;
@@ -1325,7 +1351,10 @@ export default function ReportCardManager() {
                 const beceAgg = usesBeceGrading
                 ? computeBeceAggregate(beceInputs, schoolProfile?.gradingSystem)
                 : { aggregate: null, subjectsUsed: 0, isCompleteSix: false };
-                const presentDays = allAttRecords.filter(r => r.studentId === stuId && (r.status === 'Present' || r.status === 'Late')).length;
+                const attendanceFields: Record<string, any> = termDates
+                    ? attendanceFieldsWith(attendanceCalendar || {}, allAttRecords, [stuId, stu.uid, stu.id, stu.studentId, stu.admissionNo, stu.admissionNumber].filter(Boolean), termDates, classId)
+                    : {};
+                const presentDays = attendanceFields.studentPresentDays || 0;
                 const docId = buildReportCardDocId(stuId, academicYear, term, reportSeries);
                 const isCardSingleExamOnly = isMockSeries || (isMidTermSeries && reportRows.every((r: any) => r.isSingleExamOnly === true));
 
@@ -1357,7 +1386,8 @@ export default function ReportCardManager() {
                     cohortTotal: cohortRoll,
                     // Without the term's dates, keep what an earlier report card recorded rather than invent numbers.
                     studentPresentDays: termDates ? presentDays : (Number(existingCard?.totalClassDays) ? (Number(existingCard?.studentPresentDays) || 0) : 0),
-                    totalClassDays: termDates ? totalClassDays : (Number(existingCard?.totalClassDays) || 0),
+                    totalClassDays: termDates ? attendanceFields.totalClassDays : (Number(existingCard?.totalClassDays) || 0),
+                    ...(termDates ? attendanceFields : {}),
                     schoolName: (schoolProfile?.name || '')
                         .replace(/\bACADMY\b/gi, 'ACADEMY')
                         .replace(/SUNNY\s+SIDE\s+ACADMY/gi, 'SUNNY SIDE ACADEMY'),
