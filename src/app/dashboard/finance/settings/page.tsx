@@ -36,6 +36,7 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Class, Student } from '@/lib/types';
 import { TermRolloverModal } from '@/components/dashboard/term-rollover-modal';
+import { TermLifecyclePanel } from '@/components/dashboard/finance/TermLifecyclePanel';
 import { billMultipleStudents } from '@/lib/billing';
 import { schoolDayDateStr, schoolDayFromDateStr } from '@/lib/attendance-date';
 import { dayKeyOf } from '@/lib/term';
@@ -765,6 +766,8 @@ export default function FinancialSettingsPage() {
           </div>
         </div>
         
+        <TermLifecyclePanel schoolId={schoolId} />
+
         <div className="grid lg:grid-cols-2 gap-6">
             <CanteenSettings schoolId={schoolId} />
             <div className="space-y-6">
