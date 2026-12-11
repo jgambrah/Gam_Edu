@@ -1062,14 +1062,19 @@ service cloud.firestore {
         && (isSuperAdmin() || attendanceDateAllowed(request.resource.data) || attendanceOverrideRecorded(request.resource.data));
       // Corrections to an existing record stay possible (historical corrections are preserved); moving it to
       // another date is checked like a new record.
-      allow update: if (isTeacher() || isStaff() || isAdmin()) && notArchivedOrAdmin()
-        && (request.resource.data.get('dateStr', null) == resource.data.get('dateStr', null)
+      // Updates and deletes: only staff of the record's own school, and the school cannot be changed (BILL-22;
+      // before, staff of any school could edit or delete another school's attendance).
+      allow update: if (isTeacher() || isStaff() || isAdmin()) && docInMySchool() && notArchivedOrAdmin()
+        && ((request.resource.data.get('dateStr', null) == resource.data.get('dateStr', null)
+             && request.resource.data.get('classId', null) == resource.data.get('classId', null))
             || isSuperAdmin() || attendanceDateAllowed(request.resource.data) || attendanceOverrideRecorded(request.resource.data));
-      allow delete: if (isTeacher() || isStaff() || isAdmin()) && notArchivedOrAdmin();
+      allow delete: if (isTeacher() || isStaff() || isAdmin()) && existingDocInMySchool() && notArchivedOrAdmin();
 
+      // The app and the Cloud Functions use no attendance sub-collections; clients may not create any
+      // (before, any staff member of any school could write here). Reading stays school-scoped.
       match /{document=**} {
         allow read, get, list: if parentDocInMySchool(/databases/$(database)/documents/attendance/$(attendanceId));
-        allow write: if isTeacher() || isStaff() || isAdmin();
+        allow write: if isSuperAdmin();
       }
     }
 

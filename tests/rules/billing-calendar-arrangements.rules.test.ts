@@ -51,6 +51,8 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       }
       await setDoc(doc(db, 'parents', 'parent-1'), { schoolId: S, studentIds: ['stu-1'] });
       await setDoc(doc(db, 'parents', 'parent-x'), { schoolId: S, studentIds: ['stu-9'] });
+      await setDoc(doc(db, 'attendance', 'existing-normal-record'), att('2027-01-13'));
+      await setDoc(doc(db, 'attendance', 'existing-normal-record', 'notes', 'n1'), { schoolId: S, text: 'x' });
       await setDoc(doc(db, 'schools', S), { termStartDate: '2027-01-11', termEndDate: '2027-04-09' });
       await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-03-08`), { schoolId: S, dateStr: '2027-03-08', kind: 'Public Holiday', attendance: 'closed', updatedBy: 'admin-1' });
       await setDoc(doc(db, 'schoolCalendarDays', `${S}_2027-01-16`), { schoolId: S, dateStr: '2027-01-16', kind: 'Exceptional School Day', attendance: 'open', services: { canteen: true }, updatedBy: 'admin-1' });
@@ -92,6 +94,23 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
     });
     it('keeps an existing record correctable even if the day was later closed', async () => {
       await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'existing-holiday-record'), { status: 'Absent' }));
+      // ...but moving it to another class on that closed day is checked like a new record
+      await assertFails(updateDoc(doc(as('teacher-1'), 'attendance', 'existing-holiday-record'), { classId: 'jhs3' }));
+    });
+    // BILL-22: school isolation for every attendance operation
+    it('staff of another school cannot update, delete or re-home a record; parents cannot write', async () => {
+      await assertFails(updateDoc(doc(as('teacher-b'), 'attendance', 'existing-normal-record'), { status: 'Absent' }));
+      await assertFails(deleteDoc(doc(as('teacher-b'), 'attendance', 'existing-normal-record')));
+      await assertFails(updateDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record'), { schoolId: OTHER }));
+      await assertFails(updateDoc(doc(as('parent-1'), 'attendance', 'existing-normal-record'), { status: 'Absent' }));
+      await assertSucceeds(updateDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record'), { status: 'Late' }));
+      await assertSucceeds(deleteDoc(doc(as('admin-1'), 'attendance', 'existing-normal-record')));
+    });
+    it('attendance sub-documents: no client writes; reads stay within the school', async () => {
+      await assertFails(setDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record', 'notes', 'n2'), { schoolId: S }));
+      await assertFails(setDoc(doc(as('teacher-b'), 'attendance', 'existing-normal-record', 'notes', 'n3'), { schoolId: OTHER }));
+      await assertSucceeds(getDoc(doc(as('teacher-1'), 'attendance', 'existing-normal-record', 'notes', 'n1')));
+      await assertFails(getDoc(doc(as('teacher-b'), 'attendance', 'existing-normal-record', 'notes', 'n1')));
     });
     it('incomplete calendar: no term dates → weekdays allowed, weekends still refused', async () => {
       await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), 'schools', S), { name: 'A' }); });
