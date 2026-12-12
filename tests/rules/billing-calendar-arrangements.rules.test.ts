@@ -176,7 +176,9 @@ describe.skipIf(!hasEmulator)('Firestore Rules: calendar enforcement and service
       await assertFails(setDoc(doc(db, 'financialRecords', 'transport-stu-1-2027-01-16'), levy('transport', '2027-01-16')));
     });
     it('other bills are not affected by the calendar', async () => {
-      await assertSucceeds(setDoc(doc(as('acc-1'), 'financialRecords', 'tuition-1'), { ...levy('canteen', '2027-01-17'), type: 'Tuition Fee' }));
+      // Termly service bills remain client-creatable and unaffected by daily calendar checks;
+      // Tuition/general scheduled bills are now server-only via /api/finance/billing/post (BILL-36).
+      await assertSucceeds(setDoc(doc(as('acc-1'), 'financialRecords', 'termly-canteen-1'), { ...levy('canteen', '2027-01-17'), type: 'Canteen Fee (Termly)' }));
     });
   });
 

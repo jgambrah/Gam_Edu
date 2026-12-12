@@ -49,11 +49,37 @@ export function buildBillingKey(params: {
   return `${term}__${fee}__${occ}__${stu}`;
 }
 
-/** Deterministic Firestore document ID for a scheduled/bulk financial record. */
+/** Deterministic, collision-resistant 16-hex-char suffix for long document IDs (browser + Node safe). */
+function shortStableHash(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5 ^ 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
+/** Validate an occurrence identifier (e.g. 'term', 'instalment_1', 'opening_balance'). */
+export function validateOccurrenceKey(occurrenceKey?: string | null): string {
+  const raw = String(occurrenceKey ?? 'term').trim();
+  const slug = normalizeFeeSlug(raw || 'term');
+  if (!slug || slug.length > 40) {
+    throw new Error('Occurrence key must be between 1 and 40 alphanumeric/underscore characters.');
+  }
+  return slug;
+}
+
+/** Deterministic, collision-resistant Firestore document ID for a scheduled/bulk financial record. */
 export function deterministicBillDocId(schoolId: string, billingKey: string): string {
   const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '');
-  return `bill_${safeSchool}_${safeKey}`.slice(0, 180);
+  const raw = `bill_${safeSchool}_${safeKey}`;
+  if (raw.length <= 160) return raw;
+  return `${raw.slice(0, 140)}_${shortStableHash(`${schoolId}::${billingKey}`)}`;
 }
 
 export interface ExistingBillLite {
@@ -77,7 +103,7 @@ export interface ExistingBillLite {
 
 export interface DuplicateMatch {
   isDuplicate: boolean;
-  reason?: 'deterministic_billing_key' | 'legacy_random_id_match';
+  reason?: 'deterministic_billing_key' | 'legacy_random_id_match' | 'archived_closed_term_obligation';
   existingRecordId?: string;
   existingAmount?: number;
 }
@@ -110,16 +136,19 @@ export function detectDuplicateBilling(params: {
   });
 
   for (const rec of existingRecords) {
-    if (!rec || rec.isArchived === true) continue;
+    if (!rec) continue;
     if (rec.schoolId && rec.schoolId !== schoolId) continue;
     if (IGNORED_STATUSES.has(String(rec.status || '').trim().toLowerCase())) continue;
     if (!rec.studentId || !keySet.has(rec.studentId)) continue;
+
+    // An archived (closed-term) record is a settled historical obligation, NOT a cancelled obligation.
+    const isArchived = rec.isArchived === true;
 
     // 1. Exact billingKey match (new authoritative / bulk / single bills)
     if (rec.billingKey && rec.billingKey === targetBillingKey) {
       return {
         isDuplicate: true,
-        reason: 'deterministic_billing_key',
+        reason: isArchived ? 'archived_closed_term_obligation' : 'deterministic_billing_key',
         existingRecordId: rec.id,
         existingAmount: Number(rec.billedAmount || 0),
       };
@@ -133,7 +162,7 @@ export function detectDuplicateBilling(params: {
         if (recOcc === 'term') {
           return {
             isDuplicate: true,
-            reason: 'legacy_random_id_match',
+            reason: isArchived ? 'archived_closed_term_obligation' : 'legacy_random_id_match',
             existingRecordId: rec.id,
             existingAmount: Number(rec.billedAmount || 0),
           };

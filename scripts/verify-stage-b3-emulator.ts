@@ -110,6 +110,7 @@ async function runPreviewHelper(schoolId: string, caller: BillingCaller, request
     schedules: ctx.schedules,
     existingRecords: ctx.existingRecords,
     concessionsByStudent: ctx.concessionsByStudent,
+    closedTermIds: ctx.closedTermIds,
   });
 }
 
@@ -371,9 +372,26 @@ async function main() {
   assert.equal(revDone.reconciliation?.schoolTotalCollected, 400);
   assert.equal(revDone.reconciliation?.schoolTotalOutstanding, 0);
 
-  // Re-billing after reversal should now allow the 58 reversed students cleanly!
+  // Re-billing after reversal should allow ONLY the 58 reversed unpaid students:
+  // BOTH the 1 paid record AND the 1 archived (closed-term) record remain protected (58, NOT 59!).
   const prevRebill = await runPreviewHelper(sRes, DIRECTOR, reqRes);
-  assert.equal(prevRebill.summary.proposedRecords, 59); // 58 reversed + 1 archived (archived excluded from dup check)
+  assert.equal(prevRebill.summary.proposedRecords, 58);
+  assert.equal(prevRebill.summary.duplicateConflicts, 2);
+
+  // Closed-term billing guard: marking the term rolled-over must block new scheduled billing
+  await db.collection('schoolSettings').doc(sRes).set({
+    schoolId: sRes,
+    rolledOverTermIds: [prevRebill.term.termId],
+  });
+  let closedTermBlocked = false;
+  try {
+    await runPreviewHelper(sRes, DIRECTOR, reqRes);
+  } catch (err: any) {
+    assert.match(String(err?.message || ''), /closed/i);
+    closedTermBlocked = true;
+  }
+  assert.equal(closedTermBlocked, true);
+
   report.test5_controlledReversal = {
     accountant403: true,
     reversedUnpaid: 58,
@@ -381,6 +399,7 @@ async function main() {
     protectedArchived: 1,
     reconciledRemainingBilled: revDone.reconciliation?.schoolTotalBilled,
     rebillableAfterReversal: prevRebill.summary.proposedRecords,
+    closedTermBlocked,
   };
 
   // 6. Scale Tests: 550 (boundary > 500), 1,000, and 5,000 students

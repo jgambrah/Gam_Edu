@@ -644,17 +644,25 @@ service cloud.firestore {
       // no longer every teacher or cook.
       allow write: if isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId);
 
+      // Workstream B (BILL-36 / BILL-41): Fee schedules are managed strictly via server-side
+      // `/api/finance/fee-schedules` so Draft -> Approved versioning and Director/Admin approval
+      // cannot be bypassed from a browser client.
+      match /feeSchedules/{scheduleId} {
+        allow read, get, list: if isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId);
+        allow write: if false;
+      }
+
       // Rates (canteen, transport...) — finance staff; the BUDGET control policy — the Director only, so
       // staff cannot loosen the check on their own spending. Likewise the BILLING PAUSE (skip daily canteen /
       // transport billing while attendance is still taken, e.g. kitchen closed) is the Director's call only.
       match /{sub}/{subDoc} {
-        allow read, get, list: if isSignedIn();
-        allow write: if isSuperAdmin() || (getUserSchoolId() == docId
-          && ((sub == 'rates' && (subDoc == 'budget' || subDoc == 'billingPause')) ? isReviewDirector() : isFinanceRole()));
+        allow read, get, list: if sub != 'feeSchedules' && isSignedIn();
+        allow write: if sub != 'feeSchedules' && (isSuperAdmin() || (getUserSchoolId() == docId
+          && ((sub == 'rates' && (subDoc == 'budget' || subDoc == 'billingPause')) ? isReviewDirector() : isFinanceRole())));
       }
       match /{sub}/{subDoc}/{rest=**} {
-        allow read, get, list: if isSignedIn();
-        allow write: if isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId);
+        allow read, get, list: if sub != 'feeSchedules' && isSignedIn();
+        allow write: if sub != 'feeSchedules' && (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId));
       }
     }
 
@@ -1553,10 +1561,15 @@ service cloud.firestore {
       allow list: if canReadBill();
       // A new bill starts with nothing paid and nothing waived: money paid arrives only through a receipt,
       // and a waiver only through the Director (otherwise a "pre-paid" bill could create fake credit).
+      // Workstream B (BILL-36): Scheduled / tuition / general single & bulk bills MUST be created
+      // server-side via `/api/finance/billing/post` (Admin SDK) so duplicate locks, schedule validation,
+      // authoritative classId, and audit logging cannot be bypassed from a client. Client-side creation
+      // remains permitted only for daily/termly canteen & transport service bills and library fines.
       allow create: if newDocInMySchool()
         && ((isDailyLevyType(request.resource.data.get('type', '')) && isAcademicByRole())
-            || isFinanceRole()
-            || (isLibraryFine(request.resource.data) && isLibrarian()))
+            || (isServiceBillType(request.resource.data.get('type', '')) && isFinanceRole())
+            || (isLibraryFine(request.resource.data) && isLibrarian())
+            || isSuperAdmin())
         && ((request.resource.data.get('amountPaid', 0) == 0 && request.resource.data.get('waiverAmount', 0) == 0)
             || isSuperAdmin() || isReviewDirector())
         // Daily levies only on days the academic calendar allows that service (no weekends, holidays, breaks,
@@ -1612,6 +1625,18 @@ service cloud.firestore {
     match /billingReconciliation/{docId} {
       allow read: if isFinanceRole() && readMySchool();
       allow write: if false;
+    }
+
+    // Workstream B (BILL-35 / BILL-40): Server-only billing batches & transactional uniqueness locks.
+    match /billingBatches/{batchId} {
+      allow read, get, list: if isSuperAdmin() || (isFinanceRole() && readMySchool());
+      allow write: if false;
+      match /chunks/{chunkId} {
+        allow read, write: if false;
+      }
+    }
+    match /billingLocks/{lockId} {
+      allow read, write: if false;
     }
 
     match /waiverRequests/{requestId} {

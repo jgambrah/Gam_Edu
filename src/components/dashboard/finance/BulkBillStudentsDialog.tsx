@@ -244,6 +244,7 @@ export function BulkBillStudentsDialog({
           mode: 'bulk',
           request: lastRequest,
           previewHash: preview.previewHash,
+          previewExpiresAt: preview.previewExpiresAt,
         }),
       });
       const data = await res.json();

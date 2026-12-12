@@ -438,4 +438,47 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
       })
     ).not.toBe(h1);
   });
+
+  it('treats archived closed-term records as blocking obligations (never cancelled) and blocks closed academic terms', () => {
+    const archivedRecord: ExistingBillLite = {
+      id: 'archived_bill_1',
+      schoolId: SCHOOL_ID,
+      studentId: 'stu_1',
+      type: 'Tuition Fee',
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      billedAmount: 400,
+      status: 'Unpaid',
+      isArchived: true,
+    };
+
+    const res = computeAuthoritativeBulkPreview({
+      request: makeBaseRequest({ feeItems: [{ scheduleId: TUITION_SCHEDULE.id }] }),
+      caller: { uid: 'dir_1', isApprover: true },
+      students: STUDENTS,
+      classes: CLASSES,
+      schedules: [TUITION_SCHEDULE],
+      existingRecords: [archivedRecord],
+      concessionsByStudent: new Map(),
+    });
+
+    const stu1Line = res.lines.find(l => l.studentUid === 'stu_1');
+    expect(stu1Line?.status).toBe('duplicate_conflict');
+    expect(stu1Line?.reason).toMatch(/archived/i);
+    expect(res.summary.proposedRecords).toBe(2);
+
+    // Closed term must throw immediately
+    expect(() =>
+      computeAuthoritativeBulkPreview({
+        request: makeBaseRequest({ feeItems: [{ scheduleId: TUITION_SCHEDULE.id }] }),
+        caller: { uid: 'dir_1', isApprover: true },
+        students: STUDENTS,
+        classes: CLASSES,
+        schedules: [TUITION_SCHEDULE],
+        existingRecords: [],
+        concessionsByStudent: new Map(),
+        closedTermIds: new Set([res.term.termId]),
+      })
+    ).toThrow(/closed/i);
+  });
 });

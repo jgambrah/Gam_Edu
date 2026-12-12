@@ -62,6 +62,8 @@ export interface PostBillingInput {
   request: BulkPreviewRequest;
   /** Required for mode === 'bulk' to verify the operator confirmed the exact server preview. */
   previewHash?: string;
+  /** Optional ISO timestamp from the preview response; server enforces 15-minute expiry. */
+  previewExpiresAt?: string;
   /** Optional: resume an interrupted batch (status 'running' | 'partial') safely. */
   resumeBatchId?: string;
   /** Optional: cap charges per chunk (default SAFE_CHARGES_PER_BATCH = 200, max 200). */
@@ -129,20 +131,30 @@ export interface ReverseBatchResult {
 export function billingLockDocId(schoolId: string, billingKey: string): string {
   const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '');
   const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '');
-  return `${safeSchool}__${safeKey}`.slice(0, 180);
+  const raw = `${safeSchool}__${safeKey}`;
+  if (raw.length <= 160) return raw;
+  const hash = crypto.createHash('sha256').update(`${schoolId}::${billingKey}`, 'utf8').digest('hex').slice(0, 16);
+  return `${raw.slice(0, 140)}_${hash}`;
 }
 
 /**
- * Load all 5 school-scoped collections needed for authoritative preview/posting in 5 queries.
+ * Load all school-scoped collections needed for authoritative preview/posting in 6 bounded queries.
  */
 export async function loadSchoolBillingContext(db: Firestore, schoolId: string) {
-  const [studentsSnap, classesSnap, schedulesSnap, existingSnap, arrangementsSnap] = await Promise.all([
+  const [studentsSnap, classesSnap, schedulesSnap, existingSnap, arrangementsSnap, settingsSnap] = await Promise.all([
     db.collection('students').where('schoolId', '==', schoolId).get(),
     db.collection('classes').where('schoolId', '==', schoolId).get(),
     db.collection('schoolSettings').doc(schoolId).collection('feeSchedules').get(),
     db.collection('financialRecords').where('schoolId', '==', schoolId).get(),
     db.collection('serviceArrangements').where('schoolId', '==', schoolId).where('status', '==', 'Approved').get(),
+    db.collection('schoolSettings').doc(schoolId).get(),
   ]);
+
+  const settingsData = (settingsSnap.exists ? settingsSnap.data() : {}) as any;
+  const closedTermIds = new Set<string>([
+    ...(Array.isArray(settingsData?.rolledOverTermIds) ? settingsData.rolledOverTermIds : []),
+    ...(Array.isArray(settingsData?.closedTermIds) ? settingsData.closedTermIds : []),
+  ].filter(Boolean).map(String));
 
   const students = studentsSnap.docs.map(d => ({ id: d.id, uid: d.id, ...(d.data() as any) }));
   const classes = classesSnap.docs.map(d => ({
@@ -187,7 +199,7 @@ export async function loadSchoolBillingContext(db: Firestore, schoolId: string) 
   }
 
   const documentReads =
-    studentsSnap.size + classesSnap.size + schedulesSnap.size + existingSnap.size + arrangementsSnap.size;
+    studentsSnap.size + classesSnap.size + schedulesSnap.size + existingSnap.size + arrangementsSnap.size + (settingsSnap.exists ? 1 : 0);
 
   return {
     students,
@@ -195,7 +207,8 @@ export async function loadSchoolBillingContext(db: Firestore, schoolId: string) 
     schedules,
     existingRecords,
     concessionsByStudent,
-    firestoreQueries: 5,
+    closedTermIds,
+    firestoreQueries: 6,
     documentReads,
   };
 }
@@ -310,11 +323,21 @@ export async function executeAuthoritativeBillingPost(
       schedules: ctx.schedules,
       existingRecords: ctx.existingRecords,
       concessionsByStudent: ctx.concessionsByStudent,
+      closedTermIds: ctx.closedTermIds,
       firestoreQueries: ctx.firestoreQueries,
       documentReads: ctx.documentReads,
     });
 
     if (input.mode === 'bulk') {
+      if (input.previewExpiresAt) {
+        const expMs = Date.parse(input.previewExpiresAt);
+        if (!Number.isFinite(expMs) || Date.now() > expMs) {
+          const err: any = new Error('Preview has expired. Please review the refreshed preview before posting.');
+          err.statusCode = 409;
+          err.updatedPreview = preview;
+          throw err;
+        }
+      }
       if (!input.previewHash || input.previewHash !== preview.previewHash) {
         const err: any = new Error(
           'Preview is stale or does not match current school billing state. Please review the updated preview before posting.',
@@ -560,6 +583,8 @@ export async function executeAuthoritativeBillingPost(
     schoolId,
     userId: caller.uid,
     userName: caller.name,
+    userRole: caller.role,
+    batchId,
     action: input.mode === 'single' ? 'SINGLE_BILL_POSTED' : 'BULK_BILLING_BATCH_POSTED',
     details: `${input.mode === 'single' ? 'Single' : 'Bulk'} billing batch ${batchId} (${finalStatus}): posted ${postedThisRun} records (total ${totalPostedCount}/${proposedCount}), skipped ${skippedThisRun}, amount GH₵${totalPostedAmount.toFixed(2)}, delta GH₵${delta.toFixed(2)}.`,
     createdAt: FieldValue.serverTimestamp(),
@@ -770,6 +795,8 @@ export async function executeControlledBatchReversal(
     schoolId: input.schoolId,
     userId: caller.uid,
     userName: caller.name,
+    userRole: caller.role,
+    batchId: input.batchId,
     action: 'BULK_BILLING_BATCH_REVERSED',
     details: `Batch ${input.batchId} (${newBatchStatus}): reversed ${reversedCount} unpaid records (GH₵${reversedAmount.toFixed(2)}), preserved ${protectedPaidCount} paid and ${protectedArchivedCount} archived records. Reason: ${reason}`,
     createdAt: FieldValue.serverTimestamp(),

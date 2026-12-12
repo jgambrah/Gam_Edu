@@ -14,6 +14,7 @@ import {
   detectDuplicateBilling,
   resolveAuthoritativeClassId,
   resolveScheduledFeeAmount,
+  validateOccurrenceKey,
   type ExistingBillLite,
   type FeeScheduleEntry,
   type StudentConcession,
@@ -144,14 +145,19 @@ export function computeAuthoritativeBulkPreview(params: {
   schedules: FeeScheduleEntry[];
   existingRecords: ExistingBillLite[];
   concessionsByStudent: Map<string, StudentConcession[]>;
+  /** Term IDs that have been closed/rolled over — new scheduled billing into closed terms is blocked. */
+  closedTermIds?: Set<string>;
   firestoreQueries?: number;
   documentReads?: number;
   now?: Date;
 }): BulkPreviewResult {
-  const { request, caller, students, classes, schedules, existingRecords, concessionsByStudent } = params;
+  const { request, caller, students, classes, schedules, existingRecords, concessionsByStudent, closedTermIds } = params;
   const now = params.now || new Date();
   const stamp = makeTermStamp(request.academicYear, request.term);
   if (!stamp) throw new Error('Invalid academicYear or term.');
+  if (closedTermIds && closedTermIds.has(stamp.termId)) {
+    throw new Error(`Academic term "${stamp.term} ${stamp.academicYear}" is closed and cannot receive new scheduled bills.`);
+  }
   if (!Array.isArray(request.feeItems) || request.feeItems.length === 0) {
     throw new Error('Select at least one fee item to preview.');
   }
@@ -201,7 +207,7 @@ export function computeAuthoritativeBulkPreview(params: {
         schedule: sch,
         feeType: sch.feeType,
         label: sch.label || sch.feeType,
-        occurrenceKey: String(item.occurrenceKey || 'term').trim() || 'term',
+        occurrenceKey: validateOccurrenceKey(item.occurrenceKey),
         overrideAmount: hasOverride ? r2(Number(item.overrideAmount)) : null,
         overrideReason: hasOverride ? String(item.overrideReason).trim() : undefined,
       });
@@ -218,7 +224,7 @@ export function computeAuthoritativeBulkPreview(params: {
       resolvedFees.push({
         feeType: customFeeType,
         label: String(item.customLabel || customFeeType).trim(),
-        occurrenceKey: String(item.occurrenceKey || 'term').trim() || 'term',
+        occurrenceKey: validateOccurrenceKey(item.occurrenceKey),
         overrideAmount: hasOverride ? r2(Number(item.overrideAmount)) : null,
         overrideReason: String(item.overrideReason || '').trim() || undefined,
         customAmount,
@@ -325,7 +331,12 @@ export function computeAuthoritativeBulkPreview(params: {
           feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
           occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
           isOverride: false, status: 'duplicate_conflict',
-          reason: dup.reason === 'legacy_random_id_match' ? 'Already billed (existing legacy record)' : 'Already billed for this term/occurrence',
+          reason:
+            dup.reason === 'archived_closed_term_obligation'
+              ? 'Closed-term archived obligation (cannot rebill)'
+              : dup.reason === 'legacy_random_id_match'
+                ? 'Already billed (existing legacy record)'
+                : 'Already billed for this term/occurrence',
           existingRecordId: dup.existingRecordId,
         });
         continue;

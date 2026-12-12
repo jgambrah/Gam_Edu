@@ -26,6 +26,7 @@ export async function POST(req: Request) {
       mode,
       request: body.request,
       previewHash: body.previewHash,
+      previewExpiresAt: body.previewExpiresAt,
       resumeBatchId: body.resumeBatchId,
       chunkSize: body.chunkSize,
       isOpeningBalance: body.isOpeningBalance,
