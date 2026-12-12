@@ -1,0 +1,244 @@
+// Claude independent audit — Stage B3 (f5c45489) repro tests.
+// Runs B3's real posting/reversal service against a minimal in-memory Firestore stand-in
+// (serial transactions; NOT a substitute for the emulator). Synthetic data only.
+// Tests named "DEFECT" assert the CURRENT (defective) behaviour so the defect is proven by execution;
+// they are expected to FAIL once the defect is corrected.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { executeAuthoritativeBillingPost, executeControlledBatchReversal, loadSchoolBillingContext, type BillingCaller } from '../billing-post-service';
+import { computeAuthoritativeBulkPreview, type BulkPreviewRequest } from '../bulk-billing-preview';
+import { termBillPlacement } from '../term-bill';
+import { computeLedgerFigures } from '../finance-summary';
+import { orderAllocationTargets } from '../credit-allocation';
+import { makeTermStamp } from '../term';
+
+// ---------- minimal in-memory Firestore ----------
+type Data = Record<string, any>;
+function resolve(prev: Data | undefined, data: Data, merge: boolean): Data {
+  const out: Data = merge && prev ? { ...prev } : {};
+  for (const [k, v] of Object.entries(data)) {
+    const n = v?.constructor?.name || '';
+    if (/ServerTimestamp/i.test(n)) out[k] = new Date();
+    else if (/Increment/i.test(n)) out[k] = (Number(out[k]) || 0) + Number((v as any).operand ?? (v as any)._operand);
+    else if (/Delete/i.test(n)) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+class FakeDb {
+  store = new Map<string, Data>();
+  auto = 0;
+  collection(p: string) { return new Coll(this, p); }
+  batch() { return new Writer(this); }
+  async runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    const w = new Writer(this);
+    const tx = {
+      get: async (r: any) => r.get(),
+      getAll: async (...rs: any[]) => Promise.all(rs.map(r => r.get())),
+      create: (r: any, d: Data) => { w.create(r, d); return tx; },
+      set: (r: any, d: Data, o?: any) => { w.set(r, d, o); return tx; },
+      update: (r: any, d: Data) => { w.update(r, d); return tx; },
+      delete: (r: any) => { w.delete(r); return tx; },
+    };
+    const res = await fn(tx);
+    await w.commit();
+    return res;
+  }
+}
+class Writer {
+  ops: Array<() => void> = [];
+  constructor(private db: FakeDb) {}
+  create(r: Doc, d: Data) { this.ops.push(() => { if (this.db.store.has(r.path)) throw new Error('ALREADY_EXISTS ' + r.path); this.db.store.set(r.path, resolve(undefined, d, false)); }); return this; }
+  set(r: Doc, d: Data, o?: any) { this.ops.push(() => this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, !!o?.merge))); return this; }
+  update(r: Doc, d: Data) { this.ops.push(() => { if (!this.db.store.has(r.path)) throw new Error('NOT_FOUND'); this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, true)); }); return this; }
+  delete(r: Doc) { this.ops.push(() => this.db.store.delete(r.path)); return this; }
+  async commit() { this.ops.forEach(f => f()); }
+}
+const snap = (path: string, d: Data | undefined, ref: Doc) => ({ id: path.split('/').pop()!, exists: d !== undefined, ref, data: () => (d ? { ...d } : undefined) });
+class Doc {
+  constructor(private db: FakeDb, public path: string) {}
+  get id() { return this.path.split('/').pop()!; }
+  collection(c: string) { return new Coll(this.db, `${this.path}/${c}`); }
+  async get() { return snap(this.path, this.db.store.get(this.path), this); }
+  async set(d: Data, o?: any) { await new Writer(this.db).set(this, d, o).commit(); }
+  async create(d: Data) { await new Writer(this.db).create(this, d).commit(); }
+  async update(d: Data) { await new Writer(this.db).update(this, d).commit(); }
+  async delete() { this.db.store.delete(this.path); }
+}
+class Coll {
+  constructor(private db: FakeDb, public path: string, private filters: Array<[string, any]> = []) {}
+  doc(id?: string) { return new Doc(this.db, `${this.path}/${id ?? `auto${++this.db.auto}`}`); }
+  where(f: string, _op: string, v: any) { return new Coll(this.db, this.path, [...this.filters, [f, v]]); }
+  async add(d: Data) { const r = this.doc(); await r.set(d); return r; }
+  async get() {
+    const docs = [...this.db.store.entries()]
+      .filter(([p]) => p.startsWith(this.path + '/') && !p.slice(this.path.length + 1).includes('/'))
+      .filter(([, d]) => this.filters.every(([f, v]) => d[f] === v))
+      .map(([p, d]) => snap(p, d, new Doc(this.db, p)));
+    return { docs, size: docs.length, empty: docs.length === 0, forEach: (cb: any) => docs.forEach(cb) };
+  }
+}
+
+// ---------- synthetic school ----------
+const DIRECTOR: BillingCaller = { uid: 'dir_1', name: 'Director', role: 'Director', isApprover: true } as any;
+const ACCOUNTANT: BillingCaller = { uid: 'acc_1', name: 'Accountant', role: 'Accountant', isApprover: false } as any;
+const SID = 'school_audit';
+async function seed(db: FakeDb, uids: string[], scheduleOverrides: Data = {}) {
+  await db.collection('classes').doc(`${SID}_cls1`).set({ schoolId: SID, name: 'Primary 1', section: 'Primary' });
+  await db.collection('schoolSettings').doc(SID).collection('feeSchedules').doc('sch_tuition').set({
+    schoolId: SID, feeType: 'Tuition Fee', label: 'Second Term Tuition', academicYear: '2026-2027', term: 'Second Term',
+    termId: '2026-2027__T2', version: 1, status: 'Approved', compulsory: true, defaultAmount: 400, ...scheduleOverrides,
+  });
+  for (const uid of uids) {
+    await db.collection('students').doc(uid).set({ uid, schoolId: SID, studentId: uid, firstName: 'S', lastName: uid.slice(-4), classId: `${SID}_cls1`, enrollmentStatus: 'Active' });
+  }
+}
+const REQ: BulkPreviewRequest = { schoolId: SID, academicYear: '2026-2027', term: 'Second Term', dueDate: '2099-02-20', targetScope: 'school', feeItems: [{ scheduleId: 'sch_tuition' }] };
+async function preview(db: FakeDb, caller: BillingCaller, req = REQ) {
+  const ctx = await loadSchoolBillingContext(db as any, SID);
+  return computeAuthoritativeBulkPreview({ request: req, caller: { uid: caller.uid, isApprover: caller.isApprover }, students: ctx.students, classes: ctx.classes, schedules: ctx.schedules, existingRecords: ctx.existingRecords, concessionsByStudent: ctx.concessionsByStudent });
+}
+async function post(db: FakeDb, caller: BillingCaller, req = REQ) {
+  const p = await preview(db, caller, req);
+  return executeAuthoritativeBillingPost(db as any, caller, { mode: 'bulk', request: req, previewHash: p.previewHash });
+}
+const bills = async (db: FakeDb) => (await db.collection('financialRecords').where('schoolId', '==', SID).get()).docs.map(d => ({ id: d.id, ...d.data()! }));
+
+afterEach(() => vi.useRealTimers());
+
+describe('B3 independent repro (in-memory Firestore stand-in)', () => {
+  it('baseline: posts 4 bills, reconciliation delta 0', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1', 'stu_2', 'stu_3', 'stu_4']);
+    const r = await post(db, ACCOUNTANT);
+    expect(r.status).toBe('completed');
+    expect(r.postedCount).toBe(4);
+    expect(r.postedTotal).toBe(1600);
+    expect(r.reconciliation.delta).toBe(0);
+    expect((await bills(db)).length).toBe(4);
+  });
+
+  it('DEFECT reversal-then-rebill overwrites the reversed record (reversal fields destroyed, same doc id reused)', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1', 'stu_2']);
+    const first = await post(db, ACCOUNTANT);
+    const rev = await executeControlledBatchReversal(db as any, DIRECTOR, { schoolId: SID, batchId: first.batchId, reason: 'Wrong fee', dryRun: false, confirmPartialReversal: true } as any);
+    expect(rev.reversedCount).toBe(2);
+    const afterRev = await bills(db);
+    expect(afterRev.every(b => b.status === 'Reversed' && b.reversalReason === 'Wrong fee')).toBe(true);
+    const second = await post(db, ACCOUNTANT);
+    expect(second.postedCount).toBe(2);
+    const afterRebill = await bills(db);
+    expect(afterRebill.length).toBe(2); // no new documents: the reversed ones were replaced
+    expect(afterRebill.map(b => b.id).sort()).toEqual(afterRev.map(b => b.id).sort());
+    expect(afterRebill.every(b => b.status === 'Unpaid' && b.reversalReason === undefined && b.reversedBy === undefined)).toBe(true);
+    expect(afterRebill.every(b => b.batchId === second.batchId)).toBe(true); // first batch now has zero records
+  });
+
+  it('DEFECT 58-vs-59 analogue: archived-protected student is proposed for rebilling but silently skipped at post', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1', 'stu_2', 'stu_3']);
+    const first = await post(db, ACCOUNTANT);
+    const recs = await bills(db);
+    await db.collection('financialRecords').doc(recs[0].id).update({ isArchived: true });
+    const rev = await executeControlledBatchReversal(db as any, DIRECTOR, { schoolId: SID, batchId: first.batchId, reason: 'Wrong fee', dryRun: false, confirmPartialReversal: true } as any);
+    expect(rev.reversedCount).toBe(2);
+    expect(rev.protectedArchivedCount).toBe(1);
+    const p = await preview(db, DIRECTOR);
+    expect(p.summary.proposedRecords).toBe(3); // 2 reversed + 1 archived (same term, same fee — would be a second charge)
+    const second = await executeAuthoritativeBillingPost(db as any, DIRECTOR, { mode: 'bulk', request: REQ, previewHash: p.previewHash });
+    expect(second.proposedCount).toBe(3);
+    expect(second.postedCount).toBe(2);
+    expect(second.skippedCount).toBe(1); // lock of the archived bill still exists
+    expect(second.status).toBe('completed');
+    // delta is reported against posted-vs-proposed; record what the service says
+    expect(second.reconciliation.delta).toBe(-400);
+  });
+
+  it('DEFECT lock/record id truncation: two distinct students collide, the second is silently not billed', async () => {
+    const db = new FakeDb();
+    const base = 'u'.repeat(200);
+    await seed(db, [base + 'A', base + 'B']);
+    const p = await preview(db, ACCOUNTANT);
+    // separate chunks (chunkSize 1): the second student's lock id equals the first's -> silent skip
+    const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT, { mode: 'bulk', request: REQ, previewHash: p.previewHash, chunkSize: 1 });
+    expect(r.proposedCount).toBe(2);
+    expect(r.postedCount).toBe(1);
+    expect(r.skippedCount).toBe(1);
+    expect((await bills(db)).length).toBe(1);
+  });
+
+  it('DEFECT preview expiry not enforced: the same hash is accepted 30 days later', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1']);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T08:00:00Z'));
+    const p = await preview(db, ACCOUNTANT);
+    vi.setSystemTime(new Date('2027-01-11T08:00:00Z'));
+    expect(new Date(p.previewExpiresAt).getTime()).toBeLessThan(Date.now());
+    const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT, { mode: 'bulk', request: REQ, previewHash: p.previewHash });
+    expect(r.postedCount).toBe(1);
+  });
+
+  it('DEFECT approved schedule for a different term is accepted for this term', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1'], { academicYear: '2025-2026', term: 'First Term', termId: '2025-2026__T1' });
+    const r = await post(db, ACCOUNTANT);
+    expect(r.postedCount).toBe(1);
+    const b = (await bills(db))[0];
+    expect(b.termId).toMatch(/^2026-2027_+T2$/); // request term
+    expect(b.scheduleId).toBe('sch_tuition'); // schedule approved for 2025-2026 T1
+  });
+
+  it('DEFECT non-approver (Accountant) posts an arbitrary custom one-off amount with only a free-text reason', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1', 'stu_2']);
+    const req: BulkPreviewRequest = { ...REQ, feeItems: [{ customFeeType: 'Misc Levy', customAmount: 9999.99, overrideReason: 'x' }] };
+    const r = await post(db, ACCOUNTANT, req);
+    expect(r.postedTotal).toBe(19999.98);
+  });
+
+  it('DEFECT mixed full-term and instalment for the same fee are both posted (occurrenceKey is free text)', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1']);
+    await post(db, ACCOUNTANT);
+    const r2 = await post(db, ACCOUNTANT, { ...REQ, feeItems: [{ scheduleId: 'sch_tuition', occurrenceKey: 'instalment-1' }] });
+    expect(r2.postedCount).toBe(1);
+    expect((await bills(db)).reduce((s, b) => s + b.billedAmount, 0)).toBe(800);
+  });
+
+  it('DEFECT closed (archived) term bill does not block a second charge for the same student/term/fee when no lock exists (legacy)', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1']);
+    await db.collection('financialRecords').doc('legacy_random_1').set({ schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027__T2', billedAmount: 400, amountPaid: 400, status: 'Paid', isArchived: true });
+    const r = await post(db, ACCOUNTANT);
+    expect(r.postedCount).toBe(1);
+  });
+
+  it('dashboard_summaries totals are overwritten by B3 reconcile with a formula that excludes Reversed bills', async () => {
+    const db = new FakeDb();
+    await seed(db, ['stu_1', 'stu_2']);
+    await db.collection('dashboard_summaries').doc(SID).set({ totalBilled: 123456, totalCollected: 777 });
+    const first = await post(db, ACCOUNTANT);
+    expect((await db.collection('dashboard_summaries').doc(SID).get()).data()!.totalBilled).toBe(800);
+    await executeControlledBatchReversal(db as any, DIRECTOR, { schoolId: SID, batchId: first.batchId, reason: 'r', dryRun: false, confirmPartialReversal: true } as any);
+    const d = (await db.collection('dashboard_summaries').doc(SID).get()).data()!;
+    expect(d.totalBilled).toBe(0);
+    expect(d.totalCollected).toBe(0); // collected now = sum(amountPaid on bills), not receipts
+  });
+});
+
+describe('B3 reversed bills in the EXISTING ledgers (status "Reversed" is not excluded)', () => {
+  const reversedBill = { id: 'rb1', schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: makeTermStamp('2026-2027', 'Second Term')!.termId, billedAmount: 400, amountPaid: 0, waiverAmount: 0, status: 'Reversed', reversalReason: 'Wrong fee', dueDate: new Date('2027-02-20') };
+  it('DEFECT term bill places a Reversed bill in the current term (counted as owed)', () => {
+    expect(termBillPlacement(reversedBill, makeTermStamp('2026-2027', 'Second Term')!)).toBe('current');
+  });
+  it('DEFECT finance ledger figures count a Reversed bill as gross debt', () => {
+    const f = computeLedgerFigures([reversedBill], [{ uid: 'stu_1', id: 'stu_1', enrollmentStatus: 'Active' }], '2026-2027', () => '2026-2027');
+    expect(f.gross).toBe(400);
+  });
+  it('DEFECT credit allocation offers a Reversed bill as a target for a student credit', () => {
+    const credit = { id: 'cr1', schoolId: SID, studentId: 'stu_1', billedAmount: -100, amountPaid: 0, status: 'Paid', type: 'Credit Brought Forward' };
+    const targets = orderAllocationTargets([reversedBill, credit], credit);
+    expect(targets.map((t: any) => t.id)).toContain('rb1');
+  });
+});

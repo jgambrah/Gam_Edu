@@ -1,0 +1,206 @@
+/**
+ * Claude independent audit — Workstream A (feat/term-bill-refinements @ 7f07064a).
+ * Synthetic data only. Expected figures are computed by hand / by an independent integer-cent oracle,
+ * never copied from Gemini's tests.
+ */
+import { describe, it, expect } from 'vitest';
+import { makeTermStamp } from '../term';
+import { buildTermBill } from '../term-bill';
+import { buildTermBillPdf } from '../term-bill-pdf';
+import {
+  summarizePreviousBalance,
+  resolveBillingContact,
+  resolveStudentClassForPeriod,
+  resolveStudentClassDetailForPeriod,
+} from '../term-bill-presentation';
+
+const T1 = makeTermStamp('2026-2027', 'First Term')!;
+const T2 = makeTermStamp('2026-2027', 'Second Term')!;
+const T3 = makeTermStamp('2026-2027', 'Third Term')!;
+
+const rec = (o: any) => ({ schoolId: 'synth-school', studentId: 'stu-A', status: 'Unpaid', amountPaid: 0, waiverAmount: 0, ...o });
+
+/** Hand-built ledger for one synthetic student (all amounts in GH₵). */
+const ledger = [
+  // Term 1 (previous for a Term 2 bill)
+  rec({ id: 'r1', academicYear: '2026-2027', term: 'First Term', termId: T1.termId, type: 'Tuition Fee', billedAmount: 1200, amountPaid: 950.5 }),      // 249.50 open
+  rec({ id: 'r2', academicYear: '2026-2027', term: 'First Term', termId: T1.termId, type: 'Exam Fee', billedAmount: 80, amountPaid: 80 }),             // settled -> hidden
+  rec({ id: 'r3', academicYear: '2026-2027', term: 'First Term', termId: T1.termId, type: 'Canteen Fee (Daily)', billedAmount: 12.5, amountPaid: 0 }),  // 12.50 open daily
+  rec({ id: 'r4', academicYear: '2026-2027', term: 'First Term', termId: T1.termId, type: 'Canteen Fee (Daily)', billedAmount: 12.5, amountPaid: 2.5 }),// 10.00 open daily
+  rec({ id: 'r5', academicYear: '2026-2027', term: 'First Term', termId: T1.termId, type: 'Books', billedAmount: 150, amountPaid: 0, waiverAmount: 50 }),// 100.00 open
+  rec({ id: 'r6', academicYear: '2026-2027', term: 'First Term', termId: T1.termId, type: 'Transport Fee', billedAmount: 300, amountPaid: 333.33 }),    // -33.33 credit
+  // Term 2 (current)
+  rec({ id: 'c1', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, type: 'Tuition Fee', billedAmount: 1250, amountPaid: 400, dueDate: '2027-01-20' }),
+  rec({ id: 'c2', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, type: 'PTA Levy', billedAmount: 45.75, waiverAmount: 10.25 }),
+  rec({ id: 'c3', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, type: 'Transport Fee (Daily)', billedAmount: 7.35, amountPaid: 0 }),
+  rec({ id: 'c4', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, type: 'Transport Fee (Daily)', billedAmount: 7.35, amountPaid: 7.35 }),
+  // Term 3 (later) — must be excluded
+  rec({ id: 'l1', academicYear: '2026-2027', term: 'Third Term', termId: T3.termId, type: 'Tuition Fee', billedAmount: 1300 }),
+  // Archived closed-term record — must be ignored
+  rec({ id: 'x1', academicYear: '2025-2026', term: 'Third Term', type: 'Tuition Fee', billedAmount: 999, isArchived: true }),
+];
+
+/** Integer-cent oracle written independently of term-bill.ts. */
+const c = (n: number) => Math.round(n * 100);
+
+describe('WS-A reconciliation against synthetic transactions (independent oracle)', () => {
+  const bill = buildTermBill({ studentKey: 'stu-A', term: T2, records: ledger, reopeningDate: '2027-01-12', today: '2027-01-15' });
+
+  it('previous balance = 249.50 + 12.50 + 10.00 + 100.00 − 33.33 = 338.67', () => {
+    const expectedCents = c(1200 - 950.5) + c(12.5) + c(10) + c(100) + c(300 - 333.33);
+    expect(expectedCents).toBe(33867);
+    expect(c(bill.previous.total)).toBe(expectedCents);
+    expect(bill.previous.fees.map(l => l.recordId).sort()).toEqual(['r1', 'r5']);
+    expect(bill.previous.dailyLevies.map(l => l.recordId).sort()).toEqual(['r3', 'r4']);
+    expect(bill.previous.credits.map(l => l.recordId)).toEqual(['r6']);
+  });
+
+  it('net payable = 338.67 + (1250 + 45.75) − 10.25 − 400 + (14.70 − 7.35) = 1231.52', () => {
+    const exp = 33867 + 125000 + 4575 - 1025 - 40000 + (1470 - 735);
+    expect(exp).toBe(123152);
+    expect(c(bill.summary.netPayable)).toBe(exp);
+    expect(bill.reconciliation.difference).toBe(0);
+    expect(bill.reconciliation.excludedLaterTermBills).toEqual({ count: 1, balance: 1300 });
+    expect(bill.reconciliation.includedRecordIds).not.toContain('x1');
+  });
+
+  it('Summary grouping is exactly equal to the Detailed previous total (this ledger)', () => {
+    const groups = summarizePreviousBalance(bill.previous);
+    const sumCents = groups.reduce((s, g) => s + c(g.amount), 0);
+    expect(sumCents).toBe(c(bill.previous.total));
+    expect(groups.reduce((s, g) => s + g.count, 0)).toBe(5);
+  });
+});
+
+/** Deterministic PRNG so failures are reproducible. */
+function lcg(seed: number) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
+
+describe('WS-A Summary vs Detailed equivalence — 2,000 randomised synthetic ledgers', () => {
+  it('sum(summary categories) === previous.total and net payable is format-independent', () => {
+    const rnd = lcg(20261212);
+    const labels = ['Tuition Fee', 'Exam Fee', 'Books', 'Uniform', 'Canteen Fee', 'Transport Fee', 'Arrears Brought Forward', 'PTA Levy', 'ICT Fee'];
+    let mismatches = 0;
+    for (let t = 0; t < 2000; t++) {
+      const n = 1 + Math.floor(rnd() * 40);
+      const recs: any[] = [];
+      for (let i = 0; i < n; i++) {
+        const daily = rnd() < 0.3;
+        const billedC = Math.floor(rnd() * 200000);
+        const paidC = Math.floor(rnd() * 220000);
+        recs.push(rec({
+          id: `t${t}-${i}`, termId: T1.termId, academicYear: '2026-2027', term: 'First Term',
+          type: daily ? (rnd() < 0.5 ? 'Canteen Fee (Daily)' : 'Transport Fee (Daily)') : labels[Math.floor(rnd() * labels.length)],
+          billedAmount: billedC / 100, amountPaid: paidC / 100,
+        }));
+      }
+      const b = buildTermBill({ studentKey: 'fz', term: T2, records: recs, today: '2027-01-15' });
+      const g = summarizePreviousBalance(b.previous);
+      const sumC = g.reduce((s, x) => s + c(x.amount), 0);
+      // independent oracle: integer cents of every open earlier balance
+      const oracle = recs.reduce((s, r) => { const v = c(r.billedAmount) - c(r.amountPaid); return Math.abs(v) <= 0 ? s : s + v; }, 0);
+      if (sumC !== c(b.previous.total) || oracle !== c(b.previous.total)) mismatches++;
+    }
+    expect(mismatches).toBe(0);
+  });
+});
+
+/** Text of an uncompressed jsPDF document (text operators are stored in clear). */
+const pdfText = (pdf: any) => String(pdf.output());
+
+function bigBill(nPrev: number) {
+  const recs: any[] = [];
+  for (let i = 0; i < nPrev; i++) recs.push(rec({ id: `p${i}`, termId: T1.termId, academicYear: '2026-2027', term: 'First Term', type: 'Other', description: `Synthetic earlier charge ${String(i).padStart(3, '0')}`, billedAmount: 10 + i / 100 }));
+  recs.push(rec({ id: 'cur', termId: T2.termId, academicYear: '2026-2027', term: 'Second Term', type: 'Tuition Fee', billedAmount: 1000 }));
+  return buildTermBill({ studentKey: 'stu-big', term: T2, records: recs, today: '2027-01-15' });
+}
+
+const school = { name: 'Synthetic Audit School', billingContact: resolveBillingContact({ billingContactPhone: '000 000 0000' }) };
+
+describe('WS-A PDF completeness, pagination and bulk page boundaries', () => {
+  it('Detailed PDF prints every one of 150 previous lines and numbers pages correctly', () => {
+    const bill = bigBill(150);
+    const pdf = buildTermBillPdf({ bill, student: { name: 'Synthetic Student', code: 'S-1', className: 'Basic 4' }, school, format: 'detailed', compress: false } as any);
+    const txt = pdfText(pdf);
+    const pages = pdf.getNumberOfPages();
+    let missing = 0;
+    for (let i = 0; i < 150; i++) if (!txt.includes(`Synthetic earlier charge ${String(i).padStart(3, '0')}`)) missing++;
+    expect(missing).toBe(0);
+    expect(pages).toBeGreaterThan(1);
+    for (let p = 1; p <= pages; p++) expect(txt).toContain(`Page ${p} of ${pages}`);
+    expect(txt).toContain('Term Bill \\(Continued\\)'); // parentheses are escaped in the PDF stream
+    expect(txt).toContain('BILLING ENQUIRIES AND CLARIFICATIONS');
+  });
+
+  it('Summary PDF of the same bill groups the 150 lines and fits on fewer pages', () => {
+    const bill = bigBill(150);
+    const d = buildTermBillPdf({ bill, student: { name: 'S', code: 'S-1' }, school, format: 'detailed', compress: false } as any);
+    const s = buildTermBillPdf({ bill, student: { name: 'S', code: 'S-1' }, school, format: 'summary', compress: false } as any);
+    expect(s.getNumberOfPages()).toBeLessThan(d.getNumberOfPages());
+    expect(pdfText(s)).toContain('150 items'); // "(" is escaped as "\(" in the PDF stream
+  });
+
+  it('bulk append: 3 students, each starts on a new page and is numbered on its own', () => {
+    const bills = [bigBill(0), bigBill(150), bigBill(5)];
+    let doc: any = null;
+    const starts: number[] = [];
+    for (const b of bills) {
+      starts.push(doc ? doc.getNumberOfPages() + 1 : 1);
+      doc = buildTermBillPdf({ bill: b, student: { name: 'S', code: 'S' }, school, format: 'detailed', compress: false, appendTo: doc } as any);
+    }
+    const total = doc.getNumberOfPages();
+    const per = [starts[1] - starts[0], starts[2] - starts[1], total - starts[2] + 1];
+    const txt = pdfText(doc);
+    for (const n of per) expect(txt).toContain(`Page ${n} of ${n}`);
+    expect(per[0]).toBe(1);
+    expect(per[1]).toBeGreaterThan(1);
+  });
+});
+
+describe('WS-A historical class resolution — gaps found by the audit', () => {
+  const student = { classId: 'cls-B5', className: 'Basic 5' };
+  const classNames = { 'cls-B5': 'Basic 5', 'cls-B4': 'Basic 4' };
+
+  it('legacy records stamped only with academicYear/term (no termId) are not used: current class is returned', () => {
+    const r = resolveStudentClassDetailForPeriod({
+      student, classNames, termId: T1.termId, isHistoricalTerm: true,
+      records: [{ classId: 'cls-B4', ...({ academicYear: '2026-2027', term: 'First Term' } as any) }],
+    });
+    // Audit expectation: Basic 4 (the class actually on that term's bills). Actual: current class fallback.
+    expect(r.source).toBe('current_fallback');
+    expect(r.className).toBe('Basic 5');
+  });
+
+  it('the wrapper used by both dialogs drops the disclosure note (isHistoricalTerm cannot be passed)', () => {
+    const name = resolveStudentClassForPeriod({ student, classNames, termId: T1.termId, records: [] } as any);
+    expect(name).toBe('Basic 5'); // no way for the caller to learn this is a fallback
+  });
+
+  it('single-bill dialog map only knows the current class: a term record in another class resolves to no class', () => {
+    const r = resolveStudentClassDetailForPeriod({
+      student, termId: T2.termId,
+      classNames: { 'cls-B5': 'Basic 5' }, // what TermBillDialog builds
+      records: [{ termId: T2.termId, classId: 'cls-B4' }],
+    });
+    expect(r.className).toBeUndefined();
+  });
+});
+
+describe('WS-A billing contact precedence (bulk dialog merges schools over schoolSettings)', () => {
+  it('stale schools.billPaymentInstructions overrides the value saved by the new card (bulk path)', () => {
+    const schoolSettings = { billingContactPhone: '', accountsContact: '', billPaymentInstructions: 'NEW: Bank B acct 222' };
+    const schoolsDoc = { accountsContact: '011 OLD', billPaymentInstructions: 'OLD: Bank A acct 111', phone: '030 GEN' };
+    const bulkProfile = { ...schoolSettings, ...schoolsDoc }; // BulkTermBillDialog.tsx:67
+    const singleProfile = schoolSettings;                     // TermBillDialog.tsx reads schoolSettings only
+    expect(bulkProfile.billPaymentInstructions).toBe('OLD: Bank A acct 111');
+    expect(singleProfile.billPaymentInstructions).toBe('NEW: Bank B acct 222');
+    // cleared dedicated phone resurrects the stale legacy contact on the bulk path only
+    expect(resolveBillingContact(bulkProfile).phone).toBe('011 OLD');
+    expect(resolveBillingContact(singleProfile).available).toBe(false);
+  });
+
+  it('general-office fallback adopts a non-finance designation label for the school switchboard', () => {
+    const r = resolveBillingContact({ billingContactDesignation: 'Director', phone: '030 GEN' });
+    expect(r.isDedicated).toBe(false);
+    expect(r.designation).toBe('Director'); // the general number is presented as the Director's contact
+  });
+});

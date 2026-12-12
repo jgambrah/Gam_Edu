@@ -1,0 +1,232 @@
+// Claude final acceptance audit — fixed-version 3f91cc31. Synthetic data, in-memory Firestore stand-in (serial).
+// "DEFECT" tests assert today's defective behaviour (they FAIL once corrected). "OK" tests assert required behaviour.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const h = vi.hoisted(() => ({ db: null as any, caller: null as any }));
+vi.mock('@/lib/finance-guard', () => ({ requireFinanceStaff: async () => h.caller }));
+vi.mock('@/lib/firebaseAdmin', () => ({ getAdminDb: () => h.db, getAdminAuth: () => ({}) }));
+
+import { POST as postRoute } from '@/app/api/finance/billing/post/route';
+import { POST as reverseRoute } from '@/app/api/finance/billing/reverse/route';
+import { executeAuthoritativeBillingPost, loadSchoolBillingContext } from '../billing-post-service';
+import { computeAuthoritativeBulkPreview, type BulkPreviewRequest } from '../bulk-billing-preview';
+import { computeLedgerFigures } from '../finance-summary';
+import { termBillPlacement } from '../term-bill';
+import { makeTermStamp } from '../term';
+
+// ---------- minimal in-memory Firestore ----------
+type Data = Record<string, any>;
+function resolve(prev: Data | undefined, data: Data, merge: boolean): Data {
+  const out: Data = merge && prev ? { ...prev } : {};
+  for (const [k, v] of Object.entries(data)) {
+    const n = v?.constructor?.name || '';
+    if (/ServerTimestamp/i.test(n)) out[k] = new Date();
+    else if (/Increment/i.test(n)) out[k] = (Number(out[k]) || 0) + Number((v as any).operand ?? (v as any)._operand);
+    else if (/Delete/i.test(n)) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+class FakeDb {
+  store = new Map<string, Data>(); auto = 0;
+  collection(p: string) { return new Coll(this, p); }
+  batch() { return new Writer(this); }
+  async runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    const w = new Writer(this);
+    const tx = {
+      get: async (r: any) => r.get(), getAll: async (...rs: any[]) => Promise.all(rs.map(r => r.get())),
+      create: (r: any, d: Data) => { w.create(r, d); return tx; }, set: (r: any, d: Data, o?: any) => { w.set(r, d, o); return tx; },
+      update: (r: any, d: Data) => { w.update(r, d); return tx; }, delete: (r: any) => { w.delete(r); return tx; },
+    };
+    const res = await fn(tx); await w.commit(); return res;
+  }
+}
+class Writer {
+  ops: Array<() => void> = [];
+  constructor(private db: FakeDb) {}
+  create(r: Doc, d: Data) { this.ops.push(() => { if (this.db.store.has(r.path)) throw new Error('ALREADY_EXISTS ' + r.path); this.db.store.set(r.path, resolve(undefined, d, false)); }); return this; }
+  set(r: Doc, d: Data, o?: any) { this.ops.push(() => this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, !!o?.merge))); return this; }
+  update(r: Doc, d: Data) { this.ops.push(() => { if (!this.db.store.has(r.path)) throw new Error('NOT_FOUND'); this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, true)); }); return this; }
+  delete(r: Doc) { this.ops.push(() => this.db.store.delete(r.path)); return this; }
+  async commit() { this.ops.forEach(f => f()); }
+}
+const snap = (path: string, d: Data | undefined, ref: Doc) => ({ id: path.split('/').pop()!, exists: d !== undefined, ref, data: () => (d ? { ...d } : undefined) });
+class Doc {
+  constructor(private db: FakeDb, public path: string) {}
+  get id() { return this.path.split('/').pop()!; }
+  collection(c: string) { return new Coll(this.db, `${this.path}/${c}`); }
+  async get() { return snap(this.path, this.db.store.get(this.path), this); }
+  async set(d: Data, o?: any) { await new Writer(this.db).set(this, d, o).commit(); }
+  async update(d: Data) { await new Writer(this.db).update(this, d).commit(); }
+}
+class Coll {
+  constructor(private db: FakeDb, public path: string, private filters: Array<[string, any]> = []) {}
+  doc(id?: string) { return new Doc(this.db, `${this.path}/${id ?? `auto${++this.db.auto}`}`); }
+  where(f: string, _op: string, v: any) { return new Coll(this.db, this.path, [...this.filters, [f, v]]); }
+  async add(d: Data) { const r = this.doc(); await r.set(d); return r; }
+  async get() {
+    const docs = [...this.db.store.entries()]
+      .filter(([p]) => p.startsWith(this.path + '/') && !p.slice(this.path.length + 1).includes('/'))
+      .filter(([, d]) => this.filters.every(([f, v]) => d[f] === v))
+      .map(([p, d]) => snap(p, d, new Doc(this.db, p)));
+    return { docs, size: docs.length, empty: docs.length === 0, forEach: (cb: any) => docs.forEach(cb) };
+  }
+}
+
+// ---------- synthetic school ----------
+const SID = 'school_final';
+const DIRECTOR = { uid: 'dir_1', name: 'Director', role: 'Director', isApprover: true };
+const ACCOUNTANT = { uid: 'acc_1', name: 'Accountant', role: 'Accountant', isApprover: false };
+const T2 = makeTermStamp('2026-2027', 'Second Term')!;
+async function seed(db: FakeDb, n = 3) {
+  await db.collection('classes').doc('c1').set({ schoolId: SID, name: 'Primary 1', section: 'Primary' });
+  await db.collection('classes').doc('c2').set({ schoolId: SID, name: 'JHS 1', section: 'JHS' });
+  await db.collection('schoolSettings').doc(SID).collection('feeSchedules').doc('sch_tuition').set({
+    schoolId: SID, feeType: 'Tuition Fee', label: 'T2 Tuition', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId,
+    version: 1, status: 'Approved', compulsory: true, defaultAmount: 450, classAmounts: { c1: 400, c2: 500 }, categoryAmounts: { boarding: 900 },
+  });
+  for (let i = 1; i <= n; i++) {
+    await db.collection('students').doc(`stu_${i}`).set({ uid: `stu_${i}`, schoolId: SID, studentId: `ID${i}`, firstName: 'S', lastName: String(i), classId: i % 2 ? 'c1' : 'c2', enrollmentStatus: 'Active', boardingStatus: i === 3 ? 'Boarding' : 'Day' });
+  }
+}
+const REQ: BulkPreviewRequest = { schoolId: SID, academicYear: '2026-2027', term: 'Second Term', dueDate: '2099-02-20', targetScope: 'school', feeItems: [{ scheduleId: 'sch_tuition' }] };
+const req = (body: any) => new Request('http://x/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const bills = async (db: FakeDb) => (await db.collection('financialRecords').where('schoolId', '==', SID).get()).docs.map(d => ({ id: d.id, ...d.data()! }));
+
+beforeEach(() => { delete process.env.GAM_EDU_ENABLE_BULK_BILLING_POST; h.db = new FakeDb(); h.caller = ACCOUNTANT; });
+afterEach(() => { vi.useRealTimers(); delete process.env.GAM_EDU_ENABLE_BULK_BILLING_POST; });
+
+describe('Release gate GAM_EDU_ENABLE_BULK_BILLING_POST (route level)', () => {
+  it('OK gate unset: bulk post refused with 503', async () => {
+    await seed(h.db);
+    const res = await postRoute(req({ mode: 'bulk', request: REQ, previewHash: 'x' }));
+    expect(res.status).toBe(503);
+    expect((await bills(h.db)).length).toBe(0);
+  });
+  it('OK gate unset: batch reversal refused with 503', async () => {
+    h.caller = DIRECTOR;
+    const res = await reverseRoute(req({ schoolId: SID, batchId: 'b1', reason: 'x' }));
+    expect(res.status).toBe(503);
+  });
+  it('OK gate value must be exactly "true" (case-insensitive): "1"/"yes" stay closed', async () => {
+    await seed(h.db);
+    for (const v of ['1', 'yes', 'TRUE ', 'false']) {
+      process.env.GAM_EDU_ENABLE_BULK_BILLING_POST = v;
+      const res = await postRoute(req({ mode: 'bulk', request: REQ, previewHash: 'x' }));
+      if (v.trim().toLowerCase() === 'true') expect(res.status).not.toBe(503); else expect(res.status).toBe(503);
+    }
+  });
+  it('DEFECT gate bypass: mode "single" with targetScope "school" posts a whole-school batch with the gate closed, no preview', async () => {
+    await seed(h.db, 3);
+    const res = await postRoute(req({ mode: 'single', request: REQ }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result.postedCount).toBe(3);
+    expect((await bills(h.db)).length).toBe(3);
+  });
+  it('DEFECT gate bypass: mode "single" request-level isOpeningBalance re-labels scheduled tuition as opening balance / carry-forward', async () => {
+    await seed(h.db, 1);
+    const res = await postRoute(req({ mode: 'single', isOpeningBalance: true, request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'] } }));
+    expect(res.status).toBe(200);
+    const [b] = await bills(h.db);
+    expect(b.type).toBe('Tuition Fee');
+    expect(b.isOpeningBalance).toBe(true);
+    expect(b.isCarryForward).toBe(true);
+  });
+});
+
+describe('UAT-02 single student billing (service level)', () => {
+  it('OK single and bulk produce identical gross/discount/net for the same student (class, boarding category, concession)', async () => {
+    const db = h.db as FakeDb; await seed(db, 3);
+    const ctx = await loadSchoolBillingContext(db as any, SID);
+    const conc = new Map(ctx.concessionsByStudent);
+    conc.set('stu_3', [{ id: 'k1', status: 'Approved', feeType: 'Tuition Fee', kind: 'percent_discount', value: 25 }] as any);
+    conc.set('stu_1', [{ id: 'k2', status: 'Approved', feeType: 'Tuition Fee', kind: 'fixed_discount', value: 33.33 }] as any);
+    const base = { caller: { uid: 'acc_1', isApprover: false }, students: ctx.students, classes: ctx.classes, schedules: ctx.schedules, existingRecords: ctx.existingRecords, concessionsByStudent: conc };
+    const bulk = computeAuthoritativeBulkPreview({ ...base, request: REQ });
+    for (const s of ['stu_1', 'stu_2', 'stu_3']) {
+      const single = computeAuthoritativeBulkPreview({ ...base, request: { ...REQ, targetScope: 'selected', studentIds: [s] } });
+      const a = single.lines.find(l => l.studentUid === s)!; const b = bulk.lines.find(l => l.studentUid === s)!;
+      expect([a.grossAmount, a.discountAmount, a.netAmount, a.status]).toEqual([b.grossAmount, b.discountAmount, b.netAmount, b.status]);
+    }
+    const n = (s: string) => bulk.lines.find(l => l.studentUid === s)!;
+    expect([n('stu_1').grossAmount, n('stu_1').netAmount]).toEqual([400, 366.67]);
+    expect([n('stu_2').grossAmount, n('stu_2').netAmount]).toEqual([500, 500]);
+    expect(n('stu_3').grossAmount).toBeGreaterThan(0); // boarding precedence: see OWNER_DECISION AUD-FIN-11
+  });
+  it('OK custom charge with the exact fee type of an Approved schedule is refused', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    await expect(executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'], feeItems: [{ customFeeType: 'Tuition Fee', customAmount: 10, overrideReason: 'r' }] } })).rejects.toThrow(/Approved fee schedule/);
+  });
+  it('DEFECT custom charge alias "Tuition" / "School Fees" bypasses the Approved "Tuition Fee" schedule (Accountant, any amount)', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    for (const t of ['Tuition', 'School Fees']) {
+      const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'], feeItems: [{ customFeeType: t, customAmount: 5000, overrideReason: 'x' }] } });
+      expect(r.postedCount).toBe(1);
+    }
+  });
+  it('OK opening balance: needs a reference, is stamped Arrears B/F + isOpeningBalance, duplicate in same term is not re-posted', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    const ob = (reason: string) => ({ mode: 'single' as const, request: { ...REQ, targetScope: 'selected' as const, studentIds: ['stu_1'], feeItems: [{ isOpeningBalance: true, customAmount: 250, originalPeriod: '2025-2026 Third Term', overrideReason: reason } as any] } });
+    await expect(executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, ob(''))).rejects.toThrow(/reference/);
+    const r1 = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, ob('Ref: LEDGER-77'));
+    expect(r1.postedCount).toBe(1);
+    const r2 = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, ob('Ref: LEDGER-78'));
+    expect(r2.postedCount).toBe(0);
+    const [b] = await bills(db);
+    expect([b.type, b.isOpeningBalance, b.isCarryForward, b.billedAmount]).toEqual(['Arrears B/F', true, true, 250]);
+    expect(termBillPlacement(b, T2)).toBe('previous');
+  });
+  it('DEFECT opening balance counted as current-year billed in finance performance figures (collection-rate denominator)', async () => {
+    const ob = { id: 'ob1', schoolId: SID, studentId: 'stu_1', type: 'Arrears B/F', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 250, amountPaid: 0, waiverAmount: 0, status: 'Unpaid', isOpeningBalance: true, isCarryForward: true };
+    const f = computeLedgerFigures([ob], [{ uid: 'stu_1', id: 'stu_1', enrollmentStatus: 'Active' }], '2026-2027', () => '2026-2027');
+    expect(f.performance.billed).toBe(250);
+  });
+});
+
+describe('Preview expiry (service level)', () => {
+  it('OK a signed token past its 15-minute TTL is refused', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-12T08:00:00Z'));
+    const ctx = await loadSchoolBillingContext(db as any, SID);
+    const p: any = computeAuthoritativeBulkPreview({ request: REQ, caller: { uid: 'acc_1', isApprover: false }, students: ctx.students, classes: ctx.classes, schedules: ctx.schedules, existingRecords: ctx.existingRecords, concessionsByStudent: ctx.concessionsByStudent, closedTermIds: ctx.closedTermIds });
+    vi.setSystemTime(new Date('2026-12-12T08:30:00Z'));
+    await expect(executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'bulk', request: REQ, previewHash: p.previewHash, previewToken: p.previewToken })).rejects.toThrow(/expired/);
+  });
+  it('DEFECT omitting previewToken and previewExpiresAt skips the expiry check entirely', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-12T08:00:00Z'));
+    const ctx = await loadSchoolBillingContext(db as any, SID);
+    const p: any = computeAuthoritativeBulkPreview({ request: REQ, caller: { uid: 'acc_1', isApprover: false }, students: ctx.students, classes: ctx.classes, schedules: ctx.schedules, existingRecords: ctx.existingRecords, concessionsByStudent: ctx.concessionsByStudent, closedTermIds: ctx.closedTermIds });
+    vi.setSystemTime(new Date('2027-01-12T08:00:00Z'));
+    const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'bulk', request: REQ, previewHash: p.previewHash });
+    expect(r.postedCount).toBe(1);
+  });
+  it('OK closed term (closedTermIds in schoolSettings) refuses new scheduled billing', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    await db.collection('schoolSettings').doc(SID).set({ closedTermIds: [T2.termId] }, { merge: true });
+    await expect(executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'] } })).rejects.toThrow(/closed/);
+  });
+});
+
+describe('Legacy coexistence (service level)', () => {
+  const legacy = (over: any) => ({ schoolId: SID, studentId: 'stu_1', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 400, amountPaid: 0, waiverAmount: 0, status: 'Unpaid', ...over });
+  it('OK archived same-term legacy "Tuition Fee" bill blocks a new scheduled tuition charge', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    await db.collection('financialRecords').doc('leg1').set(legacy({ type: 'Tuition Fee', amountPaid: 400, status: 'Paid', isArchived: true }));
+    const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'] } });
+    expect(r.postedCount).toBe(0);
+  });
+  it('OK unarchived same-term legacy "Tuition Fee" random-id bill blocks a new scheduled charge', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    await db.collection('financialRecords').doc('leg2').set(legacy({ type: 'Tuition Fee' }));
+    const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'] } });
+    expect(r.postedCount).toBe(0);
+  });
+  it('DEFECT legacy bill named "Tuition" (alias) does not block a scheduled "Tuition Fee" charge for the same student and term', async () => {
+    const db = h.db as FakeDb; await seed(db, 1);
+    await db.collection('financialRecords').doc('leg3').set(legacy({ type: 'Tuition' }));
+    const r = await executeAuthoritativeBillingPost(db as any, ACCOUNTANT as any, { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'] } });
+    expect(r.postedCount).toBe(1);
+  });
+});
