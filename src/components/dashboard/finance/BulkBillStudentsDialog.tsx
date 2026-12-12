@@ -244,6 +244,7 @@ export function BulkBillStudentsDialog({
           mode: 'bulk',
           request: lastRequest,
           previewHash: preview.previewHash,
+          previewToken: preview.previewToken,
           previewExpiresAt: preview.previewExpiresAt,
         }),
       });

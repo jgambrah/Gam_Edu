@@ -25,6 +25,15 @@ export function getAdminApp(): App {
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
   const privateKeyRaw = process.env.FIREBASE_PRIVATE_KEY;
 
+  // Fail-closed Preview Isolation Guard (Section 6): never allow a Vercel Preview server
+  // to initialize Firebase Admin against the production project.
+  const PRODUCTION_FIREBASE_PROJECT_ID = 'gamedu-69888475-f5783';
+  if (process.env.VERCEL_ENV === 'preview' && (!projectId || projectId === PRODUCTION_FIREBASE_PROJECT_ID)) {
+    throw new Error(
+      '[GAM EDU Preview Safety Guard] Refusing to initialize Firebase Admin on Vercel Preview without an isolated non-production FIREBASE_PROJECT_ID.',
+    );
+  }
+
   if (projectId && clientEmail && privateKeyRaw) {
     try {
       _adminApp = initializeApp({

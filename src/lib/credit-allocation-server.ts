@@ -22,7 +22,10 @@ const toMillis = (v: any): number => {
 };
 
 const balanceOf = (r: any) => round2((Number(r?.billedAmount) || 0) - (Number(r?.amountPaid) || 0) - (Number(r?.waiverAmount) || 0));
-const isAllocatable = (r: any) => !!r && r.status !== 'Pending Reversal' && r.status !== 'Void' && !r.isArchived && r.type !== 'Correction / Reversal';
+const isAllocatable = (r: any) =>
+  !!r &&
+  !['pending reversal', 'reversed', 'void', 'voided', 'cancelled', 'canceled'].includes(String(r.status || '').trim().toLowerCase()) &&
+  !r.isArchived && r.type !== 'Correction / Reversal';
 const feeFamily = (r: any) => String(r?.type || '').replace(/\s*\((Daily|Termly)\)\s*$/i, '').trim().toLowerCase();
 const statusFor = (billed: number, paid: number, waiver: number, prev?: string) =>
   billed - paid - waiver <= 0.001 ? 'Paid' : (prev === 'Overdue' ? 'Overdue' : 'Unpaid');

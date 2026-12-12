@@ -44,8 +44,22 @@ describe('Workstream B Stage B1 — Shared Billing Identity & Duplicate Detectio
     expect(d2.isDuplicate).toBe(true);
     expect(d2.reason).toBe('deterministic_billing_key');
 
-    // Legitimate instalment with explicit occurrenceKey is permitted
-    const inst = detectDuplicateBilling({ existingRecords: existing, schoolId: 's1', studentKeys: ['stu-1'], term: T2, feeType: 'Tuition Fee', occurrenceKey: 'instalment-2' });
+    // Section 5D: Full-term + instalment overlap on stu-1 is blocked
+    const overlap = detectDuplicateBilling({ existingRecords: existing, schoolId: 's1', studentKeys: ['stu-1'], term: T2, feeType: 'Tuition Fee', occurrenceKey: 'instalment-2' });
+    expect(overlap.isDuplicate).toBe(true);
+    expect(overlap.reason).toBe('full_term_instalment_overlap');
+
+    // Legitimate distinct instalments (instalment-1 -> instalment-2 with no full-term charge) are permitted
+    const inst = detectDuplicateBilling({
+      existingRecords: [
+        { id: 'inst1', schoolId: 's1', studentId: 'stu-4', academicYear: '2026-2027', term: 'Second Term', type: 'Tuition Fee', occurrenceKey: 'instalment_1', billedAmount: 200, status: 'Unpaid' },
+      ],
+      schoolId: 's1',
+      studentKeys: ['stu-4'],
+      term: T2,
+      feeType: 'Tuition Fee',
+      occurrenceKey: 'instalment-2',
+    });
     expect(inst.isDuplicate).toBe(false);
 
     // Reversed & cross-school records do NOT falsely flag stu-3

@@ -15,6 +15,8 @@
  */
 import assert from 'node:assert/strict';
 import admin from 'firebase-admin';
+import { buildTermBill } from '../src/lib/term-bill';
+import { outstandingBreakdown } from '../src/lib/statement-ledger';
 import {
   computeAuthoritativeBulkPreview,
   type BulkPreviewRequest,
@@ -230,8 +232,8 @@ async function main() {
   assert.equal(singleRetry.postedCount, 0);
   assert.equal(singleRetry.duplicateConflicts, 1);
 
-  // Legitimate instalment with occurrenceKey: 'instalment_2' -> succeeds
-  const instRes = await executeAuthoritativeBillingPost(db, ACCOUNTANT, {
+  // Section 5D: Attempting instalment_2 on stu_0003 who already has a full-term Tuition Fee MUST BE BLOCKED!
+  const overlapBlocked = await executeAuthoritativeBillingPost(db, ACCOUNTANT, {
     mode: 'single',
     request: {
       schoolId: sDup,
@@ -243,8 +245,43 @@ async function main() {
       feeItems: [{ scheduleId: 'sch_tuition', occurrenceKey: 'instalment_2' }],
     },
   });
-  assert.equal(instRes.postedCount, 1);
-  report.test2_sharedDuplicatesAndInstalment = { legacyAndSingleBlocked: 2, bulkPosted: 1, retryBlocked: true, instalmentPosted: 1 };
+  assert.equal(overlapBlocked.postedCount, 0);
+  assert.equal(overlapBlocked.duplicateConflicts, 1);
+
+  // Legitimate instalments (instalment_1 + instalment_2 on Examination Fee with no full-term charge) -> BOTH succeed!
+  const inst1 = await executeAuthoritativeBillingPost(db, ACCOUNTANT, {
+    mode: 'single',
+    request: {
+      schoolId: sDup,
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      dueDate: '2026-02-15',
+      targetScope: 'selected',
+      studentIds: [`${sDup}_stu_0003`],
+      feeItems: [{ scheduleId: 'sch_exam', occurrenceKey: 'instalment_1' }],
+    },
+  });
+  const inst2 = await executeAuthoritativeBillingPost(db, ACCOUNTANT, {
+    mode: 'single',
+    request: {
+      schoolId: sDup,
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      dueDate: '2026-03-15',
+      targetScope: 'selected',
+      studentIds: [`${sDup}_stu_0003`],
+      feeItems: [{ scheduleId: 'sch_exam', occurrenceKey: 'instalment_2' }],
+    },
+  });
+  assert.equal(inst1.postedCount, 1);
+  assert.equal(inst2.postedCount, 1);
+  report.test2_sharedDuplicatesAndInstalment = {
+    legacyAndSingleBlocked: 2,
+    bulkPosted: 1,
+    retryBlocked: true,
+    fullTermInstalmentOverlapBlocked: true,
+    legitimateInstalmentsPosted: 2,
+  };
 
   // 3. Concurrent Officers Race Condition (50 students, 2 parallel runs)
   const sConc = 'school_conc';
@@ -378,6 +415,54 @@ async function main() {
   assert.equal(prevRebill.summary.proposedRecords, 58);
   assert.equal(prevRebill.summary.duplicateConflicts, 2);
 
+  // Section 5A: Verify reversed records are EXCLUDED from Term Bills & Outstanding Breakdown
+  const allSResAfterRev = (await db.collection('financialRecords').where('schoolId', '==', sRes).get()).docs.map(d => ({
+    id: d.id,
+    ...(d.data() as any),
+  }));
+  const revStuRecs = allSResAfterRev.filter(r => r.studentId === `${sRes}_stu_0003`);
+  assert.equal(revStuRecs.length, 1);
+  assert.equal(revStuRecs[0].status, 'Reversed');
+  const termBillAfterRev = buildTermBill({ studentKey: `${sRes}_stu_0003`, term: prevRebill.term, records: revStuRecs, today: '2026-01-15' });
+  assert.equal(termBillAfterRev.summary.currentCharges, 0, 'Reversed bill must not appear as currentCharges on Term Bill');
+  assert.equal(termBillAfterRev.summary.previousBalance, 0, 'Reversed bill must not appear as previousBalance on Term Bill');
+  assert.equal(outstandingBreakdown(revStuRecs).length, 0, 'Reversed bill must not appear in outstanding breakdown');
+
+  // Section 5B: Immutable rebilling history — rebilling stu_0003 must NOT overwrite the original Reversed doc!
+  const rebillSingle = await executeAuthoritativeBillingPost(db, DIRECTOR, {
+    mode: 'single',
+    request: {
+      ...reqRes,
+      targetScope: 'selected',
+      studentIds: [`${sRes}_stu_0003`],
+    },
+  });
+  assert.equal(rebillSingle.postedCount, 1);
+  const stu3AfterRebill = (await db.collection('financialRecords').where('schoolId', '==', sRes).where('studentId', '==', `${sRes}_stu_0003`).get()).docs.map(d => ({
+    id: d.id,
+    ...(d.data() as any),
+  }));
+  assert.equal(stu3AfterRebill.length, 2, 'Both the historical Reversed record and the new rebilled record must coexist immutably');
+  const origReversed = stu3AfterRebill.find(r => r.status === 'Reversed');
+  const newActive = stu3AfterRebill.find(r => r.status !== 'Reversed');
+  assert.ok(origReversed, 'Original reversed record preserved');
+  assert.ok(newActive && newActive.replacesRecordId === origReversed.id, 'New record traces back to replacesRecordId');
+
+  // Section 5F: Forged / tampered previewToken must be rejected with 409
+  let forgedTokenRejected = false;
+  try {
+    await executeAuthoritativeBillingPost(db, DIRECTOR, {
+      mode: 'bulk',
+      request: reqRes,
+      previewHash: prevRebill.previewHash,
+      previewToken: '2099-01-01T00:00:00.000Z.deadbeef',
+    });
+  } catch (err: any) {
+    assert.equal(err.statusCode, 409);
+    forgedTokenRejected = true;
+  }
+  assert.equal(forgedTokenRejected, true);
+
   // Closed-term billing guard: marking the term rolled-over must block new scheduled billing
   await db.collection('schoolSettings').doc(sRes).set({
     schoolId: sRes,
@@ -399,6 +484,9 @@ async function main() {
     protectedArchived: 1,
     reconciledRemainingBilled: revDone.reconciliation?.schoolTotalBilled,
     rebillableAfterReversal: prevRebill.summary.proposedRecords,
+    reversedExcludedFromTermBillAndStatement: true,
+    immutableRebillingPreservesHistory: true,
+    forgedPreviewToken409: forgedTokenRejected,
     closedTermBlocked,
   };
 

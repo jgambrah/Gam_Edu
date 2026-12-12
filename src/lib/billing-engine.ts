@@ -73,13 +73,29 @@ export function validateOccurrenceKey(occurrenceKey?: string | null): string {
   return slug;
 }
 
-/** Deterministic, collision-resistant Firestore document ID for a scheduled/bulk financial record. */
+export const INACTIVE_OBLIGATION_STATUSES = new Set([
+  'pending reversal',
+  'reversed',
+  'void',
+  'voided',
+  'cancelled',
+  'canceled',
+]);
+
+/** True when a financial record is reversed, voided, cancelled, or pending reversal (never owed). */
+export function isInactiveObligationStatus(status: unknown): boolean {
+  return INACTIVE_OBLIGATION_STATUSES.has(String(status || '').trim().toLowerCase());
+}
+
+/** Deterministic, collision-resistant Firestore document ID for a scheduled/bulk financial record.
+ * Always includes a canonical 16-hex-char hash suffix over the full (schoolId, billingKey) pair
+ * so distinct obligations never collide regardless of identifier length.
+ */
 export function deterministicBillDocId(schoolId: string, billingKey: string): string {
-  const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '');
-  const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '');
-  const raw = `bill_${safeSchool}_${safeKey}`;
-  if (raw.length <= 160) return raw;
-  return `${raw.slice(0, 140)}_${shortStableHash(`${schoolId}::${billingKey}`)}`;
+  const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+  const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 96);
+  const hash = shortStableHash(`${schoolId}::${billingKey}`);
+  return `bill_${safeSchool}_${safeKey}_${hash}`;
 }
 
 export interface ExistingBillLite {
@@ -103,12 +119,16 @@ export interface ExistingBillLite {
 
 export interface DuplicateMatch {
   isDuplicate: boolean;
-  reason?: 'deterministic_billing_key' | 'legacy_random_id_match' | 'archived_closed_term_obligation';
+  reason?:
+    | 'deterministic_billing_key'
+    | 'legacy_random_id_match'
+    | 'archived_closed_term_obligation'
+    | 'full_term_instalment_overlap';
   existingRecordId?: string;
   existingAmount?: number;
 }
 
-const IGNORED_STATUSES = new Set(['reversed', 'voided', 'cancelled', 'canceled']);
+const IGNORED_STATUSES = INACTIVE_OBLIGATION_STATUSES;
 
 /**
  * Detect whether a proposed charge duplicates an existing active charge for the same student,
@@ -154,19 +174,28 @@ export function detectDuplicateBilling(params: {
       };
     }
 
-    // 2. Legacy random-ID match (only when occurrenceKey is default 'term', so explicit instalments pass)
-    if (targetOcc === 'term') {
-      const recTermId = rec.termId || makeTermStamp(rec.academicYear, rec.term)?.termId;
-      if (recTermId === term.termId && normalizeFeeSlug(rec.type || '') === targetSlug) {
-        const recOcc = normalizeFeeSlug(rec.occurrenceKey || 'term');
-        if (recOcc === 'term') {
-          return {
-            isDuplicate: true,
-            reason: isArchived ? 'archived_closed_term_obligation' : 'legacy_random_id_match',
-            existingRecordId: rec.id,
-            existingAmount: Number(rec.billedAmount || 0),
-          };
-        }
+    // 2. Legacy random-ID match & full-term / instalment overlap prevention
+    const recTermId = rec.termId || makeTermStamp(rec.academicYear, rec.term)?.termId;
+    if (recTermId === term.termId && normalizeFeeSlug(rec.type || '') === targetSlug) {
+      const recOcc = normalizeFeeSlug(rec.occurrenceKey || 'term');
+      if (targetOcc === 'term' && recOcc === 'term') {
+        return {
+          isDuplicate: true,
+          reason: isArchived ? 'archived_closed_term_obligation' : 'legacy_random_id_match',
+          existingRecordId: rec.id,
+          existingAmount: Number(rec.billedAmount || 0),
+        };
+      }
+      // Prevent overlapping full-term and instalment obligations for the same student/term/fee
+      const isTargetInstalment = targetOcc.startsWith('inst');
+      const isRecInstalment = recOcc.startsWith('inst');
+      if ((targetOcc === 'term' && isRecInstalment) || (isTargetInstalment && recOcc === 'term')) {
+        return {
+          isDuplicate: true,
+          reason: 'full_term_instalment_overlap',
+          existingRecordId: rec.id,
+          existingAmount: Number(rec.billedAmount || 0),
+        };
       }
     }
   }
@@ -211,6 +240,8 @@ export interface FeeScheduleEntry {
   categoryAmounts?: Record<string, number>;
   /** Optional section-specific amounts (e.g. Early Years, Primary, JHS) */
   sectionAmounts?: Record<string, number>;
+  /** Optional approved occurrence identifiers (e.g. ['instalment_1', 'instalment_2']) */
+  allowedOccurrences?: string[];
 }
 
 export interface StudentConcession {

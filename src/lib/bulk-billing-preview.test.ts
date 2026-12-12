@@ -335,8 +335,9 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
     expect(resNotYet.summary.excludedCount).toBe(2);
     expect(resNotYet.summary.proposedRecords).toBe(1);
 
-    // Legitimate instalment with distinct occurrenceKey is allowed
-    const resInstalment = computeAuthoritativeBulkPreview({
+    // Section 5D: instalment_2 on stu_1/stu_2 who already have full-term Tuition is blocked as overlap,
+    // while stu_3 (no full-term Tuition) is allowed; and distinct instalments on Exam Fee succeed for all 3.
+    const resInstalmentOverlap = computeAuthoritativeBulkPreview({
       request: makeBaseRequest({
         feeItems: [{ scheduleId: TUITION_SCHEDULE.id, occurrenceKey: 'instalment_2' }],
       }),
@@ -347,8 +348,34 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
       existingRecords,
       concessionsByStudent: new Map(),
     });
-    expect(resInstalment.summary.duplicateConflicts).toBe(0);
-    expect(resInstalment.summary.proposedRecords).toBe(3);
+    expect(resInstalmentOverlap.summary.duplicateConflicts).toBe(2);
+    expect(resInstalmentOverlap.summary.proposedRecords).toBe(1);
+
+    const resInstalmentOk = computeAuthoritativeBulkPreview({
+      request: makeBaseRequest({
+        feeItems: [{ scheduleId: EXAM_SCHEDULE.id, occurrenceKey: 'instalment_2' }],
+      }),
+      caller: { uid: 'acc_1', isApprover: false },
+      students: STUDENTS,
+      classes: CLASSES,
+      schedules: [EXAM_SCHEDULE],
+      existingRecords: [
+        {
+          id: 'exam_inst_1',
+          schoolId: SCHOOL_ID,
+          studentId: 'stu_1',
+          type: 'Examination Fee',
+          academicYear: '2026-2027',
+          term: 'Second Term',
+          occurrenceKey: 'instalment_1',
+          billedAmount: 25,
+          status: 'Unpaid',
+        },
+      ],
+      concessionsByStudent: new Map(),
+    });
+    expect(resInstalmentOk.summary.duplicateConflicts).toBe(0);
+    expect(resInstalmentOk.summary.proposedRecords).toBe(3);
   });
 
   it('enforces Director/Admin-only fee overrides with mandatory reason and rejects unassigned classes', () => {

@@ -26,6 +26,7 @@ import {
 } from './billing-engine';
 import {
   computeAuthoritativeBulkPreview,
+  verifyPreviewToken,
   type BulkPreviewRequest,
   type BulkPreviewResult,
   type PreviewChargeLine,
@@ -62,7 +63,9 @@ export interface PostBillingInput {
   request: BulkPreviewRequest;
   /** Required for mode === 'bulk' to verify the operator confirmed the exact server preview. */
   previewHash?: string;
-  /** Optional ISO timestamp from the preview response; server enforces 15-minute expiry. */
+  /** Server-signed HMAC token from `/api/finance/billing/preview` enforcing authoritative 15-min TTL. */
+  previewToken?: string;
+  /** Optional ISO timestamp fallback (deprecated in favour of previewToken). */
   previewExpiresAt?: string;
   /** Optional: resume an interrupted batch (status 'running' | 'partial') safely. */
   resumeBatchId?: string;
@@ -129,12 +132,10 @@ export interface ReverseBatchResult {
 }
 
 export function billingLockDocId(schoolId: string, billingKey: string): string {
-  const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '');
-  const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '');
-  const raw = `${safeSchool}__${safeKey}`;
-  if (raw.length <= 160) return raw;
-  const hash = crypto.createHash('sha256').update(`${schoolId}::${billingKey}`, 'utf8').digest('hex').slice(0, 16);
-  return `${raw.slice(0, 140)}_${hash}`;
+  const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+  const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 96);
+  const hash = crypto.createHash('sha256').update(`${schoolId}::${billingKey}`, 'utf8').digest('hex').slice(0, 24);
+  return `lock_${safeSchool}_${safeKey}_${hash}`;
 }
 
 /**
@@ -329,7 +330,24 @@ export async function executeAuthoritativeBillingPost(
     });
 
     if (input.mode === 'bulk') {
-      if (input.previewExpiresAt) {
+      if (input.previewToken) {
+        const tv = verifyPreviewToken({
+          token: input.previewToken,
+          schoolId,
+          callerUid: caller.uid,
+          previewHash: input.previewHash || '',
+        });
+        if (!tv.valid) {
+          const err: any = new Error(
+            tv.reason === 'expired'
+              ? 'Preview has expired. Please review the refreshed preview before posting.'
+              : 'Preview authenticity token is invalid or does not match caller/preview. Please refresh preview.',
+          );
+          err.statusCode = 409;
+          err.updatedPreview = preview;
+          throw err;
+        }
+      } else if (input.previewExpiresAt) {
         const expMs = Date.parse(input.previewExpiresAt);
         if (!Number.isFinite(expMs) || Date.now() > expMs) {
           const err: any = new Error('Preview has expired. Please review the refreshed preview before posting.');
@@ -462,12 +480,18 @@ export async function executeAuthoritativeBillingPost(
       const lockRefs = chunkLines.map(line =>
         db.collection('billingLocks').doc(billingLockDocId(schoolId, line.billingKey)),
       );
-      const lockSnaps = lockRefs.length > 0 ? await tx.getAll(...lockRefs) : [];
+      const baseRecordRefs = chunkLines.map(line =>
+        db.collection('financialRecords').doc(deterministicBillDocId(schoolId, line.billingKey)),
+      );
+      const allSnaps = lockRefs.length > 0 ? await tx.getAll(...lockRefs, ...baseRecordRefs) : [];
+      const lockSnaps = allSnaps.slice(0, lockRefs.length);
+      const baseRecSnaps = allSnaps.slice(lockRefs.length);
 
       for (let idx = 0; idx < chunkLines.length; idx++) {
         const line = chunkLines[idx];
         const lockRef = lockRefs[idx];
         const lockSnap = lockSnaps[idx];
+        const baseRecSnap = baseRecSnaps[idx];
 
         if (lockSnap.exists) {
           // Already posted by an earlier chunk, retry, or concurrent officer — skip idempotently
@@ -475,7 +499,19 @@ export async function executeAuthoritativeBillingPost(
           continue;
         }
 
-        const recordId = deterministicBillDocId(schoolId, line.billingKey);
+        // Section 5B: Immutable rebilling history — if the deterministic doc ID already holds
+        // a historical Reversed/Voided record, NEVER overwrite or erase it. Allocate a fresh
+        // document ID linked via `replacesRecordId` and `replacesBatchId`.
+        const baseRecordId = deterministicBillDocId(schoolId, line.billingKey);
+        let recordId = baseRecordId;
+        let replacesRecordId: string | null = null;
+        let replacesBatchId: string | null = null;
+        if (baseRecSnap && baseRecSnap.exists) {
+          const prevData = baseRecSnap.data() as any;
+          replacesRecordId = baseRecordId;
+          replacesBatchId = prevData?.batchId || null;
+          recordId = `${baseRecordId.slice(0, 140)}_r_${crypto.randomBytes(4).toString('hex')}`;
+        }
         const recordRef = db.collection('financialRecords').doc(recordId);
 
         tx.create(lockRef, {
@@ -483,6 +519,7 @@ export async function executeAuthoritativeBillingPost(
           billingKey: line.billingKey,
           batchId,
           recordId,
+          replacesRecordId,
           studentUid: line.studentUid,
           termId: stamp.termId,
           feeType: line.feeType,
@@ -492,7 +529,7 @@ export async function executeAuthoritativeBillingPost(
           createdAt: FieldValue.serverTimestamp(),
         });
 
-        tx.set(recordRef, {
+        tx.create(recordRef, {
           schoolId,
           studentId: line.studentUid,
           studentName: line.studentName,
@@ -514,6 +551,8 @@ export async function executeAuthoritativeBillingPost(
           billingKey: line.billingKey,
           occurrenceKey: line.occurrenceKey,
           batchId,
+          replacesRecordId,
+          replacesBatchId,
           scheduleId: line.scheduleId || null,
           scheduleVersion: line.scheduleVersion || null,
           isOverride: Boolean(line.isOverride),
@@ -557,12 +596,15 @@ export async function executeAuthoritativeBillingPost(
   const totalPostedAmount = r2(Number(finalBatch?.postedTotal || postedTotalThisRun));
   const totalSkippedCount = Number(finalBatch?.skippedCount || skippedThisRun);
   const finishedAllChunks = completedChunksThisRun >= chunks.length;
-  const finalStatus: 'completed' | 'partial' = finishedAllChunks ? 'completed' : 'partial';
 
-  // Authoritative server-side reconciliation
+  // Authoritative server-side reconciliation (Section 5F: never mark completed if unresolved discrepancy)
   const recon = await reconcileSchoolDashboardSummary(db, schoolId, batchId);
-  const expectedFinalTotal = finishedAllChunks ? proposedTotal : totalPostedAmount;
+  const accountedCount = totalPostedCount + totalSkippedCount;
+  const unresolvedCount = Math.max(0, proposedCount - accountedCount);
+  const expectedFinalTotal = finishedAllChunks && totalSkippedCount === 0 ? proposedTotal : totalPostedAmount;
   const delta = r2(totalPostedAmount - expectedFinalTotal);
+  const finalStatus: 'completed' | 'partial' =
+    finishedAllChunks && unresolvedCount === 0 && delta === 0 ? 'completed' : 'partial';
 
   await batchRef.set(
     {

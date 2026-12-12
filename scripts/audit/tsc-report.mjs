@@ -13,10 +13,17 @@ const flag = (n) => args.includes(n);
 const val = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 
 let text;
-if (val('--input')) text = fs.readFileSync(val('--input'), 'utf8');
-else {
+let tscSpawnMeta = null;
+if (val('--input')) {
+  text = fs.readFileSync(val('--input'), 'utf8');
+} else {
   const r = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], { encoding: 'utf8', shell: true, maxBuffer: 1 << 28 });
+  tscSpawnMeta = r;
   text = (r.stdout || '') + (r.stderr || '');
+  if (r.error || r.signal) {
+    console.error(`TSC EXECUTION FAILED (INCONCLUSIVE): ${r.error ? r.error.message : `terminated by signal ${r.signal}`}`);
+    process.exit(2);
+  }
 }
 
 const re = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
@@ -24,6 +31,10 @@ const errors = [];
 for (const line of text.split(/\r?\n/)) {
   const m = re.exec(line.replace(/\\/g, '/'));
   if (m) errors.push({ file: m[1].replace(/^.*?(src|scripts|functions)\//, '$1/'), line: Number(m[2]), code: m[4], msg: m[5] });
+}
+if (tscSpawnMeta && tscSpawnMeta.status !== 0 && errors.length === 0) {
+  console.error(`TSC EXECUTION FAILED (INCONCLUSIVE): tsc exited with code ${tscSpawnMeta.status} and produced 0 parseable TS diagnostics.\n${text.slice(0, 1000)}`);
+  process.exit(2);
 }
 
 const areaOf = (f) => {

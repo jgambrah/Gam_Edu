@@ -61,7 +61,8 @@ export function calculateBillingTotals(
   let overpaymentCredits = 0;
 
   invoices.forEach((inv: any) => {
-    if (inv.status === 'Pending Reversal') return;
+    const st = String(inv?.status || '').trim().toLowerCase();
+    if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
     const billed = Number(inv.billedAmount) || 0;
     const paid = Number(inv.amountPaid) || 0;
     const waiver = Number(inv.waiverAmount) || 0;
@@ -112,7 +113,8 @@ export function calculateAgingBuckets(
   };
 
   unpaidInvoices.forEach((inv: any) => {
-    if (inv.status === 'Pending Reversal') return;
+    const st = String(inv?.status || '').trim().toLowerCase();
+    if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
     const billed = Number(inv.billedAmount) || 0;
     const paid = Number(inv.amountPaid) || 0;
     const waiver = Number(inv.waiverAmount) || 0;

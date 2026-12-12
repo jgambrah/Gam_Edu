@@ -92,6 +92,8 @@ export interface BulkPreviewResult {
   dueDate: string;
   callerUid: string;
   previewHash: string;
+  /** Server-signed HMAC token binding previewHash + previewExpiresAt + schoolId + callerUid (unforgeable TTL). */
+  previewToken?: string;
   previewGeneratedAt: string;
   previewExpiresAt: string;
   scheduleVersions: Record<string, number>;
@@ -135,6 +137,60 @@ export function computePreviewHash(payload: {
       .map(l => [l.billingKey, l.studentUid, l.classId, l.feeType, l.netAmount.toFixed(2)]),
   });
   return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+function previewSigningSecret(): string {
+  return (
+    process.env.BILLING_PREVIEW_SIGNING_SECRET ||
+    process.env.FIREBASE_SERVICE_ACCOUNT ||
+    process.env.FIREBASE_PRIVATE_KEY ||
+    'gam-edu-preview-signing-fallback-key'
+  );
+}
+
+/**
+ * Create a tamper-resistant HMAC token binding previewHash, schoolId, callerUid, and previewExpiresAt
+ * so preview expiry is authoritatively enforced server-side without requiring any Firestore write.
+ */
+export function signPreviewToken(params: {
+  schoolId: string;
+  callerUid: string;
+  previewHash: string;
+  previewExpiresAt: string;
+}): string {
+  const msg = `${params.schoolId}|${params.callerUid}|${params.previewHash}|${params.previewExpiresAt}`;
+  const sig = crypto.createHmac('sha256', previewSigningSecret()).update(msg, 'utf8').digest('hex');
+  return `${params.previewExpiresAt}.${sig}`;
+}
+
+export function verifyPreviewToken(params: {
+  token: string;
+  schoolId: string;
+  callerUid: string;
+  previewHash: string;
+  nowMs?: number;
+}): { valid: boolean; reason?: 'malformed' | 'invalid_signature' | 'expired' } {
+  const dot = String(params.token || '').lastIndexOf('.');
+  if (dot <= 0) return { valid: false, reason: 'malformed' };
+  const expiresAt = params.token.slice(0, dot);
+  const providedSig = params.token.slice(dot + 1);
+  const expected = signPreviewToken({
+    schoolId: params.schoolId,
+    callerUid: params.callerUid,
+    previewHash: params.previewHash,
+    previewExpiresAt: expiresAt,
+  });
+  const expectedSig = expected.slice(expected.lastIndexOf('.') + 1);
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { valid: false, reason: 'invalid_signature' };
+  }
+  const expMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expMs) || (params.nowMs ?? Date.now()) > expMs) {
+    return { valid: false, reason: 'expired' };
+  }
+  return { valid: true };
 }
 
 export function computeAuthoritativeBulkPreview(params: {
@@ -202,12 +258,31 @@ export function computeAuthoritativeBulkPreview(params: {
       if (sch.status !== 'Approved') {
         throw new Error(`Fee schedule "${sch.label || sch.feeType}" is ${sch.status} and must be Approved before billing.`);
       }
+      // Section 5E: Verify schedule belongs to the requested academic year & term
+      const schStamp = sch.termId
+        ? sch.termId
+        : makeTermStamp(sch.academicYear, sch.term)?.termId;
+      if (schStamp && schStamp.replace(/__/g, '_') !== stamp.termId.replace(/__/g, '_')) {
+        throw new Error(
+          `Fee schedule "${sch.label || sch.feeType}" is approved for ${sch.term} ${sch.academicYear}, not ${stamp.term} ${stamp.academicYear}.`,
+        );
+      }
+      // Section 5D: Enforce schedule-approved occurrence identifiers when configured
+      const occ = validateOccurrenceKey(item.occurrenceKey);
+      if (Array.isArray(sch.allowedOccurrences) && sch.allowedOccurrences.length > 0) {
+        const allowed = new Set(sch.allowedOccurrences.map(o => validateOccurrenceKey(o)));
+        if (!allowed.has(occ)) {
+          throw new Error(
+            `Occurrence "${occ}" is not in the approved occurrence list (${Array.from(allowed).join(', ')}) for fee schedule "${sch.label || sch.feeType}".`,
+          );
+        }
+      }
       scheduleVersions[sch.id] = Number(sch.version || 1);
       resolvedFees.push({
         schedule: sch,
         feeType: sch.feeType,
         label: sch.label || sch.feeType,
-        occurrenceKey: validateOccurrenceKey(item.occurrenceKey),
+        occurrenceKey: occ,
         overrideAmount: hasOverride ? r2(Number(item.overrideAmount)) : null,
         overrideReason: hasOverride ? String(item.overrideReason).trim() : undefined,
       });
@@ -334,9 +409,11 @@ export function computeAuthoritativeBulkPreview(params: {
           reason:
             dup.reason === 'archived_closed_term_obligation'
               ? 'Closed-term archived obligation (cannot rebill)'
-              : dup.reason === 'legacy_random_id_match'
-                ? 'Already billed (existing legacy record)'
-                : 'Already billed for this term/occurrence',
+              : dup.reason === 'full_term_instalment_overlap'
+                ? 'Conflicting full-term and instalment obligation for this fee/term'
+                : dup.reason === 'legacy_random_id_match'
+                  ? 'Already billed (existing legacy record)'
+                  : 'Already billed for this term/occurrence',
           existingRecordId: dup.existingRecordId,
         });
         continue;
@@ -439,6 +516,13 @@ export function computeAuthoritativeBulkPreview(params: {
   });
 
   const expires = new Date(now.getTime() + 15 * 60 * 1000);
+  const previewExpiresAt = expires.toISOString();
+  const previewToken = signPreviewToken({
+    schoolId: request.schoolId,
+    callerUid: caller.uid,
+    previewHash,
+    previewExpiresAt,
+  });
 
   return {
     readOnly: true,
@@ -448,8 +532,9 @@ export function computeAuthoritativeBulkPreview(params: {
     dueDate: request.dueDate,
     callerUid: caller.uid,
     previewHash,
+    previewToken,
     previewGeneratedAt: now.toISOString(),
-    previewExpiresAt: expires.toISOString(),
+    previewExpiresAt,
     scheduleVersions,
     metrics: {
       firestoreQueries: params.firestoreQueries ?? 0,

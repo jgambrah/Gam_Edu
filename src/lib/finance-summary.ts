@@ -124,7 +124,8 @@ export function computeLedgerFigures(records: any[], students: any[] | null | un
   };
   const now = new Date();
   (records || []).forEach(r => {
-    if (!r || r.isArchived === true || r.status === 'Pending Reversal') return;
+    const st = String(r?.status || '').trim().toLowerCase();
+    if (!r || r.isArchived === true || st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
     if (keys.size > 0 && r.studentId && !keys.has(String(r.studentId))) return;
     const billed = Number(r.billedAmount) || 0;
     const paid = Number(r.amountPaid) || 0;

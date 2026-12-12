@@ -12,7 +12,7 @@
  */
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { initializeTestEnvironment, assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -68,6 +68,22 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
       await setDoc(doc(db, 'billingLocks', `${S}__lock1`), {
         schoolId: S,
         status: 'active',
+      });
+      await setDoc(doc(db, 'financialRecords', 'paid-bill-1'), {
+        schoolId: S,
+        studentId: 'stu-1',
+        type: 'Tuition Fee',
+        billedAmount: 450,
+        amountPaid: 450,
+        status: 'Paid',
+      });
+      await setDoc(doc(db, 'financialRecords', 'partial-bill-1'), {
+        schoolId: S,
+        studentId: 'stu-1',
+        type: 'Tuition Fee',
+        billedAmount: 450,
+        amountPaid: 100,
+        status: 'Partially Paid',
       });
     });
   });
@@ -145,5 +161,12 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
     // Billing locks: completely server-only (no client read or write)
     await assertFails(getDoc(doc(as('dir-1'), 'billingLocks', `${S}__lock1`)));
     await assertFails(setDoc(doc(as('dir-1'), 'billingLocks', `${S}__lock2`), { schoolId: S, status: 'active' }));
+  });
+
+  it('refuses destructive deletion of paid or partially paid financialRecords even for Directors (Section 3 / 5G)', async () => {
+    await assertFails(deleteDoc(doc(as('dir-1'), 'financialRecords', 'paid-bill-1')));
+    await assertFails(deleteDoc(doc(as('acc-1'), 'financialRecords', 'paid-bill-1')));
+    await assertFails(deleteDoc(doc(as('dir-1'), 'financialRecords', 'partial-bill-1')));
+    await assertFails(deleteDoc(doc(as('acc-1'), 'financialRecords', 'partial-bill-1')));
   });
 });

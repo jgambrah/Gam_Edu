@@ -341,7 +341,8 @@ export function computeFinancialMetrics({
 
   // Filter financial records by campus, term, and academic year
   const filteredRecords = financialRecords.filter((r: any) => {
-    if (r.status === 'Pending Reversal') return false;
+    const st = String(r?.status || '').trim().toLowerCase();
+    if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return false;
     // Archived by a term rollover: the remaining balance lives on the Brought Forward record instead.
     if (r.isArchived === true) return false;
     if (allStudentIds.size > 0 && r.studentId && !allStudentIds.has(r.studentId) && students.length > 0) return false;
@@ -721,7 +722,8 @@ export function computeFinancialMetrics({
   let allTimeAdvancePayments = 0;
   if (Array.isArray(financialRecords)) {
     financialRecords.forEach((r: any) => {
-      if (r.status === 'Pending Reversal') return;
+      const st = String(r?.status || '').trim().toLowerCase();
+      if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
       const billed = Number(r.billedAmount ?? r.amount ?? 0);
       const paid = Number(r.amountPaid ?? 0);
       const waiver = Number(r.waiverAmount ?? 0);

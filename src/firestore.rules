@@ -1583,12 +1583,16 @@ service cloud.firestore {
         && amountPaidChangeAllowed(recordId);
       // Deleting a non-existent bill is a no-op (attendance corrections delete "just in case").
       // Staff may only remove an UNPAID daily canteen/transport bill (student re-marked absent).
-      // Anything else requires an administrator, and archived records can never be deleted.
+      // Section 3 / 5G: Paid, partially paid, and archived financial records can NEVER be
+      // destructively deleted by any client role (including Administrators/Directors).
       allow delete: if (isAcademicByRole() || isFinanceRole()) && (
         resource == null ||
         (existingDocInMySchool() && (
           isUnpaidDailyBill(resource.data) ||
-          (isAdmin() && resource.data.get('isArchived', false) != true)))
+          (isAdmin()
+            && resource.data.get('isArchived', false) != true
+            && resource.data.get('amountPaid', 0) == 0
+            && !(resource.data.get('status', '') in ['Paid', 'Partially Paid']))))
       );
 
       match /payments/{paymentId} {

@@ -107,7 +107,8 @@ export function outstandingBreakdown(records: any[] | undefined, closingBalance?
   const order = ['Tuition', 'Canteen', 'Transport', 'PTA Levy', 'Other', 'Arrears (earlier terms)'];
   const owed: Record<string, number> = {};
   (records || []).forEach(r => {
-    if (r?.isArchived === true || r?.status === 'Pending Reversal') return;
+    const st = String(r?.status || '').trim().toLowerCase();
+    if (r?.isArchived === true || st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
     const bal = (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
     if (bal <= 0.009) return;
     const t = `${r.type || ''} ${r.title || ''} ${r.description || ''}`.toLowerCase();
