@@ -89,7 +89,7 @@ export function TermManagementModal({
             Request Term Correction & Audit Re-Sync
           </DialogTitle>
           <DialogDescription className="text-sm text-slate-500">
-            Temporarily unlock archived term data to fix attendance, grades, or fee records. An audit log entry will be created.
+            Unlock this academic term to correct authorised attendance, assessment, report-card or behavioural records. Financial records and carried-forward balances remain protected.
           </DialogDescription>
         </DialogHeader>
 
@@ -100,7 +100,7 @@ export function TermManagementModal({
               Automated Re-Lock & Re-Summarization Guarantee
             </p>
             <p className="leading-relaxed">
-              When the unlock window expires, the system will automatically re-run attendance summarization, report card locking, and itemized arrears calculation. Deterministic document IDs prevent duplicate records.
+              When the unlock window expires, the system automatically re-locks academic records, refreshes attendance summaries, and re-freezes report cards. Financial records and carried-forward balances are not reopened.
             </p>
           </div>
 
