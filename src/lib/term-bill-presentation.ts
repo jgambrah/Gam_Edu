@@ -210,6 +210,88 @@ const isValidClassId = (v: unknown): v is string =>
  * 4. `student.className` (only if non-empty and not an invalid placeholder).
  * 5. `undefined` (renders `—`; never invents a class for unassigned students).
  */
+export interface ResolvedStudentClassDetail {
+  className?: string;
+  source: 'historical_period' | 'ambiguous_transfer' | 'current_fallback' | 'none';
+  note?: string;
+}
+
+/**
+ * Detailed authoritative class resolution for a Term Bill period.
+ * Explicitly discloses mid-term transfers (multiple classIds in one term), deleted classes,
+ * and historical-term fallback to current class so current class is never silently presented
+ * as an established historical class.
+ */
+export function resolveStudentClassDetailForPeriod(params: {
+  student?: { classId?: string | null; className?: string | null; enrollmentStatus?: string | null } | null;
+  records?: Array<{ termId?: string | null; classId?: string | null; className?: string | null; isArchived?: boolean }> | null;
+  termId?: string | null;
+  isHistoricalTerm?: boolean;
+  classNames?: Record<string, string> | null;
+  explicitClassName?: string | null;
+}): ResolvedStudentClassDetail {
+  const { student, records, termId, isHistoricalTerm = false, classNames, explicitClassName } = params;
+  const lookup = (cid: unknown): string | undefined => {
+    if (!isValidClassId(cid)) return undefined;
+    const mapped = classNames?.[cid.trim()];
+    return mapped && mapped.trim() ? mapped.trim() : undefined;
+  };
+
+  if (termId && Array.isArray(records) && records.length > 0) {
+    const termRecords = records.filter(r => r && r.termId === termId && isValidClassId(r.classId));
+    if (termRecords.length > 0) {
+      const distinctIds = Array.from(new Set(termRecords.map(r => r.classId!.trim())));
+      const resolvedNames = Array.from(
+        new Set(
+          distinctIds.map(id => {
+            const fromMap = lookup(id);
+            if (fromMap) return fromMap;
+            const recName = termRecords.find(r => r.classId?.trim() === id && typeof r.className === 'string' && r.className.trim())?.className?.trim();
+            return recName || undefined;
+          }).filter((v): v is string => Boolean(v)),
+        ),
+      );
+
+      if (distinctIds.length > 1) {
+        return {
+          className: resolvedNames.length ? resolvedNames.join(' / ') : undefined,
+          source: 'ambiguous_transfer',
+          note: resolvedNames.length
+            ? `Multiple classes recorded in this term (${resolvedNames.join(' / ')})`
+            : 'Multiple class references recorded in this term (deleted/unmapped)',
+        };
+      }
+
+      if (resolvedNames.length === 1) {
+        return { className: resolvedNames[0], source: 'historical_period' };
+      }
+
+      return { className: undefined, source: 'none', note: 'Historical class record no longer exists' };
+    }
+  }
+
+  const currentMapped = lookup(student?.classId);
+  if (currentMapped) {
+    return isHistoricalTerm
+      ? { className: currentMapped, source: 'current_fallback', note: 'Current class shown (historical class not recorded for this term)' }
+      : { className: currentMapped, source: 'current_fallback' };
+  }
+
+  if (typeof explicitClassName === 'string' && explicitClassName.trim() && !INVALID_CLASS_IDS.has(explicitClassName.trim().toLowerCase())) {
+    return isHistoricalTerm
+      ? { className: explicitClassName.trim(), source: 'current_fallback', note: 'Current class shown (historical class not recorded for this term)' }
+      : { className: explicitClassName.trim(), source: 'current_fallback' };
+  }
+
+  if (typeof student?.className === 'string' && student.className.trim() && !INVALID_CLASS_IDS.has(student.className.trim().toLowerCase())) {
+    return isHistoricalTerm
+      ? { className: student.className.trim(), source: 'current_fallback', note: 'Current class shown (historical class not recorded for this term)' }
+      : { className: student.className.trim(), source: 'current_fallback' };
+  }
+
+  return { className: undefined, source: 'none' };
+}
+
 export function resolveStudentClassForPeriod(params: {
   student?: { classId?: string | null; className?: string | null } | null;
   records?: Array<{ termId?: string | null; classId?: string | null; className?: string | null; isArchived?: boolean }> | null;
@@ -217,45 +299,5 @@ export function resolveStudentClassForPeriod(params: {
   classNames?: Record<string, string> | null;
   explicitClassName?: string | null;
 }): string | undefined {
-  const { student, records, termId, classNames, explicitClassName } = params;
-  const lookup = (cid: unknown): string | undefined => {
-    if (!isValidClassId(cid)) return undefined;
-    const mapped = classNames?.[cid.trim()];
-    return mapped && mapped.trim() ? mapped.trim() : undefined;
-  };
-
-  // 1. Authoritative historical class from the selected term's financial records
-  if (termId && Array.isArray(records) && records.length > 0) {
-    const termRecords = records.filter(r => r && r.termId === termId && isValidClassId(r.classId));
-    if (termRecords.length > 0) {
-      // Pick the most frequent valid classId on this term's bills
-      const counts = new Map<string, number>();
-      for (const r of termRecords) {
-        const id = r.classId!.trim();
-        counts.set(id, (counts.get(id) || 0) + 1);
-      }
-      const topClassId = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0][0];
-      const fromMap = lookup(topClassId);
-      if (fromMap) return fromMap;
-      const recName = termRecords.find(r => r.classId?.trim() === topClassId && typeof r.className === 'string' && r.className.trim())?.className?.trim();
-      if (recName) return recName;
-    }
-  }
-
-  // 2. Authoritative classNames map for student.classId (reflects renamed classes)
-  const currentMapped = lookup(student?.classId);
-  if (currentMapped) return currentMapped;
-
-  // 3. Explicit caller-supplied className
-  if (typeof explicitClassName === 'string' && explicitClassName.trim() && !INVALID_CLASS_IDS.has(explicitClassName.trim().toLowerCase())) {
-    return explicitClassName.trim();
-  }
-
-  // 4. Student document fallback className
-  if (typeof student?.className === 'string' && student.className.trim() && !INVALID_CLASS_IDS.has(student.className.trim().toLowerCase())) {
-    return student.className.trim();
-  }
-
-  // 5. Never invent a class
-  return undefined;
+  return resolveStudentClassDetailForPeriod(params).className;
 }

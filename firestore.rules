@@ -638,11 +638,31 @@ service cloud.firestore {
       }
     }
 
+    function billingContactFieldsUnchanged() {
+      let protectedFields = [
+        'billingContactPhone',
+        'billingContactEmail',
+        'billingContactDesignation',
+        'billingContactHours',
+        'accountsContact',
+        'billPaymentInstructions',
+        'billNotes',
+        'showBillingAppreciation',
+        'billingAppreciationMessage'
+      ];
+      return resource == null
+        ? !request.resource.data.keys().hasAny(protectedFields)
+        : !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedFields);
+    }
+
     match /schoolSettings/{docId} {
       allow read, get, list: if isSignedIn();
-      // Administrators and finance staff of the school (canteen/transport rates, budget policy, term...) —
-      // no longer every teacher or cook.
-      allow write: if isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId);
+      // Administrators and Directors may update all schoolSettings fields (including Term Bill
+      // billing enquiries contact & payment instructions). Other finance roles (Accountant) may
+      // still update unrelated finance settings, but cannot directly alter protected billing contact fields.
+      allow write: if isSuperAdmin()
+        || (isAdmin() && getUserSchoolId() == docId)
+        || (isFinanceRole() && getUserSchoolId() == docId && billingContactFieldsUnchanged());
 
       // Rates (canteen, transport...) — finance staff; the BUDGET control policy — the Director only, so
       // staff cannot loosen the check on their own spending. Likewise the BILLING PAUSE (skip daily canteen /

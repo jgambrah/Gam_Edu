@@ -6,6 +6,7 @@ import {
   BILLING_ENQUIRIES_NOTE,
   DEFAULT_BILLING_APPRECIATION,
   resolveBillingContact,
+  resolveStudentClassDetailForPeriod,
   resolveStudentClassForPeriod,
   summarizePreviousBalance,
 } from './term-bill-presentation';
@@ -261,6 +262,45 @@ describe('Term Bill — Historical Student Class Accuracy & Financial Edge Cases
       termId: '2025-2026_T2',
       classNames: classes,
     })).toBeUndefined();
+
+    // Mid-term transfer (multiple distinct classIds in same term) is explicitly disclosed
+    const transfer = resolveStudentClassDetailForPeriod({
+      student: { classId: 'c5' },
+      records: [
+        { termId: '2025-2026_T1', classId: 'c4' },
+        { termId: '2025-2026_T1', classId: 'c5' },
+      ],
+      termId: '2025-2026_T1',
+      isHistoricalTerm: true,
+      classNames: classes,
+    });
+    expect(transfer.source).toBe('ambiguous_transfer');
+    expect(transfer.className).toBe('Basic 4 (Renamed) / Basic 5');
+    expect(transfer.note).toContain('Multiple classes recorded');
+
+    // Deleted historical class (not in classNames and no record.className) discloses unavailability
+    const deleted = resolveStudentClassDetailForPeriod({
+      student: { classId: 'c5', enrollmentStatus: 'Graduated' },
+      records: [{ termId: '2025-2026_T1', classId: 'deleted-class-id' }],
+      termId: '2025-2026_T1',
+      isHistoricalTerm: true,
+      classNames: classes,
+    });
+    expect(deleted.source).toBe('none');
+    expect(deleted.className).toBeUndefined();
+    expect(deleted.note).toContain('no longer exists');
+
+    // Historical term without period records explicitly discloses current-class fallback
+    const fallback = resolveStudentClassDetailForPeriod({
+      student: { classId: 'c5' },
+      records: [],
+      termId: '2025-2026_T1',
+      isHistoricalTerm: true,
+      classNames: classes,
+    });
+    expect(fallback.source).toBe('current_fallback');
+    expect(fallback.className).toBe('Basic 5');
+    expect(fallback.note).toContain('Current class shown');
   });
 
   it('maintains 100% Summary === Detailed financial equivalence across arrears, partial/advance payments, waivers, credits, zero balance, and rounding', () => {
