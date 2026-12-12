@@ -1472,6 +1472,7 @@ function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded,
             const newRecordRef = doc(collection(firestore, 'financialRecords'));
             batch.set(newRecordRef, { 
                 ...values, 
+                classId: student.classId || '',
                 studentId: student.uid, 
                 studentName: `${student.firstName} ${student.lastName}`, 
                 amountPaid: 0, 
@@ -6794,12 +6795,6 @@ export default function AccountsPage() {
 
                                         <DropdownMenuItem onClick={() => setIsRolloverModalOpen(true)} className="cursor-pointer text-indigo-700 focus:text-indigo-800 focus:bg-indigo-50 font-bold">
                                             <ArrowRightLeft className="mr-2 h-4 w-4 text-indigo-600" /> End-of-Term Rollover (Roll Arrears Forward)
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem onClick={() => setActiveForm('targeted-purge')} className="cursor-pointer text-rose-600 focus:text-rose-700 focus:bg-rose-50 font-bold">
-                                            <Trash2 className="mr-2 h-4 w-4 text-rose-600" /> Purge Springfield Third Term Bills
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>

@@ -1,0 +1,309 @@
+/**
+ * Shared Authoritative Billing Core (Workstream B — Stage B1 Foundation).
+ *
+ * Designed to be shared by BOTH single-student billing and bulk student billing so identical
+ * financial integrity rules apply across every posting pathway:
+ *  - Shared billing identity (`billingKey`) supporting legitimate instalments & recurring charges
+ *  - Duplicate detection across BOTH random-ID legacy records AND deterministic-ID records
+ *  - Authoritative student class & tenant validation (never writes `classId: "all"`)
+ *  - Approved fee schedule & concession resolution (never treats sponsorship as automatic waiver;
+ *    flags unresolved concessions for review instead of silently overbilling)
+ *  - Write-budget-aware chunking (accounts for financialRecords + billingLocks + batch/audit writes)
+ */
+import { makeTermStamp, type TermStamp } from './term';
+
+export const MAX_FIRESTORE_BATCH_WRITES = 500;
+/**
+ * Safe default charge records per Firestore WriteBatch when each charge may write up to 2 docs
+ * (financialRecord + billingLock) plus 1 batch-progress metadata write: 200 * 2 + 1 = 401 <= 500.
+ */
+export const SAFE_CHARGES_PER_BATCH = 200;
+
+export const INVALID_CLASS_VALUES = new Set(['', 'all', 'unassigned', 'none', 'null', 'undefined']);
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export function normalizeFeeSlug(feeType: string): string {
+  return String(feeType || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'other';
+}
+
+/**
+ * Canonical billing identity for a scheduled or one-off obligation.
+ * Legitimate instalments or distinct one-off charges pass a distinct `occurrenceKey`
+ * (e.g., 'inst_1', 'inst_2', or '2026-02-10'); standard once-per-term fees use 'term'.
+ */
+export function buildBillingKey(params: {
+  termId: string;
+  feeType: string;
+  studentUid: string;
+  occurrenceKey?: string | null;
+}): string {
+  const term = String(params.termId || '').trim();
+  const fee = normalizeFeeSlug(params.feeType);
+  const occ = normalizeFeeSlug(params.occurrenceKey || 'term');
+  const stu = String(params.studentUid || '').trim();
+  return `${term}__${fee}__${occ}__${stu}`;
+}
+
+/** Deterministic Firestore document ID for a scheduled/bulk financial record. */
+export function deterministicBillDocId(schoolId: string, billingKey: string): string {
+  const safeSchool = String(schoolId || '').replace(/[^A-Za-z0-9_-]/g, '');
+  const safeKey = String(billingKey || '').replace(/[^A-Za-z0-9_-]/g, '');
+  return `bill_${safeSchool}_${safeKey}`.slice(0, 180);
+}
+
+export interface ExistingBillLite {
+  id: string;
+  schoolId?: string;
+  studentId?: string;
+  termId?: string;
+  academicYear?: string;
+  term?: string;
+  type?: string;
+  description?: string;
+  billedAmount?: number;
+  amountPaid?: number;
+  status?: string;
+  isArchived?: boolean;
+  billingKey?: string;
+  occurrenceKey?: string;
+  serviceDate?: string;
+  batchId?: string;
+}
+
+export interface DuplicateMatch {
+  isDuplicate: boolean;
+  reason?: 'deterministic_billing_key' | 'legacy_random_id_match';
+  existingRecordId?: string;
+  existingAmount?: number;
+}
+
+const IGNORED_STATUSES = new Set(['reversed', 'voided', 'cancelled', 'canceled']);
+
+/**
+ * Detect whether a proposed charge duplicates an existing active charge for the same student,
+ * term, and fee type — covering BOTH deterministic `billingKey` records AND legacy random-ID records.
+ *
+ * Excludes reversed/voided records and respects explicit `occurrenceKey` for legitimate instalments.
+ */
+export function detectDuplicateBilling(params: {
+  existingRecords: ExistingBillLite[];
+  schoolId: string;
+  studentKeys: string[];
+  term: TermStamp;
+  feeType: string;
+  occurrenceKey?: string | null;
+}): DuplicateMatch {
+  const { existingRecords, schoolId, studentKeys, term, feeType, occurrenceKey } = params;
+  const keySet = new Set(studentKeys.filter(Boolean));
+  const targetSlug = normalizeFeeSlug(feeType);
+  const targetOcc = normalizeFeeSlug(occurrenceKey || 'term');
+  const targetBillingKey = buildBillingKey({
+    termId: term.termId,
+    feeType,
+    studentUid: studentKeys[0] || '',
+    occurrenceKey: targetOcc,
+  });
+
+  for (const rec of existingRecords) {
+    if (!rec || rec.isArchived === true) continue;
+    if (rec.schoolId && rec.schoolId !== schoolId) continue;
+    if (IGNORED_STATUSES.has(String(rec.status || '').trim().toLowerCase())) continue;
+    if (!rec.studentId || !keySet.has(rec.studentId)) continue;
+
+    // 1. Exact billingKey match (new authoritative / bulk / single bills)
+    if (rec.billingKey && rec.billingKey === targetBillingKey) {
+      return {
+        isDuplicate: true,
+        reason: 'deterministic_billing_key',
+        existingRecordId: rec.id,
+        existingAmount: Number(rec.billedAmount || 0),
+      };
+    }
+
+    // 2. Legacy random-ID match (only when occurrenceKey is default 'term', so explicit instalments pass)
+    if (targetOcc === 'term') {
+      const recTermId = rec.termId || makeTermStamp(rec.academicYear, rec.term)?.termId;
+      if (recTermId === term.termId && normalizeFeeSlug(rec.type || '') === targetSlug) {
+        const recOcc = normalizeFeeSlug(rec.occurrenceKey || 'term');
+        if (recOcc === 'term') {
+          return {
+            isDuplicate: true,
+            reason: 'legacy_random_id_match',
+            existingRecordId: rec.id,
+            existingAmount: Number(rec.billedAmount || 0),
+          };
+        }
+      }
+    }
+  }
+
+  return { isDuplicate: false };
+}
+
+/**
+ * Authoritatively validate and resolve a student's `classId` for billing.
+ * Strictly rejects `"all"` and invalid placeholders.
+ */
+export function resolveAuthoritativeClassId(studentClassId: unknown, validClassIds?: Set<string>): {
+  classId: string;
+  valid: boolean;
+  warning?: string;
+} {
+  const raw = typeof studentClassId === 'string' ? studentClassId.trim() : '';
+  if (!raw || INVALID_CLASS_VALUES.has(raw.toLowerCase())) {
+    return { classId: '', valid: false, warning: 'Student has no assigned classId' };
+  }
+  if (validClassIds && validClassIds.size > 0 && !validClassIds.has(raw)) {
+    return { classId: raw, valid: false, warning: `Class "${raw}" not found in school classes` };
+  }
+  return { classId: raw, valid: true };
+}
+
+export interface FeeScheduleEntry {
+  id: string;
+  schoolId: string;
+  feeType: string;
+  label: string;
+  academicYear: string;
+  term: string;
+  termId: string;
+  version: number;
+  status: 'Draft' | 'Approved' | 'Superseded';
+  compulsory: boolean;
+  defaultAmount: number;
+  /** Optional class-specific amounts keyed by classId */
+  classAmounts?: Record<string, number>;
+  /** Optional category-specific amounts (e.g. Boarding, Day) */
+  categoryAmounts?: Record<string, number>;
+  /** Optional section-specific amounts (e.g. Early Years, Primary, JHS) */
+  sectionAmounts?: Record<string, number>;
+}
+
+export interface StudentConcession {
+  id: string;
+  status: 'Approved' | 'Pending' | 'Revoked';
+  feeType?: string; // '*' or specific feeType
+  kind: 'exempt' | 'percent_discount' | 'fixed_discount' | 'custom_amount';
+  value?: number;
+}
+
+export interface ResolvedFeeLine {
+  grossAmount: number;
+  discountAmount: number;
+  netAmount: number;
+  exempt: boolean;
+  needsReview: boolean;
+  reviewReason?: string;
+  source: 'schedule_class' | 'schedule_category' | 'schedule_section' | 'schedule_default' | 'concession_custom';
+}
+
+/**
+ * Resolve approved schedule amount + approved concessions for one student and one fee schedule.
+ *
+ * Financial policy invariants:
+ *  - Sponsorship (`isSponsored`) is NEVER treated automatically as a fee waiver.
+ *  - Conflicting or unresolvable concessions set `needsReview: true` instead of silently overbilling.
+ *  - Negative amounts are rejected (net is clamped >= 0 with review flag if concession > gross).
+ */
+export function resolveScheduledFeeAmount(params: {
+  schedule: FeeScheduleEntry;
+  student: { classId?: string; boardingStatus?: string; section?: string; isSponsored?: boolean };
+  concessions?: StudentConcession[];
+}): ResolvedFeeLine {
+  const { schedule, student, concessions = [] } = params;
+  let gross = Number(schedule.defaultAmount || 0);
+  let source: ResolvedFeeLine['source'] = 'schedule_default';
+
+  if (student.section && schedule.sectionAmounts && typeof schedule.sectionAmounts[student.section] === 'number') {
+    gross = schedule.sectionAmounts[student.section];
+    source = 'schedule_section';
+  }
+  if (student.boardingStatus && schedule.categoryAmounts && typeof schedule.categoryAmounts[student.boardingStatus] === 'number') {
+    gross = schedule.categoryAmounts[student.boardingStatus];
+    source = 'schedule_category';
+  }
+  if (student.classId && schedule.classAmounts && typeof schedule.classAmounts[student.classId] === 'number') {
+    gross = schedule.classAmounts[student.classId];
+    source = 'schedule_class';
+  }
+  gross = r2(gross);
+
+  if (gross < 0 || !Number.isFinite(gross)) {
+    return { grossAmount: 0, discountAmount: 0, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Invalid schedule amount', source };
+  }
+
+  const slug = normalizeFeeSlug(schedule.feeType);
+  const matching = concessions.filter(c =>
+    c.status === 'Approved' && (!c.feeType || c.feeType === '*' || normalizeFeeSlug(c.feeType) === slug),
+  );
+
+  if (matching.length > 1) {
+    return {
+      grossAmount: gross,
+      discountAmount: 0,
+      netAmount: gross,
+      exempt: false,
+      needsReview: true,
+      reviewReason: 'Multiple overlapping approved concessions — manual review required',
+      source,
+    };
+  }
+
+  if (matching.length === 1) {
+    const c = matching[0];
+    if (c.kind === 'exempt') {
+      return { grossAmount: gross, discountAmount: gross, netAmount: 0, exempt: true, needsReview: false, source };
+    }
+    if (c.kind === 'custom_amount') {
+      const val = r2(Number(c.value ?? NaN));
+      if (!Number.isFinite(val) || val < 0) {
+        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid custom concession amount', source };
+      }
+      return { grossAmount: val, discountAmount: 0, netAmount: val, exempt: false, needsReview: false, source: 'concession_custom' };
+    }
+    if (c.kind === 'percent_discount') {
+      const pct = Number(c.value ?? NaN);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid discount percentage', source };
+      }
+      const disc = r2((gross * pct) / 100);
+      return { grossAmount: gross, discountAmount: disc, netAmount: r2(gross - disc), exempt: false, needsReview: false, source };
+    }
+    if (c.kind === 'fixed_discount') {
+      const disc = r2(Number(c.value ?? NaN));
+      if (!Number.isFinite(disc) || disc < 0) {
+        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid fixed discount amount', source };
+      }
+      if (disc > gross) {
+        return { grossAmount: gross, discountAmount: gross, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Fixed discount exceeds gross fee — confirm net zero', source };
+      }
+      return { grossAmount: gross, discountAmount: disc, netAmount: r2(gross - disc), exempt: false, needsReview: false, source };
+    }
+  }
+
+  return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: false, source };
+}
+
+/**
+ * Partition an array of items into Firestore-safe write chunks accounting for total writes per item
+ * plus overhead writes (e.g., batch progress + audit log) so no batch ever exceeds 500 writes.
+ */
+export function planWriteChunks<T>(
+  items: T[],
+  writesPerItem = 2,
+  overheadWritesPerChunk = 2,
+  maxWrites = MAX_FIRESTORE_BATCH_WRITES,
+): T[][] {
+  const perItem = Math.max(1, Math.floor(writesPerItem));
+  const capacity = Math.max(1, Math.floor((maxWrites - Math.max(0, overheadWritesPerChunk)) / perItem));
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += capacity) {
+    chunks.push(items.slice(i, i + capacity));
+  }
+  return chunks;
+}

@@ -156,7 +156,7 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 shadow-sm font-semibold" data-testid="bulk-term-bills-trigger">
-          <FileStack className="mr-2 h-4 w-4" /> Term Bills (bulk)
+          <FileStack className="mr-2 h-4 w-4" /> Print / Download Term Bills (Bulk)
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-4xl">
