@@ -19,7 +19,8 @@ import {
  */
 export interface TermBillPdfInput {
   bill: TermBill;
-  student: { name: string; code?: string; className?: string };
+  /** classNote: disclosure from resolveStudentClassDetailForPeriod (fallback, transfer, deleted class). */
+  student: { name: string; code?: string; className?: string; classNote?: string };
   school: {
     name?: string;
     motto?: string;
@@ -133,6 +134,12 @@ export function buildTermBillPdf(input: TermBillPdfInput): jsPDF {
   cell('RE-OPENING DATE', fmtDate(bill.reopeningDate), M + 82);
   cell('PAYMENT DUE', fmtDate(bill.paymentDueDate), W - M - 5, 'right');
   y += isSummary ? 14 : 16.5;
+  if (student.classNote) {
+    // Never let a fallback or ambiguous class read as an established historical fact (AUD-FIN-06).
+    pdf.setFont('helvetica', 'italic'); pdf.setFontSize(6.8); setText(amber);
+    pdf.text(pdf.splitTextToSize(safe(`Class: ${student.classNote}`), W - 2 * M).slice(0, 1), M + 2, y - 1.5);
+    y += 3.5;
+  }
 
   // ---------- Amount payable (prominent) ----------
   {

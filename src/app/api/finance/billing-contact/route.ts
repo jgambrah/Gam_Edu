@@ -7,14 +7,25 @@ import { requireSchoolAdmin, AuthError } from '@/lib/admin-guard';
  * Server-side endpoint for updating school-specific Accounts & Billing Contact and Term Bill
  * payment instructions on `schoolSettings/{schoolId}`.
  *
- * Enforces Administrator / Director authorisation and strict tenant isolation beyond the UI,
- * preserves all unrelated `schoolSettings` fields via `{ merge: true }`, never reads or exposes
- * personal staff profile contacts, and writes an authoritative server-side `auditLogs` entry.
+ * This is the ONLY pathway for these fields: firestore.rules refuses them from every client (audit AUD-FIN-07).
+ * It enforces Administrator / Director authorisation and tenant isolation, preserves all unrelated
+ * `schoolSettings` fields via `{ merge: true }`, never reads or exposes personal staff profile contacts, and
+ * writes the settings change and its `auditLogs` entry in ONE batch, so a change is never left unaudited.
  */
+const MAX_BODY_BYTES = 16 * 1024;
+
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const schoolId = typeof body?.schoolId === 'string' ? body.schoolId.trim() : '';
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request too large.' }, { status: 413 });
+    }
+    let body: any;
+    try { body = JSON.parse(raw); } catch { body = null; }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+    }
+    const schoolId = typeof body.schoolId === 'string' ? body.schoolId.trim() : '';
     if (!schoolId) {
       return NextResponse.json({ error: 'schoolId is required.' }, { status: 400 });
     }
@@ -34,35 +45,47 @@ export async function POST(req: Request) {
     const billingAppreciationMessage = clean(body.billingAppreciationMessage, 240);
 
     const db = getAdminDb();
-    await db.collection('schoolSettings').doc(schoolId).set(
+    const settingsRef = db.collection('schoolSettings').doc(schoolId);
+    const before = await settingsRef.get();
+    const prev: any = before.exists ? before.data() : {};
+
+    const next = {
+      billingContactPhone,
+      // Keep legacy `accountsContact` aligned for backward compatibility
+      accountsContact: billingContactPhone,
+      billingContactEmail,
+      billingContactDesignation,
+      billingContactHours,
+      billPaymentInstructions,
+      billNotes,
+      showBillingAppreciation,
+      billingAppreciationMessage,
+    };
+    const changedFields = Object.keys(next).filter(k => (prev?.[k] ?? '') !== (next as any)[k]);
+
+    const batch = db.batch();
+    batch.set(
+      settingsRef,
       {
         schoolId,
-        billingContactPhone,
-        // Keep legacy `accountsContact` aligned for backward compatibility
-        accountsContact: billingContactPhone,
-        billingContactEmail,
-        billingContactDesignation,
-        billingContactHours,
-        billPaymentInstructions,
-        billNotes,
-        showBillingAppreciation,
-        billingAppreciationMessage,
+        ...next,
         billingContactUpdatedAt: FieldValue.serverTimestamp(),
         billingContactUpdatedBy: admin.uid,
       },
       { merge: true },
     );
-
-    await db.collection('auditLogs').add({
+    batch.set(db.collection('auditLogs').doc(), {
       schoolId,
       userId: admin.uid,
       userName: admin.name || admin.uid,
       action: 'UPDATE_BILLING_CONTACT_SETTINGS',
       details: `Updated Term Bill payment & billing enquiries contact (${billingContactDesignation}).`,
+      changedFields,
       timestamp: FieldValue.serverTimestamp(),
     });
+    await batch.commit();
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, changedFields });
   } catch (error: any) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

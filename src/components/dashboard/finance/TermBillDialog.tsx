@@ -19,7 +19,8 @@ import {
   BILLING_ENQUIRIES_HEADING,
   BILLING_ENQUIRIES_NOTE,
   resolveBillingContact,
-  resolveStudentClassForPeriod,
+  resolveStudentClassDetailForPeriod,
+  termBillProfile,
   summarizePreviousBalance,
   type ResolvedBillingContact,
   type TermBillFormat,
@@ -27,7 +28,7 @@ import {
 import { termBillForStudent } from '@/lib/term-bill-batch';
 import { buildTermBillPdf } from '@/lib/term-bill-pdf';
 import { billingTermChoice } from '@/components/finance/BillForTermPicker';
-import type { TermStamp } from '@/lib/term';
+import { compareTermIds, type TermStamp } from '@/lib/term';
 
 const cedi = (n: number) => `${n < 0 ? '-' : ''}GH₵${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -81,7 +82,11 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   const [arrangementsLoaded, setArrangementsLoaded] = useState<boolean | null>(null);
 
   const settingsRef = useMemoFirebase(() => (firestore && schoolId ? doc(firestore, 'schoolSettings', schoolId) : null), [firestore, schoolId]);
-  const { data: profile } = useDoc<any>(settingsRef);
+  const { data: settingsDoc } = useDoc<any>(settingsRef);
+  // Same rule as bulk bills: billing fields only from schoolSettings (AUD-FIN-05).
+  const profile = useMemo(() => (settingsDoc ? termBillProfile(settingsDoc) : settingsDoc), [settingsDoc]);
+  // Names of every class referenced by this student's bills (historical class on the bill, AUD-FIN-06).
+  const [recordClassNames, setRecordClassNames] = useState<Record<string, string>>({});
 
   // Rates are read only when the dialog is opened (2 small reads), and never written.
   useEffect(() => {
@@ -115,8 +120,23 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
     } else {
       setFetchedClassName(undefined);
     }
+    const recordClassIds = Array.from(new Set((records || [])
+      .map((r: any) => (typeof r?.classId === 'string' ? r.classId.trim() : ''))
+      .filter((id: string) => id && !['all', 'unassigned', 'none', 'null', 'undefined'].includes(id.toLowerCase()))))
+      .slice(0, 20);
+    Promise.allSettled(recordClassIds.map(id => getDoc(doc(firestore, 'classes', id))))
+      .then(results => {
+        if (!live) return;
+        const map: Record<string, string> = {};
+        results.forEach(r => {
+          if (r.status !== 'fulfilled' || !r.value.exists()) return;
+          const d: any = r.value.data();
+          if ((!d?.schoolId || d.schoolId === schoolId) && d?.name) map[r.value.id] = d.name;
+        });
+        setRecordClassNames(map);
+      });
     return () => { live = false; };
-  }, [open, firestore, schoolId, profile?.logoUrl, className, student?.classId, student?.className]);
+  }, [open, firestore, schoolId, profile?.logoUrl, className, student?.classId, student?.className, records]);
 
   const today = format(new Date(), 'yyyy-MM-dd');
   const choice = useMemo(() => billingTermChoice(profile, today), [profile, today]);
@@ -127,18 +147,8 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   const term: TermStamp | null = choice ? (termId === choice.next.termId ? choice.next : choice.current) : null;
   const isNext = !!choice && term?.termId === choice.next.termId;
 
-  const resolvedClassName = useMemo(() => {
-    const map: Record<string, string> = {};
-    if (student?.classId && fetchedClassName) map[student.classId] = fetchedClassName;
-    if (student?.classId && className) map[student.classId] = className;
-    return resolveStudentClassForPeriod({
-      student,
-      records,
-      termId: term?.termId,
-      classNames: map,
-      explicitClassName: className || fetchedClassName,
-    });
-  }, [student, records, term?.termId, className, fetchedClassName]);
+  // The student's CURRENT class: used for today's daily rates only.
+  const currentClassName = className || fetchedClassName || undefined;
 
   const bill: TermBill | null = useMemo(() => {
     if (!term || !student || !schoolId) return null;
@@ -153,10 +163,28 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
       arrangements,
       arrangementsUnavailable: arrangementsLoaded !== true,
       rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
-      classNames: resolvedClassName && student.classId ? { [student.classId]: resolvedClassName } : undefined,
+      // Daily rates are today's rates, so they follow the CURRENT class (never a historical one).
+      classNames: currentClassName && student.classId ? { [student.classId]: currentClassName } : undefined,
       incomplete,
     });
-  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, resolvedClassName, today, schoolId, incomplete?.count, incomplete?.amount]);
+  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, currentClassName, today, schoolId, incomplete?.count, incomplete?.amount]);
+
+  // Class printed on the bill: the class on this term's own bills (only records attributed to this student by
+  // the bill itself), with a visible note when it falls back to the current class or is ambiguous (AUD-FIN-06).
+  const classDetail = useMemo(() => {
+    const included = new Set(bill?.reconciliation.includedRecordIds || []);
+    const names: Record<string, string> = { ...recordClassNames };
+    if (student?.classId && currentClassName) names[student.classId] = currentClassName;
+    return resolveStudentClassDetailForPeriod({
+      student,
+      records: (records || []).filter((r: any) => included.has(String(r?.id || ''))),
+      termId: term?.termId,
+      isHistoricalTerm: !!choice && !!term && compareTermIds(term.termId, choice.current.termId) < 0,
+      classNames: names,
+      explicitClassName: currentClassName,
+    });
+  }, [bill, records, recordClassNames, student, currentClassName, term, choice]);
+  const resolvedClassName = classDetail.className;
 
   const studentName = `${student?.firstName || ''} ${student?.lastName || ''}`.trim();
   const fileName = `Term_Bill_${studentName}_${term?.termId || ''}_${formatMode}.pdf`.replace(/\s+/g, '_');
@@ -167,7 +195,7 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
     try {
       const pdf = buildTermBillPdf({
         bill,
-        student: { name: studentName, code: formatStudentId(student), className: resolvedClassName },
+        student: { name: studentName, code: formatStudentId(student), className: resolvedClassName, classNote: classDetail.note },
         school: termBillSchoolInfo(profile, logo),
         format: formatMode,
       });
@@ -230,6 +258,7 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
               studentName={studentName}
               studentCode={formatStudentId(student)}
               className={resolvedClassName}
+              classNote={classDetail.note}
               schoolName={profile?.name}
               format={formatMode}
               paymentInstructions={profile?.billPaymentInstructions}
@@ -276,6 +305,7 @@ export function TermBillPreview({
   studentName,
   studentCode,
   className,
+  classNote,
   schoolName,
   format = 'detailed',
   paymentInstructions,
@@ -286,6 +316,7 @@ export function TermBillPreview({
   studentName: string;
   studentCode?: string;
   className?: string;
+  classNote?: string;
   schoolName?: string;
   format?: TermBillFormat;
   paymentInstructions?: string;
@@ -314,7 +345,7 @@ export function TermBillPreview({
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
         <div><p className="text-[10px] font-bold text-slate-400">STUDENT</p><p className="font-semibold">{studentName}</p><p className="font-mono text-xs text-slate-500">{studentCode}</p></div>
-        <div><p className="text-[10px] font-bold text-slate-400">CLASS</p><p data-testid="term-bill-class">{className || '—'}</p></div>
+        <div><p className="text-[10px] font-bold text-slate-400">CLASS</p><p data-testid="term-bill-class">{className || '—'}</p>{classNote && <p className="text-[10px] italic text-amber-700" data-testid="term-bill-class-note">{classNote}</p>}</div>
         <div><p className="text-[10px] font-bold text-slate-400">RE-OPENING · DUE</p><p>{bill.reopeningDate || '—'} · {bill.paymentDueDate || '—'}</p></div>
       </div>
 

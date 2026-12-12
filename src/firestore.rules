@@ -648,7 +648,9 @@ service cloud.firestore {
         'billPaymentInstructions',
         'billNotes',
         'showBillingAppreciation',
-        'billingAppreciationMessage'
+        'billingAppreciationMessage',
+        'billingContactUpdatedAt',
+        'billingContactUpdatedBy'
       ];
       return resource == null
         ? !request.resource.data.keys().hasAny(protectedFields)
@@ -657,12 +659,14 @@ service cloud.firestore {
 
     match /schoolSettings/{docId} {
       allow read, get, list: if isSignedIn();
-      // Administrators and Directors may update all schoolSettings fields (including Term Bill
-      // billing enquiries contact & payment instructions). Other finance roles (Accountant) may
-      // still update unrelated finance settings, but cannot directly alter protected billing contact fields.
-      allow write: if isSuperAdmin()
-        || (isAdmin() && getUserSchoolId() == docId)
-        || (isFinanceRole() && getUserSchoolId() == docId && billingContactFieldsUnchanged());
+      // Finance staff (Administrators included) maintain the school's finance settings. The Term Bill billing
+      // fields (payment instructions, notes, billing enquiries contact) are SERVER-ONLY: they change only through
+      // /api/finance/billing-contact, which checks the administrator and writes the audit entry in the same
+      // batch, so every change is attributable whatever the pathway (audit AUD-FIN-07). No client role,
+      // super admin included, writes them directly. Deleting the whole settings document is super admin only.
+      allow create, update: if (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId))
+        && billingContactFieldsUnchanged();
+      allow delete: if isSuperAdmin();
 
       // Rates (canteen, transport...) — finance staff; the BUDGET control policy — the Director only, so
       // staff cannot loosen the check on their own spending. Likewise the BILLING PAUSE (skip daily canteen /

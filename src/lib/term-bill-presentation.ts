@@ -6,6 +6,38 @@
  * Both Summary and Detailed formats consume the exact same `TermBill` and produce identical totals.
  */
 import type { TermBill, TermBillLine } from './term-bill';
+import { termStampOfRecord } from './term';
+
+/**
+ * Billing fields printed on Term Bills. Their ONLY source is `schoolSettings/{schoolId}` (written by the
+ * server billing-contact API, which records an audit entry); clients may not write them (firestore.rules).
+ * The `schools/{schoolId}` document may still hold older copies from the former School Profile form, which
+ * must never reach a bill (audit AUD-FIN-05).
+ */
+export const BILLING_SETTINGS_FIELDS = [
+  'billingContactPhone',
+  'billingContactEmail',
+  'billingContactDesignation',
+  'billingContactHours',
+  'accountsContact',
+  'billPaymentInstructions',
+  'billNotes',
+  'showBillingAppreciation',
+  'billingAppreciationMessage',
+] as const;
+
+/**
+ * The school profile used by Term Bills (individual and bulk alike): general details as before, billing fields
+ * taken from `schoolSettings` only.
+ */
+export function termBillProfile(settingsDoc: Record<string, any> | null | undefined, schoolDoc?: Record<string, any> | null): Record<string, any> {
+  const merged: Record<string, any> = { ...(settingsDoc || {}), ...(schoolDoc || {}) };
+  for (const f of BILLING_SETTINGS_FIELDS) {
+    if (settingsDoc && settingsDoc[f] !== undefined) merged[f] = settingsDoc[f];
+    else delete merged[f];
+  }
+  return merged;
+}
 
 export type TermBillFormat = 'summary' | 'detailed';
 
@@ -238,7 +270,9 @@ export function resolveStudentClassDetailForPeriod(params: {
   };
 
   if (termId && Array.isArray(records) && records.length > 0) {
-    const termRecords = records.filter(r => r && r.termId === termId && isValidClassId(r.classId));
+    // Legacy records carry only academicYear/term: use the same term stamp as the bill itself (AUD-FIN-06).
+    const recTermId = (r: any): string | undefined => r?.termId || termStampOfRecord(r)?.termId;
+    const termRecords = records.filter(r => r && recTermId(r) === termId && isValidClassId(r.classId));
     if (termRecords.length > 0) {
       const distinctIds = Array.from(new Set(termRecords.map(r => r.classId!.trim())));
       const resolvedNames = Array.from(
