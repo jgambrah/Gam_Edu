@@ -4,17 +4,30 @@ import { AuthError } from '@/lib/admin-guard';
 import { requireFinanceStaff } from '@/lib/finance-guard';
 import {
   executeControlledBatchReversal,
+  isBulkBillingPostingEnabled,
   type ReverseBatchInput,
 } from '@/lib/billing-post-service';
 
 /**
  * Director / Administrator-Only Controlled Batch Reversal API (Workstream B — Stage B3).
+ * Server-gated by `GAM_EDU_ENABLE_BULK_BILLING_POST=true` (fail-closed) until final acceptance.
  */
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ReverseBatchInput;
     const schoolId = String(body?.schoolId || '').trim();
     const caller = await requireFinanceStaff(req, schoolId);
+
+    if (!isBulkBillingPostingEnabled()) {
+      return NextResponse.json(
+        {
+          error:
+            'Batch reversal is currently disabled pending final acceptance and owner activation (GAM_EDU_ENABLE_BULK_BILLING_POST).',
+          releaseGateDisabled: true,
+        },
+        { status: 503 },
+      );
+    }
 
     const db = getAdminDb();
     const result = await executeControlledBatchReversal(db, caller, {

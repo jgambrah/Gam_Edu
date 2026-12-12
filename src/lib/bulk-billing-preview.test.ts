@@ -4,6 +4,7 @@ import {
   computePreviewHash,
   type BulkPreviewRequest,
 } from './bulk-billing-preview';
+import { isBulkBillingPostingEnabled } from './billing-post-service';
 import type { ExistingBillLite, FeeScheduleEntry, StudentConcession } from './billing-engine';
 
 const SCHOOL_ID = 'school_alpha';
@@ -507,5 +508,12 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
         closedTermIds: new Set([res.term.termId]),
       })
     ).toThrow(/closed/i);
+  });
+
+  it('keeps bulk financial posting disabled by default via server-side release gate (fail-closed)', () => {
+    expect(isBulkBillingPostingEnabled({} as NodeJS.ProcessEnv)).toBe(false);
+    expect(isBulkBillingPostingEnabled({ GAM_EDU_ENABLE_BULK_BILLING_POST: 'false' } as any)).toBe(false);
+    expect(isBulkBillingPostingEnabled({ GAM_EDU_ENABLE_BULK_BILLING_POST: '1' } as any)).toBe(false);
+    expect(isBulkBillingPostingEnabled({ GAM_EDU_ENABLE_BULK_BILLING_POST: 'true' } as any)).toBe(true);
   });
 });

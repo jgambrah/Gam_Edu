@@ -34,6 +34,18 @@ import {
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/**
+ * Authoritative Server-Side Release Control for Bulk Financial Posting & Batch Reversal.
+ *
+ * Defaults to DISABLED (fail-closed) so the owner can safely inspect the new interface,
+ * configure fee schedules, and run read-only authoritative billing previews without
+ * creating actual bulk financial obligations until final acceptance and explicit owner
+ * activation (`GAM_EDU_ENABLE_BULK_BILLING_POST=true`).
+ */
+export function isBulkBillingPostingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return String(env.GAM_EDU_ENABLE_BULK_BILLING_POST || '').trim().toLowerCase() === 'true';
+}
+
 function stripUndefined<T>(val: T): T {
   if (Array.isArray(val)) {
     return val.map(v => stripUndefined(v)) as unknown as T;
