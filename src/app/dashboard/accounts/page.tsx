@@ -98,7 +98,6 @@ const paymentTermFields = (bill: any) => {
     return st ? { termId: st.termId, academicYear: st.academicYear } : {};
 };
 import { ManualBillingReconciliation } from '@/components/dashboard/finance/manual-billing-reconciliation';
-import { TargetedBillingPurgeTool } from '@/components/dashboard/finance/TargetedBillingPurgeTool';
 import { TermRolloverModal } from '@/components/dashboard/term-rollover-modal';
 import { StudentSearchInput } from '@/components/student-search';
 import { sendSchoolSMSAction } from '@/app/actions/sms';
@@ -6795,12 +6794,6 @@ export default function AccountsPage() {
                                         <DropdownMenuItem onClick={() => setIsRolloverModalOpen(true)} className="cursor-pointer text-indigo-700 focus:text-indigo-800 focus:bg-indigo-50 font-bold">
                                             <ArrowRightLeft className="mr-2 h-4 w-4 text-indigo-600" /> End-of-Term Rollover (Roll Arrears Forward)
                                         </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem onClick={() => setActiveForm('targeted-purge')} className="cursor-pointer text-rose-600 focus:text-rose-700 focus:bg-rose-50 font-bold">
-                                            <Trash2 className="mr-2 h-4 w-4 text-rose-600" /> Purge Springfield Third Term Bills
-                                        </DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
 
@@ -6873,19 +6866,6 @@ export default function AccountsPage() {
                                     onRecordsAdded={forceRefetch} 
                                     academicYear={effectiveAcademicYear}
                                     term={activeTerm}
-                                />
-                            </div>
-                        )}
-
-                        {activeForm === 'targeted-purge' && (
-                            <div className="mb-6 animate-in slide-in-from-top-2">
-                                <TargetedBillingPurgeTool 
-                                    schoolId={schoolId || undefined}
-                                    onClose={() => setActiveForm(null)}
-                                    onPurgeComplete={() => {
-                                        setActiveForm(null);
-                                        forceRefetch();
-                                    }}
                                 />
                             </div>
                         )}

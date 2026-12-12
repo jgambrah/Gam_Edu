@@ -1,40 +1,29 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { TargetedBillingPurgeTool, SPRINGFIELD_SCHOOL_ID } from '@/components/dashboard/finance/TargetedBillingPurgeTool';
 
+/**
+ * Retired (audit correction, Workstream B / BILL-38). The former one-off "Purge Springfield" tool replaced its
+ * hard-coded school with the signed-in user's own school and permanently deleted every matching canteen or
+ * transport bill in every term — paid bills included, with no audit record. Mistaken bills are corrected through
+ * reversals, never by deleting records. The component is no longer mounted anywhere.
+ */
 export default function PurgeSpringfieldBillingPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Top Header & Breadcrumb */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div className="flex items-center gap-3">
-          <Link href="/dashboard/accounts">
-            <Button variant="outline" size="sm" className="rounded-xl border-slate-300 text-slate-700 hover:bg-slate-100">
-              <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to Accounts
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Springfield Fee Operations
-            </h1>
-            <p className="text-xs sm:text-sm font-medium text-slate-500">
-              Dedicated Administrative Tool for Springfield Third Term Billing Reconciliation
-            </p>
+    <div className="p-6 max-w-xl">
+      <Card>
+        <CardHeader>
+          <CardTitle>This tool has been retired</CardTitle>
+          <CardDescription>
+            Bills are no longer deleted in bulk. To correct a mistaken bill, use the reversal workflow in Accounts.
+          </CardDescription>
+          <div className="pt-4">
+            <Button asChild><Link href="/dashboard/accounts">Go to Accounts</Link></Button>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2 bg-emerald-50 text-emerald-800 border border-emerald-200 px-3.5 py-1.5 rounded-2xl text-xs font-black shadow-xs">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>Restricted Admin Utility</span>
-        </div>
-      </div>
-
-      {/* Main Targeted Tool */}
-      <TargetedBillingPurgeTool schoolId={SPRINGFIELD_SCHOOL_ID} />
+        </CardHeader>
+      </Card>
     </div>
   );
 }
