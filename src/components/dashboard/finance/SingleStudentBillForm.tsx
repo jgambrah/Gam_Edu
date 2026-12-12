@@ -298,21 +298,42 @@ export function SingleStudentBillForm({
     setSubmitting(true);
     try {
       const token = await user.getIdToken();
+      const billingRequest = {
+        schoolId,
+        academicYear,
+        term,
+        dueDate,
+        targetScope: 'selected' as const,
+        studentIds: [studentId],
+        feeItems: [feeItem],
+      };
+
+      // Always obtain/verify an authoritative server preview token & hash before posting (AUD-FIN-24 / AUD-FIN-32)
+      let activePreview = mode === 'schedule' ? previewResult : null;
+      if (!activePreview?.previewHash || !activePreview?.previewToken) {
+        const prevRes = await fetch('/api/finance/billing/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(billingRequest),
+        });
+        const prevData = await prevRes.json();
+        if (!prevRes.ok) throw new Error(prevData.error || 'Could not compute authoritative preview.');
+        activePreview = prevData.preview;
+        const firstLine = activePreview?.lines?.[0];
+        if (firstLine && firstLine.status !== 'eligible') {
+          throw new Error(firstLine.reason || `Cannot post charge: status is "${firstLine.status}".`);
+        }
+      }
+
       const res = await fetch('/api/finance/billing/post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           mode: 'single',
-          isOpeningBalance: isOpening,
-          request: {
-            schoolId,
-            academicYear,
-            term,
-            dueDate,
-            targetScope: 'selected',
-            studentIds: [studentId],
-            feeItems: [feeItem],
-          },
+          request: billingRequest,
+          previewHash: activePreview?.previewHash,
+          previewToken: activePreview?.previewToken,
+          previewExpiresAt: activePreview?.previewExpiresAt,
         }),
       });
       const data = await res.json();

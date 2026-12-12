@@ -5,6 +5,7 @@ import { requireFinanceStaff } from '@/lib/finance-guard';
 import {
   executeAuthoritativeBillingPost,
   isBulkBillingPostingEnabled,
+  validateSingleModeScope,
   type PostBillingInput,
 } from '@/lib/billing-post-service';
 
@@ -13,7 +14,14 @@ import {
  *
  * Serves BOTH single-student billing (`mode: 'single'`) and bulk student billing (`mode: 'bulk'`),
  * plus safe interruption resume (`resumeBatchId`).
- * Bulk posting is gated server-side by `GAM_EDU_ENABLE_BULK_BILLING_POST=true` (fail-closed).
+ *
+ * Security invariants (AUD-FIN-32 / AUD-FIN-24 / AUD-FIN-33):
+ * - Single-student mode is strictly enforced server-side (`targetScope === 'selected'`,
+ *   exactly one non-empty `studentId`, no `resumeBatchId`). Invalid single-mode scope
+ *   is rejected with HTTP 400 before any financial mutation regardless of release-gate state.
+ * - Bulk posting and batch resume are gated server-side by `GAM_EDU_ENABLE_BULK_BILLING_POST=true` (fail-closed).
+ * - Request-level `isOpeningBalance` is ignored; opening-balance classification is derived
+ *   solely from validated opening-balance fee items.
  */
 export async function POST(req: Request) {
   try {
@@ -21,8 +29,12 @@ export async function POST(req: Request) {
     const schoolId = String(body?.request?.schoolId || '').trim();
     const caller = await requireFinanceStaff(req, schoolId);
 
-    const mode = body?.mode === 'single' ? 'single' : 'bulk';
-    if (mode === 'bulk' && !isBulkBillingPostingEnabled()) {
+    const requestedMode = body?.mode === 'single' ? 'single' : 'bulk';
+    if (requestedMode === 'single') {
+      // Strictly validate single-student scope before touching Firestore (AUD-FIN-32).
+      // Rejects single+school, single+class, single+>1 student, and single+resumeBatchId with 400.
+      validateSingleModeScope(body);
+    } else if (!isBulkBillingPostingEnabled()) {
       return NextResponse.json(
         {
           error:
@@ -35,14 +47,13 @@ export async function POST(req: Request) {
     const db = getAdminDb();
 
     const result = await executeAuthoritativeBillingPost(db, caller, {
-      mode,
+      mode: requestedMode,
       request: body.request,
       previewHash: body.previewHash,
       previewToken: body.previewToken,
       previewExpiresAt: body.previewExpiresAt,
-      resumeBatchId: body.resumeBatchId,
+      resumeBatchId: requestedMode === 'single' ? undefined : body.resumeBatchId,
       chunkSize: body.chunkSize,
-      isOpeningBalance: body.isOpeningBalance,
     });
 
     return NextResponse.json({ result });

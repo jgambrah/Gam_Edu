@@ -46,6 +46,40 @@ export function isBulkBillingPostingEnabled(env: NodeJS.ProcessEnv = process.env
   return String(env.GAM_EDU_ENABLE_BULK_BILLING_POST || '').trim().toLowerCase() === 'true';
 }
 
+/**
+ * Strict server-side scope validator for Single Student Billing (`mode: 'single'`).
+ * Prevents bypassing the bulk billing release gate via `mode: 'single'` with multi-student,
+ * class, school, or batch-resume payloads (AUD-FIN-32).
+ */
+export function validateSingleModeScope(input: Pick<PostBillingInput, 'mode' | 'request' | 'resumeBatchId'>): void {
+  const mkErr = (msg: string) => {
+    const err: any = new Error(msg);
+    err.statusCode = 400;
+    return err;
+  };
+  if (input.resumeBatchId && String(input.resumeBatchId).trim().length > 0) {
+    throw mkErr('Single-student billing cannot resume a batch. Batch resume is only permitted in bulk mode.');
+  }
+  const req = input.request;
+  if (!req || req.targetScope !== 'selected') {
+    throw mkErr(
+      `Single-student billing requires targetScope "selected" (received "${String(req?.targetScope || 'none')}").`,
+    );
+  }
+  const rawIds = Array.isArray(req.studentIds)
+    ? req.studentIds.map(id => String(id || '').trim()).filter(Boolean)
+    : [];
+  const uniqueIds = Array.from(new Set(rawIds));
+  if (rawIds.length !== 1 || uniqueIds.length !== 1) {
+    throw mkErr(
+      `Single-student billing must target exactly one student (received ${rawIds.length} student ID(s)).`,
+    );
+  }
+  if (Array.isArray(req.classIds) && req.classIds.length > 0) {
+    throw mkErr('Single-student billing cannot specify classIds.');
+  }
+}
+
 function stripUndefined<T>(val: T): T {
   if (Array.isArray(val)) {
     return val.map(v => stripUndefined(v)) as unknown as T;
@@ -290,6 +324,10 @@ export async function executeAuthoritativeBillingPost(
   const schoolId = String(input.request.schoolId || '').trim();
   if (!schoolId) throw new Error('Missing schoolId.');
 
+  if (input.mode === 'single') {
+    validateSingleModeScope(input);
+  }
+
   const stamp = makeTermStamp(input.request.academicYear, input.request.term);
   if (!stamp) throw new Error('Invalid academicYear or term.');
 
@@ -341,41 +379,57 @@ export async function executeAuthoritativeBillingPost(
       documentReads: ctx.documentReads,
     });
 
-    if (input.mode === 'bulk') {
-      if (input.previewToken) {
-        const tv = verifyPreviewToken({
-          token: input.previewToken,
-          schoolId,
-          callerUid: caller.uid,
-          previewHash: input.previewHash || '',
-        });
-        if (!tv.valid) {
-          const err: any = new Error(
-            tv.reason === 'expired'
-              ? 'Preview has expired. Please review the refreshed preview before posting.'
-              : 'Preview authenticity token is invalid or does not match caller/preview. Please refresh preview.',
-          );
-          err.statusCode = 409;
-          err.updatedPreview = preview;
-          throw err;
-        }
-      } else if (input.previewExpiresAt) {
-        const expMs = Date.parse(input.previewExpiresAt);
-        if (!Number.isFinite(expMs) || Date.now() > expMs) {
-          const err: any = new Error('Preview has expired. Please review the refreshed preview before posting.');
-          err.statusCode = 409;
-          err.updatedPreview = preview;
-          throw err;
-        }
-      }
-      if (!input.previewHash || input.previewHash !== preview.previewHash) {
+    // Enforce strict single-student resolution (AUD-FIN-32): never allow >1 resolved student in single mode.
+    if (input.mode === 'single') {
+      if (preview.summary.totalTargetedStudents > 1) {
         const err: any = new Error(
-          'Preview is stale or does not match current school billing state. Please review the updated preview before posting.',
+          `Single-student billing resolved to ${preview.summary.totalTargetedStudents} students; must uniquely identify exactly one student.`,
         );
-        err.statusCode = 409;
-        err.updatedPreview = preview;
+        err.statusCode = 400;
         throw err;
       }
+      const uniqueStudentUids = new Set(preview.lines.map(l => l.studentUid).filter(Boolean));
+      if (uniqueStudentUids.size > 1) {
+        const err: any = new Error(
+          'Single-student billing produced lines for multiple students and was rejected.',
+        );
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+
+    // Mandatory authoritative preview confirmation & signed expiry validation for ALL fresh postings (AUD-FIN-24 / AUD-FIN-32).
+    if (!input.previewHash || !input.previewToken) {
+      const err: any = new Error(
+        'Authoritative preview confirmation (previewHash and signed previewToken) is required before posting. Please review the refreshed preview.',
+      );
+      err.statusCode = 409;
+      err.updatedPreview = preview;
+      throw err;
+    }
+    const tv = verifyPreviewToken({
+      token: input.previewToken,
+      schoolId,
+      callerUid: caller.uid,
+      previewHash: input.previewHash,
+    });
+    if (!tv.valid) {
+      const err: any = new Error(
+        tv.reason === 'expired'
+          ? 'Preview has expired. Please review the refreshed preview before posting.'
+          : 'Preview authenticity token is invalid or does not match caller/preview. Please refresh preview.',
+      );
+      err.statusCode = 409;
+      err.updatedPreview = preview;
+      throw err;
+    }
+    if (input.previewHash !== preview.previewHash) {
+      const err: any = new Error(
+        'Preview is stale or does not match current school billing state. Please review the updated preview before posting.',
+      );
+      err.statusCode = 409;
+      err.updatedPreview = preview;
+      throw err;
     }
 
     eligibleLines = preview.lines.filter(l => l.status === 'eligible');
@@ -571,8 +625,13 @@ export async function executeAuthoritativeBillingPost(
           pricingBasis: line.pricingBasis || null,
           isOverride: Boolean(line.isOverride),
           overrideReason: line.overrideReason || null,
-          isOpeningBalance: Boolean(input.isOpeningBalance || line.occurrenceKey === 'opening_balance'),
-          isCarryForward: Boolean(input.isOpeningBalance || line.occurrenceKey === 'opening_balance'),
+          // AUD-FIN-33: Derive opening-balance flags strictly from validated opening-balance lines (never from request-level flag).
+          isOpeningBalance: Boolean(
+            line.occurrenceKey === 'opening_balance' && line.feeType === 'Arrears B/F' && !line.scheduleId,
+          ),
+          isCarryForward: Boolean(
+            line.occurrenceKey === 'opening_balance' && line.feeType === 'Arrears B/F' && !line.scheduleId,
+          ),
           createdBy: caller.uid,
           createdByName: caller.name,
           createdAt: FieldValue.serverTimestamp(),
