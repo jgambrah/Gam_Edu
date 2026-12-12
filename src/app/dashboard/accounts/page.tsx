@@ -99,7 +99,6 @@ const paymentTermFields = (bill: any) => {
     return st ? { termId: st.termId, academicYear: st.academicYear } : {};
 };
 import { ManualBillingReconciliation } from '@/components/dashboard/finance/manual-billing-reconciliation';
-import { TargetedBillingPurgeTool } from '@/components/dashboard/finance/TargetedBillingPurgeTool';
 import { TermRolloverModal } from '@/components/dashboard/term-rollover-modal';
 import { StudentSearchInput } from '@/components/student-search';
 import { sendSchoolSMSAction } from '@/app/actions/sms';
@@ -6926,19 +6925,6 @@ export default function AccountsPage() {
                                     onRecordsAdded={forceRefetch} 
                                     academicYear={effectiveAcademicYear}
                                     term={activeTerm}
-                                />
-                            </div>
-                        )}
-
-                        {activeForm === 'targeted-purge' && (
-                            <div className="mb-6 animate-in slide-in-from-top-2">
-                                <TargetedBillingPurgeTool 
-                                    schoolId={schoolId || undefined}
-                                    onClose={() => setActiveForm(null)}
-                                    onPurgeComplete={() => {
-                                        setActiveForm(null);
-                                        forceRefetch();
-                                    }}
                                 />
                             </div>
                         )}
