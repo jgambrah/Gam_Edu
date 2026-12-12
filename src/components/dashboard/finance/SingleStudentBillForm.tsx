@@ -457,11 +457,20 @@ export function SingleStudentBillForm({
                     className="h-9 w-full rounded-md border bg-white px-2.5 text-xs font-medium"
                     data-testid="single-bill-schedule-select"
                   >
-                    {schedules.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.label || s.feeType} (v{s.version || 1} — Default {cedi(Number(s.defaultAmount || 0))})
-                      </option>
-                    ))}
+                    {schedules.map(s => {
+                      const stuClassName = selectedStudent ? (classMap.get(selectedStudent.classId) || selectedStudent.className || '') : '';
+                      const isPicked = s.id === selectedScheduleId;
+                      const resolvedAmt = isPicked && previewLine && previewLine.scheduleId === s.id
+                        ? `${previewLine.pricingBasis || 'Applicable'}: ${cedi(previewLine.grossAmount)}`
+                        : selectedStudent && s.classAmounts && typeof s.classAmounts[selectedStudent.classId] === 'number'
+                          ? `${stuClassName || 'Class'}: ${cedi(s.classAmounts[selectedStudent.classId])} (Default ${cedi(Number(s.defaultAmount || 0))})`
+                          : `Default ${cedi(Number(s.defaultAmount || 0))}`;
+                      return (
+                        <option key={s.id} value={s.id}>
+                          {s.label || s.feeType} (v{s.version || 1} — {resolvedAmt})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 <div className="space-y-1">
@@ -480,9 +489,22 @@ export function SingleStudentBillForm({
               {previewLine && !previewBusy && (
                 <div className="rounded-lg border bg-white p-3 text-xs space-y-2" data-testid="single-bill-resolved-breakdown">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                    <span className="font-bold text-slate-800">
-                      {previewLine.label} <Badge variant="outline" className="ml-1 text-[10px] font-mono">v{previewLine.scheduleVersion || 1}</Badge>
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-800">{previewLine.label}</span>
+                      <Badge variant="outline" className="text-[10px] font-mono">v{previewLine.scheduleVersion || 1}</Badge>
+                      {previewLine.pricingBasis && (
+                        <Badge
+                          className={
+                            previewLine.pricingSource === 'schedule_class'
+                              ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-100 text-[10px]'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-100 text-[10px]'
+                          }
+                          data-testid="single-bill-pricing-basis"
+                        >
+                          {previewLine.pricingBasis}
+                        </Badge>
+                      )}
+                    </div>
                     <span className="text-slate-500">
                       Class: <strong>{previewLine.className}</strong>{selectedStudent?.boardingStatus ? ` · ${selectedStudent.boardingStatus}` : ''}
                     </span>

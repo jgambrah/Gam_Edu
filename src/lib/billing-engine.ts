@@ -204,6 +204,99 @@ export function detectDuplicateBilling(params: {
 }
 
 /**
+ * Authoritatively resolve a student's class against school-scoped classes.
+ * Supports exact `classId` match and unambiguous legacy class-name match.
+ * Flags ambiguous or unresolved classes so they NEVER silently receive the default rate.
+ */
+export interface SchoolClassRef {
+  id: string;
+  name?: string;
+  section?: string;
+}
+
+export interface ResolvedStudentClass {
+  classId: string;
+  className: string;
+  section?: string;
+  valid: boolean;
+  status: 'resolved_id' | 'resolved_legacy_name' | 'ambiguous' | 'unresolved';
+  warning?: string;
+}
+
+const normClassKey = (v: unknown) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+export function resolveAuthoritativeClassForSchool(
+  student: { classId?: unknown; className?: unknown },
+  schoolClasses: SchoolClassRef[],
+): ResolvedStudentClass {
+  const byId = new Map<string, SchoolClassRef>();
+  const byNormName = new Map<string, SchoolClassRef[]>();
+  for (const c of schoolClasses || []) {
+    if (!c || !c.id) continue;
+    byId.set(c.id.trim(), c);
+    const n = normClassKey(c.name);
+    if (n) {
+      const list = byNormName.get(n) || [];
+      list.push(c);
+      byNormName.set(n, list);
+    }
+  }
+
+  const rawId = typeof student.classId === 'string' ? student.classId.trim() : '';
+  const rawName = typeof student.className === 'string' ? student.className.trim() : '';
+
+  if (rawId && INVALID_CLASS_VALUES.has(rawId.toLowerCase())) {
+    return { classId: '', className: '', valid: false, status: 'unresolved', warning: `Invalid student classId "${rawId}"` };
+  }
+
+  // 1. Exact authoritative classId match
+  if (rawId && byId.has(rawId)) {
+    const matched = byId.get(rawId)!;
+    return {
+      classId: matched.id,
+      className: matched.name || matched.id,
+      section: matched.section,
+      valid: true,
+      status: 'resolved_id',
+    };
+  }
+
+  // 2. Unambiguous legacy class-name match (via rawId storing class name, or rawName)
+  for (const candidate of [rawId, rawName]) {
+    if (!candidate || INVALID_CLASS_VALUES.has(candidate.toLowerCase())) continue;
+    const norm = normClassKey(candidate);
+    const hits = byNormName.get(norm) || [];
+    if (hits.length === 1) {
+      const matched = hits[0];
+      return {
+        classId: matched.id,
+        className: matched.name || matched.id,
+        section: matched.section,
+        valid: true,
+        status: 'resolved_legacy_name',
+      };
+    }
+    if (hits.length > 1) {
+      return {
+        classId: '',
+        className: '',
+        valid: false,
+        status: 'ambiguous',
+        warning: `Ambiguous class "${candidate}" matches ${hits.length} classes in this school — manual review required`,
+      };
+    }
+  }
+
+  return {
+    classId: rawId,
+    className: rawName,
+    valid: false,
+    status: 'unresolved',
+    warning: rawId ? `Class "${rawId}" not found in school classes` : 'Student has no assigned class',
+  };
+}
+
+/**
  * Authoritatively validate and resolve a student's `classId` for billing.
  * Strictly rejects `"all"` and invalid placeholders.
  */
@@ -260,10 +353,18 @@ export interface ResolvedFeeLine {
   needsReview: boolean;
   reviewReason?: string;
   source: 'schedule_class' | 'schedule_category' | 'schedule_section' | 'schedule_default' | 'concession_custom';
+  /** Human-readable pricing basis for UI & audit disclosure (e.g. 'Class Rate — KG 1', 'Boarding Rate', 'Default Rate') */
+  pricingBasis: string;
 }
 
 /**
  * Resolve approved schedule amount + approved concessions for one student and one fee schedule.
+ *
+ * Documented rate precedence (highest to lowest):
+ *   1. Class-specific rate (`classAmounts` matched by canonical `classId`, or unambiguous `className`)
+ *   2. Boarding / Category-specific rate (`categoryAmounts` e.g. `Boarder`/`Boarding`, `Day`)
+ *   3. Section-specific rate (`sectionAmounts` e.g. `Early Years`, `Primary`, `JHS`)
+ *   4. Schedule Default rate (`defaultAmount`)
  *
  * Financial policy invariants:
  *  - Sponsorship (`isSponsored`) is NEVER treated automatically as a fee waiver.
@@ -272,29 +373,59 @@ export interface ResolvedFeeLine {
  */
 export function resolveScheduledFeeAmount(params: {
   schedule: FeeScheduleEntry;
-  student: { classId?: string; boardingStatus?: string; section?: string; isSponsored?: boolean };
+  student: { classId?: string; className?: string; boardingStatus?: string; section?: string; isSponsored?: boolean };
   concessions?: StudentConcession[];
 }): ResolvedFeeLine {
   const { schedule, student, concessions = [] } = params;
   let gross = Number(schedule.defaultAmount || 0);
   let source: ResolvedFeeLine['source'] = 'schedule_default';
+  let pricingBasis = 'Default Rate';
 
-  if (student.section && schedule.sectionAmounts && typeof schedule.sectionAmounts[student.section] === 'number') {
-    gross = schedule.sectionAmounts[student.section];
-    source = 'schedule_section';
+  // 3. Section rate
+  if (student.section && schedule.sectionAmounts) {
+    const secKey = Object.keys(schedule.sectionAmounts).find(k => normClassKey(k) === normClassKey(student.section));
+    if (secKey && typeof schedule.sectionAmounts[secKey] === 'number') {
+      gross = schedule.sectionAmounts[secKey];
+      source = 'schedule_section';
+      pricingBasis = `Section Rate — ${student.section}`;
+    }
   }
-  if (student.boardingStatus && schedule.categoryAmounts && typeof schedule.categoryAmounts[student.boardingStatus] === 'number') {
-    gross = schedule.categoryAmounts[student.boardingStatus];
-    source = 'schedule_category';
+
+  // 2. Category / Boarding rate (normalizes 'Boarder' <-> 'Boarding', 'Day' <-> 'Day Student')
+  if (student.boardingStatus && schedule.categoryAmounts) {
+    const normB = normClassKey(student.boardingStatus);
+    const catAliases = normB.startsWith('board') ? ['boarder', 'boarding'] : normB.startsWith('day') ? ['day', 'day student'] : [normB];
+    const catKey = Object.keys(schedule.categoryAmounts).find(k => catAliases.includes(normClassKey(k)));
+    if (catKey && typeof schedule.categoryAmounts[catKey] === 'number') {
+      gross = schedule.categoryAmounts[catKey];
+      source = 'schedule_category';
+      pricingBasis = normB.startsWith('board') ? 'Boarding Rate' : normB.startsWith('day') ? 'Day Student Rate' : `Category Rate — ${student.boardingStatus}`;
+    }
   }
-  if (student.classId && schedule.classAmounts && typeof schedule.classAmounts[student.classId] === 'number') {
-    gross = schedule.classAmounts[student.classId];
-    source = 'schedule_class';
+
+  // 1. Class-specific rate (highest precedence: canonical classId first, then exact normalized className)
+  if (schedule.classAmounts) {
+    const cid = String(student.classId || '').trim();
+    const cname = String(student.className || '').trim();
+    let matchedVal: number | undefined;
+    if (cid && typeof schedule.classAmounts[cid] === 'number') {
+      matchedVal = schedule.classAmounts[cid];
+    } else if (cname) {
+      const nameKey = Object.keys(schedule.classAmounts).find(k => normClassKey(k) === normClassKey(cname));
+      if (nameKey && typeof schedule.classAmounts[nameKey] === 'number') {
+        matchedVal = schedule.classAmounts[nameKey];
+      }
+    }
+    if (typeof matchedVal === 'number') {
+      gross = matchedVal;
+      source = 'schedule_class';
+      pricingBasis = `Class Rate — ${cname || cid}`;
+    }
   }
   gross = r2(gross);
 
   if (gross < 0 || !Number.isFinite(gross)) {
-    return { grossAmount: 0, discountAmount: 0, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Invalid schedule amount', source };
+    return { grossAmount: 0, discountAmount: 0, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Invalid schedule amount', source, pricingBasis };
   }
 
   const slug = normalizeFeeSlug(schedule.feeType);
@@ -311,42 +442,43 @@ export function resolveScheduledFeeAmount(params: {
       needsReview: true,
       reviewReason: 'Multiple overlapping approved concessions — manual review required',
       source,
+      pricingBasis,
     };
   }
 
   if (matching.length === 1) {
     const c = matching[0];
     if (c.kind === 'exempt') {
-      return { grossAmount: gross, discountAmount: gross, netAmount: 0, exempt: true, needsReview: false, source };
+      return { grossAmount: gross, discountAmount: gross, netAmount: 0, exempt: true, needsReview: false, source, pricingBasis };
     }
     if (c.kind === 'custom_amount') {
       const val = r2(Number(c.value ?? NaN));
       if (!Number.isFinite(val) || val < 0) {
-        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid custom concession amount', source };
+        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid custom concession amount', source, pricingBasis };
       }
-      return { grossAmount: val, discountAmount: 0, netAmount: val, exempt: false, needsReview: false, source: 'concession_custom' };
+      return { grossAmount: val, discountAmount: 0, netAmount: val, exempt: false, needsReview: false, source: 'concession_custom', pricingBasis: 'Approved Custom Concession' };
     }
     if (c.kind === 'percent_discount') {
       const pct = Number(c.value ?? NaN);
       if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid discount percentage', source };
+        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid discount percentage', source, pricingBasis };
       }
       const disc = r2((gross * pct) / 100);
-      return { grossAmount: gross, discountAmount: disc, netAmount: r2(gross - disc), exempt: false, needsReview: false, source };
+      return { grossAmount: gross, discountAmount: disc, netAmount: r2(gross - disc), exempt: false, needsReview: false, source, pricingBasis };
     }
     if (c.kind === 'fixed_discount') {
       const disc = r2(Number(c.value ?? NaN));
       if (!Number.isFinite(disc) || disc < 0) {
-        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid fixed discount amount', source };
+        return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: true, reviewReason: 'Invalid fixed discount amount', source, pricingBasis };
       }
       if (disc > gross) {
-        return { grossAmount: gross, discountAmount: gross, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Fixed discount exceeds gross fee — confirm net zero', source };
+        return { grossAmount: gross, discountAmount: gross, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Fixed discount exceeds gross fee — confirm net zero', source, pricingBasis };
       }
-      return { grossAmount: gross, discountAmount: disc, netAmount: r2(gross - disc), exempt: false, needsReview: false, source };
+      return { grossAmount: gross, discountAmount: disc, netAmount: r2(gross - disc), exempt: false, needsReview: false, source, pricingBasis };
     }
   }
 
-  return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: false, source };
+  return { grossAmount: gross, discountAmount: 0, netAmount: gross, exempt: false, needsReview: false, source, pricingBasis };
 }
 
 /**

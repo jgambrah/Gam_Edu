@@ -5,6 +5,7 @@ import { AuthError } from '@/lib/admin-guard';
 import { requireFinanceStaff } from '@/lib/finance-guard';
 import { makeTermStamp } from '@/lib/term';
 import { normalizeFeeSlug } from '@/lib/billing-engine';
+import { previewCopyFeeSchedules, executeCopyFeeSchedules } from '@/lib/fee-schedule-copy';
 
 /**
  * School Fee Schedule Management API (Workstream B — Stage B2).
@@ -64,6 +65,42 @@ export async function POST(req: Request) {
     const caller = await requireFinanceStaff(req, schoolId);
     const db = getAdminDb();
     const col = db.collection('schoolSettings').doc(schoolId).collection('feeSchedules');
+
+    if (action === 'copy_preview') {
+      try {
+        const preview = await previewCopyFeeSchedules(db, {
+          schoolId,
+          sourceAcademicYear: String(body?.sourceAcademicYear || ''),
+          sourceTerm: String(body?.sourceTerm || ''),
+          targetAcademicYear: String(body?.targetAcademicYear || ''),
+          targetTerm: String(body?.targetTerm || ''),
+          targetEffectiveDate: body?.targetEffectiveDate,
+          scheduleIds: Array.isArray(body?.scheduleIds) ? body.scheduleIds : undefined,
+        });
+        return NextResponse.json({ ok: true, preview });
+      } catch (err: any) {
+        return NextResponse.json({ error: err?.message || 'Copy preview failed.' }, { status: err?.statusCode || 400 });
+      }
+    }
+
+    if (action === 'copy_execute') {
+      try {
+        const result = await executeCopyFeeSchedules(db, caller, {
+          schoolId,
+          sourceAcademicYear: String(body?.sourceAcademicYear || ''),
+          sourceTerm: String(body?.sourceTerm || ''),
+          targetAcademicYear: String(body?.targetAcademicYear || ''),
+          targetTerm: String(body?.targetTerm || ''),
+          targetEffectiveDate: body?.targetEffectiveDate,
+          scheduleIds: Array.isArray(body?.scheduleIds) ? body.scheduleIds : undefined,
+          approveImmediately: body?.approveImmediately === true,
+          confirmApprove: body?.confirmApprove === true,
+        });
+        return NextResponse.json({ ok: true, result });
+      } catch (err: any) {
+        return NextResponse.json({ error: err?.message || 'Copy execution failed.' }, { status: err?.statusCode || 400 });
+      }
+    }
 
     if (action === 'approve' || action === 'deactivate') {
       if (!caller.isApprover) {

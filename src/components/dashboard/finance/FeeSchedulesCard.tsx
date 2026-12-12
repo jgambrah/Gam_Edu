@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
-import { CheckCircle2, ChevronDown, ChevronRight, FileClock, History, Layers, Loader2, Plus, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, Copy, FileClock, History, Layers, Loader2, Plus, ShieldCheck, XCircle } from 'lucide-react';
 import { useFirestore, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import type { CopyPreviewResult } from '@/lib/fee-schedule-copy';
 
 const getDefaultAcademicYear = () => {
   const y = new Date().getFullYear();
@@ -59,6 +60,19 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
   const [boardingAmount, setBoardingAmount] = useState('');
   const [dayAmount, setDayAmount] = useState('');
   const [approveImmediately, setApproveImmediately] = useState(false);
+
+  // UAT-04: Copy Fee Schedules to Another Term state
+  const [showCopyPanel, setShowCopyPanel] = useState(false);
+  const [copySrcYear, setCopySrcYear] = useState(getDefaultAcademicYear());
+  const [copySrcTerm, setCopySrcTerm] = useState('Second Term');
+  const [copyDstYear, setCopyDstYear] = useState(getDefaultAcademicYear());
+  const [copyDstTerm, setCopyDstTerm] = useState('Third Term');
+  const [copyDstDate, setCopyDstDate] = useState(new Date().toISOString().slice(0, 10));
+  const [copySelectedIds, setCopySelectedIds] = useState<Set<string>>(new Set());
+  const [copyPreview, setCopyPreview] = useState<CopyPreviewResult | null>(null);
+  const [copyApprove, setCopyApprove] = useState(false);
+  const [copyConfirmApprove, setCopyConfirmApprove] = useState(false);
+  const [copyBusy, setCopyBusy] = useState(false);
 
   // Load active (Approved + Draft) schedules efficiently (includeHistory=false)
   const loadSchedules = useCallback(async () => {
@@ -162,6 +176,79 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     });
   }, [historySchedules, filterYear, filterTerm]);
 
+  const runCopyPreview = async () => {
+    if (!user || !schoolId) return;
+    setCopyBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/finance/fee-schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: 'copy_preview',
+          schoolId,
+          sourceAcademicYear: copySrcYear,
+          sourceTerm: copySrcTerm,
+          targetAcademicYear: copyDstYear,
+          targetTerm: copyDstTerm,
+          targetEffectiveDate: copyDstDate,
+          scheduleIds: copySelectedIds.size > 0 ? Array.from(copySelectedIds) : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not preview schedule copy.');
+      setCopyPreview(data.preview);
+      setCopySelectedIds(new Set((data.preview.items || []).filter((i: any) => i.status === 'copyable').map((i: any) => i.sourceScheduleId)));
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'Copy Preview Error', description: e?.message || 'Preview failed.' });
+    } finally {
+      setCopyBusy(false);
+    }
+  };
+
+  const runCopyExecute = async () => {
+    if (!user || !schoolId || !copyPreview) return;
+    if (copyApprove && !copyConfirmApprove) {
+      toast({ variant: 'destructive', title: 'Confirmation Required', description: 'Tick the approval confirmation box before Copying & Approving.' });
+      return;
+    }
+    setCopyBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/finance/fee-schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: 'copy_execute',
+          schoolId,
+          sourceAcademicYear: copySrcYear,
+          sourceTerm: copySrcTerm,
+          targetAcademicYear: copyDstYear,
+          targetTerm: copyDstTerm,
+          targetEffectiveDate: copyDstDate,
+          scheduleIds: Array.from(copySelectedIds),
+          approveImmediately: isApprover && copyApprove,
+          confirmApprove: isApprover && copyApprove && copyConfirmApprove,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Copy failed.');
+      toast({
+        title: 'Fee Schedules Copied',
+        description: `Copied ${data.result.copiedCount} schedule(s) as ${data.result.status} to ${copyDstTerm} ${copyDstYear} (skipped ${data.result.skippedConflictCount} conflict(s)). Zero student bills created.`,
+      });
+      setCopyPreview(null);
+      setCopyApprove(false);
+      setCopyConfirmApprove(false);
+      setShowCopyPanel(false);
+      await loadSchedules();
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'Copy Error', description: e?.message || 'Copy failed.' });
+    } finally {
+      setCopyBusy(false);
+    }
+  };
+
   const handleCreate = async () => {
     if (!user || !schoolId || !feeType.trim()) return;
     setSaving(true);
@@ -252,15 +339,151 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
               </CardDescription>
             </div>
           </div>
-          {!isApprover && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-bold text-amber-800">
-              <ShieldCheck className="h-3.5 w-3.5" /> Drafts require Director / Admin approval
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setCopySrcYear(academicYear);
+                setCopySrcTerm(term);
+                setCopyDstYear(academicYear);
+                setCopyDstTerm(term === 'First Term' ? 'Second Term' : term === 'Second Term' ? 'Third Term' : 'First Term');
+                setCopyPreview(null);
+                setShowCopyPanel(v => !v);
+              }}
+              className="rounded-xl border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 font-bold text-xs"
+              data-testid="open-copy-schedules-btn"
+            >
+              <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy Fee Schedules to Another Term
+            </Button>
+            {!isApprover && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-bold text-amber-800">
+                <ShieldCheck className="h-3.5 w-3.5" /> Drafts require Director / Admin approval
+              </span>
+            )}
+          </div>
         </div>
       </CardHeader>
 
       <CardContent className="p-6 space-y-6">
+        {/* UAT-04: Copy Fee Schedules to Another Term Panel */}
+        {showCopyPanel && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3" data-testid="copy-schedules-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-indigo-900">Copy Fee Schedules to Another Term</p>
+                <p className="text-[11px] text-indigo-800">
+                  Copies Approved schedule definitions (default, class-specific &amp; category rates) as Drafts by default. Creates zero student bills and never alters existing schedules.
+                </p>
+              </div>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setShowCopyPanel(false)} className="h-7 text-xs">Close</Button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+              <div className="space-y-1">
+                <Label className="text-[11px] font-bold">Source Year</Label>
+                <Input value={copySrcYear} onChange={e => setCopySrcYear(e.target.value)} className="h-8 bg-white text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-bold">Source Term</Label>
+                <select value={copySrcTerm} onChange={e => setCopySrcTerm(e.target.value)} className="h-8 w-full rounded-md border bg-white px-2 text-xs">
+                  <option value="First Term">First Term</option>
+                  <option value="Second Term">Second Term</option>
+                  <option value="Third Term">Third Term</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-bold">Destination Year</Label>
+                <Input value={copyDstYear} onChange={e => setCopyDstYear(e.target.value)} className="h-8 bg-white text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-bold">Destination Term</Label>
+                <select value={copyDstTerm} onChange={e => setCopyDstTerm(e.target.value)} className="h-8 w-full rounded-md border bg-white px-2 text-xs">
+                  <option value="First Term">First Term</option>
+                  <option value="Second Term">Second Term</option>
+                  <option value="Third Term">Third Term</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-bold">Dest. Effective Date</Label>
+                <Input type="date" value={copyDstDate} onChange={e => setCopyDstDate(e.target.value)} className="h-8 bg-white text-xs" />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={runCopyPreview} disabled={copyBusy} className="bg-white text-xs font-bold" data-testid="copy-schedules-preview-btn">
+                {copyBusy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} Preview Schedules to Copy
+              </Button>
+            </div>
+            {copyPreview && (
+              <div className="rounded-lg border bg-white p-3 space-y-2 text-xs" data-testid="copy-schedules-preview-result">
+                <p className="font-bold text-slate-800">
+                  Copyable: <span className="text-emerald-700">{copyPreview.copyableCount}</span> · Destination Conflicts (skipped): <span className="text-amber-700">{copyPreview.conflictCount}</span>
+                </p>
+                {copyPreview.items.length === 0 ? (
+                  <p className="text-slate-500">No Approved schedules found in {copySrcTerm} {copySrcYear}.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                    {copyPreview.items.map(it => (
+                      <label key={it.sourceScheduleId} className="flex items-center justify-between gap-2 rounded border p-2">
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={it.status !== 'copyable'}
+                            checked={copySelectedIds.has(it.sourceScheduleId)}
+                            onChange={e =>
+                              setCopySelectedIds(prev => {
+                                const n = new Set(prev);
+                                e.target.checked ? n.add(it.sourceScheduleId) : n.delete(it.sourceScheduleId);
+                                return n;
+                              })
+                            }
+                          />
+                          <span className="font-semibold">{it.label} (v{it.sourceVersion})</span>
+                          <span className="text-slate-500">· Default GH₵{it.defaultAmount.toFixed(2)} · {it.validClassRateCount} class rate(s)</span>
+                          {it.droppedClassIds.length > 0 && (
+                            <span className="text-amber-700">({it.droppedClassIds.length} invalid class ID dropped)</span>
+                          )}
+                        </span>
+                        {it.status === 'copyable' ? (
+                          <Badge className="bg-emerald-100 text-emerald-800 text-[10px]">Ready to Copy</Badge>
+                        ) : (
+                          <Badge variant="secondary" className="text-amber-800 bg-amber-100 text-[10px]">{it.conflictReason}</Badge>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {isApprover && copySelectedIds.size > 0 && (
+                  <div className="rounded border border-slate-200 bg-slate-50 p-2 space-y-1.5">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                      <Switch checked={copyApprove} onCheckedChange={v => { setCopyApprove(v); if (!v) setCopyConfirmApprove(false); }} />
+                      Copy &amp; Approve immediately (Director / Admin only; default is Draft)
+                    </label>
+                    {copyApprove && (
+                      <label className="flex items-center gap-2 text-xs text-emerald-900 font-medium">
+                        <input type="checkbox" checked={copyConfirmApprove} onChange={e => setCopyConfirmApprove(e.target.checked)} />
+                        I confirm these copied schedules are newly approved for {copyDstTerm} {copyDstYear}.
+                      </label>
+                    )}
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={copyBusy || copySelectedIds.size === 0 || (copyApprove && !copyConfirmApprove)}
+                    onClick={runCopyExecute}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs"
+                    data-testid="copy-schedules-confirm-btn"
+                  >
+                    {copyBusy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                    {copyApprove ? `Copy & Approve ${copySelectedIds.size} Schedule(s)` : `Copy ${copySelectedIds.size} Schedule(s) as Draft`}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {/* Create New Schedule Form */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
           <p className="text-xs font-black uppercase tracking-wider text-slate-600">New Fee Schedule / Version</p>

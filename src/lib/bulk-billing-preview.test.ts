@@ -432,10 +432,10 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
     });
 
     expect(okOverride.summary.proposedRecords).toBe(3);
-    expect(okOverride.summary.excludedCount).toBe(1);
+    expect(okOverride.summary.needsReviewCount).toBe(1);
     expect(okOverride.summary.totalNetProposed).toBe(900);
     const badClassLine = okOverride.lines.find(l => l.studentUid === 'stu_no_class');
-    expect(badClassLine?.status).toBe('excluded');
+    expect(badClassLine?.status).toBe('needs_review');
   });
 
   it('produces a tamper-resistant SHA-256 previewHash sensitive to caller, dueDate, versions and line amounts', () => {
@@ -538,5 +538,68 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
         concessionsByStudent: new Map(),
       })
     ).toThrow(/Approved fee schedule/i);
+  });
+
+  it('resolves GH₵500 for Nursery 1/2 & KG 1/2, GH₵450 default, 25% concession = GH₵375, legacy class names, and flags ambiguous/unresolved classes (UAT-03)', () => {
+    const schoolClasses = [
+      { id: 'c_n1', name: 'Nursery 1', section: 'Early Years' },
+      { id: 'c_n2', name: 'Nursery 2', section: 'Early Years' },
+      { id: 'c_kg1', name: 'KG 1', section: 'Early Years' },
+      { id: 'c_kg2', name: 'KG 2', section: 'Early Years' },
+      { id: 'c_bs1', name: 'BS 1', section: 'Primary' },
+      { id: 'c_amb_a', name: 'BS 2', section: 'Primary' },
+      { id: 'c_amb_b', name: 'BS 2', section: 'Primary' },
+    ];
+    const sch: FeeScheduleEntry = {
+      id: 'sch_owner_tuition',
+      schoolId: SCHOOL_ID,
+      feeType: 'Tuition Fee',
+      label: 'Second Term Tuition',
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      termId: '2026-2027_T2',
+      version: 1,
+      status: 'Approved',
+      compulsory: true,
+      defaultAmount: 450,
+      classAmounts: { c_n1: 500, c_n2: 500, c_kg1: 500, c_kg2: 500 },
+    };
+    const stuList = [
+      { id: 'doc_kg1', uid: 'auth_kg1', schoolId: SCHOOL_ID, firstName: 'Abena', lastName: 'KG1', classId: 'c_kg1', enrollmentStatus: 'Active' },
+      { id: 'doc_kg1_legacy', uid: 'auth_kg1_leg', schoolId: SCHOOL_ID, firstName: 'Yaw', lastName: 'LegacyName', classId: 'KG 1', enrollmentStatus: 'Active' },
+      { id: 'doc_bs1', uid: 'auth_bs1', schoolId: SCHOOL_ID, firstName: 'Kojo', lastName: 'BS1', classId: 'c_bs1', enrollmentStatus: 'Active' },
+      { id: 'doc_amb', uid: 'auth_amb', schoolId: SCHOOL_ID, firstName: 'Efua', lastName: 'Ambig', classId: 'BS 2', enrollmentStatus: 'Active' },
+    ];
+    const concessions = new Map<string, StudentConcession[]>([
+      ['auth_kg1', [{ id: 'c25', status: 'Approved', feeType: 'Tuition Fee', kind: 'percent_discount', value: 25 }]],
+    ]);
+
+    const res = computeAuthoritativeBulkPreview({
+      request: makeBaseRequest({ feeItems: [{ scheduleId: sch.id }] }),
+      caller: { uid: 'acc_1', isApprover: false },
+      students: stuList,
+      classes: schoolClasses,
+      schedules: [sch],
+      existingRecords: [],
+      concessionsByStudent: concessions,
+    });
+
+    const kg1 = res.lines.find(l => l.studentUid === 'auth_kg1')!;
+    expect(kg1.grossAmount).toBe(500);
+    expect(kg1.discountAmount).toBe(125);
+    expect(kg1.netAmount).toBe(375);
+    expect(kg1.pricingBasis).toBe('Class Rate — KG 1');
+
+    const kg1Leg = res.lines.find(l => l.studentUid === 'auth_kg1_leg')!;
+    expect(kg1Leg.grossAmount).toBe(500);
+    expect(kg1Leg.netAmount).toBe(500);
+    expect(kg1Leg.pricingBasis).toBe('Class Rate — KG 1');
+
+    const bs1 = res.lines.find(l => l.studentUid === 'auth_bs1')!;
+    expect(bs1.grossAmount).toBe(450);
+    expect(bs1.pricingBasis).toBe('Default Rate');
+
+    const amb = res.lines.find(l => l.studentUid === 'auth_amb')!;
+    expect(amb.status).toBe('needs_review');
   });
 });

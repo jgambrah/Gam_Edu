@@ -567,6 +567,8 @@ export async function executeAuthoritativeBillingPost(
           replacesBatchId,
           scheduleId: line.scheduleId || null,
           scheduleVersion: line.scheduleVersion || null,
+          pricingSource: line.pricingSource || null,
+          pricingBasis: line.pricingBasis || null,
           isOverride: Boolean(line.isOverride),
           overrideReason: line.overrideReason || null,
           isOpeningBalance: Boolean(input.isOpeningBalance || line.occurrenceKey === 'opening_balance'),

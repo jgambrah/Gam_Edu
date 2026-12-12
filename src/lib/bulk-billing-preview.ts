@@ -13,11 +13,12 @@ import {
   buildBillingKey,
   detectDuplicateBilling,
   normalizeFeeSlug,
-  resolveAuthoritativeClassId,
+  resolveAuthoritativeClassForSchool,
   resolveScheduledFeeAmount,
   validateOccurrenceKey,
   type ExistingBillLite,
   type FeeScheduleEntry,
+  type ResolvedFeeLine,
   type StudentConcession,
 } from './billing-engine';
 
@@ -82,6 +83,9 @@ export interface PreviewChargeLine {
   grossAmount: number;
   discountAmount: number;
   netAmount: number;
+  /** Resolved pricing tier source & human-readable basis (UAT-03) */
+  pricingSource?: ResolvedFeeLine['source'] | 'override' | 'custom';
+  pricingBasis?: string;
   isOverride: boolean;
   overrideReason?: string;
   status: PreviewLineStatus;
@@ -335,7 +339,7 @@ export function computeAuthoritativeBulkPreview(params: {
     }
   }
 
-  // Filter target students (strictly scoped to request.schoolId)
+  // Filter target students (strictly scoped to request.schoolId; canonical doc-id dedup + legacy uid/id match)
   const excludedSet = new Set((request.excludedStudentIds || []).filter(Boolean));
   const selectedClasses = new Set((request.classIds || []).filter(Boolean));
   const selectedStudents = new Set((request.studentIds || []).filter(Boolean));
@@ -343,21 +347,38 @@ export function computeAuthoritativeBulkPreview(params: {
   const boardingFilter = String(request.filters?.boardingStatus || '').trim().toLowerCase();
   const sectionFilter = String(request.filters?.section || '').trim().toLowerCase();
 
-  const targeted = students.filter(s => {
-    if (!s || (s.schoolId && s.schoolId !== request.schoolId)) return false;
+  // Detect ambiguous selected-student identifiers (e.g. two distinct docs matching one selected ID)
+  const schoolStudents = students.filter(s => s && (!s.schoolId || s.schoolId === request.schoolId));
+  const ambiguousSelectedDocIds = new Set<string>();
+  if (request.targetScope === 'selected') {
+    for (const selId of selectedStudents) {
+      const hits = schoolStudents.filter(s => String(s.id || '') === selId || String(s.uid || '') === selId);
+      const uniqueDocs = Array.from(new Set(hits.map(h => String(h.id || h.uid || ''))));
+      if (uniqueDocs.length > 1) {
+        uniqueDocs.forEach(id => ambiguousSelectedDocIds.add(id));
+      }
+    }
+  }
+
+  const seenCanonicalDocs = new Set<string>();
+  const targeted = schoolStudents.filter(s => {
+    const docKey = String(s.id || s.uid || '');
     const uid = String(s.uid || s.id || '');
-    if (!uid) return false;
+    if (!docKey || seenCanonicalDocs.has(docKey)) return false;
     if (activeOnly && s.enrollmentStatus && s.enrollmentStatus !== 'Active') return false;
     if (request.targetScope === 'class' || request.targetScope === 'classes') {
-      if (!selectedClasses.has(String(s.classId || ''))) return false;
+      const cRes = resolveAuthoritativeClassForSchool(s, classes);
+      if (!selectedClasses.has(cRes.classId) && !selectedClasses.has(String(s.classId || ''))) return false;
     } else if (request.targetScope === 'selected') {
-      if (!selectedStudents.has(uid)) return false;
+      if (!selectedStudents.has(uid) && !selectedStudents.has(docKey)) return false;
     }
     if (boardingFilter && String(s.boardingStatus || '').toLowerCase() !== boardingFilter) return false;
     if (sectionFilter) {
-      const stuSec = String(s.section || classMap.get(String(s.classId || ''))?.section || '').toLowerCase();
+      const cRes = resolveAuthoritativeClassForSchool(s, classes);
+      const stuSec = String(s.section || cRes.section || '').toLowerCase();
       if (stuSec !== sectionFilter) return false;
     }
+    seenCanonicalDocs.add(docKey);
     return true;
   });
 
@@ -376,13 +397,14 @@ export function computeAuthoritativeBulkPreview(params: {
   let totalNetProposed = 0;
 
   for (const stu of targeted) {
+    const docKey = String(stu.id || stu.uid);
     const uid = String(stu.uid || stu.id);
     const studentName = `${stu.firstName || ''} ${stu.lastName || ''}`.trim() || stu.name || uid;
     const studentCode = String(stu.studentId || stu.admissionNumber || uid);
-    const classCheck = resolveAuthoritativeClassId(stu.classId, validClassIds);
-    const className = classMap.get(classCheck.classId)?.name || (classCheck.classId ? classCheck.classId : 'Unassigned');
+    const classCheck = resolveAuthoritativeClassForSchool(stu, classes);
+    const className = classCheck.className || (classCheck.classId ? classCheck.classId : 'Unassigned');
     const stuKeys = Array.from(new Set([uid, stu.id, stu.studentId, stu.admissionNumber].filter(Boolean).map(String)));
-    const concessions = concessionsByStudent.get(uid) || [];
+    const concessions = concessionsByStudent.get(uid) || concessionsByStudent.get(docKey) || [];
 
     for (const fee of resolvedFees) {
       const billingKey = buildBillingKey({
@@ -392,7 +414,7 @@ export function computeAuthoritativeBulkPreview(params: {
         occurrenceKey: fee.occurrenceKey,
       });
 
-      if (excludedSet.has(uid)) {
+      if (excludedSet.has(uid) || excludedSet.has(docKey)) {
         excludedCount++;
         lines.push({
           studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
@@ -403,13 +425,24 @@ export function computeAuthoritativeBulkPreview(params: {
         continue;
       }
 
+      if (ambiguousSelectedDocIds.has(docKey)) {
+        needsReviewCount++;
+        lines.push({
+          studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+          feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+          occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
+          isOverride: false, status: 'needs_review', reason: 'Ambiguous student identifier matches multiple student records — manual review required',
+        });
+        continue;
+      }
+
       if (!classCheck.valid) {
-        excludedCount++;
+        needsReviewCount++;
         lines.push({
           studentUid: uid, studentCode, studentName, classId: '', className: 'Unassigned',
           feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
           occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
-          isOverride: false, status: 'excluded', reason: classCheck.warning || 'Invalid student class',
+          isOverride: false, status: 'needs_review', reason: classCheck.warning || 'Unresolved student class — manual review required',
         });
         continue;
       }
@@ -454,6 +487,8 @@ export function computeAuthoritativeBulkPreview(params: {
       let exempt = false;
       let needsReview = false;
       let reviewReason: string | undefined;
+      let pricingSource: PreviewChargeLine['pricingSource'] = 'custom';
+      let pricingBasis = 'Custom Charge';
       const isOverride = fee.overrideAmount !== null;
 
       if (isOverride) {
@@ -463,8 +498,9 @@ export function computeAuthoritativeBulkPreview(params: {
             schedule: fee.schedule,
             student: {
               classId: classCheck.classId,
+              className,
               boardingStatus: stu.boardingStatus,
-              section: stu.section || classMap.get(classCheck.classId)?.section,
+              section: stu.section || classCheck.section,
               isSponsored: Boolean(stu.isSponsored),
             },
             concessions,
@@ -472,17 +508,22 @@ export function computeAuthoritativeBulkPreview(params: {
           gross = baseRes.grossAmount;
           discount = r2(Math.max(0, gross - fee.overrideAmount!));
           net = fee.overrideAmount!;
+          pricingSource = 'override';
+          pricingBasis = `Director/Admin Override (Base: ${baseRes.pricingBasis})`;
         } else {
           gross = fee.overrideAmount!;
           net = fee.overrideAmount!;
+          pricingSource = 'override';
+          pricingBasis = 'Director/Admin Override';
         }
       } else if (fee.schedule) {
         const res = resolveScheduledFeeAmount({
           schedule: fee.schedule,
           student: {
             classId: classCheck.classId,
+            className,
             boardingStatus: stu.boardingStatus,
-            section: stu.section || classMap.get(classCheck.classId)?.section,
+            section: stu.section || classCheck.section,
             isSponsored: Boolean(stu.isSponsored),
           },
           concessions,
@@ -493,9 +534,13 @@ export function computeAuthoritativeBulkPreview(params: {
         exempt = res.exempt;
         needsReview = res.needsReview;
         reviewReason = res.reviewReason;
+        pricingSource = res.source;
+        pricingBasis = res.pricingBasis;
       } else {
         gross = fee.customAmount || 0;
         net = gross;
+        pricingSource = 'custom';
+        pricingBasis = fee.occurrenceKey === 'opening_balance' ? 'Opening Balance / Historical Arrears' : 'One-Off Custom Charge';
       }
 
       if (exempt) {
@@ -545,7 +590,7 @@ export function computeAuthoritativeBulkPreview(params: {
         studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
         feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
         occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: gross, discountAmount: discount, netAmount: net,
-        isOverride, overrideReason: fee.overrideReason, status: 'eligible',
+        pricingSource, pricingBasis, isOverride, overrideReason: fee.overrideReason, status: 'eligible',
       });
     }
   }
