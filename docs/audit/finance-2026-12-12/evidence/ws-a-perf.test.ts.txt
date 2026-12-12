@@ -1,0 +1,36 @@
+/** Claude audit — WS-A bulk Term Bill compute + PDF timing on synthetic data (205 students). */
+import { describe, it, expect } from 'vitest';
+import { makeTermStamp } from '../term';
+import { buildTermBill } from '../term-bill';
+import { buildTermBillPdf } from '../term-bill-pdf';
+
+const T1 = makeTermStamp('2026-2027', 'First Term')!;
+const T2 = makeTermStamp('2026-2027', 'Second Term')!;
+
+function studentRecords(i: number) {
+  const r: any[] = [];
+  for (let d = 0; d < 20; d++) r.push({ id: `s${i}d${d}`, schoolId: 'x', studentId: `s${i}`, termId: T1.termId, academicYear: '2026-2027', term: 'First Term', type: 'Canteen Fee (Daily)', description: `Canteen 2026-10-${String(d + 1).padStart(2, '0')}`, billedAmount: 15, amountPaid: d % 3 ? 15 : 0 });
+  r.push({ id: `s${i}t1`, schoolId: 'x', studentId: `s${i}`, termId: T1.termId, academicYear: '2026-2027', term: 'First Term', type: 'Tuition Fee', billedAmount: 1200, amountPaid: 1000 });
+  r.push({ id: `s${i}t2`, schoolId: 'x', studentId: `s${i}`, termId: T2.termId, academicYear: '2026-2027', term: 'Second Term', type: 'Tuition Fee', billedAmount: 1250, amountPaid: 0 });
+  return r;
+}
+
+describe('WS-A performance (jsdom, single thread)', () => {
+  for (const format of ['summary', 'detailed'] as const) {
+    it(`205 students, ${format}: compute + combined PDF`, () => {
+      const t0 = performance.now();
+      let doc: any = null;
+      let totalNet = 0;
+      for (let i = 0; i < 205; i++) {
+        const bill = buildTermBill({ studentKey: `s${i}`, term: T2, records: studentRecords(i), today: '2027-01-15' });
+        totalNet += Math.round(bill.summary.netPayable * 100);
+        doc = buildTermBillPdf({ bill, student: { name: `Synthetic ${i}`, code: `S${i}` }, school: { name: 'Synthetic' }, format, appendTo: doc } as any);
+      }
+      const bytes = doc.output('arraybuffer').byteLength;
+      const ms = performance.now() - t0;
+      // each student: 7 unpaid daily x 15 = 105 + 200 + 1250 = 1555.00
+      expect(totalNet).toBe(205 * 155500);
+      console.log(`[perf] ${format}: ${ms.toFixed(0)} ms, ${doc.getNumberOfPages()} pages, ${(bytes / 1024).toFixed(0)} KiB`);
+    }, 120000);
+  }
+});

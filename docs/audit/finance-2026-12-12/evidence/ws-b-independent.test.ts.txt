@@ -1,0 +1,138 @@
+/**
+ * Claude independent audit — Workstream B Stage B1 (feat/comprehensive-student-billing @ 5a292eea).
+ * Each test states the behaviour an auditor would require and records what the helper actually does.
+ * Tests asserting a GAP are named "GAP:" and pass when the gap is present (they document, not endorse).
+ */
+import { describe, it, expect } from 'vitest';
+import { makeTermStamp } from '../term';
+import {
+  buildBillingKey,
+  deterministicBillDocId,
+  detectDuplicateBilling,
+  planWriteChunks,
+  resolveScheduledFeeAmount,
+  SAFE_CHARGES_PER_BATCH,
+  type FeeScheduleEntry,
+} from '../billing-engine';
+
+const T2 = makeTermStamp('2025-2026', 'Second Term')!;
+const S = 'school-1';
+const base = { schoolId: S, studentId: 'stu-1', termId: T2.termId, status: 'Unpaid' };
+
+describe('B1 duplicate detection — mixed full-term / instalment modes', () => {
+  it('GAP: a full-term charge is NOT flagged when the same fee was already billed as instalments', () => {
+    const k1 = buildBillingKey({ termId: T2.termId, feeType: 'Tuition Fee', studentUid: 'stu-1', occurrenceKey: 'inst_1' });
+    const existing = [{ ...base, id: 'a', type: 'Tuition Fee', billedAmount: 600, billingKey: k1, occurrenceKey: 'inst_1' }];
+    const d = detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Tuition Fee' });
+    expect(d.isDuplicate).toBe(false); // => 600 + 1,200 billed for one 1,200 obligation
+  });
+
+  it('GAP: an instalment is NOT flagged when a legacy full-term charge for the same fee already exists', () => {
+    const existing = [{ ...base, id: 'legacy', type: 'Tuition Fee', billedAmount: 1200 }];
+    const d = detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Tuition Fee', occurrenceKey: 'inst_1' });
+    expect(d.isDuplicate).toBe(false);
+  });
+
+  it('GAP: any free-text occurrenceKey bypasses the check (retry-2 after retry-1)', () => {
+    const k = buildBillingKey({ termId: T2.termId, feeType: 'Exam Fee', studentUid: 'stu-1', occurrenceKey: 'retry-1' });
+    const existing = [{ ...base, id: 'x', type: 'Exam Fee', billedAmount: 80, billingKey: k, occurrenceKey: 'retry-1' }];
+    expect(detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Exam Fee', occurrenceKey: 'retry-2' }).isDuplicate).toBe(false);
+  });
+});
+
+describe('B1 duplicate detection — record states and legacy naming', () => {
+  it('GAP: an archived (closed-term) charge for the same term and fee is ignored, so the closed term can be billed again', () => {
+    const existing = [{ ...base, id: 'arch', type: 'Tuition Fee', billedAmount: 1200, isArchived: true }];
+    expect(detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Tuition Fee' }).isDuplicate).toBe(false);
+  });
+
+  it('GAP: the app\'s voided flag (voided: true) is not honoured — only a status string is', () => {
+    const existing = [{ ...base, id: 'v', type: 'Exam Fee', billedAmount: 0, ...( { voided: true } as any) }];
+    expect(detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Exam Fee' }).isDuplicate).toBe(true);
+  });
+
+  it('GAP: legacy naming variants are missed ("Tuition" vs "Tuition Fee")', () => {
+    const existing = [{ ...base, id: 'l', type: 'Tuition', billedAmount: 1200 }];
+    expect(detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Tuition Fee' }).isDuplicate).toBe(false);
+  });
+
+  it('GAP: distinct legacy "Other" charges block each other (false positive) — description is ignored', () => {
+    const existing = [{ ...base, id: 'o', type: 'Other', description: 'Sports kit', billedAmount: 90 }];
+    const d = detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Other' });
+    expect(d.isDuplicate).toBe(true); // a different charge ("Excursion") would be refused
+  });
+
+  it('legacy record with no termId is matched through academicYear/term (works)', () => {
+    const existing = [{ schoolId: S, studentId: 'stu-1', academicYear: '2025-2026', term: 'Second Term', id: 'l2', type: 'Exam Fee', billedAmount: 80, status: 'Unpaid' }];
+    expect(detectDuplicateBilling({ existingRecords: existing, schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Exam Fee' }).isDuplicate).toBe(true);
+  });
+});
+
+describe('B1 deterministic identifiers', () => {
+  it('GAP: long fee names truncate the id at 180 chars and two different students share one document id', () => {
+    // 165-character fee label: the 180-char cut removes the whole student uid
+    const fee = 'Science Laboratory Consumables and Practical Examination Materials Contribution Levy for Upper Primary and Junior High Learners (Second Term Practical Assessment Cycle)';
+    const a = deterministicBillDocId(S, buildBillingKey({ termId: T2.termId, feeType: fee, studentUid: 'UIDaaaaaaaaaaaaaaaaaaaaaaaaa' }));
+    const b = deterministicBillDocId(S, buildBillingKey({ termId: T2.termId, feeType: fee, studentUid: 'UIDbbbbbbbbbbbbbbbbbbbbbbbbb' }));
+    expect(a).toBe(b);
+  });
+
+  it('GAP: stripping characters makes distinct student keys collide ("GS/24/001" vs "GS24001")', () => {
+    const a = deterministicBillDocId(S, buildBillingKey({ termId: T2.termId, feeType: 'Exam Fee', studentUid: 'GS/24/001' }));
+    const b = deterministicBillDocId(S, buildBillingKey({ termId: T2.termId, feeType: 'Exam Fee', studentUid: 'GS24001' }));
+    expect(a).toBe(b);
+  });
+
+  it('GAP: a reversed bill keeps its deterministic id, so the "reversed does not block re-billing" rule cannot hold with create-once ids', () => {
+    const key = buildBillingKey({ termId: T2.termId, feeType: 'Exam Fee', studentUid: 'stu-1' });
+    const reversed = { ...base, id: deterministicBillDocId(S, key), billingKey: key, type: 'Exam Fee', status: 'Reversed', billedAmount: 80 };
+    expect(detectDuplicateBilling({ existingRecords: [reversed], schoolId: S, studentKeys: ['stu-1'], term: T2, feeType: 'Exam Fee' }).isDuplicate).toBe(false);
+    expect(deterministicBillDocId(S, key)).toBe(reversed.id); // re-billing would target the same document
+  });
+});
+
+describe('B1 fee resolution', () => {
+  const sched: FeeScheduleEntry = {
+    id: 'f', schoolId: 'OTHER-SCHOOL', feeType: 'Tuition Fee', label: 'T', academicYear: '2024-2025', term: 'First Term',
+    termId: 'stale-term', version: 1, status: 'Draft', compulsory: true, defaultAmount: 500,
+  };
+  it('GAP: Draft / other-school / other-term schedules resolve to a billable amount (no status, tenant or term check)', () => {
+    const r = resolveScheduledFeeAmount({ schedule: sched, student: {} });
+    expect(r.netAmount).toBe(500);
+    expect(r.needsReview).toBe(false);
+  });
+  it('GAP: a concession with no feeType applies to every fee (exemption becomes a blanket waiver)', () => {
+    const r = resolveScheduledFeeAmount({ schedule: { ...sched, feeType: 'Exam Fee' }, student: {}, concessions: [{ id: 'c', status: 'Approved', kind: 'exempt' }] });
+    expect(r.netAmount).toBe(0);
+  });
+  it('GAP: custom_amount reports the custom figure as gross (the scheduled amount and the concession value disappear)', () => {
+    const r = resolveScheduledFeeAmount({ schedule: sched, student: {}, concessions: [{ id: 'c', status: 'Approved', feeType: 'Tuition Fee', kind: 'custom_amount', value: 200 }] });
+    expect(r).toMatchObject({ grossAmount: 200, discountAmount: 0, netAmount: 200 });
+  });
+  it('sponsorship never waives (works)', () => {
+    expect(resolveScheduledFeeAmount({ schedule: sched, student: { isSponsored: true } }).netAmount).toBe(500);
+  });
+  it('percent rounding to the cent: 33.33% of 100.01', () => {
+    const r = resolveScheduledFeeAmount({ schedule: { ...sched, defaultAmount: 100.01 }, student: {}, concessions: [{ id: 'c', status: 'Approved', feeType: '*', kind: 'percent_discount', value: 33.33 }] });
+    expect(Math.round(r.discountAmount * 100) + Math.round(r.netAmount * 100)).toBe(10001);
+  });
+});
+
+describe('B1 write chunk planning', () => {
+  it('chunks never exceed 500 writes and cover every item for 205×2, 500, 550, 1000×3, 5000×3', () => {
+    for (const n of [410, 500, 550, 3000, 15000]) {
+      const chunks = planWriteChunks(Array.from({ length: n }, (_, i) => i), 2, 2);
+      expect(chunks.flat().length).toBe(n);
+      expect(new Set(chunks.flat()).size).toBe(n);
+      for (const ch of chunks) expect(ch.length * 2 + 2).toBeLessThanOrEqual(500);
+    }
+  });
+  it('GAP: documented 200-charge cap is not what the planner uses (249), and SAFE_CHARGES_PER_BATCH is unused', () => {
+    expect(SAFE_CHARGES_PER_BATCH).toBe(200);
+    expect(planWriteChunks(Array.from({ length: 1000 }), 2, 2)[0].length).toBe(249);
+  });
+  it('GAP: an item needing more writes than the budget still gets a chunk (silently over the limit)', () => {
+    const ch = planWriteChunks([1, 2], 600, 2);
+    expect(ch[0].length).toBe(1); // 600 writes in one batch
+  });
+});
