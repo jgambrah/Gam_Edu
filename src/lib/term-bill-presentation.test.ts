@@ -6,6 +6,7 @@ import {
   BILLING_ENQUIRIES_NOTE,
   DEFAULT_BILLING_APPRECIATION,
   resolveBillingContact,
+  resolveStudentClassForPeriod,
   summarizePreviousBalance,
 } from './term-bill-presentation';
 import { makeTermStamp } from './term';
@@ -221,6 +222,78 @@ describe('Term Bill — Summary vs Detailed Equivalence, Multi-Page Continuation
       let combined = buildTermBillPdf({ bill, student, school, format: fmt });
       combined = buildTermBillPdf({ bill, student: { ...student, name: 'Kofi Boateng' }, school, format: fmt, appendTo: combined });
       expect(combined.getNumberOfPages()).toBe(single.getNumberOfPages() * 2);
+    }
+  });
+});
+
+describe('Term Bill — Historical Student Class Accuracy & Financial Edge Cases', () => {
+  it('resolves historical period class after promotion/transfer, handles renamed classes, rejects "all", and never invents unassigned class', () => {
+    const classes = { c4: 'Basic 4 (Renamed)', c5: 'Basic 5' };
+
+    // Promoted student (currently in c5, but T1 bills were in c4) -> T1 bill shows Basic 4 (Renamed)
+    expect(resolveStudentClassForPeriod({
+      student: { classId: 'c5', className: 'Basic 5' },
+      records: [{ termId: '2025-2026_T1', classId: 'c4' }],
+      termId: '2025-2026_T1',
+      classNames: classes,
+    })).toBe('Basic 4 (Renamed)');
+
+    // Current T2 bill uses current class c5
+    expect(resolveStudentClassForPeriod({
+      student: { classId: 'c5', className: 'Old Stale Name' },
+      records: [{ termId: '2025-2026_T1', classId: 'c4' }],
+      termId: '2025-2026_T2',
+      classNames: classes,
+    })).toBe('Basic 5');
+
+    // Corrupted legacy classId: "all" on bill is ignored in favor of authoritative student.classId
+    expect(resolveStudentClassForPeriod({
+      student: { classId: 'c5' },
+      records: [{ termId: '2025-2026_T2', classId: 'all' }],
+      termId: '2025-2026_T2',
+      classNames: classes,
+    })).toBe('Basic 5');
+
+    // Unassigned student returns undefined (renders '—', never invents a class)
+    expect(resolveStudentClassForPeriod({
+      student: { classId: '', className: '' },
+      records: [],
+      termId: '2025-2026_T2',
+      classNames: classes,
+    })).toBeUndefined();
+  });
+
+  it('maintains 100% Summary === Detailed financial equivalence across arrears, partial/advance payments, waivers, credits, zero balance, and rounding', () => {
+    const scenarios = [
+      // 1. Partial payment + waiver + rounding (.33 + .67)
+      [
+        { id: 'r1', schoolId: 's1', studentId: 'u1', type: 'Tuition Fee', billedAmount: 450.33, amountPaid: 100.11, waiverAmount: 50.22, ...T2, isArchived: false },
+        { id: 'r2', schoolId: 's1', studentId: 'u1', type: 'Arrears B/F', billedAmount: 199.99, amountPaid: 0, waiverAmount: 0, ...T1, isArchived: false },
+      ],
+      // 2. Credit balance (advance overpayment)
+      [
+        { id: 'r3', schoolId: 's1', studentId: 'u1', type: 'Tuition Fee', billedAmount: 400, amountPaid: 650, waiverAmount: 0, ...T2, isArchived: false },
+      ],
+      // 3. Exact zero balance
+      [
+        { id: 'r4', schoolId: 's1', studentId: 'u1', type: 'Tuition Fee', billedAmount: 500, amountPaid: 500, waiverAmount: 0, ...T2, isArchived: false },
+      ],
+      // 4. Reversed / voided record excluded
+      [
+        { id: 'r5', schoolId: 's1', studentId: 'u1', type: 'Tuition Fee', billedAmount: 500, amountPaid: 0, waiverAmount: 0, status: 'Reversed', ...T2, isArchived: false },
+      ],
+    ];
+
+    for (const recs of scenarios) {
+      const bill = buildTermBill({ studentKey: 'u1', term: T2, records: recs as any, today: '2025-12-15' });
+      const groupedPrev = summarizePreviousBalance(bill.previous);
+      const sumGrouped = Math.round(groupedPrev.reduce((a, b) => a + b.amount, 0) * 100) / 100;
+      expect(sumGrouped).toBe(bill.previous.total);
+      const sumPdf = buildTermBillPdf({ bill, student: { name: 'Test' }, school: { name: 'School' }, format: 'summary', compress: false });
+      const detPdf = buildTermBillPdf({ bill, student: { name: 'Test' }, school: { name: 'School' }, format: 'detailed', compress: false });
+      const expectedAmt = Math.abs(bill.summary.netPayable).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      expect(sumPdf.output()).toContain(expectedAmt);
+      expect(detPdf.output()).toContain(expectedAmt);
     }
   });
 });

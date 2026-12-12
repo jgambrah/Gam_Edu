@@ -191,3 +191,71 @@ export function summarizePreviousBalance(previous: TermBill['previous']): Summar
 
   return Array.from(map.values());
 }
+
+const INVALID_CLASS_IDS = new Set(['', 'all', 'unassigned', 'none', 'null', 'undefined']);
+
+const isValidClassId = (v: unknown): v is string =>
+  typeof v === 'string' && !INVALID_CLASS_IDS.has(v.trim().toLowerCase());
+
+/**
+ * Authoritatively resolve a student's class name for a specific Term Bill period.
+ *
+ * Precedence:
+ * 1. Period-specific `classId` recorded on the student's `financialRecords` for `termId`
+ *    (preserves historical class on past-term bills after promotions/transfers; ignores
+ *    corrupted values like `"all"`). Resolved through `classNames` so renamed classes display
+ *    their authoritative current name.
+ * 2. Explicit `explicitClassName` override (if supplied by caller and no period-specific class exists).
+ * 3. Current `student.classId` resolved through `classNames`.
+ * 4. `student.className` (only if non-empty and not an invalid placeholder).
+ * 5. `undefined` (renders `—`; never invents a class for unassigned students).
+ */
+export function resolveStudentClassForPeriod(params: {
+  student?: { classId?: string | null; className?: string | null } | null;
+  records?: Array<{ termId?: string | null; classId?: string | null; className?: string | null; isArchived?: boolean }> | null;
+  termId?: string | null;
+  classNames?: Record<string, string> | null;
+  explicitClassName?: string | null;
+}): string | undefined {
+  const { student, records, termId, classNames, explicitClassName } = params;
+  const lookup = (cid: unknown): string | undefined => {
+    if (!isValidClassId(cid)) return undefined;
+    const mapped = classNames?.[cid.trim()];
+    return mapped && mapped.trim() ? mapped.trim() : undefined;
+  };
+
+  // 1. Authoritative historical class from the selected term's financial records
+  if (termId && Array.isArray(records) && records.length > 0) {
+    const termRecords = records.filter(r => r && r.termId === termId && isValidClassId(r.classId));
+    if (termRecords.length > 0) {
+      // Pick the most frequent valid classId on this term's bills
+      const counts = new Map<string, number>();
+      for (const r of termRecords) {
+        const id = r.classId!.trim();
+        counts.set(id, (counts.get(id) || 0) + 1);
+      }
+      const topClassId = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0][0];
+      const fromMap = lookup(topClassId);
+      if (fromMap) return fromMap;
+      const recName = termRecords.find(r => r.classId?.trim() === topClassId && typeof r.className === 'string' && r.className.trim())?.className?.trim();
+      if (recName) return recName;
+    }
+  }
+
+  // 2. Authoritative classNames map for student.classId (reflects renamed classes)
+  const currentMapped = lookup(student?.classId);
+  if (currentMapped) return currentMapped;
+
+  // 3. Explicit caller-supplied className
+  if (typeof explicitClassName === 'string' && explicitClassName.trim() && !INVALID_CLASS_IDS.has(explicitClassName.trim().toLowerCase())) {
+    return explicitClassName.trim();
+  }
+
+  // 4. Student document fallback className
+  if (typeof student?.className === 'string' && student.className.trim() && !INVALID_CLASS_IDS.has(student.className.trim().toLowerCase())) {
+    return student.className.trim();
+  }
+
+  // 5. Never invent a class
+  return undefined;
+}

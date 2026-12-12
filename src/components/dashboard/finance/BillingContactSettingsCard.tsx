@@ -11,11 +11,10 @@
  * and audit logging).
  */
 import { useEffect, useState } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { Loader2, PhoneCall, Save, ShieldCheck } from 'lucide-react';
 import { useDoc, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
-import { logAuditEvent } from '@/lib/audit';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -93,46 +92,27 @@ export function BillingContactSettingsCard({ schoolId, role }: { schoolId: strin
   });
 
   const handleSave = async () => {
-    if (!canEdit || !firestore || !schoolId) return;
+    if (!canEdit || !user || !schoolId) return;
     setSaving(true);
     try {
-      const cleanPhone = phone.trim();
-      const cleanEmail = email.trim();
-      const cleanHours = officeHours.trim();
-      const cleanPayment = paymentInstructions.trim();
-      const cleanNotes = billNotes.trim();
-      const cleanAppreciation = appreciationMessage.trim();
-
-      await setDoc(
-        doc(firestore, 'schoolSettings', schoolId),
-        {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/finance/billing-contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
           schoolId,
-          billingContactPhone: cleanPhone,
-          // Keep legacy `accountsContact` aligned for backward compatibility with older readers
-          accountsContact: cleanPhone,
-          billingContactEmail: cleanEmail,
+          billingContactPhone: phone.trim(),
+          billingContactEmail: email.trim(),
           billingContactDesignation: effectiveDesignation || 'Accounts Office',
-          billingContactHours: cleanHours,
-          billPaymentInstructions: cleanPayment,
-          billNotes: cleanNotes,
+          billingContactHours: officeHours.trim(),
+          billPaymentInstructions: paymentInstructions.trim(),
+          billNotes: billNotes.trim(),
           showBillingAppreciation: showAppreciation,
-          billingAppreciationMessage: cleanAppreciation,
-        },
-        { merge: true },
-      );
-
-      try {
-        await logAuditEvent({
-          firestore,
-          schoolId,
-          userId: user?.uid || 'system',
-          userName: user?.displayName || user?.email || role || 'Administrator',
-          action: 'UPDATE_BILLING_CONTACT_SETTINGS',
-          details: `Updated Term Bill payment & billing enquiries contact (${effectiveDesignation || 'Accounts Office'}).`,
-        });
-      } catch {
-        // Non-blocking audit log notice
-      }
+          billingAppreciationMessage: appreciationMessage.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save billing contact settings.');
 
       toast({
         title: 'Billing Contact Saved',

@@ -19,6 +19,7 @@ import {
   BILLING_ENQUIRIES_HEADING,
   BILLING_ENQUIRIES_NOTE,
   resolveBillingContact,
+  resolveStudentClassForPeriod,
   summarizePreviousBalance,
   type ResolvedBillingContact,
   type TermBillFormat,
@@ -117,8 +118,6 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
     return () => { live = false; };
   }, [open, firestore, schoolId, profile?.logoUrl, className, student?.classId, student?.className]);
 
-  const resolvedClassName = className || student?.className || fetchedClassName || undefined;
-
   const today = format(new Date(), 'yyyy-MM-dd');
   const choice = useMemo(() => billingTermChoice(profile, today), [profile, today]);
   const [termId, setTermId] = useState<string>('');
@@ -127,6 +126,19 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   }, [choice, termId]);
   const term: TermStamp | null = choice ? (termId === choice.next.termId ? choice.next : choice.current) : null;
   const isNext = !!choice && term?.termId === choice.next.termId;
+
+  const resolvedClassName = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (student?.classId && fetchedClassName) map[student.classId] = fetchedClassName;
+    if (student?.classId && className) map[student.classId] = className;
+    return resolveStudentClassForPeriod({
+      student,
+      records,
+      termId: term?.termId,
+      classNames: map,
+      explicitClassName: className || fetchedClassName,
+    });
+  }, [student, records, term?.termId, className, fetchedClassName]);
 
   const bill: TermBill | null = useMemo(() => {
     if (!term || !student || !schoolId) return null;

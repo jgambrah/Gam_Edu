@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { formatStudentId } from '@/lib/student-utils';
 import { buildTermBillPdf } from '@/lib/term-bill-pdf';
-import type { TermBillFormat } from '@/lib/term-bill-presentation';
+import { resolveStudentClassForPeriod, type TermBillFormat } from '@/lib/term-bill-presentation';
 import {
   chunk, studentRecordKeys, termBillBatchTotals, termBillsForStudents,
   TERM_BILL_BATCH_SIZE, TERM_BILL_MAX_STUDENTS, type TermBillBatchRow, type TermBillContext,
@@ -127,7 +127,15 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
 
   const pdfFor = (row: TermBillBatchRow, appendTo?: jsPDF | null) => buildTermBillPdf({
     bill: row.bill,
-    student: { name: nameOf(row.student), code: formatStudentId(row.student), className: classNames[row.student.classId] || row.student.className },
+    student: {
+      name: nameOf(row.student),
+      code: formatStudentId(row.student),
+      className: resolveStudentClassForPeriod({
+        student: row.student,
+        termId: row.bill.term.termId,
+        classNames,
+      }),
+    },
     school: termBillSchoolInfo(profile, logo),
     format: formatMode,
     appendTo,
