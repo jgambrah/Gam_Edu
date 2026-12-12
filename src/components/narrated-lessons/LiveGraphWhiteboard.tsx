@@ -1062,7 +1062,7 @@ function NumberLineWhiteboard({
           <text x="72" y="170" fontSize="13" fontFamily={FONT} fontWeight="bold" fill="#93C5FD" letterSpacing="1">
             PROBLEM
           </text>
-          <SvgMathLine x={72} y={195} text={config.problem} fontSize={21} fill="#FFFFFF" fontWeight="bold" />
+          <SvgMathLine expr={config.problem} x={72} cy={190} fontSize={21} color="#FFFFFF" maxWidth={640} />
         </g>
       )}
 
