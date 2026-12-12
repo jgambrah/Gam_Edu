@@ -55,6 +55,7 @@ import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
 import { ServiceArrangementsDialog } from '@/components/dashboard/finance/ServiceArrangementsDialog';
 import { BulkTermBillDialog } from '@/components/dashboard/finance/BulkTermBillDialog';
 import { BulkBillStudentsDialog } from '@/components/dashboard/finance/BulkBillStudentsDialog';
+import { SingleStudentBillForm } from '@/components/dashboard/finance/SingleStudentBillForm';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { billMultipleStudents } from '@/lib/billing';
 import { makeTermStamp, termStampOfRecord, currentTermFromProfile, stampFromTermId, compareTermIds } from '@/lib/term';
@@ -1219,234 +1220,20 @@ function SearchableSelect({
   );
 }
 
-function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdded, academicYear, term, termChoice }: { setOpen: (open: boolean) => void; students: Student[], classes: Class[], schoolId: string, onRecordAdded: () => void, academicYear?: string, term?: string, termChoice?: BillingTermChoice | null }) {
-  const { user } = useUser();
-  const { toast } = useToast();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  
-  const classMap = useMemo(() => {
-    const map = new Map<string, string>();
-    (classes || []).forEach(c => map.set(c.id, c.name));
-    return map;
-  }, [classes]);
-
-  const form = useForm<z.infer<typeof extendedFinancialRecordSchema>>({ 
-    resolver: zodResolver(extendedFinancialRecordSchema), 
-    defaultValues: { 
-      studentId: '',
-      type: 'Tuition Fee', 
-      description: '',
-      billedAmount: 0, 
-      ...billingFormDefaults(termChoice, normalizeAcademicYear(academicYear) || getDefaultAcademicYear(), term || 'Term 1'),
-      isOpeningBalance: false 
-    } 
-  });
-
-  const isOpeningBalance = form.watch('isOpeningBalance');
-
-  useEffect(() => {
-      if (isOpeningBalance) { 
-        form.setValue('type', 'Other'); 
-        form.setValue('description', 'Opening Balance (Arrears from previous term)'); 
-      }
-  }, [isOpeningBalance, form]);
-
-  async function onSubmit(values: z.infer<typeof extendedFinancialRecordSchema>) {
-    if (!user || !schoolId) return;
-    setIsSubmitting(true);
-    try {
-      const student = students.find(s => s.uid === values.studentId);
-      if (!student) throw new Error('Student not found');
-      const resolvedAcademicYear = normalizeAcademicYear(values.academicYear || academicYear) || getDefaultAcademicYear();
-      const resolvedTerm = values.term || term || 'Term 1';
-      const dueDateIso = (values.dueDate || new Date()).toISOString().slice(0, 10);
-      const token = await user.getIdToken();
-      const res = await fetch('/api/finance/billing/post', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          mode: 'single',
-          isOpeningBalance: Boolean(isOpeningBalance),
-          request: {
-            schoolId,
-            academicYear: resolvedAcademicYear,
-            term: resolvedTerm,
-            dueDate: dueDateIso,
-            targetScope: 'selected',
-            studentIds: [student.uid],
-            feeItems: [
-              {
-                customFeeType: values.type,
-                customLabel: values.description || values.type,
-                customAmount: Number(values.billedAmount),
-                occurrenceKey: isOpeningBalance ? 'opening_balance' : 'term',
-                overrideReason: values.description || (isOpeningBalance ? 'Opening balance arrears' : 'Single student bill'),
-              },
-            ],
-          },
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to add record.');
-      if (data.result?.postedCount === 0 && data.result?.duplicateConflicts > 0) {
-        toast({
-          variant: 'destructive',
-          title: 'Duplicate Bill Blocked',
-          description: 'This student already has an active bill for this fee type and term. Use Bulk Bill Students with an instalment occurrence key for instalments.',
-        });
-        return;
-      }
-      toast({ title: 'Success', description: isOpeningBalance ? 'Opening balance recorded.' : 'Bill added and reconciled.' });
-      onRecordAdded();
-      setOpen(false);
-      form.reset();
-    } catch (e: any) {
-      toast({ variant: 'destructive', title: 'Error', description: e?.message || 'Failed to add record.' });
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
+function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdded, academicYear, term }: { setOpen: (open: boolean) => void; students: Student[], classes: Class[], schoolId: string, onRecordAdded: () => void, academicYear?: string, term?: string, termChoice?: BillingTermChoice | null }) {
   return (
-    <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <div className="flex items-center gap-2 p-2 bg-slate-100 rounded mb-2">
-                <Checkbox 
-                    id="openingBalance" 
-                    checked={isOpeningBalance}
-                    onCheckedChange={(checked) => form.setValue('isOpeningBalance', checked as boolean)}
-                />
-                <label htmlFor="openingBalance" className="text-sm font-medium text-slate-700 cursor-pointer">
-                    This is an Opening Balance (Arrears)
-                </label>
-            </div>
-
-            <FormField 
-                control={form.control} 
-                name="studentId" 
-                render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Search & Select Student</FormLabel>
-                        <FormControl>
-                            <SearchableSelect
-                                options={students.map(s => ({
-                                    id: s.uid,
-                                    name: `${s.firstName} ${s.lastName}`,
-                                    subtext: `ID: ${s.studentId || s.uid} | Class: ${classMap.get(s.classId) || 'N/A'}`
-                                }))}
-                                value={field.value}
-                                onValueChange={field.onChange}
-                                placeholder="Start typing name or ID..."
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-
-            {isOpeningBalance ? null : (
-                <FormField 
-                    control={form.control} 
-                    name="type" 
-                    render={({ field }) => {
-                      return (
-                        <FormItem>
-                            <FormLabel>Fee Type</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                <FormControl>
-                                    <SelectTrigger><SelectValue placeholder="Select type"/></SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    {[
-                                        'Tuition Fee', 
-                                        'Admission Fee',
-                                        'Maintenance Fee',
-                                        'Examination Fee',
-                                        'PTA Levy',
-                                        'Library Fine', 
-                                        'Lab Fee', 
-                                        'Sports Fee', 
-                                        'Canteen Fee', 
-                                        'Other', 
-                                        'Correction / Reversal'
-                                    ].map(t => (
-                                        <SelectItem key={t} value={t}>{t}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <FormMessage />
-                        </FormItem>
-                      );
-                    }}
-                />
-            )}
-
-            <FormField 
-                control={form.control} 
-                name="description" 
-                render={({ field }) => {
-                  return (
-                    <FormItem>
-                        <FormLabel>Description</FormLabel>
-                        <FormControl>
-                            <Input placeholder="Brief description of charge" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                  );
-                }}
-            />
-
-            {isOpeningBalance ? null : <BillForTermPicker choice={termChoice} form={form} />}
-
-            <div className="grid grid-cols-2 gap-4">
-                <FormField 
-                    control={form.control} 
-                    name="billedAmount" 
-                    render={({ field }) => {
-                      return (
-                        <FormItem>
-                            <FormLabel>{"Amount (GH₵)"}</FormLabel>
-                            <FormControl>
-                                <Input type="number" {...field} onChange={e => field.onChange(e.target.value === '' ? 0 : parseFloat(e.target.value))} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                      );
-                    }}
-                />
-                <FormField 
-                    control={form.control} 
-                    name="dueDate" 
-                    render={({ field }) => {
-                      return (
-                        <FormItem className="flex flex-col">
-                            <FormLabel>Due Date</FormLabel>
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                    <FormControl>
-                                        <Button variant={'outline'} className={cn('pl-3 text-left font-normal',!field.value && 'text-muted-foreground')}>
-                                            {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                        </Button>
-                                    </FormControl>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0" align="start">
-                                    <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus/>
-                                </PopoverContent>
-                            </Popover>
-                            <FormMessage />
-                        </FormItem>
-                      );
-                    }}
-                />
-            </div>
-            <Button type="submit" disabled={isSubmitting} className="w-full h-12 text-lg">
-                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null} 
-                {isOpeningBalance ? 'Save Opening Balance' : 'Add Bill'}
-            </Button>
-        </form>
-    </Form>
+    <SingleStudentBillForm
+      schoolId={schoolId}
+      students={students}
+      classes={classes.map(c => ({ id: c.id, name: c.name }))}
+      defaultAcademicYear={normalizeAcademicYear(academicYear) || getDefaultAcademicYear()}
+      defaultTerm={term || 'Second Term'}
+      onSuccess={() => {
+        onRecordAdded();
+        setOpen(false);
+      }}
+      onCancel={() => setOpen(false)}
+    />
   );
 }
 

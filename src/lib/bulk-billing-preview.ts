@@ -12,6 +12,7 @@ import { makeTermStamp, type TermStamp } from './term';
 import {
   buildBillingKey,
   detectDuplicateBilling,
+  normalizeFeeSlug,
   resolveAuthoritativeClassId,
   resolveScheduledFeeAmount,
   validateOccurrenceKey,
@@ -34,6 +35,10 @@ export interface PreviewFeeSelection {
   /** Optional override amount (Director/Admin only; mandatory overrideReason) */
   overrideAmount?: number | null;
   overrideReason?: string;
+  /** True when recording a historical Opening Balance / Arrears B/F (never treated as new term revenue) */
+  isOpeningBalance?: boolean;
+  /** Original historical period label for opening balances (e.g. '2025-2026 Third Term') */
+  originalPeriod?: string;
 }
 
 export interface BulkPreviewRequest {
@@ -287,19 +292,42 @@ export function computeAuthoritativeBulkPreview(params: {
         overrideReason: hasOverride ? String(item.overrideReason).trim() : undefined,
       });
     } else {
-      const customFeeType = String(item.customFeeType || '').trim();
+      const isOpening = Boolean(item.isOpeningBalance);
+      const customFeeType = isOpening ? 'Arrears B/F' : String(item.customFeeType || '').trim();
       const customAmount = r2(Number(item.customAmount ?? NaN));
       if (!customFeeType || !Number.isFinite(customAmount) || customAmount < 0) {
         throw new Error('Custom one-off charges require a valid fee type and non-negative amount.');
       }
-      if (!caller.isApprover && !String(item.overrideReason || '').trim()) {
-        // Allow finance staff to create authorised custom one-off charges only with explicit description/reason
-        throw new Error('Provide a justification/description for custom one-off charges.');
+      if (!String(item.overrideReason || '').trim()) {
+        throw new Error(
+          isOpening
+            ? 'Provide a supporting reference / original period justification for an Opening Balance.'
+            : 'Provide a supporting justification or reference for custom one-off charges.',
+        );
       }
+      // Section 3.3 (UAT-02): Prevent One-Off Custom Charge from bypassing an active Approved recurring
+      // fee schedule for the same (schoolId, termId, feeType).
+      if (!isOpening) {
+        const targetSlug = normalizeFeeSlug(customFeeType);
+        const matchingApproved = schedules.find(s => {
+          if (s.schoolId !== request.schoolId || s.status !== 'Approved') return false;
+          const sStamp = s.termId ? s.termId : makeTermStamp(s.academicYear, s.term)?.termId;
+          const samePeriod = !sStamp || sStamp.replace(/__/g, '_') === stamp.termId.replace(/__/g, '_');
+          return samePeriod && normalizeFeeSlug(s.feeType) === targetSlug;
+        });
+        if (matchingApproved) {
+          throw new Error(
+            `An Approved fee schedule ("${matchingApproved.label || matchingApproved.feeType}" v${matchingApproved.version || 1}) already exists for "${customFeeType}" in ${stamp.term} ${stamp.academicYear}. Select the Approved Fee Schedule instead of creating a custom charge.`,
+          );
+        }
+      }
+      const occ = isOpening ? 'opening_balance' : validateOccurrenceKey(item.occurrenceKey);
+      const labelBase = String(item.customLabel || customFeeType).trim();
+      const label = isOpening && item.originalPeriod ? `${labelBase} (${String(item.originalPeriod).trim()})` : labelBase;
       resolvedFees.push({
         feeType: customFeeType,
-        label: String(item.customLabel || customFeeType).trim(),
-        occurrenceKey: validateOccurrenceKey(item.occurrenceKey),
+        label,
+        occurrenceKey: occ,
         overrideAmount: hasOverride ? r2(Number(item.overrideAmount)) : null,
         overrideReason: String(item.overrideReason || '').trim() || undefined,
         customAmount,
@@ -429,8 +457,25 @@ export function computeAuthoritativeBulkPreview(params: {
       const isOverride = fee.overrideAmount !== null;
 
       if (isOverride) {
-        gross = fee.overrideAmount!;
-        net = fee.overrideAmount!;
+        // Retain schedule grossAmount when overriding an Approved schedule so audit records show both
+        if (fee.schedule) {
+          const baseRes = resolveScheduledFeeAmount({
+            schedule: fee.schedule,
+            student: {
+              classId: classCheck.classId,
+              boardingStatus: stu.boardingStatus,
+              section: stu.section || classMap.get(classCheck.classId)?.section,
+              isSponsored: Boolean(stu.isSponsored),
+            },
+            concessions,
+          });
+          gross = baseRes.grossAmount;
+          discount = r2(Math.max(0, gross - fee.overrideAmount!));
+          net = fee.overrideAmount!;
+        } else {
+          gross = fee.overrideAmount!;
+          net = fee.overrideAmount!;
+        }
       } else if (fee.schedule) {
         const res = resolveScheduledFeeAmount({
           schedule: fee.schedule,

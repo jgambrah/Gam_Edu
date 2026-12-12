@@ -33,17 +33,22 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const schoolId = String(url.searchParams.get('schoolId') || '').trim();
     const termId = String(url.searchParams.get('termId') || '').trim();
+    const includeHistory = url.searchParams.get('includeHistory') !== 'false';
     await requireFinanceStaff(req, schoolId);
 
     const db = getAdminDb();
     let q: FirebaseFirestore.Query = db.collection('schoolSettings').doc(schoolId).collection('feeSchedules');
     if (termId) q = q.where('termId', '==', termId);
     const snap = await q.get();
-    const schedules = snap.docs
+    const all = snap.docs
       .map(d => ({ id: d.id, ...(d.data() as any) }))
       .sort((a, b) => String(a.feeType || '').localeCompare(String(b.feeType || '')) || (Number(b.version || 0) - Number(a.version || 0)));
 
-    return NextResponse.json({ ok: true, schedules });
+    const isActiveStatus = (st: unknown) => st === 'Approved' || st === 'Draft';
+    const historyCount = all.filter(s => !isActiveStatus(s.status)).length;
+    const schedules = includeHistory ? all : all.filter(s => isActiveStatus(s.status));
+
+    return NextResponse.json({ ok: true, schedules, historyCount, totalCount: all.length });
   } catch (error: any) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('[api/finance/fee-schedules GET] failed:', error?.code || error?.message);

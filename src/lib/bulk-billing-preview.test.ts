@@ -516,4 +516,27 @@ describe('computeAuthoritativeBulkPreview (Workstream B — Stage B2)', () => {
     expect(isBulkBillingPostingEnabled({ GAM_EDU_ENABLE_BULK_BILLING_POST: '1' } as any)).toBe(false);
     expect(isBulkBillingPostingEnabled({ GAM_EDU_ENABLE_BULK_BILLING_POST: 'true' } as any)).toBe(true);
   });
+
+  it('prevents One-Off Custom Charge from bypassing an active Approved recurring fee schedule (UAT-02)', () => {
+    expect(() =>
+      computeAuthoritativeBulkPreview({
+        request: makeBaseRequest({
+          feeItems: [
+            {
+              customFeeType: 'Tuition Fee',
+              customLabel: 'Manual Tuition Bypass',
+              customAmount: 100,
+              overrideReason: 'Attempt to bypass schedule',
+            },
+          ],
+        }),
+        caller: { uid: 'dir_1', isApprover: true },
+        students: STUDENTS,
+        classes: CLASSES,
+        schedules: [TUITION_SCHEDULE],
+        existingRecords: [],
+        concessionsByStudent: new Map(),
+      })
+    ).toThrow(/Approved fee schedule/i);
+  });
 });

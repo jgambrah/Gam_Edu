@@ -1,16 +1,18 @@
 'use client';
 
 /**
- * School Fee Schedules Configuration Card (Workstream B — Stage B2).
+ * School Fee Schedules Configuration Card (Workstream B — Stage B2 + UAT-01).
  *
- * Allows authorised finance staff to draft school-defined fee schedules (class-specific,
- * category-specific, compulsory/optional, effective dates) and Directors/Administrators
- * to approve or deactivate versioned schedules. Changing schedules never retroactively
- * alters previously posted `financialRecords`.
+ * UAT-01 operational improvements:
+ *  - Defaults to the school's currently applicable Academic Year & Term.
+ *  - Main operational list displays ONLY Approved and Draft schedules with clear visual distinction.
+ *  - Hides Inactive and Superseded schedules by default behind a collapsible, lazy-loaded
+ *    "Show Schedule History (N)" drawer (read-only historical audit inspection; zero deletion).
+ *  - Provides Academic Year, Term, and Status filters.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
-import { CheckCircle2, Layers, Loader2, Plus, ShieldCheck, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { CheckCircle2, ChevronDown, ChevronRight, FileClock, History, Layers, Loader2, Plus, ShieldCheck, XCircle } from 'lucide-react';
 import { useFirestore, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,10 +33,19 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
   const { toast } = useToast();
   const isApprover = ['Administrator', 'Director', 'Admin', 'SuperAdmin'].includes(role || '');
 
-  const [schedules, setSchedules] = useState<any[]>([]);
+  const [activeSchedules, setActiveSchedules] = useState<any[]>([]);
+  const [historySchedules, setHistorySchedules] = useState<any[]>([]);
+  const [historyCount, setHistoryCount] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Filters (default to current school academic year & term once loaded)
+  const [filterYear, setFilterYear] = useState<string>('ALL');
+  const [filterTerm, setFilterTerm] = useState<string>('ALL');
+  const [filterStatus, setFilterStatus] = useState<'ALL_ACTIVE' | 'Approved' | 'Draft'>('ALL_ACTIVE');
 
   // New schedule form state
   const [feeType, setFeeType] = useState('Tuition Fee');
@@ -49,20 +60,52 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
   const [dayAmount, setDayAmount] = useState('');
   const [approveImmediately, setApproveImmediately] = useState(false);
 
+  // Load active (Approved + Draft) schedules efficiently (includeHistory=false)
   const loadSchedules = useCallback(async () => {
     if (!user || !schoolId) return;
     setLoading(true);
     try {
       const token = await user.getIdToken();
-      const res = await fetch(`/api/finance/fee-schedules?schoolId=${encodeURIComponent(schoolId)}`, {
+      const res = await fetch(`/api/finance/fee-schedules?schoolId=${encodeURIComponent(schoolId)}&includeHistory=false`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (res.ok && Array.isArray(data.schedules)) setSchedules(data.schedules);
+      if (res.ok && Array.isArray(data.schedules)) {
+        const list = data.schedules;
+        setActiveSchedules(list.filter((s: any) => s.status === 'Approved' || s.status === 'Draft'));
+        if (typeof data.historyCount === 'number') {
+          setHistoryCount(data.historyCount);
+        } else {
+          const hist = list.filter((s: any) => s.status !== 'Approved' && s.status !== 'Draft');
+          setHistoryCount(hist.length);
+          setHistorySchedules(hist);
+        }
+      }
     } catch {
       // handled gracefully
     } finally {
       setLoading(false);
+    }
+  }, [user, schoolId]);
+
+  const loadHistorySchedules = useCallback(async () => {
+    if (!user || !schoolId) return;
+    setLoadingHistory(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/finance/fee-schedules?schoolId=${encodeURIComponent(schoolId)}&includeHistory=true`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.schedules)) {
+        const hist = data.schedules.filter((s: any) => s.status !== 'Approved' && s.status !== 'Draft');
+        setHistorySchedules(hist);
+        setHistoryCount(hist.length);
+      }
+    } catch {
+      // handled gracefully
+    } finally {
+      setLoadingHistory(false);
     }
   }, [user, schoolId]);
 
@@ -72,7 +115,52 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     getDocs(query(collection(firestore, 'classes'), where('schoolId', '==', schoolId)))
       .then(s => setClasses(s.docs.map(d => ({ id: d.id, name: String((d.data() as any).name || d.id) }))))
       .catch(() => undefined);
+    getDoc(doc(firestore, 'schoolSettings', schoolId))
+      .then(snap => {
+        if (!snap.exists()) return;
+        const d: any = snap.data();
+        if (d?.academicYear) {
+          setAcademicYear(String(d.academicYear));
+          setFilterYear(String(d.academicYear));
+        }
+        if (d?.term) {
+          setTerm(String(d.term));
+          setFilterTerm(String(d.term));
+        }
+      })
+      .catch(() => undefined);
   }, [loadSchedules, firestore, schoolId]);
+
+  const toggleHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (next) await loadHistorySchedules();
+  };
+
+  const availableYears = useMemo(() => {
+    const set = new Set<string>([academicYear]);
+    for (const s of [...activeSchedules, ...historySchedules]) {
+      if (s?.academicYear) set.add(String(s.academicYear));
+    }
+    return Array.from(set).sort().reverse();
+  }, [academicYear, activeSchedules, historySchedules]);
+
+  const filteredActive = useMemo(() => {
+    return activeSchedules.filter(s => {
+      if (filterYear !== 'ALL' && String(s.academicYear || '') !== filterYear) return false;
+      if (filterTerm !== 'ALL' && String(s.term || '') !== filterTerm) return false;
+      if (filterStatus !== 'ALL_ACTIVE' && s.status !== filterStatus) return false;
+      return true;
+    });
+  }, [activeSchedules, filterYear, filterTerm, filterStatus]);
+
+  const filteredHistory = useMemo(() => {
+    return historySchedules.filter(s => {
+      if (filterYear !== 'ALL' && String(s.academicYear || '') !== filterYear) return false;
+      if (filterTerm !== 'ALL' && String(s.term || '') !== filterTerm) return false;
+      return true;
+    });
+  }, [historySchedules, filterYear, filterTerm]);
 
   const handleCreate = async () => {
     if (!user || !schoolId || !feeType.trim()) return;
@@ -84,7 +172,7 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
         if (val.trim() !== '' && Number.isFinite(Number(val))) parsedClassAmounts[cid] = Number(val);
       }
       const categoryAmounts: Record<string, number> = {};
-      if (boardingAmount.trim() !== '' && Number.isFinite(Number(boardingAmount))) categoryAmounts.Boarding = Number(boardingAmount);
+      if (boardingAmount.trim() !== '' && Number.isFinite(Number(boardingAmount))) categoryAmounts.Boarder = Number(boardingAmount);
       if (dayAmount.trim() !== '' && Number.isFinite(Number(dayAmount))) categoryAmounts.Day = Number(dayAmount);
 
       const res = await fetch('/api/finance/fee-schedules', {
@@ -114,6 +202,7 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
       setBoardingAmount('');
       setDayAmount('');
       await loadSchedules();
+      if (showHistory) await loadHistorySchedules();
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Error', description: e?.message || 'Failed to save schedule.' });
     } finally {
@@ -133,8 +222,12 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Status update failed.');
-      toast({ title: action === 'approve' ? 'Schedule Approved' : 'Schedule Deactivated' });
+      toast({
+        title: action === 'approve' ? 'Schedule Approved' : 'Schedule Deactivated',
+        description: action === 'deactivate' ? 'Moved to Schedule History (audit trail preserved).' : 'Now active for Bulk & Single Billing.',
+      });
       await loadSchedules();
+      if (showHistory) await loadHistorySchedules();
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Error', description: e?.message || 'Update failed.' });
     } finally {
@@ -145,7 +238,7 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
   return (
     <Card className="border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden bg-white" data-testid="fee-schedules-card">
       <CardHeader className="bg-slate-50/70 border-b border-slate-100 pb-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
               <Layers className="h-5 w-5" />
@@ -155,7 +248,7 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
                 Approved Fee Schedules (Bulk &amp; Single Billing)
               </CardTitle>
               <CardDescription className="text-xs font-medium text-slate-500">
-                Configure versioned fee schedules by term, class, and category. Approving a new version never alters previously posted bills.
+                Configure versioned fee schedules by term, class, and category. Approving a new version supersedes the prior version without altering posted bills.
               </CardDescription>
             </div>
           </div>
@@ -186,7 +279,7 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
             </div>
             <div className="space-y-1">
               <Label className="text-xs font-bold">Academic Year</Label>
-              <Input value={academicYear} onChange={e => setAcademicYear(e.target.value)} placeholder="2025-2026" className="rounded-xl bg-white" />
+              <Input value={academicYear} onChange={e => setAcademicYear(e.target.value)} placeholder="2026-2027" className="rounded-xl bg-white" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs font-bold">Term</Label>
@@ -253,49 +346,154 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
           </div>
         </div>
 
-        {/* Existing Schedules List */}
+        {/* UAT-01 Filters: Academic Year, Term & Status */}
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b pb-3" data-testid="fee-schedules-filters">
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-slate-700">Active Schedules (Approved &amp; Draft)</p>
+            <p className="text-[11px] text-slate-500">Deactivated and superseded schedules are kept safely in Schedule History below.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              aria-label="Filter by academic year"
+              value={filterYear}
+              onChange={e => setFilterYear(e.target.value)}
+              className="h-8 rounded-lg border bg-white px-2.5 text-xs font-medium"
+              data-testid="fee-filter-year"
+            >
+              <option value="ALL">All Years</option>
+              {availableYears.map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by term"
+              value={filterTerm}
+              onChange={e => setFilterTerm(e.target.value)}
+              className="h-8 rounded-lg border bg-white px-2.5 text-xs font-medium"
+              data-testid="fee-filter-term"
+            >
+              <option value="ALL">All Terms</option>
+              <option value="First Term">First Term</option>
+              <option value="Second Term">Second Term</option>
+              <option value="Third Term">Third Term</option>
+            </select>
+            <select
+              aria-label="Filter by status"
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value as any)}
+              className="h-8 rounded-lg border bg-white px-2.5 text-xs font-medium"
+              data-testid="fee-filter-status"
+            >
+              <option value="ALL_ACTIVE">Approved &amp; Drafts</option>
+              <option value="Approved">Approved Only</option>
+              <option value="Draft">Drafts Only</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Active Operational Schedules List */}
         {loading ? (
           <div className="flex justify-center p-6"><Loader2 className="h-6 w-6 animate-spin text-indigo-600" /></div>
-        ) : schedules.length === 0 ? (
-          <p className="text-center text-xs text-slate-500 py-4">No fee schedules configured yet.</p>
+        ) : filteredActive.length === 0 ? (
+          <p className="text-center text-xs text-slate-500 py-4 rounded-xl border border-dashed bg-slate-50/50">
+            No active Approved or Draft schedules match the selected period/filter.
+          </p>
         ) : (
-          <div className="space-y-2">
-            {schedules.map(s => (
-              <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-900">{s.label || s.feeType}</span>
-                    <Badge variant="outline" className="text-[10px]">v{s.version || 1}</Badge>
-                    <Badge className={s.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' : s.status === 'Draft' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}>
-                      {s.status}
-                    </Badge>
-                    <span className="text-xs text-slate-500">{s.term} {s.academicYear}</span>
+          <div className="space-y-2" data-testid="fee-schedules-active-list">
+            {filteredActive.map(s => {
+              const isApproved = s.status === 'Approved';
+              return (
+                <div
+                  key={s.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-sm ${
+                    isApproved ? 'border-emerald-200 bg-emerald-50/30' : 'border-amber-200 bg-amber-50/30'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isApproved ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      ) : (
+                        <FileClock className="h-4 w-4 text-amber-600 shrink-0" />
+                      )}
+                      <span className="font-bold text-slate-900">{s.label || s.feeType}</span>
+                      <Badge variant="outline" className="text-[10px] font-mono">v{s.version || 1}</Badge>
+                      <Badge className={isApproved ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' : 'bg-amber-100 text-amber-800 hover:bg-amber-100'}>
+                        {s.status}
+                      </Badge>
+                      <span className="text-xs font-medium text-slate-600">{s.term} · {s.academicYear}</span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      Category: <strong>{s.feeType}</strong> · Default: <strong>GH₵{Number(s.defaultAmount || 0).toFixed(2)}</strong>
+                      {s.classAmounts && Object.keys(s.classAmounts).length > 0 ? ` · ${Object.keys(s.classAmounts).length} class-specific rate(s)` : ''}
+                      {s.categoryAmounts && Object.keys(s.categoryAmounts).length > 0 ? ` · ${Object.keys(s.categoryAmounts).length} category rate(s)` : ''}
+                      {s.compulsory ? ' · Compulsory' : ' · Optional'}
+                      {s.effectiveDate ? ` · Effective ${s.effectiveDate}` : ''}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-600">
-                    Type: {s.feeType} · Default: GH₵{Number(s.defaultAmount || 0).toFixed(2)}
-                    {s.classAmounts && Object.keys(s.classAmounts).length > 0 ? ` · ${Object.keys(s.classAmounts).length} class-specific rate(s)` : ''}
-                    {s.compulsory ? ' · Compulsory' : ' · Optional'}
-                    {s.effectiveDate ? ` · Effective ${s.effectiveDate}` : ''}
-                  </p>
+                  {isApprover && (
+                    <div className="flex items-center gap-2">
+                      {s.status === 'Draft' && (
+                        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300 bg-white hover:bg-emerald-50" onClick={() => handleStatusChange(s.id, 'approve')} disabled={saving}>
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Approve
+                        </Button>
+                      )}
+                      {s.status === 'Approved' && (
+                        <Button size="sm" variant="outline" className="text-rose-700 border-rose-200 bg-white hover:bg-rose-50" onClick={() => handleStatusChange(s.id, 'deactivate')} disabled={saving}>
+                          <XCircle className="mr-1 h-3.5 w-3.5" /> Deactivate
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {isApprover && (
-                  <div className="flex items-center gap-2">
-                    {s.status === 'Draft' && (
-                      <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-200" onClick={() => handleStatusChange(s.id, 'approve')} disabled={saving}>
-                        <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Approve
-                      </Button>
-                    )}
-                    {s.status === 'Approved' && (
-                      <Button size="sm" variant="outline" className="text-rose-700 border-rose-200" onClick={() => handleStatusChange(s.id, 'deactivate')} disabled={saving}>
-                        <XCircle className="mr-1 h-3.5 w-3.5" /> Deactivate
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
+
+        {/* UAT-01 Collapsible Schedule History (Inactive & Superseded — Read-Only Audit Trail) */}
+        <div className="border-t pt-3">
+          <button
+            type="button"
+            onClick={toggleHistory}
+            className="flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+            data-testid="toggle-schedule-history"
+          >
+            {showHistory ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            <History className="h-3.5 w-3.5 text-slate-500" />
+            <span>Show Schedule History</span>
+            <Badge variant="secondary" className="text-[10px] font-mono">{historyCount}</Badge>
+          </button>
+
+          {showHistory && (
+            <div className="mt-3 space-y-2" data-testid="fee-schedules-history-list">
+              {loadingHistory ? (
+                <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading historical schedules…</p>
+              ) : filteredHistory.length === 0 ? (
+                <p className="text-xs text-slate-500 rounded-lg border bg-slate-50 p-3">No deactivated or superseded schedules for this filter.</p>
+              ) : (
+                filteredHistory.map(s => (
+                  <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-600 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-700">{s.label || s.feeType}</span>
+                        <Badge variant="outline" className="text-[10px] font-mono">v{s.version || 1}</Badge>
+                        <Badge variant="secondary" className="text-[10px]">{s.status}</Badge>
+                        <span>{s.term} · {s.academicYear}</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-400">Read-only audit record</span>
+                    </div>
+                    <p>
+                      Category: {s.feeType} · Default: GH₵{Number(s.defaultAmount || 0).toFixed(2)}
+                      {s.approvedByName ? ` · Approved by ${s.approvedByName}` : ''}
+                      {s.effectiveDate ? ` · Effective ${s.effectiveDate}` : ''}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
