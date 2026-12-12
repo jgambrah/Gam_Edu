@@ -34,7 +34,23 @@ export interface TermUnlockParams {
   reason: string;
   requestedBy?: string;
   updateRawRecords?: boolean;
+  db?: FirebaseFirestore.Firestore;
 }
+
+/**
+ * Collections eligible for raw-record unlocking during an academic term correction window.
+ *
+ * BILL-33: Archived `financialRecords` MUST NEVER be reopened by academic term unlocking.
+ * Un-archiving a closed term's bills alongside the incoming term's Arrears B/F double-counts
+ * student balances. Historical financial corrections are strictly separated from academic
+ * corrections and remain deferred (BILL-30P).
+ */
+export const ACADEMIC_UNLOCK_COLLECTIONS = [
+  'attendance',
+  'assessments',
+  'report-cards',
+  'behavioral_records',
+] as const;
 
 /**
  * Helper to commit document updates in safe batches of max 400 operations.
@@ -75,13 +91,13 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
   auditLogId: string;
   rawRecordsUpdated?: number;
 }> {
-  const { schoolId, termId, requestedDurationHours = 24, reason, requestedBy = 'Admin', updateRawRecords = false } = params;
+  const { schoolId, termId, requestedDurationHours = 24, reason, requestedBy = 'Admin', updateRawRecords = false, db: injectedDb } = params;
 
   if (!schoolId || !termId || !reason) {
     throw new Error('Missing required params: schoolId, termId, and reason are required.');
   }
 
-  const db = getAdminDb();
+  const db = injectedDb || getAdminDb();
   const durationHours = Math.max(1, Math.min(requestedDurationHours, 72));
   const nowMs = Date.now();
   const unlockExpiresAtMs = nowMs + durationHours * 60 * 60 * 1000;
@@ -151,15 +167,16 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
 
   let rawRecordsUpdated = 0;
 
-  // 3. Optional chunked background mutation across raw records if explicitly requested
+  // 3. Optional chunked background mutation across raw ACADEMIC records if explicitly requested.
+  // BILL-33: financialRecords is intentionally excluded — academic unlocking must never reopen
+  // archived financial records or alter closed-term balances.
   if (updateRawRecords) {
     try {
-      // Only records closed by THIS term's rollover / academic close (exact match — the old fuzzy text match
+      // Only records closed by THIS term's academic close (exact match — the old fuzzy text match
       // also unlocked every record that had no term at all).
-      const collectionsToUnlock = ['attendance', 'assessments', 'report-cards', 'behavioral_records', 'financialRecords'];
       const docUpdates: Array<{ ref: FirebaseFirestore.DocumentReference; data: Record<string, any> }> = [];
 
-      for (const colName of collectionsToUnlock) {
+      for (const colName of ACADEMIC_UNLOCK_COLLECTIONS) {
         const snap = await db.collection(colName)
           .where('schoolId', '==', schoolId)
           .where('closedInTermId', '==', termId)
