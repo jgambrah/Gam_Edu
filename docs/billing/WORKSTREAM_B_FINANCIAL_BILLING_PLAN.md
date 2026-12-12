@@ -2,7 +2,7 @@
 
 **Baseline:** `fixed-version` @ `cb86c1b0fe95e6bfd038339f47d61c8e0b19129a`  
 **Branch:** `feat/comprehensive-student-billing` (isolated from Workstream A `feat/term-bill-refinements`)  
-**Status:** Stage B1 (Financial Integrity Foundation) complete; Stages B2–B5 planned for incremental checkpoints.
+**Status:** Stage B1 (Financial Integrity Foundation) & Stage B2 (Fee Configuration & Authoritative Bulk Preview) complete; Stage B3 (Shared Authoritative Financial Posting, Batch History, Reversal & Reconciliation) next.
 
 ---
 
@@ -54,8 +54,8 @@ Assuming **2 writes per charge** (`financialRecords/{id}` + `billingLocks/{schoo
 
 ## 4. Development Sequence
 
-- **Stage B1 (Complete in this checkpoint):** Defect register (`BILL-34`–`BILL-42`), Springfield purge containment, `classId: "all"` immediate fix, `BulkTermBillDialog` relabelling, `src/lib/billing-engine.ts` shared core + unit tests, and `scripts/billing-integrity-diagnostic.ts` read-only historical diagnostic (emulator-verified).
-- **Stage B2:** Fee Schedule configuration UI/API, 4-step Bulk Bill Students wizard, authoritative server-side Preview API with tamper-resistant `previewHash`.
-- **Stage B3:** Durable chunked server-side Post API (shared with single billing), `billingBatches` history, controlled Batch Reversal, and server-authorised aggregation reconciliation.
+- **Stage B1 (Complete — `5a292eea`):** Defect register (`BILL-34`–`BILL-42`), Springfield purge containment, `classId: "all"` immediate fix, `BulkTermBillDialog` relabelling, `src/lib/billing-engine.ts` shared core + unit tests, and `scripts/billing-integrity-diagnostic.ts` read-only historical diagnostic (emulator-verified).
+- **Stage B2 (Complete):** School-configurable versioned Fee Schedules API & UI (`src/app/api/finance/fee-schedules/route.ts`, `FeeSchedulesCard.tsx` in Finance Settings), `requireFinanceStaff` server guard (`src/lib/finance-guard.ts`), Authoritative Read-Only Bulk Preview Engine & API (`src/lib/bulk-billing-preview.ts`, `POST /api/finance/billing/preview` — constant 5 school-scoped queries, tamper-resistant SHA-256 `previewHash`, 15-min expiry, Director/Admin-only overrides), and 4-step `BulkBillStudentsDialog` wizard prominently placed beside `"Print / Download Term Bills (Bulk)"` on Accounts.
+- **Stage B3 (Next):** Durable chunked server-side Post API (`POST /api/finance/billing/post`) shared by BOTH single billing (`FinancialRecordForm`) and bulk billing (`BulkBillStudentsDialog`), transactional uniqueness via `billingLocks` + legacy duplicate check, `billingBatches` history & safe retry/interruption recovery, controlled Batch Reversal (`POST /api/finance/billing/reverse`), and server-authorised aggregation reconciliation.
 - **Stage B4:** Synthetic emulator scale tests (205, 500, 550, 1,000, 5,000), concurrency/interruption recovery tests, browser E2E, and full regression.
 - **Stage B5:** Freeze for Claude's independent financial, technical, security, and operational audit.

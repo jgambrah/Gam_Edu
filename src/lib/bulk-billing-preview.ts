@@ -1,0 +1,469 @@
+/**
+ * Authoritative Server-Side Bulk Billing Preview Engine (Workstream B — Stage B2).
+ *
+ * Strictly READ-ONLY: creates zero financial records.
+ * Computes exact per-student, per-fee lines, totals by fee and class, duplicate conflicts
+ * (across both legacy random-ID and new deterministic `billingKey` records), concessions,
+ * exclusions, and a tamper-resistant SHA-256 `previewHash` bound to:
+ *   (schoolId, callerUid, termId, scheduleVersions, dueDate, proposedLines).
+ */
+import crypto from 'crypto';
+import { makeTermStamp, type TermStamp } from './term';
+import {
+  buildBillingKey,
+  detectDuplicateBilling,
+  resolveAuthoritativeClassId,
+  resolveScheduledFeeAmount,
+  type ExistingBillLite,
+  type FeeScheduleEntry,
+  type StudentConcession,
+} from './billing-engine';
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export interface PreviewFeeSelection {
+  /** Reference to an Approved schoolSettings/{schoolId}/feeSchedules/{id}, OR omit for custom one-off */
+  scheduleId?: string;
+  /** Required for custom one-off fees (when scheduleId is omitted) */
+  customFeeType?: string;
+  customLabel?: string;
+  customAmount?: number;
+  /** Explicit occurrence identifier for legitimate instalments or distinct one-offs (default 'term') */
+  occurrenceKey?: string;
+  /** Optional override amount (Director/Admin only; mandatory overrideReason) */
+  overrideAmount?: number | null;
+  overrideReason?: string;
+}
+
+export interface BulkPreviewRequest {
+  schoolId: string;
+  academicYear: string;
+  term: string;
+  billingDate?: string;
+  dueDate: string;
+  targetScope: 'school' | 'classes' | 'class' | 'selected';
+  classIds?: string[];
+  studentIds?: string[];
+  excludedStudentIds?: string[];
+  filters?: {
+    activeOnly?: boolean;
+    notYetBilledOnly?: boolean;
+    boardingStatus?: string;
+    section?: string;
+  };
+  feeItems: PreviewFeeSelection[];
+}
+
+export type PreviewLineStatus =
+  | 'eligible'
+  | 'duplicate_conflict'
+  | 'exempt'
+  | 'needs_review'
+  | 'excluded';
+
+export interface PreviewChargeLine {
+  studentUid: string;
+  studentCode: string;
+  studentName: string;
+  classId: string;
+  className: string;
+  feeType: string;
+  label: string;
+  scheduleId?: string;
+  scheduleVersion?: number;
+  occurrenceKey: string;
+  billingKey: string;
+  grossAmount: number;
+  discountAmount: number;
+  netAmount: number;
+  isOverride: boolean;
+  overrideReason?: string;
+  status: PreviewLineStatus;
+  reason?: string;
+  existingRecordId?: string;
+}
+
+export interface BulkPreviewResult {
+  readOnly: true;
+  schoolId: string;
+  term: TermStamp;
+  billingDate: string;
+  dueDate: string;
+  callerUid: string;
+  previewHash: string;
+  previewGeneratedAt: string;
+  previewExpiresAt: string;
+  scheduleVersions: Record<string, number>;
+  metrics: {
+    firestoreQueries: number;
+    documentReads: number;
+  };
+  summary: {
+    targetedStudents: number;
+    eligibleStudents: number;
+    proposedRecords: number;
+    duplicateConflicts: number;
+    exemptCount: number;
+    needsReviewCount: number;
+    excludedCount: number;
+    totalGross: number;
+    totalDiscounts: number;
+    totalNetProposed: number;
+  };
+  totalsByFee: Array<{ feeType: string; label: string; count: number; gross: number; discounts: number; net: number }>;
+  totalsByClass: Array<{ classId: string; className: string; studentCount: number; recordCount: number; net: number }>;
+  lines: PreviewChargeLine[];
+}
+
+export function computePreviewHash(payload: {
+  schoolId: string;
+  callerUid: string;
+  termId: string;
+  dueDate: string;
+  scheduleVersions: Record<string, number>;
+  eligibleLines: Array<{ billingKey: string; studentUid: string; classId: string; feeType: string; netAmount: number }>;
+}): string {
+  const canonical = JSON.stringify({
+    schoolId: payload.schoolId,
+    callerUid: payload.callerUid,
+    termId: payload.termId,
+    dueDate: payload.dueDate,
+    scheduleVersions: Object.entries(payload.scheduleVersions).sort(([a], [b]) => a.localeCompare(b)),
+    eligibleLines: [...payload.eligibleLines]
+      .sort((a, b) => a.billingKey.localeCompare(b.billingKey))
+      .map(l => [l.billingKey, l.studentUid, l.classId, l.feeType, l.netAmount.toFixed(2)]),
+  });
+  return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+export function computeAuthoritativeBulkPreview(params: {
+  request: BulkPreviewRequest;
+  caller: { uid: string; isApprover: boolean };
+  students: any[];
+  classes: Array<{ id: string; name?: string; section?: string }>;
+  schedules: FeeScheduleEntry[];
+  existingRecords: ExistingBillLite[];
+  concessionsByStudent: Map<string, StudentConcession[]>;
+  firestoreQueries?: number;
+  documentReads?: number;
+  now?: Date;
+}): BulkPreviewResult {
+  const { request, caller, students, classes, schedules, existingRecords, concessionsByStudent } = params;
+  const now = params.now || new Date();
+  const stamp = makeTermStamp(request.academicYear, request.term);
+  if (!stamp) throw new Error('Invalid academicYear or term.');
+  if (!Array.isArray(request.feeItems) || request.feeItems.length === 0) {
+    throw new Error('Select at least one fee item to preview.');
+  }
+
+  const classMap = new Map<string, { name: string; section?: string }>();
+  for (const c of classes) classMap.set(c.id, { name: c.name || c.id, section: c.section });
+  const validClassIds = new Set(classes.map(c => c.id));
+  const scheduleMap = new Map<string, FeeScheduleEntry>();
+  for (const s of schedules) scheduleMap.set(s.id, s);
+
+  // Validate selected fee items & enforce override authorisation
+  const resolvedFees: Array<{
+    schedule?: FeeScheduleEntry;
+    feeType: string;
+    label: string;
+    occurrenceKey: string;
+    overrideAmount: number | null;
+    overrideReason?: string;
+    customAmount?: number;
+  }> = [];
+  const scheduleVersions: Record<string, number> = {};
+
+  for (const item of request.feeItems) {
+    const hasOverride = item.overrideAmount !== undefined && item.overrideAmount !== null;
+    if (hasOverride) {
+      if (!caller.isApprover) {
+        throw new Error('Only a Director or school Administrator may authorise fee amount overrides.');
+      }
+      if (!String(item.overrideReason || '').trim()) {
+        throw new Error('A mandatory reason is required for any fee amount override.');
+      }
+      if (!Number.isFinite(Number(item.overrideAmount)) || Number(item.overrideAmount) < 0) {
+        throw new Error('Override amount must be a non-negative number.');
+      }
+    }
+
+    if (item.scheduleId) {
+      const sch = scheduleMap.get(item.scheduleId);
+      if (!sch || sch.schoolId !== request.schoolId) {
+        throw new Error(`Fee schedule "${item.scheduleId}" not found for this school.`);
+      }
+      if (sch.status !== 'Approved') {
+        throw new Error(`Fee schedule "${sch.label || sch.feeType}" is ${sch.status} and must be Approved before billing.`);
+      }
+      scheduleVersions[sch.id] = Number(sch.version || 1);
+      resolvedFees.push({
+        schedule: sch,
+        feeType: sch.feeType,
+        label: sch.label || sch.feeType,
+        occurrenceKey: String(item.occurrenceKey || 'term').trim() || 'term',
+        overrideAmount: hasOverride ? r2(Number(item.overrideAmount)) : null,
+        overrideReason: hasOverride ? String(item.overrideReason).trim() : undefined,
+      });
+    } else {
+      const customFeeType = String(item.customFeeType || '').trim();
+      const customAmount = r2(Number(item.customAmount ?? NaN));
+      if (!customFeeType || !Number.isFinite(customAmount) || customAmount < 0) {
+        throw new Error('Custom one-off charges require a valid fee type and non-negative amount.');
+      }
+      if (!caller.isApprover && !String(item.overrideReason || '').trim()) {
+        // Allow finance staff to create authorised custom one-off charges only with explicit description/reason
+        throw new Error('Provide a justification/description for custom one-off charges.');
+      }
+      resolvedFees.push({
+        feeType: customFeeType,
+        label: String(item.customLabel || customFeeType).trim(),
+        occurrenceKey: String(item.occurrenceKey || 'term').trim() || 'term',
+        overrideAmount: hasOverride ? r2(Number(item.overrideAmount)) : null,
+        overrideReason: String(item.overrideReason || '').trim() || undefined,
+        customAmount,
+      });
+    }
+  }
+
+  // Filter target students (strictly scoped to request.schoolId)
+  const excludedSet = new Set((request.excludedStudentIds || []).filter(Boolean));
+  const selectedClasses = new Set((request.classIds || []).filter(Boolean));
+  const selectedStudents = new Set((request.studentIds || []).filter(Boolean));
+  const activeOnly = request.filters?.activeOnly !== false;
+  const boardingFilter = String(request.filters?.boardingStatus || '').trim().toLowerCase();
+  const sectionFilter = String(request.filters?.section || '').trim().toLowerCase();
+
+  const targeted = students.filter(s => {
+    if (!s || (s.schoolId && s.schoolId !== request.schoolId)) return false;
+    const uid = String(s.uid || s.id || '');
+    if (!uid) return false;
+    if (activeOnly && s.enrollmentStatus && s.enrollmentStatus !== 'Active') return false;
+    if (request.targetScope === 'class' || request.targetScope === 'classes') {
+      if (!selectedClasses.has(String(s.classId || ''))) return false;
+    } else if (request.targetScope === 'selected') {
+      if (!selectedStudents.has(uid)) return false;
+    }
+    if (boardingFilter && String(s.boardingStatus || '').toLowerCase() !== boardingFilter) return false;
+    if (sectionFilter) {
+      const stuSec = String(s.section || classMap.get(String(s.classId || ''))?.section || '').toLowerCase();
+      if (stuSec !== sectionFilter) return false;
+    }
+    return true;
+  });
+
+  const lines: PreviewChargeLine[] = [];
+  const eligibleStudentSet = new Set<string>();
+  const byFeeMap = new Map<string, { feeType: string; label: string; count: number; gross: number; discounts: number; net: number }>();
+  const byClassMap = new Map<string, { classId: string; className: string; students: Set<string>; recordCount: number; net: number }>();
+
+  let proposedRecords = 0;
+  let duplicateConflicts = 0;
+  let exemptCount = 0;
+  let needsReviewCount = 0;
+  let excludedCount = 0;
+  let totalGross = 0;
+  let totalDiscounts = 0;
+  let totalNetProposed = 0;
+
+  for (const stu of targeted) {
+    const uid = String(stu.uid || stu.id);
+    const studentName = `${stu.firstName || ''} ${stu.lastName || ''}`.trim() || stu.name || uid;
+    const studentCode = String(stu.studentId || stu.admissionNumber || uid);
+    const classCheck = resolveAuthoritativeClassId(stu.classId, validClassIds);
+    const className = classMap.get(classCheck.classId)?.name || (classCheck.classId ? classCheck.classId : 'Unassigned');
+    const stuKeys = Array.from(new Set([uid, stu.id, stu.studentId, stu.admissionNumber].filter(Boolean).map(String)));
+    const concessions = concessionsByStudent.get(uid) || [];
+
+    for (const fee of resolvedFees) {
+      const billingKey = buildBillingKey({
+        termId: stamp.termId,
+        feeType: fee.feeType,
+        studentUid: uid,
+        occurrenceKey: fee.occurrenceKey,
+      });
+
+      if (excludedSet.has(uid)) {
+        excludedCount++;
+        lines.push({
+          studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+          feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+          occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
+          isOverride: false, status: 'excluded', reason: 'Manually excluded from batch',
+        });
+        continue;
+      }
+
+      if (!classCheck.valid) {
+        excludedCount++;
+        lines.push({
+          studentUid: uid, studentCode, studentName, classId: '', className: 'Unassigned',
+          feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+          occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
+          isOverride: false, status: 'excluded', reason: classCheck.warning || 'Invalid student class',
+        });
+        continue;
+      }
+
+      // 1. Duplicate detection (legacy random-ID + deterministic billingKey)
+      const dup = detectDuplicateBilling({
+        existingRecords,
+        schoolId: request.schoolId,
+        studentKeys: stuKeys,
+        term: stamp,
+        feeType: fee.feeType,
+        occurrenceKey: fee.occurrenceKey,
+      });
+      if (dup.isDuplicate) {
+        if (request.filters?.notYetBilledOnly) {
+          excludedCount++;
+          continue;
+        }
+        duplicateConflicts++;
+        lines.push({
+          studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+          feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+          occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
+          isOverride: false, status: 'duplicate_conflict',
+          reason: dup.reason === 'legacy_random_id_match' ? 'Already billed (existing legacy record)' : 'Already billed for this term/occurrence',
+          existingRecordId: dup.existingRecordId,
+        });
+        continue;
+      }
+
+      // 2. Fee amount & concession resolution
+      let gross = 0;
+      let discount = 0;
+      let net = 0;
+      let exempt = false;
+      let needsReview = false;
+      let reviewReason: string | undefined;
+      const isOverride = fee.overrideAmount !== null;
+
+      if (isOverride) {
+        gross = fee.overrideAmount!;
+        net = fee.overrideAmount!;
+      } else if (fee.schedule) {
+        const res = resolveScheduledFeeAmount({
+          schedule: fee.schedule,
+          student: {
+            classId: classCheck.classId,
+            boardingStatus: stu.boardingStatus,
+            section: stu.section || classMap.get(classCheck.classId)?.section,
+            isSponsored: Boolean(stu.isSponsored),
+          },
+          concessions,
+        });
+        gross = res.grossAmount;
+        discount = res.discountAmount;
+        net = res.netAmount;
+        exempt = res.exempt;
+        needsReview = res.needsReview;
+        reviewReason = res.reviewReason;
+      } else {
+        gross = fee.customAmount || 0;
+        net = gross;
+      }
+
+      if (exempt) {
+        exemptCount++;
+        lines.push({
+          studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+          feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+          occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: gross, discountAmount: discount, netAmount: 0,
+          isOverride: false, status: 'exempt', reason: 'Approved fee exemption',
+        });
+        continue;
+      }
+
+      if (needsReview) {
+        needsReviewCount++;
+        lines.push({
+          studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+          feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+          occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: gross, discountAmount: discount, netAmount: net,
+          isOverride, overrideReason: fee.overrideReason, status: 'needs_review', reason: reviewReason,
+        });
+        continue;
+      }
+
+      // Eligible charge line
+      proposedRecords++;
+      eligibleStudentSet.add(uid);
+      totalGross = r2(totalGross + gross);
+      totalDiscounts = r2(totalDiscounts + discount);
+      totalNetProposed = r2(totalNetProposed + net);
+
+      const feeKey = `${fee.feeType}__${fee.label}`;
+      const fAgg = byFeeMap.get(feeKey) || { feeType: fee.feeType, label: fee.label, count: 0, gross: 0, discounts: 0, net: 0 };
+      fAgg.count += 1;
+      fAgg.gross = r2(fAgg.gross + gross);
+      fAgg.discounts = r2(fAgg.discounts + discount);
+      fAgg.net = r2(fAgg.net + net);
+      byFeeMap.set(feeKey, fAgg);
+
+      const cAgg = byClassMap.get(classCheck.classId) || { classId: classCheck.classId, className, students: new Set<string>(), recordCount: 0, net: 0 };
+      cAgg.students.add(uid);
+      cAgg.recordCount += 1;
+      cAgg.net = r2(cAgg.net + net);
+      byClassMap.set(classCheck.classId, cAgg);
+
+      lines.push({
+        studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+        feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+        occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: gross, discountAmount: discount, netAmount: net,
+        isOverride, overrideReason: fee.overrideReason, status: 'eligible',
+      });
+    }
+  }
+
+  const eligibleLines = lines.filter(l => l.status === 'eligible');
+  const previewHash = computePreviewHash({
+    schoolId: request.schoolId,
+    callerUid: caller.uid,
+    termId: stamp.termId,
+    dueDate: request.dueDate,
+    scheduleVersions,
+    eligibleLines,
+  });
+
+  const expires = new Date(now.getTime() + 15 * 60 * 1000);
+
+  return {
+    readOnly: true,
+    schoolId: request.schoolId,
+    term: stamp,
+    billingDate: request.billingDate || now.toISOString().slice(0, 10),
+    dueDate: request.dueDate,
+    callerUid: caller.uid,
+    previewHash,
+    previewGeneratedAt: now.toISOString(),
+    previewExpiresAt: expires.toISOString(),
+    scheduleVersions,
+    metrics: {
+      firestoreQueries: params.firestoreQueries ?? 0,
+      documentReads: params.documentReads ?? 0,
+    },
+    summary: {
+      targetedStudents: targeted.length,
+      eligibleStudents: eligibleStudentSet.size,
+      proposedRecords,
+      duplicateConflicts,
+      exemptCount,
+      needsReviewCount,
+      excludedCount,
+      totalGross,
+      totalDiscounts,
+      totalNetProposed,
+    },
+    totalsByFee: Array.from(byFeeMap.values()),
+    totalsByClass: Array.from(byClassMap.values()).map(c => ({
+      classId: c.classId,
+      className: c.className,
+      studentCount: c.students.size,
+      recordCount: c.recordCount,
+      net: c.net,
+    })),
+    lines,
+  };
+}
