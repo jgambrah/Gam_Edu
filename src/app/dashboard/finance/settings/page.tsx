@@ -38,6 +38,7 @@ import { Class, Student } from '@/lib/types';
 import { TermRolloverModal } from '@/components/dashboard/term-rollover-modal';
 import { TermLifecyclePanel } from '@/components/dashboard/finance/TermLifecyclePanel';
 import { FeeSchedulesCard } from '@/components/dashboard/finance/FeeSchedulesCard';
+import { BillingContactSettingsCard } from '@/components/dashboard/finance/BillingContactSettingsCard';
 import { billMultipleStudents } from '@/lib/billing';
 import { schoolDayDateStr, schoolDayFromDateStr } from '@/lib/attendance-date';
 import { dayKeyOf } from '@/lib/term';
@@ -768,6 +769,8 @@ export default function FinancialSettingsPage() {
         </div>
         
         <TermLifecyclePanel schoolId={schoolId} />
+
+        <BillingContactSettingsCard schoolId={schoolId} role={role} />
 
         <FeeSchedulesCard schoolId={schoolId} role={role} />
 

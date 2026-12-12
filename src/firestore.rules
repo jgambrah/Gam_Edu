@@ -638,11 +638,35 @@ service cloud.firestore {
       }
     }
 
+    function billingContactFieldsUnchanged() {
+      let protectedFields = [
+        'billingContactPhone',
+        'billingContactEmail',
+        'billingContactDesignation',
+        'billingContactHours',
+        'accountsContact',
+        'billPaymentInstructions',
+        'billNotes',
+        'showBillingAppreciation',
+        'billingAppreciationMessage',
+        'billingContactUpdatedAt',
+        'billingContactUpdatedBy'
+      ];
+      return resource == null
+        ? !request.resource.data.keys().hasAny(protectedFields)
+        : !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedFields);
+    }
+
     match /schoolSettings/{docId} {
       allow read, get, list: if isSignedIn();
-      // Administrators and finance staff of the school (canteen/transport rates, budget policy, term...) —
-      // no longer every teacher or cook.
-      allow write: if isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId);
+      // Finance staff (Administrators included) maintain the school's finance settings. The Term Bill billing
+      // fields (payment instructions, notes, billing enquiries contact) are SERVER-ONLY: they change only through
+      // /api/finance/billing-contact, which checks the administrator and writes the audit entry in the same
+      // batch, so every change is attributable whatever the pathway (audit AUD-FIN-07). No client role,
+      // super admin included, writes them directly. Deleting the whole settings document is super admin only.
+      allow create, update: if (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId))
+        && billingContactFieldsUnchanged();
+      allow delete: if isSuperAdmin();
 
       // Workstream B (BILL-36 / BILL-41): Fee schedules are managed strictly via server-side
       // `/api/finance/fee-schedules` so Draft -> Approved versioning and Director/Admin approval

@@ -17,6 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { formatStudentId } from '@/lib/student-utils';
 import { buildTermBillPdf } from '@/lib/term-bill-pdf';
+import { resolveStudentClassDetailForPeriod, termBillProfile, type ResolvedStudentClassDetail, type TermBillFormat } from '@/lib/term-bill-presentation';
+import { compareTermIds } from '@/lib/term';
 import {
   chunk, studentRecordKeys, termBillBatchTotals, termBillsForStudents,
   TERM_BILL_BATCH_SIZE, TERM_BILL_MAX_STUDENTS, type TermBillBatchRow, type TermBillContext,
@@ -51,7 +53,8 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');
   const [termId, setTermId] = useState('');
-  const [rows, setRows] = useState<TermBillBatchRow[] | null>(null);
+  const [rows, setRows] = useState<Array<TermBillBatchRow & { classDetail?: ResolvedStudentClassDetail }> | null>(null);
+  const [formatMode, setFormatMode] = useState<TermBillFormat>('detailed');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logo, setLogo] = useState('');
@@ -62,7 +65,8 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
     Promise.all([getDoc(doc(firestore, 'schools', schoolId)).catch(() => null), getDoc(doc(firestore, 'schoolSettings', schoolId)).catch(() => null)])
       .then(([a, b]) => {
         if (!live) return;
-        const p = { ...(b?.exists() ? b.data() : {}), ...(a?.exists() ? a.data() : {}) } as any;
+        // Billing fields only from schoolSettings, exactly as the individual bill (AUD-FIN-05).
+        const p = termBillProfile(b?.exists() ? b.data() : null, a?.exists() ? a.data() : null) as any;
         setProfile(p);
         logoAsDataUrl(p.logoUrl).then(v => live && setLogo(v));
       });
@@ -107,12 +111,22 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
         // detected and never attributed to either (BILL-17).
         identity: buildIdentityIndex(allStudents && allStudents.length ? allStudents : students, schoolId),
       };
-      const out: TermBillBatchRow[] = [];
+      const out: Array<TermBillBatchRow & { classDetail?: ResolvedStudentClassDetail }> = [];
       const groups = chunk(targets, TERM_BILL_BATCH_SIZE);
       for (let i = 0; i < groups.length; i++) {
         setBusy(`Reading accounts… ${Math.min((i + 1) * TERM_BILL_BATCH_SIZE, targets.length)} of ${targets.length}`);
         const records = await loadRecordsForStudents(firestore, schoolId, groups[i]);
-        out.push(...termBillsForStudents(groups[i], records, ctx));
+        const isHistoricalTerm = !!choice && compareTermIds(term.termId, choice.current.termId) < 0;
+        for (const row of termBillsForStudents(groups[i], records, ctx)) {
+          // Class from this student's own attributed bills for the term, with a disclosure note (AUD-FIN-06).
+          const included = new Set(row.bill.reconciliation.includedRecordIds);
+          const classDetail = resolveStudentClassDetailForPeriod({
+            student: row.student,
+            records: records.filter((r: any) => included.has(String(r?.id || ''))),
+            termId: term.termId, isHistoricalTerm, classNames,
+          });
+          out.push({ ...row, classDetail });
+        }
       }
       setRows(out);
     } catch (e: any) {
@@ -123,10 +137,16 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
     }
   };
 
-  const pdfFor = (row: TermBillBatchRow, appendTo?: jsPDF | null) => buildTermBillPdf({
+  const pdfFor = (row: TermBillBatchRow & { classDetail?: ResolvedStudentClassDetail }, appendTo?: jsPDF | null) => buildTermBillPdf({
     bill: row.bill,
-    student: { name: nameOf(row.student), code: formatStudentId(row.student), className: classNames[row.student.classId] },
+    student: {
+      name: nameOf(row.student),
+      code: formatStudentId(row.student),
+      className: row.classDetail?.className,
+      classNote: row.classDetail?.note,
+    },
     school: termBillSchoolInfo(profile, logo),
+    format: formatMode,
     appendTo,
   });
 
@@ -140,7 +160,7 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
         combined = pdfFor(rows[i], combined);
         if (i % 20 === 19) await new Promise(r => setTimeout(r, 0)); // keep the page responsive
       }
-      combined?.save(`Term_Bills_${scopeLabel}_${term?.termId}.pdf`.replace(/\s+/g, '_'));
+      combined?.save(`Term_Bills_${scopeLabel}_${term?.termId}_${formatMode}.pdf`.replace(/\s+/g, '_'));
     } finally {
       setBusy(null);
     }
@@ -216,9 +236,15 @@ export function BulkTermBillDialog({ schoolId, students, classes, allStudents }:
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-slate-600">{targets.length} student(s){term ? ` · ${term.term} ${term.academicYear}` : ''}</p>
-          <Button onClick={prepare} disabled={!term || targets.length === 0 || !!busy} data-testid="bulk-term-bills-preview">
-            {busy && !rows ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Preview
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1" role="group" aria-label="Bill Format" data-testid="bulk-term-bill-format-toggle">
+              <Button size="sm" variant={formatMode === 'summary' ? 'default' : 'outline'} onClick={() => setFormatMode('summary')}>Summary</Button>
+              <Button size="sm" variant={formatMode === 'detailed' ? 'default' : 'outline'} onClick={() => setFormatMode('detailed')}>Detailed</Button>
+            </div>
+            <Button onClick={prepare} disabled={!term || targets.length === 0 || !!busy} data-testid="bulk-term-bills-preview">
+              {busy && !rows ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Preview
+            </Button>
+          </div>
         </div>
         {!choice && open && profile && <p className="text-sm text-amber-700">Set the current academic year and term in School Profile to create term bills.</p>}
         {busy && <p className="text-xs text-slate-500" role="status">{busy}</p>}
