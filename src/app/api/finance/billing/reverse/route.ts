@@ -1,0 +1,37 @@
+import { NextResponse } from 'next/server';
+import { getAdminDb } from '@/lib/firebaseAdmin';
+import { AuthError } from '@/lib/admin-guard';
+import { requireFinanceStaff } from '@/lib/finance-guard';
+import {
+  executeControlledBatchReversal,
+  type ReverseBatchInput,
+} from '@/lib/billing-post-service';
+
+/**
+ * Director / Administrator-Only Controlled Batch Reversal API (Workstream B — Stage B3).
+ */
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as ReverseBatchInput;
+    const schoolId = String(body?.schoolId || '').trim();
+    const caller = await requireFinanceStaff(req, schoolId);
+
+    const db = getAdminDb();
+    const result = await executeControlledBatchReversal(db, caller, {
+      schoolId,
+      batchId: String(body?.batchId || '').trim(),
+      reason: String(body?.reason || '').trim(),
+      dryRun: Boolean(body?.dryRun),
+      confirmPartialReversal: Boolean(body?.confirmPartialReversal),
+    });
+
+    const status = result.status === 'requires_partial_confirmation' ? 409 : 200;
+    return NextResponse.json({ result }, { status });
+  } catch (err: any) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    const status = typeof err?.statusCode === 'number' ? err.statusCode : 400;
+    return NextResponse.json({ error: err?.message || 'Failed to reverse billing batch.' }, { status });
+  }
+}

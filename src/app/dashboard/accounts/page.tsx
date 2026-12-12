@@ -1221,7 +1221,7 @@ function SearchableSelect({
 }
 
 function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdded, academicYear, term, termChoice }: { setOpen: (open: boolean) => void; students: Student[], classes: Class[], schoolId: string, onRecordAdded: () => void, academicYear?: string, term?: string, termChoice?: BillingTermChoice | null }) {
-  const firestore = useFirestore();
+  const { user } = useUser();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -1253,31 +1253,56 @@ function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdd
   }, [isOpeningBalance, form]);
 
   async function onSubmit(values: z.infer<typeof extendedFinancialRecordSchema>) {
-    if (!firestore || !schoolId) return;
+    if (!user || !schoolId) return;
     setIsSubmitting(true);
     try {
-        const student = students.find(s => s.uid === values.studentId);
-        if(!student) throw new Error("Student not found");
-      const newRecord = { 
-          ...values, 
-          studentName: `${student.firstName} ${student.lastName}`, 
-          classId: student.classId || '', 
-          amountPaid: 0, 
-          status: isPast(endOfDay(values.dueDate || new Date())) ? 'Overdue' : 'Unpaid', 
-          createdAt: serverTimestamp(), 
-          dueDate: Timestamp.fromDate(values.dueDate || new Date()), 
-          schoolId: schoolId,
-          academicYear: normalizeAcademicYear(values.academicYear || academicYear) || getDefaultAcademicYear(),
-          term: values.term || term || 'Term 1',
-          ...billTermFields(normalizeAcademicYear(values.academicYear || academicYear) || getDefaultAcademicYear(), values.term || term || 'Term 1')
-      };
-      await addDoc(collection(firestore, 'financialRecords'), newRecord);
-      toast({ title: 'Success', description: isOpeningBalance ? 'Opening balance recorded.' : 'Bill added.' });
-      onRecordAdded(); 
-      setOpen(false); 
+      const student = students.find(s => s.uid === values.studentId);
+      if (!student) throw new Error('Student not found');
+      const resolvedAcademicYear = normalizeAcademicYear(values.academicYear || academicYear) || getDefaultAcademicYear();
+      const resolvedTerm = values.term || term || 'Term 1';
+      const dueDateIso = (values.dueDate || new Date()).toISOString().slice(0, 10);
+      const token = await user.getIdToken();
+      const res = await fetch('/api/finance/billing/post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          mode: 'single',
+          isOpeningBalance: Boolean(isOpeningBalance),
+          request: {
+            schoolId,
+            academicYear: resolvedAcademicYear,
+            term: resolvedTerm,
+            dueDate: dueDateIso,
+            targetScope: 'selected',
+            studentIds: [student.uid],
+            feeItems: [
+              {
+                customFeeType: values.type,
+                customLabel: values.description || values.type,
+                customAmount: Number(values.billedAmount),
+                occurrenceKey: isOpeningBalance ? 'opening_balance' : 'term',
+                overrideReason: values.description || (isOpeningBalance ? 'Opening balance arrears' : 'Single student bill'),
+              },
+            ],
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add record.');
+      if (data.result?.postedCount === 0 && data.result?.duplicateConflicts > 0) {
+        toast({
+          variant: 'destructive',
+          title: 'Duplicate Bill Blocked',
+          description: 'This student already has an active bill for this fee type and term. Use Bulk Bill Students with an instalment occurrence key for instalments.',
+        });
+        return;
+      }
+      toast({ title: 'Success', description: isOpeningBalance ? 'Opening balance recorded.' : 'Bill added and reconciled.' });
+      onRecordAdded();
+      setOpen(false);
       form.reset();
-    } catch (e) {
-      toast({ variant: 'destructive', title: 'Error', description: 'Failed to add record.' });
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'Error', description: e?.message || 'Failed to add record.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -1427,7 +1452,7 @@ function FinancialRecordForm({ setOpen, students, classes, schoolId, onRecordAdd
 }
 
 function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded, academicYear, term, termChoice }: { setOpen: (open: boolean) => void; classes: Class[], students: Student[], schoolId: string, onRecordsAdded: () => void, academicYear?: string, term?: string, termChoice?: BillingTermChoice | null }) {
-    const firestore = useFirestore();
+    const { user } = useUser();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
     
@@ -1446,54 +1471,77 @@ function BulkBillingForm({ setOpen, classes, students, schoolId, onRecordsAdded,
     });
   
     async function onSubmit(values: z.infer<typeof bulkBillingSchema>) {
-      if (!firestore || !schoolId) return;
+      if (!user || !schoolId) return;
       setIsSubmitting(true);
-      
-      const targetStudents = values.classId === 'all' 
-        ? students 
+
+      const targetStudents = values.classId === 'all'
+        ? students
         : students.filter(s => s.classId === values.classId);
 
-      if(targetStudents.length === 0) { 
+      if (targetStudents.length === 0) {
         toast({
-            variant: 'destructive', 
-            title: 'No Students', 
-            description: values.classId === 'all' ? 'There are no active students in the school.' : 'There are no active students in the selected class.'
-        }); 
-        setIsSubmitting(false); 
-        return; 
+          variant: 'destructive',
+          title: 'No Students',
+          description: values.classId === 'all' ? 'There are no active students in the school.' : 'There are no active students in the selected class.',
+        });
+        setIsSubmitting(false);
+        return;
       }
 
       try {
-        const batch = writeBatch(firestore);
         const resolvedAcademicYear = normalizeAcademicYear(values.academicYear || academicYear) || getDefaultAcademicYear();
         const resolvedTerm = values.term || term || 'Term 1';
-        const isPastDue = isPast(endOfDay(values.dueDate));
+        const dueDateIso = (values.dueDate || new Date()).toISOString().slice(0, 10);
+        const token = await user.getIdToken();
 
-        targetStudents.forEach(student => {
-            const newRecordRef = doc(collection(firestore, 'financialRecords'));
-            batch.set(newRecordRef, { 
-                ...values, 
-                classId: student.classId || '',
-                studentId: student.uid, 
-                studentName: `${student.firstName} ${student.lastName}`, 
-                amountPaid: 0, 
-                waiverAmount: 0,
-                status: isPastDue ? 'Overdue' : 'Unpaid', 
-                createdAt: serverTimestamp(), 
-                dueDate: Timestamp.fromDate(values.dueDate),
-                schoolId: schoolId,
-                academicYear: resolvedAcademicYear,
-                term: resolvedTerm,
-                ...billTermFields(resolvedAcademicYear, resolvedTerm)
-            });
+        const reqPayload = {
+          schoolId,
+          academicYear: resolvedAcademicYear,
+          term: resolvedTerm,
+          dueDate: dueDateIso,
+          targetScope: values.classId === 'all' ? 'school' : 'class',
+          classIds: values.classId === 'all' ? [] : [values.classId],
+          feeItems: [
+            {
+              customFeeType: values.type,
+              customLabel: values.description || values.type,
+              customAmount: Number(values.billedAmount),
+              occurrenceKey: 'term',
+              overrideReason: values.description || `Bulk billing (${values.type})`,
+            },
+          ],
+        };
+
+        // Route through the exact same authoritative Preview -> Post pipeline (no bypass possible)
+        const prevRes = await fetch('/api/finance/billing/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(reqPayload),
         });
-        await batch.commit();
-        toast({ title: 'Success', description: `Billed ${targetStudents.length} students successfully.` });
-        onRecordsAdded(); 
-        setOpen(false); 
+        const prevData = await prevRes.json();
+        if (!prevRes.ok) throw new Error(prevData.error || 'Authoritative preview failed.');
+
+        const postRes = await fetch('/api/finance/billing/post', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            mode: 'bulk',
+            request: reqPayload,
+            previewHash: prevData.preview.previewHash,
+          }),
+        });
+        const postData = await postRes.json();
+        if (!postRes.ok) throw new Error(postData.error || 'Failed to post bulk bills.');
+
+        toast({
+          title: 'Bulk Billing Complete',
+          description: `Posted ${postData.result.postedCount} charges (${postData.result.duplicateConflicts} duplicates skipped). Batch: ${postData.result.batchId}`,
+        });
+        onRecordsAdded();
+        setOpen(false);
         form.reset();
-      } catch (e) {
-        toast({ variant: 'destructive', title: 'Error', description: 'Failed to create bulk bills.' });
+      } catch (e: any) {
+        toast({ variant: 'destructive', title: 'Error', description: e?.message || 'Failed to create bulk bills.' });
       } finally {
         setIsSubmitting(false);
       }

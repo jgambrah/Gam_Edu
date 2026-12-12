@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { AlertTriangle, CheckCircle2, FilePlus2, Loader2, Search, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FilePlus2, History, Loader2, RotateCcw, Search, ShieldAlert } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { useToast } from '@/hooks/use-toast';
@@ -27,7 +27,8 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { formatStudentId } from '@/lib/student-utils';
-import type { BulkPreviewResult, PreviewFeeSelection } from '@/lib/bulk-billing-preview';
+import type { BulkPreviewRequest, BulkPreviewResult, PreviewFeeSelection } from '@/lib/bulk-billing-preview';
+import type { PostBillingResult, ReverseBatchResult } from '@/lib/billing-post-service';
 
 const getDefaultAcademicYear = () => {
   const y = new Date().getFullYear();
@@ -44,12 +45,14 @@ export function BulkBillStudentsDialog({
   classes,
   defaultAcademicYear,
   defaultTerm,
+  onPosted,
 }: {
   schoolId: string;
   students: any[];
   classes: Array<{ id: string; name?: string }>;
   defaultAcademicYear?: string;
   defaultTerm?: string;
+  onPosted?: () => void;
 }) {
   const { user } = useUser();
   const { role } = useRole();
@@ -86,10 +89,20 @@ export function BulkBillStudentsDialog({
   const [customAmount, setCustomAmount] = useState('');
   const [customReason, setCustomReason] = useState('');
 
-  // Step 4: Authoritative preview
+  // Step 4: Authoritative preview & posting
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [lastRequest, setLastRequest] = useState<BulkPreviewRequest | null>(null);
+  const [postBusy, setPostBusy] = useState(false);
+  const [postResult, setPostResult] = useState<PostBillingResult | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [batches, setBatches] = useState<any[]>([]);
+  const [batchesLoading, setBatchesLoading] = useState(false);
+  const [reverseTarget, setReverseTarget] = useState<string | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reversePreview, setReversePreview] = useState<ReverseBatchResult | null>(null);
+  const [reverseBusy, setReverseBusy] = useState(false);
 
   const classMap = useMemo(() => new Map((classes || []).map(c => [c.id, c.name || c.id])), [classes]);
   const nameOf = (s: any) => `${s?.firstName || ''} ${s?.lastName || ''}`.trim() || s?.name || 'Student';
@@ -163,37 +176,137 @@ export function BulkBillStudentsDialog({
         return;
       }
 
+      const reqPayload: BulkPreviewRequest = {
+        schoolId,
+        academicYear,
+        term,
+        billingDate,
+        dueDate,
+        targetScope: scope,
+        classIds: Array.from(selectedClassIds),
+        studentIds: Array.from(selectedStudentIds),
+        excludedStudentIds: Array.from(excludedStudentIds),
+        filters: {
+          activeOnly,
+          notYetBilledOnly,
+          boardingStatus: boardingStatus || undefined,
+        },
+        feeItems,
+      };
       const token = await user.getIdToken();
       const res = await fetch('/api/finance/billing/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          schoolId,
-          academicYear,
-          term,
-          billingDate,
-          dueDate,
-          targetScope: scope,
-          classIds: Array.from(selectedClassIds),
-          studentIds: Array.from(selectedStudentIds),
-          excludedStudentIds: Array.from(excludedStudentIds),
-          filters: {
-            activeOnly,
-            notYetBilledOnly,
-            boardingStatus: boardingStatus || undefined,
-          },
-          feeItems,
-        }),
+        body: JSON.stringify(reqPayload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Preview failed.');
+      setLastRequest(reqPayload);
       setPreview(data.preview);
+      setPostResult(null);
+      setShowHistory(false);
       setStep(4);
     } catch (e: any) {
       setPreviewError(e?.message || 'Could not generate authoritative preview.');
       toast({ variant: 'destructive', title: 'Preview Error', description: e?.message || 'Preview failed.' });
     } finally {
       setPreviewBusy(false);
+    }
+  };
+
+  const loadBatches = useCallback(async () => {
+    if (!user || !schoolId) return;
+    setBatchesLoading(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/finance/billing/batches?schoolId=${encodeURIComponent(schoolId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.batches)) setBatches(data.batches);
+    } catch {
+      // handled gracefully
+    } finally {
+      setBatchesLoading(false);
+    }
+  }, [user, schoolId]);
+
+  const confirmAndPost = async () => {
+    if (!user || !preview || !lastRequest) return;
+    setPostBusy(true);
+    setPreviewError(null);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/finance/billing/post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          mode: 'bulk',
+          request: lastRequest,
+          previewHash: preview.previewHash,
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 409 && data.updatedPreview) {
+        setPreview(data.updatedPreview);
+        toast({
+          variant: 'destructive',
+          title: 'Preview Updated',
+          description: data.error || 'Billing state changed since preview. Please review the updated figures.',
+        });
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'Posting failed.');
+      setPostResult(data.result);
+      toast({
+        title: 'Bulk Billing Posted',
+        description: `Posted ${data.result.postedCount} charges (${cedi(data.result.postedTotal)}). Batch: ${data.result.batchId}`,
+      });
+      onPosted?.();
+    } catch (e: any) {
+      setPreviewError(e?.message || 'Posting failed.');
+      toast({ variant: 'destructive', title: 'Posting Error', description: e?.message || 'Posting failed.' });
+    } finally {
+      setPostBusy(false);
+    }
+  };
+
+  const runBatchReversal = async (batchId: string, dryRun: boolean, confirmPartialReversal = false) => {
+    if (!user || !reverseReason.trim()) {
+      toast({ variant: 'destructive', title: 'Reason Required', description: 'Enter a reversal reason first.' });
+      return;
+    }
+    setReverseBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/finance/billing/reverse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ schoolId, batchId, reason: reverseReason.trim(), dryRun, confirmPartialReversal }),
+      });
+      const data = await res.json();
+      if (res.status === 409 && data.result) {
+        setReversePreview(data.result);
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'Reversal failed.');
+      if (dryRun) {
+        setReversePreview(data.result);
+      } else {
+        toast({
+          title: 'Batch Reversed',
+          description: `Reversed ${data.result.reversedCount} unpaid charges (${cedi(data.result.reversedAmount)}).`,
+        });
+        setReverseTarget(null);
+        setReversePreview(null);
+        setReverseReason('');
+        loadBatches();
+        onPosted?.();
+      }
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'Reversal Error', description: e?.message || 'Reversal failed.' });
+    } finally {
+      setReverseBusy(false);
     }
   };
 
@@ -213,27 +326,126 @@ export function BulkBillStudentsDialog({
         </DialogHeader>
 
         {/* Step Indicator */}
-        <div className="flex flex-wrap gap-2 border-b pb-3">
-          {([
-            [1, '1. Period'],
-            [2, '2. Students'],
-            [3, '3. Fees'],
-            [4, '4. Authoritative Preview'],
-          ] as const).map(([n, title]) => (
-            <Button
-              key={n}
-              size="sm"
-              variant={step === n ? 'default' : 'outline'}
-              onClick={() => (n < 4 || preview ? setStep(n) : runPreview())}
-              disabled={n === 4 && previewBusy}
-            >
-              {title}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+          <div className="flex flex-wrap gap-2">
+            {([
+              [1, '1. Period'],
+              [2, '2. Students'],
+              [3, '3. Fees'],
+              [4, '4. Authoritative Preview'],
+            ] as const).map(([n, title]) => (
+              <Button
+                key={n}
+                size="sm"
+                variant={!showHistory && step === n ? 'default' : 'outline'}
+                onClick={() => { setShowHistory(false); (n < 4 || preview ? setStep(n) : runPreview()); }}
+                disabled={n === 4 && previewBusy}
+              >
+                {title}
+              </Button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant={showHistory ? 'default' : 'outline'}
+            onClick={() => { setShowHistory(true); loadBatches(); }}
+            data-testid="bulk-bill-history-tab"
+          >
+            <History className="mr-1.5 h-3.5 w-3.5" /> Batch History
+          </Button>
         </div>
 
+        {/* BATCH HISTORY & CONTROLLED REVERSAL */}
+        {showHistory && (
+          <div className="space-y-3" data-testid="bulk-bill-history-panel">
+            {batchesLoading ? (
+              <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading billing batches…</p>
+            ) : batches.length === 0 ? (
+              <p className="text-xs text-slate-500 rounded-lg border p-4 bg-slate-50">No billing batches recorded yet for this school.</p>
+            ) : (
+              <div className="max-h-80 overflow-y-auto space-y-2">
+                {batches.map(b => (
+                  <div key={b.batchId} className="rounded-lg border p-3 text-xs space-y-2 bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-bold text-slate-800">{b.batchId}</span>
+                        <Badge variant="outline" className="ml-2 text-[10px]">{b.status}</Badge>
+                        <span className="ml-2 text-slate-500">{b.term} {b.academicYear} · {b.mode}</span>
+                      </div>
+                      <div className="font-bold tabular-nums text-emerald-700">
+                        {b.postedCount}/{b.proposedCount} records · {cedi(b.postedTotal)}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span>By {b.initiatedByName || b.initiatedBy} · Reconciliation delta: {cedi(Number(b.reconciliation?.delta || 0))}</span>
+                      {isApprover && b.status !== 'reversed' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
+                          onClick={() => { setReverseTarget(b.batchId); setReversePreview(null); setReverseReason(''); }}
+                        >
+                          <RotateCcw className="mr-1 h-3 w-3" /> Reverse Batch
+                        </Button>
+                      )}
+                    </div>
+                    {reverseTarget === b.batchId && (
+                      <div className="rounded-md border border-rose-200 bg-rose-50/70 p-2.5 space-y-2">
+                        <Input
+                          placeholder="Mandatory reversal reason (audited)"
+                          value={reverseReason}
+                          onChange={e => setReverseReason(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                        {reversePreview && (
+                          <div className="text-[11px] text-slate-700 space-y-1">
+                            <p>Reversible unpaid records: <strong>{reversePreview.reversibleCount}</strong> ({cedi(reversePreview.reversibleAmount)})</p>
+                            {(reversePreview.protectedPaidCount > 0 || reversePreview.protectedArchivedCount > 0) && (
+                              <p className="text-amber-800 font-semibold">
+                                Protected (will NOT be reversed): {reversePreview.protectedPaidCount} paid/partial ({cedi(reversePreview.protectedPaidAmount)}), {reversePreview.protectedArchivedCount} closed-term archived.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={reverseBusy} onClick={() => runBatchReversal(b.batchId, true)}>
+                            Preview Reversal
+                          </Button>
+                          {reversePreview && reversePreview.reversibleCount > 0 && (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="h-7 text-xs"
+                              disabled={reverseBusy}
+                              onClick={() =>
+                                runBatchReversal(
+                                  b.batchId,
+                                  false,
+                                  reversePreview.protectedPaidCount > 0 || reversePreview.protectedArchivedCount > 0,
+                                )
+                              }
+                            >
+                              {reverseBusy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                              {reversePreview.protectedPaidCount > 0 || reversePreview.protectedArchivedCount > 0
+                                ? 'Confirm Partial Reversal (Unpaid Only)'
+                                : 'Confirm Full Reversal'}
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setReverseTarget(null); setReversePreview(null); }}>
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* STEP 1: PERIOD */}
-        {step === 1 && (
+        {!showHistory && step === 1 && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -264,7 +476,7 @@ export function BulkBillStudentsDialog({
         )}
 
         {/* STEP 2: STUDENTS */}
-        {step === 2 && (
+        {!showHistory && step === 2 && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {([
@@ -351,7 +563,7 @@ export function BulkBillStudentsDialog({
         )}
 
         {/* STEP 3: FEES */}
-        {step === 3 && (
+        {!showHistory && step === 3 && (
           <div className="space-y-4">
             <div className="space-y-2">
               <Label className="text-xs font-bold">Approved Fee Schedules (Select one or multiple)</Label>
@@ -415,8 +627,8 @@ export function BulkBillStudentsDialog({
           </div>
         )}
 
-        {/* STEP 4: AUTHORITATIVE PREVIEW */}
-        {step === 4 && preview && (
+        {/* STEP 4: AUTHORITATIVE PREVIEW & POSTING */}
+        {!showHistory && step === 4 && preview && (
           <div className="space-y-4" data-testid="bulk-bill-preview-result">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="rounded-xl border bg-slate-50 p-3"><p className="text-slate-500">Eligible Students</p><p className="text-lg font-black">{preview.summary.eligibleStudents}</p></div>
@@ -472,11 +684,36 @@ export function BulkBillStudentsDialog({
               {!isApprover && ' Overrides require Director/Admin approval.'}
             </p>
 
-            <div className="flex justify-between">
-              <Button variant="outline" onClick={() => setStep(3)}>Adjust Selection</Button>
-              <Badge variant="outline" className="py-1.5 px-3 text-xs text-indigo-700 border-indigo-200 bg-indigo-50">
-                Authoritative Posting activates in Stage B3
-              </Badge>
+            {postResult && (
+              <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs space-y-1" data-testid="bulk-bill-post-confirmation">
+                <p className="font-bold text-emerald-900 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  Batch Posted &amp; Reconciled ({postResult.status})
+                </p>
+                <p className="text-emerald-800">
+                  Batch ID: <code className="font-mono font-semibold">{postResult.batchId}</code> · Posted <strong>{postResult.postedCount}</strong> charges totaling <strong>{cedi(postResult.postedTotal)}</strong> · Skipped duplicates: <strong>{postResult.skippedCount}</strong> · Reconciliation delta: <strong>{cedi(postResult.reconciliation.delta)}</strong>.
+                </p>
+                <p className="text-[11px] text-emerald-700">
+                  You can now use &ldquo;Print / Download Term Bills (Bulk)&rdquo; on the Accounts toolbar to print statements for the posted term.
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-between items-center">
+              <Button variant="outline" onClick={() => setStep(3)} disabled={postBusy}>Adjust Selection</Button>
+              {!postResult ? (
+                <Button
+                  onClick={confirmAndPost}
+                  disabled={postBusy || preview.summary.proposedRecords === 0}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                  data-testid="bulk-bill-confirm-post"
+                >
+                  {postBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Confirm &amp; Post {preview.summary.proposedRecords} Charges ({cedi(preview.summary.totalNetProposed)})
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setOpen(false)}>Done</Button>
+              )}
             </div>
           </div>
         )}
