@@ -44,6 +44,29 @@ export function BillingContactSettingsCard({ schoolId, role }: { schoolId: strin
   );
   const { data: profile, isLoading } = useDoc<any>(settingsRef);
 
+  // Read-only lookup of legacy `schools/{schoolId}` billing fields so administrators who previously
+  // configured billing contact or payment instructions in School Profile can explicitly review and
+  // import them into authoritative Finance Settings without automatic migration (AUD-FIN-05).
+  const legacySchoolRef = useMemoFirebase(
+    () => (firestore && schoolId ? doc(firestore, 'schools', schoolId) : null),
+    [firestore, schoolId],
+  );
+  const { data: legacySchool } = useDoc<any>(legacySchoolRef);
+
+  const hasAuthoritativeBilling = Boolean(
+    profile?.billingContactPhone ||
+    profile?.billingContactEmail ||
+    profile?.accountsContact ||
+    profile?.billPaymentInstructions ||
+    profile?.billNotes,
+  );
+  const hasLegacySchoolBilling = Boolean(
+    legacySchool?.accountsContact ||
+    legacySchool?.billPaymentInstructions ||
+    legacySchool?.billNotes,
+  );
+  const showLegacyTransition = canEdit && !hasAuthoritativeBilling && hasLegacySchoolBilling;
+
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [designationChoice, setDesignationChoice] = useState<string>('Accounts Office');
@@ -159,7 +182,32 @@ export function BillingContactSettingsCard({ schoolId, role }: { schoolId: strin
           <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-indigo-600" /></div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {showLegacyTransition && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 space-y-2" data-testid="legacy-school-profile-transition">
+              <p className="font-bold">Legacy School Profile Billing Details Available</p>
+              <p>
+                Your school previously stored billing details in School Profile
+                {legacySchool?.accountsContact ? ` (Accounts Contact: ${legacySchool.accountsContact})` : ''}.
+                Term Bills now read exclusively from Finance Settings. Click below to pre-fill these details for review, then click Save to publish them with an audit record.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 bg-white text-xs border-amber-400 hover:bg-amber-100"
+                onClick={() => {
+                  if (legacySchool?.accountsContact && !phone) setPhone(String(legacySchool.accountsContact));
+                  if (legacySchool?.billPaymentInstructions && !paymentInstructions) setPaymentInstructions(String(legacySchool.billPaymentInstructions));
+                  if (legacySchool?.billNotes && !billNotes) setBillNotes(String(legacySchool.billNotes));
+                  toast({ title: 'Pre-filled from School Profile', description: 'Review the fields below and click Save Billing Contact to apply.' });
+                }}
+              >
+                Import Legacy Details for Review
+              </Button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-bold text-slate-700">Contact Designation</Label>
                 <Select value={designationChoice} onValueChange={setDesignationChoice} disabled={!canEdit}>
@@ -226,7 +274,7 @@ export function BillingContactSettingsCard({ schoolId, role }: { schoolId: strin
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-bold text-slate-700">How to Pay (Payment Instructions)</Label>
                 <Textarea
