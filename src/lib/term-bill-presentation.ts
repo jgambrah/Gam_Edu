@@ -1,0 +1,193 @@
+/**
+ * Presentation helpers for Student Term Bills (Summary vs Detailed format, Billing Enquiries contact
+ * resolution, and category grouping of previous balances).
+ *
+ * Pure and read-only: NEVER recalculates or alters the net amount payable computed by `buildTermBill`.
+ * Both Summary and Detailed formats consume the exact same `TermBill` and produce identical totals.
+ */
+import type { TermBill, TermBillLine } from './term-bill';
+
+export type TermBillFormat = 'summary' | 'detailed';
+
+export const BILLING_CONTACT_DESIGNATIONS = [
+  'Accounts Office',
+  'Accountant',
+  'Finance Office',
+  'Administrator',
+  'Director',
+  'School Office',
+] as const;
+
+export const BILLING_ENQUIRIES_HEADING = 'BILLING ENQUIRIES AND CLARIFICATIONS';
+
+export const BILLING_ENQUIRIES_NOTE =
+  'Parents and guardians who have concerns, questions or require clarification regarding any amount on this bill are kindly requested to contact the designated school billing representative for assistance.';
+
+export const DEFAULT_BILLING_APPRECIATION =
+  'Thank you for your continued support and cooperation.';
+
+export interface ResolvedBillingContact {
+  /** Whether any school-authorised contact detail is available to display. */
+  available: boolean;
+  /** True when dedicated billing contact details were configured; false when using general school fallback. */
+  isDedicated: boolean;
+  /** Accurate role/office label (never labels a general school fallback as "Accounts Office"). */
+  designation: string;
+  phone?: string;
+  email?: string;
+  officeHours?: string;
+  appreciationMessage?: string;
+}
+
+export interface BillingContactProfileInput {
+  // Dedicated billing contact fields (schoolSettings/{schoolId})
+  billingContactPhone?: string | null;
+  billingContactEmail?: string | null;
+  billingContactDesignation?: string | null;
+  billingContactHours?: string | null;
+  billingAppreciationMessage?: string | null;
+  showBillingAppreciation?: boolean | null;
+  // Backward-compatible legacy field on schoolSettings/{schoolId}
+  accountsContact?: string | null;
+  // General school letterhead contact (fallback only — never auto-pulls personal staff profiles)
+  phone?: string | null;
+  email?: string | null;
+}
+
+const clean = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/**
+ * Resolve the billing enquiries contact for a school from its `schoolSettings/{schoolId}` document.
+ *
+ * Precedence:
+ * 1. Dedicated billing contact (`billingContactPhone` or legacy `accountsContact`, and/or `billingContactEmail`),
+ *    labelled with `billingContactDesignation` (defaulting to `'Accounts Office'`).
+ * 2. Fallback to the school's general `phone` / `email`, explicitly labelled `'School Office'`
+ *    (never mislabelled as `'Accounts Office'`).
+ * 3. Unavailable (`available: false`) if neither is configured.
+ */
+export function resolveBillingContact(profile: BillingContactProfileInput | null | undefined): ResolvedBillingContact {
+  const dedicatedPhone = clean(profile?.billingContactPhone) || clean(profile?.accountsContact);
+  const dedicatedEmail = clean(profile?.billingContactEmail);
+  const configuredDesignation = clean(profile?.billingContactDesignation);
+  const officeHours = clean(profile?.billingContactHours) || undefined;
+
+  const appreciationEnabled = profile?.showBillingAppreciation !== false;
+  const customAppreciation = clean(profile?.billingAppreciationMessage);
+  const appreciationMessage = appreciationEnabled
+    ? (customAppreciation || DEFAULT_BILLING_APPRECIATION)
+    : undefined;
+
+  if (dedicatedPhone || dedicatedEmail) {
+    return {
+      available: true,
+      isDedicated: true,
+      designation: configuredDesignation || 'Accounts Office',
+      phone: dedicatedPhone || undefined,
+      email: dedicatedEmail || undefined,
+      officeHours,
+      appreciationMessage,
+    };
+  }
+
+  const generalPhone = clean(profile?.phone);
+  const generalEmail = clean(profile?.email);
+  if (generalPhone || generalEmail) {
+    // Explicit fallback: never label the general school contact as "Accounts Office" unless the school
+    // explicitly set a dedicated billing contact.
+    const fallbackLabel =
+      configuredDesignation && configuredDesignation.toLowerCase() !== 'accounts office' && configuredDesignation.toLowerCase() !== 'finance office' && configuredDesignation.toLowerCase() !== 'accountant'
+        ? configuredDesignation
+        : 'School Office';
+    return {
+      available: true,
+      isDedicated: false,
+      designation: fallbackLabel,
+      phone: generalPhone || undefined,
+      email: generalEmail || undefined,
+      officeHours,
+      appreciationMessage,
+    };
+  }
+
+  return {
+    available: false,
+    isDedicated: false,
+    designation: 'School Office',
+    appreciationMessage,
+  };
+}
+
+export interface SummaryCategoryLine {
+  key: string;
+  label: string;
+  count: number;
+  amount: number;
+}
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+function feeCategoryOf(line: TermBillLine): { key: string; label: string } {
+  const s = `${line.label || ''}`.toLowerCase();
+  if (s.includes('arrears') || s.includes('brought forward') || s.includes('balance forward')) {
+    return { key: 'arrears', label: 'Arrears brought forward' };
+  }
+  if (s.includes('tuition')) {
+    return { key: 'tuition', label: 'Tuition fees (earlier terms)' };
+  }
+  if (s.includes('exam') || s.includes('assessment')) {
+    return { key: 'exams', label: 'Examination & assessment fees (earlier)' };
+  }
+  if (s.includes('book') || s.includes('uniform') || s.includes('stationery')) {
+    return { key: 'supplies', label: 'Books, uniforms & supplies (earlier)' };
+  }
+  if (s.includes('canteen') || s.includes('feeding') || s.includes('lunch')) {
+    return { key: 'canteen_term', label: 'Canteen fees (earlier terms)' };
+  }
+  if (s.includes('transport') || s.includes('bus')) {
+    return { key: 'transport_term', label: 'Transport fees (earlier terms)' };
+  }
+  return { key: 'other_fees', label: 'Other earlier term fees' };
+}
+
+function dailyCategoryOf(line: TermBillLine): { key: string; label: string } {
+  const s = `${line.label || ''}`.toLowerCase();
+  if (s.includes('canteen') || s.includes('feeding') || s.includes('lunch')) {
+    return { key: 'daily_canteen', label: 'Unpaid daily canteen levies (earlier)' };
+  }
+  if (s.includes('transport') || s.includes('bus')) {
+    return { key: 'daily_transport', label: 'Unpaid daily transport levies (earlier)' };
+  }
+  return { key: 'daily_other', label: 'Unpaid daily levies (earlier)' };
+}
+
+/**
+ * Group `bill.previous` transactions into meaningful categories for the Summary Term Bill format.
+ * Preserves exact mathematical equivalence: sum(categories) === bill.previous.total.
+ */
+export function summarizePreviousBalance(previous: TermBill['previous']): SummaryCategoryLine[] {
+  const map = new Map<string, SummaryCategoryLine>();
+  const add = (key: string, label: string, amount: number) => {
+    const existing = map.get(key);
+    if (existing) {
+      existing.count += 1;
+      existing.amount = r2(existing.amount + amount);
+    } else {
+      map.set(key, { key, label, count: 1, amount: r2(amount) });
+    }
+  };
+
+  for (const f of previous.fees) {
+    const cat = feeCategoryOf(f);
+    add(cat.key, cat.label, f.amount);
+  }
+  for (const d of previous.dailyLevies) {
+    const cat = dailyCategoryOf(d);
+    add(cat.key, cat.label, d.amount);
+  }
+  for (const c of previous.credits) {
+    add('credits', 'Credits and adjustments (earlier)', c.amount);
+  }
+
+  return Array.from(map.values());
+}

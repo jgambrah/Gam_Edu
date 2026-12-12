@@ -15,6 +15,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { formatStudentId } from '@/lib/student-utils';
 import { DAILY_CHARGING_BASIS, describeDailyService, formatBillDate, type DailyServiceLine, type TermBill, type TermBillLine } from '@/lib/term-bill';
+import {
+  BILLING_ENQUIRIES_HEADING,
+  BILLING_ENQUIRIES_NOTE,
+  resolveBillingContact,
+  summarizePreviousBalance,
+  type ResolvedBillingContact,
+  type TermBillFormat,
+} from '@/lib/term-bill-presentation';
 import { termBillForStudent } from '@/lib/term-bill-batch';
 import { buildTermBillPdf } from '@/lib/term-bill-pdf';
 import { billingTermChoice } from '@/components/finance/BillForTermPicker';
@@ -35,12 +43,14 @@ export async function logoAsDataUrl(url?: string): Promise<string> {
 
 /** School details printed on every Term Bill (individual and bulk). */
 export function termBillSchoolInfo(profile: any, logo: string) {
+  const billingContact = resolveBillingContact(profile);
   return {
     name: profile?.name, motto: profile?.motto, address: profile?.address,
     contactLine: [profile?.phone, profile?.email, profile?.website || profile?.schoolWebsite].filter(Boolean).join(' | '),
     logoDataUrl: logo || undefined, primaryColor: profile?.brandColor, secondaryColor: profile?.secondaryColor,
     paymentInstructions: profile?.billPaymentInstructions, notes: profile?.billNotes,
-    accountsContact: profile?.accountsContact || profile?.phone,
+    accountsContact: billingContact.phone,
+    billingContact,
   };
 }
 
@@ -63,6 +73,8 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
   const [canteen, setCanteen] = useState<any>(null);
   const [routes, setRoutes] = useState<any[]>([]);
   const [arrangements, setArrangements] = useState<any[]>([]);
+  const [fetchedClassName, setFetchedClassName] = useState<string | undefined>(undefined);
+  const [formatMode, setFormatMode] = useState<TermBillFormat>('detailed');
   // null = still loading / could not be read: individual rates are then unknown, so no daily rate is printed
   // (never a standard rate that might be wrong for this student).
   const [arrangementsLoaded, setArrangementsLoaded] = useState<boolean | null>(null);
@@ -91,8 +103,21 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
         setArrangementsLoaded(keys.length === 0 || ok.length > 0);
       });
     logoAsDataUrl(profile?.logoUrl).then(v => live && setLogo(v));
+    if (!className && !student?.className && student?.classId) {
+      getDoc(doc(firestore, 'classes', student.classId))
+        .then(s => {
+          if (!live || !s.exists()) return;
+          const d: any = s.data();
+          if (!d?.schoolId || d.schoolId === schoolId) setFetchedClassName(d?.name || undefined);
+        })
+        .catch(() => undefined);
+    } else {
+      setFetchedClassName(undefined);
+    }
     return () => { live = false; };
-  }, [open, firestore, schoolId, profile?.logoUrl]);
+  }, [open, firestore, schoolId, profile?.logoUrl, className, student?.classId, student?.className]);
+
+  const resolvedClassName = className || student?.className || fetchedClassName || undefined;
 
   const today = format(new Date(), 'yyyy-MM-dd');
   const choice = useMemo(() => billingTermChoice(profile, today), [profile, today]);
@@ -116,13 +141,13 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
       arrangements,
       arrangementsUnavailable: arrangementsLoaded !== true,
       rateDay: isNext && profile?.nextTermDate ? String(profile.nextTermDate).slice(0, 10) : today,
-      classNames: className && student.classId ? { [student.classId]: className } : undefined,
+      classNames: resolvedClassName && student.classId ? { [student.classId]: resolvedClassName } : undefined,
       incomplete,
     });
-  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, className, today, schoolId, incomplete?.count, incomplete?.amount]);
+  }, [term, student, records, isNext, profile, canteen, routes, arrangements, arrangementsLoaded, resolvedClassName, today, schoolId, incomplete?.count, incomplete?.amount]);
 
   const studentName = `${student?.firstName || ''} ${student?.lastName || ''}`.trim();
-  const fileName = `Term_Bill_${studentName}_${term?.termId || ''}.pdf`.replace(/\s+/g, '_');
+  const fileName = `Term_Bill_${studentName}_${term?.termId || ''}_${formatMode}.pdf`.replace(/\s+/g, '_');
 
   const run = async (action: 'download' | 'print' | 'share') => {
     if (!bill) return;
@@ -130,8 +155,9 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
     try {
       const pdf = buildTermBillPdf({
         bill,
-        student: { name: studentName, code: formatStudentId(student), className },
+        student: { name: studentName, code: formatStudentId(student), className: resolvedClassName },
         school: termBillSchoolInfo(profile, logo),
+        format: formatMode,
       });
       if (action === 'download') { pdf.save(fileName); return; }
       if (action === 'print') {
@@ -167,21 +193,37 @@ export function TermBillDialog({ student, records, className, triggerLabel = 'Te
           <DialogDescription>Previous balance, this term&apos;s fees and daily levies for {studentName || 'the student'}. Nothing is charged by creating it.</DialogDescription>
         </DialogHeader>
 
-        {choice && (
-          <div className="flex gap-2" role="group" aria-label="Term">
-            {[choice.current, choice.next].map(t => (
-              <Button key={t.termId} size="sm" variant={term?.termId === t.termId ? 'default' : 'outline'} onClick={() => setTermId(t.termId)}>
-                {t.term} {t.academicYear}
-              </Button>
-            ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {choice && (
+            <div className="flex gap-2" role="group" aria-label="Term">
+              {[choice.current, choice.next].map(t => (
+                <Button key={t.termId} size="sm" variant={term?.termId === t.termId ? 'default' : 'outline'} onClick={() => setTermId(t.termId)}>
+                  {t.term} {t.academicYear}
+                </Button>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-1" role="group" aria-label="Bill Format" data-testid="term-bill-format-toggle">
+            <Button size="sm" variant={formatMode === 'summary' ? 'default' : 'outline'} onClick={() => setFormatMode('summary')}>Summary</Button>
+            <Button size="sm" variant={formatMode === 'detailed' ? 'default' : 'outline'} onClick={() => setFormatMode('detailed')}>Detailed</Button>
           </div>
-        )}
+        </div>
 
         <div className="max-h-[60vh] overflow-y-auto rounded-lg bg-slate-100 p-3">
           {!bill ? (
             <p className="p-6 text-center text-sm text-slate-500">Set the current academic year and term in School Profile to create term bills.</p>
           ) : (
-            <TermBillPreview bill={bill} studentName={studentName} studentCode={formatStudentId(student)} className={className} schoolName={profile?.name} />
+            <TermBillPreview
+              bill={bill}
+              studentName={studentName}
+              studentCode={formatStudentId(student)}
+              className={resolvedClassName}
+              schoolName={profile?.name}
+              format={formatMode}
+              paymentInstructions={profile?.billPaymentInstructions}
+              billNotes={profile?.billNotes}
+              billingContact={resolveBillingContact(profile)}
+            />
           )}
         </div>
 
@@ -217,18 +259,41 @@ function Total({ label, amount, strong }: { label: string; amount: number; stron
   );
 }
 
-export function TermBillPreview({ bill, studentName, studentCode, className, schoolName }: { bill: TermBill; studentName: string; studentCode?: string; className?: string; schoolName?: string }) {
+export function TermBillPreview({
+  bill,
+  studentName,
+  studentCode,
+  className,
+  schoolName,
+  format = 'detailed',
+  paymentInstructions,
+  billNotes,
+  billingContact,
+}: {
+  bill: TermBill;
+  studentName: string;
+  studentCode?: string;
+  className?: string;
+  schoolName?: string;
+  format?: TermBillFormat;
+  paymentInstructions?: string;
+  billNotes?: string;
+  billingContact?: ResolvedBillingContact;
+}) {
   const p = bill.previous;
   const s = bill.summary;
+  const isSummary = format === 'summary';
   const services: DailyServiceLine[] = bill.daily.services
     || bill.daily.rates.map(r => ({ service: r.service, status: 'daily' as const, rate: r.rate, basis: r.basis }));
   const asAt = formatBillDate(bill.issueDate);
+  const groupedPrevious = isSummary ? summarizePreviousBalance(p) : [];
+  const contact = billingContact || resolveBillingContact(null);
   return (
-    <div className="space-y-4 rounded-lg bg-white p-5 text-slate-800 shadow-sm" data-testid="term-bill-preview">
+    <div className="space-y-4 rounded-lg bg-white p-5 text-slate-800 shadow-sm" data-testid="term-bill-preview" data-format={format}>
       <div className="flex items-start justify-between border-b pb-3">
         <div>
           <p className="text-lg font-bold uppercase">{schoolName || 'School'}</p>
-          <p className="text-xs text-slate-500">Ref {bill.reference} · Issued {bill.issueDate}</p>
+          <p className="text-xs text-slate-500">{isSummary ? 'Summary' : 'Detailed'} · Ref {bill.reference} · Issued {bill.issueDate}</p>
         </div>
         <div className="text-right">
           <p className="text-xl font-black">TERM BILL</p>
@@ -237,7 +302,7 @@ export function TermBillPreview({ bill, studentName, studentCode, className, sch
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
         <div><p className="text-[10px] font-bold text-slate-400">STUDENT</p><p className="font-semibold">{studentName}</p><p className="font-mono text-xs text-slate-500">{studentCode}</p></div>
-        <div><p className="text-[10px] font-bold text-slate-400">CLASS</p><p>{className || '—'}</p></div>
+        <div><p className="text-[10px] font-bold text-slate-400">CLASS</p><p data-testid="term-bill-class">{className || '—'}</p></div>
         <div><p className="text-[10px] font-bold text-slate-400">RE-OPENING · DUE</p><p>{bill.reopeningDate || '—'} · {bill.paymentDueDate || '—'}</p></div>
       </div>
 
@@ -253,11 +318,24 @@ export function TermBillPreview({ bill, studentName, studentCode, className, sch
       </div>
 
       <section>
-        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">A. PREVIOUS ACCOUNT BALANCE</h3>
+        <h3 className="border-b text-xs font-bold tracking-wide text-indigo-700">
+          {isSummary ? 'A. PREVIOUS ACCOUNT BALANCE (SUMMARY)' : 'A. PREVIOUS ACCOUNT BALANCE'}
+        </h3>
         {!p.fees.length && !p.dailyLevies.length && !p.credits.length && <p className="py-1 text-sm text-slate-500">No balance brought forward from earlier terms</p>}
-        {p.fees.length > 0 && <><p className="pt-1 text-sm font-medium">Outstanding fees from earlier terms</p><Lines items={p.fees} /></>}
-        {p.dailyLevies.length > 0 && <><p className="pt-1 text-sm font-medium">Unpaid daily levies (earlier)</p><Lines items={p.dailyLevies} /></>}
-        {p.credits.length > 0 && <><p className="pt-1 text-sm font-medium">Credits and adjustments</p><Lines items={p.credits} /></>}
+        {isSummary ? (
+          groupedPrevious.map(g => (
+            <div key={g.key} className="flex justify-between py-0.5 pl-3 text-sm">
+              <span>{g.label}{g.count > 1 ? ` (${g.count} items)` : ''}</span>
+              <span className="tabular-nums">{cedi(g.amount)}</span>
+            </div>
+          ))
+        ) : (
+          <>
+            {p.fees.length > 0 && <><p className="pt-1 text-sm font-medium">Outstanding fees from earlier terms</p><Lines items={p.fees} /></>}
+            {p.dailyLevies.length > 0 && <><p className="pt-1 text-sm font-medium">Unpaid daily levies (earlier)</p><Lines items={p.dailyLevies} /></>}
+            {p.credits.length > 0 && <><p className="pt-1 text-sm font-medium">Credits and adjustments</p><Lines items={p.credits} /></>}
+          </>
+        )}
         <Total label={p.total < 0 ? 'Net credit brought forward' : 'Net balance brought forward'} amount={p.total} />
       </section>
 
@@ -309,6 +387,33 @@ export function TermBillPreview({ bill, studentName, studentCode, className, sch
       {bill.reconciliation.excludedLaterTermBills.count > 0 && (
         <p className="text-xs text-slate-500">{bill.reconciliation.excludedLaterTermBills.count} bill(s) prepared for a later term are not on this bill.</p>
       )}
+
+      <div className="space-y-3 border-t pt-3">
+        <div>
+          <h4 className="text-xs font-bold tracking-wide text-slate-700">HOW TO PAY</h4>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {paymentInstructions || `Pay at the school accounts office and quote the bill reference ${bill.reference}. Keep your receipt.`}
+          </p>
+          {billNotes && <p className="mt-1 text-xs text-slate-500">{billNotes}</p>}
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1" data-testid="term-bill-enquiries">
+          <h4 className="text-xs font-bold tracking-wide text-indigo-700">{BILLING_ENQUIRIES_HEADING}</h4>
+          <p className="text-xs text-slate-600">{BILLING_ENQUIRIES_NOTE}</p>
+          {contact.available && (
+            <p className="text-xs font-semibold text-slate-800" data-testid="term-bill-enquiries-contact">
+              {contact.designation}: {[
+                contact.phone ? `Tel: ${contact.phone}` : '',
+                contact.email ? `Email: ${contact.email}` : '',
+                contact.officeHours ? `Hours: ${contact.officeHours}` : '',
+              ].filter(Boolean).join(' | ')}
+            </p>
+          )}
+          {contact.appreciationMessage && (
+            <p className="text-xs italic text-slate-500">{contact.appreciationMessage}</p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

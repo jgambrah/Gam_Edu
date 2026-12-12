@@ -309,8 +309,9 @@ export function studentDailyServices(
 
 /** How daily levies are charged — the same rule as the billing code (present/late on a school day the service runs). */
 export const DAILY_CHARGING_BASIS =
-  'Daily levies are charged only for each school day the student is marked present or late and uses the service. ' +
-  'They are not charged on weekends, holidays, breaks or closures, and future daily levies are NOT included in the amount payable.';
+  'Daily levies are charged only for each school day the student is marked Present or Late and uses the service. ' +
+  'Absent and Excused students do not incur attendance-based daily levies, and they are not charged on weekends, holidays, breaks or closures. ' +
+  'Future daily levies are NOT included in the amount payable.';
 
 /** Section D wording for one service (shared by the on-screen preview and the PDF). */
 export function describeDailyService(l: DailyServiceLine): { label: string; amount: number | null; note: string } {

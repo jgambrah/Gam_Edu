@@ -2812,6 +2812,7 @@ function StudentLedgerDetail({
                 )}
                 {student && (<GenerateStatement student={student} records={filteredRecords} allRecords={effectiveRecords} dateRange={dateRange} summary={overallSummary} />)}
                 {student && !isClosedTermView && (<TermBillDialog student={student} records={effectiveRecords}
+                    className={(student as any).className}
                     incomplete={unresolvedForStudent.length ? { count: unresolvedForStudent.length, amount: unresolvedForStudent.reduce((t, r) => t + (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0), 0) } : null} />)}
                 {unresolvedForStudent.length > 0 && (
                     <p data-testid="ledger-unresolved" className="w-full text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
