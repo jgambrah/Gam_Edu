@@ -125,15 +125,21 @@ export function computeLedgerFigures(records: any[], students: any[] | null | un
   const now = new Date();
   (records || []).forEach(r => {
     const st = String(r?.status || '').trim().toLowerCase();
-    if (!r || r.isArchived === true || st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
+    if (!r || r.isArchived === true || r.voided === true || st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
     if (keys.size > 0 && r.studentId && !keys.has(String(r.studentId))) return;
     const billed = Number(r.billedAmount) || 0;
     const paid = Number(r.amountPaid) || 0;
     const waived = Number(r.waiverAmount) || 0;
     const bal = billed - paid - waived;
     const cat = feeCategoryOf(r);
+    // AUD-FIN-34: Historical opening balances / carry-forward arrears count in total receivables & aging,
+    // NOT in newly generated current-year fee performance / collection-rate denominators.
+    const isOpening =
+      r.isOpeningBalance === true ||
+      r.isCarryForward === true ||
+      /^(arrears b\/f|opening balance)$/i.test(String(r.type || '').trim());
     const inYear = !currentYear || yearOf(r) === currentYear;
-    if (inYear) {
+    if (inYear && !isOpening) {
       f.performance.billed += billed; f.performance.paid += paid; f.performance.waived += waived;
       cats[cat].billed += billed; cats[cat].paid += paid; cats[cat].waived += waived;
     }
@@ -145,7 +151,7 @@ export function computeLedgerFigures(records: any[], students: any[] | null | un
       else if (cat === 'Transport') f.streams.transport += bal;
       else f.streams.other += bal;
       f.aging[agingBucketOf(r, now)] += bal;
-      if (!inYear) f.earlierYearsDebt += bal;
+      if (!inYear || isOpening) f.earlierYearsDebt += bal;
     } else if (bal < -0.01) {
       f.credits += -bal;
     }

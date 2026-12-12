@@ -11,6 +11,7 @@ import crypto from 'crypto';
 import { makeTermStamp, type TermStamp } from './term';
 import {
   buildBillingKey,
+  canonicalFeeFamilySlug,
   detectDuplicateBilling,
   normalizeFeeSlug,
   resolveAuthoritativeClassForSchool,
@@ -309,20 +310,62 @@ export function computeAuthoritativeBulkPreview(params: {
             : 'Provide a supporting justification or reference for custom one-off charges.',
         );
       }
-      // Section 3.3 (UAT-02): Prevent One-Off Custom Charge from bypassing an active Approved recurring
-      // fee schedule for the same (schoolId, termId, feeType).
+      // Section 3.3 (UAT-02) & AUD-FIN-25: Prevent One-Off Custom Charge from bypassing an active
+      // Approved recurring fee schedule for the same (schoolId, termId, canonical fee family),
+      // and require Director/Administrator authorisation for exceptional custom charges.
       if (!isOpening) {
-        const targetSlug = normalizeFeeSlug(customFeeType);
+        if (!caller.isApprover) {
+          throw new Error(
+            'Only a Director or school Administrator may authorise one-off custom charges. Accountants must bill from Approved Fee Schedules.',
+          );
+        }
+        const targetFamily = canonicalFeeFamilySlug(customFeeType);
         const matchingApproved = schedules.find(s => {
           if (s.schoolId !== request.schoolId || s.status !== 'Approved') return false;
           const sStamp = s.termId ? s.termId : makeTermStamp(s.academicYear, s.term)?.termId;
           const samePeriod = !sStamp || sStamp.replace(/__/g, '_') === stamp.termId.replace(/__/g, '_');
-          return samePeriod && normalizeFeeSlug(s.feeType) === targetSlug;
+          return samePeriod && canonicalFeeFamilySlug(s.feeType) === targetFamily;
         });
         if (matchingApproved) {
           throw new Error(
-            `An Approved fee schedule ("${matchingApproved.label || matchingApproved.feeType}" v${matchingApproved.version || 1}) already exists for "${customFeeType}" in ${stamp.term} ${stamp.academicYear}. Select the Approved Fee Schedule instead of creating a custom charge.`,
+            `An Approved fee schedule ("${matchingApproved.label || matchingApproved.feeType}" v${matchingApproved.version || 1}) already exists for "${customFeeType}" (canonical family "${targetFamily}") in ${stamp.term} ${stamp.academicYear}. Select the Approved Fee Schedule instead of creating a custom charge.`,
           );
+        }
+      } else {
+        // AUD-FIN-33: Opening balances must reference a prior historical period (not the current or future billing term).
+        const origRaw = String(item.originalPeriod || '').trim();
+        if (!origRaw) {
+          throw new Error('Opening balance requires an original historical period (e.g., "2025-2026 Third Term").');
+        }
+        const yearMatch = origRaw.match(/(\d{4}\s*[-–/]\s*\d{4})/);
+        const termMatch = origRaw.match(/(first\s*term|second\s*term|third\s*term|term\s*[123])/i);
+        if (yearMatch) {
+          const parsedYear = yearMatch[1].replace(/\s+/g, '').replace(/[–/]/g, '-');
+          const parsedStamp = termMatch ? makeTermStamp(parsedYear, termMatch[1]) : null;
+          const currentStartYear = Number(stamp.academicYear.split('-')[0] || 0);
+          const origStartYear = Number(parsedYear.split('-')[0] || 0);
+          const termOrder = (t: string) => {
+            const l = t.toLowerCase();
+            if (l.includes('first') || l.includes('1')) return 1;
+            if (l.includes('second') || l.includes('2')) return 2;
+            if (l.includes('third') || l.includes('3')) return 3;
+            return 0;
+          };
+          if (origStartYear > currentStartYear) {
+            throw new Error(
+              `Opening balance originalPeriod "${origRaw}" cannot be in a future academic year relative to ${stamp.academicYear}.`,
+            );
+          }
+          if (parsedStamp) {
+            if (
+              origStartYear === currentStartYear &&
+              termOrder(parsedStamp.term) >= termOrder(stamp.term)
+            ) {
+              throw new Error(
+                `Opening balance originalPeriod "${origRaw}" must be a prior historical term before ${stamp.term} ${stamp.academicYear}. Current-term charges must be billed from Approved Fee Schedules.`,
+              );
+            }
+          }
         }
       }
       const occ = isOpening ? 'opening_balance' : validateOccurrenceKey(item.occurrenceKey);

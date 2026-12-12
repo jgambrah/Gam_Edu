@@ -1,8 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.onParentWrite = exports.onBehavioralWrite = exports.onAdmissionWrite = exports.onStaffAttendanceWrite = exports.onPaymentSubcollectionWrite = exports.onFinancialRecordWrite = exports.onAttendanceWrite = exports.onStudentWrite = void 0;
+exports.isInactiveFinancialRecord = isInactiveFinancialRecord;
+exports.isOpeningBalanceRecord = isOpeningBalanceRecord;
+exports.ledgerBalance = ledgerBalance;
 exports.recalculateSchoolFinancials = recalculateSchoolFinancials;
 exports.refreshOpenDebts = refreshOpenDebts;
+exports.recordContribution = recordContribution;
 exports.summarizeTermAttendance = summarizeTermAttendance;
 exports.lockTermReportCards = lockTermReportCards;
 const firestore_1 = require("firebase-functions/v2/firestore");
@@ -79,9 +83,40 @@ function termFeeCat(r) {
     }
     return 'o';
 }
+const INACTIVE_BILL_STATUSES = new Set([
+    'pending reversal',
+    'reversed',
+    'void',
+    'voided',
+    'cancelled',
+    'canceled',
+]);
+/**
+ * Shared authoritative check (AUD-FIN-21): Reversed, Void/Voided, Cancelled, Pending Reversal,
+ * archived, and voided-flag financial records are excluded from every balance, ledger, and dashboard total.
+ */
+function isInactiveFinancialRecord(r) {
+    if (!r || r.isArchived === true || r.voided === true)
+        return true;
+    const st = String(r.status || '').trim().toLowerCase();
+    return INACTIVE_BILL_STATUSES.has(st);
+}
+/**
+ * Shared authoritative check (AUD-FIN-34): Historical opening balances / brought-forward arrears
+ * count in total outstanding receivables & aging, but MUST NOT inflate current-period/current-year
+ * newly billed fee income or collection-rate denominators.
+ */
+function isOpeningBalanceRecord(r) {
+    if (!r)
+        return false;
+    if (r.isOpeningBalance === true || r.isCarryForward === true)
+        return true;
+    const t = String(r.type || '').trim().toLowerCase();
+    return t === 'arrears b/f' || t === 'opening balance';
+}
 /** The term + student + fee kind a bill counts towards in termBilling, or null if it does not count. */
 function termBillingKey(r) {
-    if (!r || !r.studentId || r.voided === true)
+    if (!r || !r.studentId || isInactiveFinancialRecord(r) || isOpeningBalanceRecord(r))
         return null;
     if (!(Number(r.billedAmount) > 0))
         return null;
@@ -119,7 +154,7 @@ function roundIdx(e) {
 }
 /** Same balance the Student Billing ledger shows for a bill (billed − paid − waived). */
 function ledgerBalance(r) {
-    if (!r || r.isArchived === true || r.status === 'Pending Reversal')
+    if (isInactiveFinancialRecord(r))
         return 0;
     return (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
 }
@@ -300,15 +335,18 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
     snap.forEach(doc => {
         var _a, _b, _c, _d;
         const r = doc.data();
-        if (r.status === 'Pending Reversal')
+        if (isInactiveFinancialRecord(r))
             return;
+        const isOpening = isOpeningBalanceRecord(r);
         if (r.studentId) {
             const e = (byStudent[String(r.studentId)] = byStudent[String(r.studentId)] || emptyIdx());
-            const yk0 = recordYearKey(r);
-            const yv = (e.years[yk0] = e.years[yk0] || { b: 0, p: 0, w: 0 });
-            yv.b += Number(r.billedAmount) || 0;
-            yv.p += Number(r.amountPaid) || 0;
-            yv.w += Number(r.waiverAmount) || 0;
+            if (!isOpening) {
+                const yk0 = recordYearKey(r);
+                const yv = (e.years[yk0] = e.years[yk0] || { b: 0, p: 0, w: 0 });
+                yv.b += Number(r.billedAmount) || 0;
+                yv.p += Number(r.amountPaid) || 0;
+                yv.w += Number(r.waiverAmount) || 0;
+            }
             const lb = ledgerBalance(r);
             if (lb > 0.009) {
                 e.debt += lb;
@@ -327,7 +365,9 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
         const paid = Number((_c = r.amountPaid) !== null && _c !== void 0 ? _c : 0);
         const waiver = Number((_d = r.waiverAmount) !== null && _d !== void 0 ? _d : 0);
         const balance = billed - paid - waiver;
-        totalBilled += billed;
+        if (!isOpening) {
+            totalBilled += billed;
+        }
         const typeLower = (r.type || r.category || '').toLowerCase();
         let catKey = 'Other';
         if (typeLower.includes('tuition'))
@@ -339,8 +379,8 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
         else if (typeLower.includes('pta'))
             catKey = 'PTA Levy';
         if (categoryMap[catKey]) {
-            // Per-fee rates use this academic year's bills (like the overall rate); "owed" covers all terms.
-            if (!currentAcademicYear || recordYearKey(r) === currentAcademicYear) {
+            // Per-fee rates use this academic year's newly billed fees (excluding historical opening balances); "owed" covers all terms.
+            if (!isOpening && (!currentAcademicYear || recordYearKey(r) === currentAcademicYear)) {
                 categoryMap[catKey].billed += billed;
                 categoryMap[catKey].paid += paid;
                 categoryMap[catKey].waived += waiver;
@@ -348,19 +388,23 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
             if (balance > 0.01)
                 categoryMap[catKey].owed += balance;
         }
-        billPaidTotal += paid;
-        billWaivedTotal += waiver;
+        if (!isOpening) {
+            billPaidTotal += paid;
+            billWaivedTotal += waiver;
+        }
         const yk = recordYearKey(r);
-        if (!yearBills[yk])
-            yearBills[yk] = { billed: 0, paid: 0, waived: 0 };
-        yearBills[yk].billed += billed;
-        yearBills[yk].paid += paid;
-        yearBills[yk].waived += waiver;
-        const yc = (yearCats[yk] = yearCats[yk] || {});
-        const yce = (yc[catKey] = yc[catKey] || { billed: 0, paid: 0, waived: 0 });
-        yce.billed += billed;
-        yce.paid += paid;
-        yce.waived += waiver;
+        if (!isOpening) {
+            if (!yearBills[yk])
+                yearBills[yk] = { billed: 0, paid: 0, waived: 0 };
+            yearBills[yk].billed += billed;
+            yearBills[yk].paid += paid;
+            yearBills[yk].waived += waiver;
+            const yc = (yearCats[yk] = yearCats[yk] || {});
+            const yce = (yc[catKey] = yc[catKey] || { billed: 0, paid: 0, waived: 0 });
+            yce.billed += billed;
+            yce.paid += paid;
+            yce.waived += waiver;
+        }
         if (balance < 0) {
             overpayments += Math.abs(balance);
             return;
@@ -750,12 +794,15 @@ exports.onStudentWrite = (0, firestore_1.onDocumentWritten)('students/{studentId
     }
     if (totalDelta === 0 && activeDelta === 0 && withdrawnDelta === 0)
         return;
+    // Nested object, not 'studentCount.*' keys: set(..., { merge: true }) treats dotted keys as literal field names.
     await SUMMARY(schoolId).set({
         schoolId,
         lastUpdated: firestore_2.FieldValue.serverTimestamp(),
-        'studentCount.total': firestore_2.FieldValue.increment(totalDelta),
-        'studentCount.active': firestore_2.FieldValue.increment(activeDelta),
-        'studentCount.withdrawn': firestore_2.FieldValue.increment(withdrawnDelta),
+        studentCount: {
+            total: firestore_2.FieldValue.increment(totalDelta),
+            active: firestore_2.FieldValue.increment(activeDelta),
+            withdrawn: firestore_2.FieldValue.increment(withdrawnDelta),
+        },
     }, { merge: true });
     // Financial totals are no longer fully recomputed on every enrolment change (a bulk import of N
     // students used to trigger N whole-school recomputes); the nightly rebuild picks this up.
@@ -893,20 +940,25 @@ function agingBucket(r) {
 }
 function recordContribution(r) {
     var _a, _b;
-    if (!r || r.isArchived === true || r.status === 'Pending Reversal')
-        return { billed: 0, outstanding: 0, overpaid: 0, key: 'other', bucket: 'current', paid: 0, waived: 0, year: 'unknown', cat: 'Other' };
-    const billed = Number((_b = (_a = r.billedAmount) !== null && _a !== void 0 ? _a : r.amount) !== null && _b !== void 0 ? _b : 0) || 0;
-    const balance = billed - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
+    if (isInactiveFinancialRecord(r))
+        return { billed: 0, outstanding: 0, overpaid: 0, key: 'other', bucket: 'current', paid: 0, waived: 0, year: 'unknown', cat: 'Other', isOpeningBalance: false };
+    const isOpening = isOpeningBalanceRecord(r);
+    const rawBilled = Number((_b = (_a = r.billedAmount) !== null && _a !== void 0 ? _a : r.amount) !== null && _b !== void 0 ? _b : 0) || 0;
+    const rawPaid = Number(r.amountPaid) || 0;
+    const rawWaived = Number(r.waiverAmount) || 0;
+    const balance = rawBilled - rawPaid - rawWaived;
     return {
-        billed,
+        // AUD-FIN-34: Opening balances count in outstanding receivables/aging, NOT in new period billed/income performance.
+        billed: isOpening ? 0 : rawBilled,
         outstanding: balance > 0.01 ? balance : 0,
         overpaid: balance < 0 ? -balance : 0,
         key: debtKey(r),
         bucket: agingBucket(r),
-        paid: Number(r.amountPaid) || 0,
-        waived: Number(r.waiverAmount) || 0,
+        paid: isOpening ? 0 : rawPaid,
+        waived: isOpening ? 0 : rawWaived,
         year: recordYearKey(r),
         cat: feeCatOf(r),
+        isOpeningBalance: isOpening,
     };
 }
 function streamKey(p) {
@@ -961,11 +1013,12 @@ exports.onFinancialRecordWrite = (0, firestore_1.onDocumentWritten)('financialRe
     {
         const parts = (r) => {
             const lb = ledgerBalance(r);
-            const live = !!r && r.isArchived !== true && r.status !== 'Pending Reversal';
+            const live = !isInactiveFinancialRecord(r);
+            const perf = live && !isOpeningBalanceRecord(r);
             return {
                 sid: (r === null || r === void 0 ? void 0 : r.studentId) ? String(r.studentId) : '', debt: lb > 0 ? lb : 0, credit: lb < 0 ? -lb : 0,
                 year: recordYearKey(r),
-                b: live ? Number(r.billedAmount) || 0 : 0, p: live ? Number(r.amountPaid) || 0 : 0, w: live ? Number(r.waiverAmount) || 0 : 0,
+                b: perf ? Number(r.billedAmount) || 0 : 0, p: perf ? Number(r.amountPaid) || 0 : 0, w: perf ? Number(r.waiverAmount) || 0 : 0,
             };
         };
         const pb = parts(before);
@@ -1180,11 +1233,14 @@ exports.onStaffAttendanceWrite = (0, firestore_1.onDocumentWritten)('staff_atten
         if (d.status === 'Late')
             lateCount++;
     });
+    // Nested object, not 'staff.*' keys: set(..., { merge: true }) treats dotted keys as literal field names.
     await SUMMARY(schoolId).set({
         schoolId,
         lastUpdated: firestore_2.FieldValue.serverTimestamp(),
-        'staff.presentToday': presentSet.size,
-        'staff.lateToday': lateCount,
+        staff: {
+            presentToday: presentSet.size,
+            lateToday: lateCount,
+        },
     }, { merge: true });
 });
 // ── TRIGGER 5: Admissions ─────────────────────────────────────────────────────

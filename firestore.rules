@@ -1473,6 +1473,25 @@ service cloud.firestore {
         && data.get('isArchived', false) != true;
     }
 
+    // AUD-FIN-02: Protect financially significant core fields on existing bills from unauthorized
+    // direct client-side mutation. Scheduled/general/opening-balance obligations must be created
+    // or corrected via audited server routes; client updates remain permitted for payments/receipts,
+    // credit allocations, Director waivers, Pending Reversal requests/rejections, and daily void/restore.
+    function billCoreFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'billedAmount', 'grossAmount', 'discountAmount',
+        'type', 'studentId', 'academicYear', 'term', 'termId',
+        'isArchived', 'isOpeningBalance', 'isCarryForward',
+        'batchId', 'billingKey', 'scheduleId', 'scheduleVersion', 'occurrenceKey'
+      ]);
+    }
+    function billStatusTransitionAllowed() {
+      let nextStatus = request.resource.data.get('status', '');
+      let prevStatus = resource.data.get('status', '');
+      return nextStatus == prevStatus
+        || !(nextStatus in ['Reversed', 'Void', 'Voided', 'Cancelled', 'Canceled']);
+    }
+
     // Waivers are a write-off: only administrators/directors may change waiverAmount. Two automatic
     // exceptions used by attendance billing: voiding an absent day's bill (billed and waiver set to 0) and
     // restoring it (waiver set back to the saved originalWaiverAmount).
@@ -1601,14 +1620,19 @@ service cloud.firestore {
         && (!(request.resource.data.get('type', '') in ['Canteen Fee (Daily)', 'Transport Fee (Daily)'])
             || isSuperAdmin() || dailyLevyDateAllowed(recordId, request.resource.data));
       allow update: if docInMySchool()
-        && ((dailyVoidOrRestoreOnly() && isAcademicByRole()) || isFinanceRole())
+        && (isSuperAdmin()
+            || (dailyVoidOrRestoreOnly() && (isAcademicByRole() || isFinanceRole()))
+            || (isFinanceRole()
+                && billCoreFieldsUnchanged()
+                && billStatusTransitionAllowed()))
         && (resource.data.get('isArchived', false) != true || isAdmin())
         && waiverChangeAllowed()
         && amountPaidChangeAllowed(recordId);
       // Deleting a non-existent bill is a no-op (attendance corrections delete "just in case").
       // Staff may only remove an UNPAID daily canteen/transport bill (student re-marked absent).
-      // Section 3 / 5G: Paid, partially paid, and archived financial records can NEVER be
-      // destructively deleted by any client role (including Administrators/Directors).
+      // Section 3 / 5G & AUD-FIN-35: Paid, partially paid, archived, and server-posted bills
+      // (carrying batchId or billingKey) can NEVER be destructively deleted by any client role
+      // (including Administrators/Directors); server-posted bills must use controlled reversal.
       allow delete: if (isAcademicByRole() || isFinanceRole()) && (
         resource == null ||
         (existingDocInMySchool() && (
@@ -1616,7 +1640,9 @@ service cloud.firestore {
           (isAdmin()
             && resource.data.get('isArchived', false) != true
             && resource.data.get('amountPaid', 0) == 0
-            && !(resource.data.get('status', '') in ['Paid', 'Partially Paid']))))
+            && !(resource.data.get('status', '') in ['Paid', 'Partially Paid'])
+            && resource.data.get('batchId', null) == null
+            && resource.data.get('billingKey', null) == null)))
       );
 
       match /payments/{paymentId} {

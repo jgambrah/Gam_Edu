@@ -187,7 +187,7 @@ const mkReq = (body: any) =>
     body: JSON.stringify(body),
   });
 
-const getBills = async (db: FakeDb) =>
+const getBills = async (db: FakeDb): Promise<Array<Record<string, any>>> =>
   (await db.collection('financialRecords').where('schoolId', '==', SID).get()).docs.map(d => ({
     id: d.id,
     ...d.data()!,

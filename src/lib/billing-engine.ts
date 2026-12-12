@@ -31,6 +31,63 @@ export function normalizeFeeSlug(feeType: string): string {
     .replace(/^_+|_+$/g, '') || 'other';
 }
 
+const FEE_FAMILY_ALIASES: Record<string, string> = {
+  tuition: 'tuition_fee',
+  tuition_fee: 'tuition_fee',
+  tuition_fees: 'tuition_fee',
+  school_fee: 'tuition_fee',
+  school_fees: 'tuition_fee',
+  term_fee: 'tuition_fee',
+  term_fees: 'tuition_fee',
+  exam: 'examination_fee',
+  exam_fee: 'examination_fee',
+  exams_fee: 'examination_fee',
+  examination: 'examination_fee',
+  examination_fee: 'examination_fee',
+  examination_fees: 'examination_fee',
+  pta: 'pta_levy',
+  pta_fee: 'pta_levy',
+  pta_levy: 'pta_levy',
+  pta_dues: 'pta_levy',
+  ict: 'ict_fee',
+  ict_fee: 'ict_fee',
+  ict_levy: 'ict_fee',
+  computer_fee: 'ict_fee',
+  computer_lab_fee: 'ict_fee',
+  admission: 'admission_fee',
+  admission_fee: 'admission_fee',
+  registration: 'admission_fee',
+  registration_fee: 'admission_fee',
+  enrolment_fee: 'admission_fee',
+  enrollment_fee: 'admission_fee',
+  boarding: 'boarding_fee',
+  boarding_fee: 'boarding_fee',
+  hostel_fee: 'boarding_fee',
+  books: 'books_stationery',
+  book_fee: 'books_stationery',
+  textbooks: 'books_stationery',
+  textbook_fee: 'books_stationery',
+  stationery: 'books_stationery',
+  stationery_fee: 'books_stationery',
+  uniform: 'uniform_fee',
+  uniform_fee: 'uniform_fee',
+  uniforms: 'uniform_fee',
+  arrears_b_f: 'arrears_b_f',
+  arrears_bf: 'arrears_b_f',
+  opening_balance: 'arrears_b_f',
+  brought_forward: 'arrears_b_f',
+};
+
+/**
+ * Canonical fee-family slug (AUD-FIN-25 / AUD-FIN-03): maps common school fee aliases
+ * (e.g., "Tuition", "School Fees", "Tuition Fees" -> "tuition_fee") so custom charges cannot
+ * bypass an Approved fee schedule via an alias and legacy random-ID bills block duplicate billing.
+ */
+export function canonicalFeeFamilySlug(feeType: string): string {
+  const slug = normalizeFeeSlug(feeType);
+  return FEE_FAMILY_ALIASES[slug] || slug;
+}
+
 /**
  * Canonical billing identity for a scheduled or one-off obligation.
  * Legitimate instalments or distinct one-off charges pass a distinct `occurrenceKey`
@@ -111,6 +168,7 @@ export interface ExistingBillLite {
   amountPaid?: number;
   status?: string;
   isArchived?: boolean;
+  voided?: boolean;
   billingKey?: string;
   occurrenceKey?: string;
   serviceDate?: string;
@@ -146,7 +204,7 @@ export function detectDuplicateBilling(params: {
 }): DuplicateMatch {
   const { existingRecords, schoolId, studentKeys, term, feeType, occurrenceKey } = params;
   const keySet = new Set(studentKeys.filter(Boolean));
-  const targetSlug = normalizeFeeSlug(feeType);
+  const targetFamily = canonicalFeeFamilySlug(feeType);
   const targetOcc = normalizeFeeSlug(occurrenceKey || 'term');
   const targetBillingKey = buildBillingKey({
     termId: term.termId,
@@ -158,7 +216,7 @@ export function detectDuplicateBilling(params: {
   for (const rec of existingRecords) {
     if (!rec) continue;
     if (rec.schoolId && rec.schoolId !== schoolId) continue;
-    if (IGNORED_STATUSES.has(String(rec.status || '').trim().toLowerCase())) continue;
+    if (rec.voided === true || IGNORED_STATUSES.has(String(rec.status || '').trim().toLowerCase())) continue;
     if (!rec.studentId || !keySet.has(rec.studentId)) continue;
 
     // An archived (closed-term) record is a settled historical obligation, NOT a cancelled obligation.
@@ -174,9 +232,9 @@ export function detectDuplicateBilling(params: {
       };
     }
 
-    // 2. Legacy random-ID match & full-term / instalment overlap prevention
+    // 2. Legacy random-ID match & full-term / instalment overlap prevention (canonical fee-family alias aware)
     const recTermId = rec.termId || makeTermStamp(rec.academicYear, rec.term)?.termId;
-    if (recTermId === term.termId && normalizeFeeSlug(rec.type || '') === targetSlug) {
+    if (recTermId === term.termId && canonicalFeeFamilySlug(rec.type || '') === targetFamily) {
       const recOcc = normalizeFeeSlug(rec.occurrenceKey || 'term');
       if (targetOcc === 'term' && recOcc === 'term') {
         return {
@@ -392,37 +450,60 @@ export function resolveScheduledFeeAmount(params: {
   }
 
   // 2. Category / Boarding rate (normalizes 'Boarder' <-> 'Boarding', 'Day' <-> 'Day Student')
+  let matchedCategoryVal: number | undefined;
+  let matchedCategoryLabel = '';
   if (student.boardingStatus && schedule.categoryAmounts) {
     const normB = normClassKey(student.boardingStatus);
     const catAliases = normB.startsWith('board') ? ['boarder', 'boarding'] : normB.startsWith('day') ? ['day', 'day student'] : [normB];
     const catKey = Object.keys(schedule.categoryAmounts).find(k => catAliases.includes(normClassKey(k)));
     if (catKey && typeof schedule.categoryAmounts[catKey] === 'number') {
-      gross = schedule.categoryAmounts[catKey];
+      matchedCategoryVal = schedule.categoryAmounts[catKey];
+      matchedCategoryLabel = normB.startsWith('board') ? 'Boarding Rate' : normB.startsWith('day') ? 'Day Student Rate' : `Category Rate — ${student.boardingStatus}`;
+      gross = matchedCategoryVal;
       source = 'schedule_category';
-      pricingBasis = normB.startsWith('board') ? 'Boarding Rate' : normB.startsWith('day') ? 'Day Student Rate' : `Category Rate — ${student.boardingStatus}`;
+      pricingBasis = matchedCategoryLabel;
     }
   }
 
   // 1. Class-specific rate (highest precedence: canonical classId first, then exact normalized className)
+  let matchedClassVal: number | undefined;
   if (schedule.classAmounts) {
     const cid = String(student.classId || '').trim();
     const cname = String(student.className || '').trim();
-    let matchedVal: number | undefined;
     if (cid && typeof schedule.classAmounts[cid] === 'number') {
-      matchedVal = schedule.classAmounts[cid];
+      matchedClassVal = schedule.classAmounts[cid];
     } else if (cname) {
       const nameKey = Object.keys(schedule.classAmounts).find(k => normClassKey(k) === normClassKey(cname));
       if (nameKey && typeof schedule.classAmounts[nameKey] === 'number') {
-        matchedVal = schedule.classAmounts[nameKey];
+        matchedClassVal = schedule.classAmounts[nameKey];
       }
     }
-    if (typeof matchedVal === 'number') {
-      gross = matchedVal;
+    if (typeof matchedClassVal === 'number') {
+      gross = matchedClassVal;
       source = 'schedule_class';
       pricingBasis = `Class Rate — ${cname || cid}`;
     }
   }
   gross = r2(gross);
+
+  // Section 6 / AUD-FIN-11: Flag ambiguous overlapping class vs boarding/category rates when they differ,
+  // so finance staff explicitly review or override rather than silently billing a boarder at a day class rate.
+  if (
+    typeof matchedClassVal === 'number' &&
+    typeof matchedCategoryVal === 'number' &&
+    Math.abs(r2(matchedClassVal) - r2(matchedCategoryVal)) > 0.009
+  ) {
+    return {
+      grossAmount: gross,
+      discountAmount: 0,
+      netAmount: gross,
+      exempt: false,
+      needsReview: true,
+      reviewReason: `Overlapping ${pricingBasis} (GH₵${r2(matchedClassVal).toFixed(2)}) and ${matchedCategoryLabel} (GH₵${r2(matchedCategoryVal).toFixed(2)}) — review or Director override required`,
+      source,
+      pricingBasis,
+    };
+  }
 
   if (gross < 0 || !Number.isFinite(gross)) {
     return { grossAmount: 0, discountAmount: 0, netAmount: 0, exempt: false, needsReview: true, reviewReason: 'Invalid schedule amount', source, pricingBasis };

@@ -12,7 +12,7 @@
  */
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { initializeTestEnvironment, assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
+import { arrayUnion, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -84,6 +84,48 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
         billedAmount: 450,
         amountPaid: 100,
         status: 'Partially Paid',
+      });
+      await setDoc(doc(db, 'financialRecords', 'posted-unpaid-1'), {
+        schoolId: S,
+        studentId: 'stu-1',
+        type: 'Tuition Fee',
+        academicYear: '2026-2027',
+        term: 'Second Term',
+        termId: '2026-2027::Second Term',
+        billedAmount: 500,
+        grossAmount: 500,
+        discountAmount: 0,
+        amountPaid: 0,
+        waiverAmount: 0,
+        status: 'Unpaid',
+        isArchived: false,
+        isOpeningBalance: false,
+        isCarryForward: false,
+        batchId: 'batch-1',
+        billingKey: '2026-2027::Second Term|stu-1|Tuition Fee|term',
+        scheduleId: 'sch-1',
+        scheduleVersion: 1,
+        occurrenceKey: 'term',
+      });
+      await setDoc(doc(db, 'financialRecords', 'credit-source-1'), {
+        schoolId: S,
+        studentId: 'stu-1',
+        type: 'Tuition Fee',
+        billedAmount: 200,
+        amountPaid: 350,
+        waiverAmount: 0,
+        status: 'Paid',
+        creditAllocations: [],
+      });
+      await setDoc(doc(db, 'financialRecords', 'canteen-stu-1-2026-10-12'), {
+        schoolId: S,
+        studentId: 'stu-1',
+        type: 'Canteen Fee (Daily)',
+        billedAmount: 10,
+        amountPaid: 0,
+        waiverAmount: 0,
+        status: 'Unpaid',
+        voided: false,
       });
     });
   });
@@ -163,10 +205,127 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
     await assertFails(setDoc(doc(as('dir-1'), 'billingLocks', `${S}__lock2`), { schoolId: S, status: 'active' }));
   });
 
-  it('refuses destructive deletion of paid or partially paid financialRecords even for Directors (Section 3 / 5G)', async () => {
+  it('refuses destructive deletion of paid, partially paid, or server-posted financialRecords even for Directors (Section 3 / 5G / AUD-FIN-35)', async () => {
     await assertFails(deleteDoc(doc(as('dir-1'), 'financialRecords', 'paid-bill-1')));
     await assertFails(deleteDoc(doc(as('acc-1'), 'financialRecords', 'paid-bill-1')));
     await assertFails(deleteDoc(doc(as('dir-1'), 'financialRecords', 'partial-bill-1')));
     await assertFails(deleteDoc(doc(as('acc-1'), 'financialRecords', 'partial-bill-1')));
+    // AUD-FIN-35: Unpaid server-posted bills carrying batchId/billingKey cannot be hard-deleted by Admin/Director
+    await assertFails(deleteDoc(doc(as('dir-1'), 'financialRecords', 'posted-unpaid-1')));
+    await assertFails(deleteDoc(doc(as('acc-1'), 'financialRecords', 'posted-unpaid-1')));
+  });
+
+  it('AUD-FIN-02: denies direct client modification of core financial fields and unauthorised reversal statuses', async () => {
+    const deniedPatches: Array<[string, Record<string, any>]> = [
+      ['billedAmount', { billedAmount: 10 }],
+      ['grossAmount', { grossAmount: 10 }],
+      ['discountAmount', { discountAmount: 200 }],
+      ['type', { type: 'Other' }],
+      ['studentId', { studentId: 'stu-2' }],
+      ['academicYear', { academicYear: '2025-2026' }],
+      ['term', { term: 'First Term' }],
+      ['termId', { termId: '2025-2026::First Term' }],
+      ['isArchived', { isArchived: true }],
+      ['isOpeningBalance', { isOpeningBalance: true }],
+      ['isCarryForward', { isCarryForward: true }],
+      ['batchId', { batchId: 'forged-batch' }],
+      ['billingKey', { billingKey: 'forged-key' }],
+      ['scheduleId', { scheduleId: 'forged-sch' }],
+      ['scheduleVersion', { scheduleVersion: 99 }],
+      ['occurrenceKey', { occurrenceKey: 'inst-2' }],
+      ['status->Reversed', { status: 'Reversed' }],
+      ['status->Void', { status: 'Void' }],
+      ['status->Voided', { status: 'Voided' }],
+      ['status->Cancelled', { status: 'Cancelled' }],
+      ['status->Canceled', { status: 'Canceled' }],
+    ];
+    for (const [, patch] of deniedPatches) {
+      await assertFails(updateDoc(doc(as('acc-1'), 'financialRecords', 'posted-unpaid-1'), patch));
+      await assertFails(updateDoc(doc(as('dir-1'), 'financialRecords', 'posted-unpaid-1'), patch));
+    }
+  });
+
+  it('AUD-FIN-02: preserves legitimate payment+receipt, Director waiver, Pending Reversal, credit allocation, and daily void/restore flows', async () => {
+    // 1. Legitimate payment + receipt batch by Accountant
+    const payDb = as('acc-1');
+    const payBatch = writeBatch(payDb);
+    payBatch.update(doc(payDb, 'financialRecords', 'posted-unpaid-1'), {
+      amountPaid: 200,
+      status: 'Unpaid',
+      lastPaymentDate: serverTimestamp(),
+      paymentNarration: 'Part payment',
+      lastPaymentId: 'RCPT-001',
+    });
+    payBatch.set(doc(payDb, 'financialRecords', 'posted-unpaid-1', 'payments', 'RCPT-001'), {
+      id: 'RCPT-001',
+      schoolId: S,
+      studentId: 'stu-1',
+      amount: 200,
+      method: 'Cash',
+      paidAt: serverTimestamp(),
+    });
+    await assertSucceeds(payBatch.commit());
+
+    // 2. Legitimate Pending Reversal request by Accountant
+    await assertSucceeds(
+      updateDoc(doc(payDb, 'financialRecords', 'posted-unpaid-1'), {
+        status: 'Pending Reversal',
+        statusBeforeReversal: 'Unpaid',
+        reversalReason: 'Cashier entered wrong receipt',
+        reversalRequestedAt: serverTimestamp(),
+      }),
+    );
+
+    // 3. Legitimate Reversal rejection by Director
+    const dirDb = as('dir-1');
+    await assertSucceeds(
+      updateDoc(doc(dirDb, 'financialRecords', 'posted-unpaid-1'), {
+        status: 'Unpaid',
+        reversalRejectedAt: serverTimestamp(),
+      }),
+    );
+
+    // 4. Legitimate Director waiver approval
+    await assertSucceeds(
+      updateDoc(doc(dirDb, 'financialRecords', 'posted-unpaid-1'), {
+        waiverAmount: 50,
+        waiverReason: 'Sibling scholarship',
+        status: 'Unpaid',
+      }),
+    );
+
+    // 5. Legitimate Credit Allocation from overpaid bill to unpaid bill
+    const allocBatch = writeBatch(payDb);
+    allocBatch.update(doc(payDb, 'financialRecords', 'credit-source-1'), {
+      amountPaid: 250,
+      status: 'Paid',
+      creditAllocations: arrayUnion({ toOthers: 100, at: '2026-12-12T10:00:00Z', by: 'acc-1' }),
+    });
+    allocBatch.update(doc(payDb, 'financialRecords', 'posted-unpaid-1'), {
+      amountPaid: 300,
+      status: 'Unpaid',
+      creditAllocations: arrayUnion({
+        fromRecordId: 'credit-source-1',
+        amount: 100,
+        at: '2026-12-12T10:00:00Z',
+        by: 'acc-1',
+      }),
+    });
+    await assertSucceeds(allocBatch.commit());
+
+    // 6. Legitimate Daily Service Bill void by Teacher (absence correction)
+    const teacherDb = as('teacher-1');
+    await assertSucceeds(
+      updateDoc(doc(teacherDb, 'financialRecords', 'canteen-stu-1-2026-10-12'), {
+        billedAmount: 0,
+        originalBilledAmount: 10,
+        waiverAmount: 0,
+        originalWaiverAmount: 0,
+        status: 'Paid',
+        voided: true,
+        voidReason: 'Marked Absent',
+        voidedAt: serverTimestamp(),
+      }),
+    );
   });
 });

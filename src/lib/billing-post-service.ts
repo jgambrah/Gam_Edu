@@ -260,7 +260,14 @@ export async function loadSchoolBillingContext(db: Firestore, schoolId: string) 
   };
 }
 
-const IGNORED_RECONCILE_STATUSES = new Set(['reversed', 'voided', 'cancelled', 'canceled']);
+const IGNORED_RECONCILE_STATUSES = new Set([
+  'pending reversal',
+  'reversed',
+  'void',
+  'voided',
+  'cancelled',
+  'canceled',
+]);
 
 /**
  * Authoritative server-side financial reconciliation for `dashboard_summaries/{schoolId}` (BILL-42).
@@ -279,27 +286,34 @@ export async function reconcileSchoolDashboardSummary(
   const snap = await db.collection('financialRecords').where('schoolId', '==', schoolId).get();
   let totalBilled = 0;
   let totalCollected = 0;
+  let totalOutstanding = 0;
 
   for (const docSnap of snap.docs) {
     const d = docSnap.data() as any;
-    if (d.isArchived === true) continue;
+    if (d.isArchived === true || d.voided === true) continue;
     const status = String(d.status || '').trim().toLowerCase();
     if (IGNORED_RECONCILE_STATUSES.has(status)) continue;
     const billed = Number(d.billedAmount || 0);
     const waiver = Number(d.waiverAmount || 0);
     const paid = Number(d.amountPaid || 0);
-    totalBilled = r2(totalBilled + Math.max(0, billed - waiver));
+    const balance = r2(billed - waiver - paid);
+    const isOpening =
+      d.isOpeningBalance === true ||
+      d.isCarryForward === true ||
+      /^(arrears b\/f|opening balance)$/i.test(String(d.type || '').trim());
+    // AUD-FIN-34: Opening balances count in outstanding receivables, not new billed fee income.
+    if (!isOpening) {
+      totalBilled = r2(totalBilled + Math.max(0, billed - waiver));
+    }
     totalCollected = r2(totalCollected + Math.max(0, paid));
+    if (balance > 0.01) {
+      totalOutstanding = r2(totalOutstanding + balance);
+    }
   }
-
-  const totalOutstanding = r2(Math.max(0, totalBilled - totalCollected));
 
   await db.collection('dashboard_summaries').doc(schoolId).set(
     {
       schoolId,
-      totalBilled,
-      totalCollected,
-      totalOutstanding,
       lastBillingBatchId: batchId,
       lastBillingReconciledAt: FieldValue.serverTimestamp(),
     },
@@ -381,9 +395,9 @@ export async function executeAuthoritativeBillingPost(
 
     // Enforce strict single-student resolution (AUD-FIN-32): never allow >1 resolved student in single mode.
     if (input.mode === 'single') {
-      if (preview.summary.totalTargetedStudents > 1) {
+      if (preview.summary.targetedStudents > 1) {
         const err: any = new Error(
-          `Single-student billing resolved to ${preview.summary.totalTargetedStudents} students; must uniquely identify exactly one student.`,
+          `Single-student billing resolved to ${preview.summary.targetedStudents} students; must uniquely identify exactly one student.`,
         );
         err.statusCode = 400;
         throw err;

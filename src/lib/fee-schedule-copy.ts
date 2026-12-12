@@ -46,6 +46,8 @@ export interface CopyPreviewItem {
   defaultAmount: number;
   validClassRateCount: number;
   droppedClassIds: string[];
+  requiresReview: boolean;
+  reviewWarning?: string;
   categoryRateCount: number;
   status: 'copyable' | 'conflict';
   conflictReason?: string;
@@ -59,6 +61,7 @@ export interface CopyPreviewResult {
   targetEffectiveDate: string;
   copyableCount: number;
   conflictCount: number;
+  requiresReviewCount: number;
   items: CopyPreviewItem[];
 }
 
@@ -144,6 +147,10 @@ export async function previewCopyFeeSchedules(
     const catCount = src.categoryAmounts && typeof src.categoryAmounts === 'object' ? Object.keys(src.categoryAmounts).length : 0;
 
     const existingDest = destActiveBySlug.get(slug);
+    const requiresReview = droppedClassIds.length > 0;
+    const reviewWarning = requiresReview
+      ? `${droppedClassIds.length} deleted/unresolved class rate(s) will be dropped (${droppedClassIds.join(', ')}). Must copy as Draft and review before approval.`
+      : undefined;
     if (existingDest) {
       conflictCount++;
       items.push({
@@ -155,6 +162,8 @@ export async function previewCopyFeeSchedules(
         defaultAmount: Number(src.defaultAmount || 0),
         validClassRateCount: validClassRates.length,
         droppedClassIds,
+        requiresReview,
+        reviewWarning,
         categoryRateCount: catCount,
         status: 'conflict',
         conflictReason: `Destination already has ${existingDest.status} v${existingDest.version || 1} for "${src.feeType}"`,
@@ -171,6 +180,8 @@ export async function previewCopyFeeSchedules(
         defaultAmount: Number(src.defaultAmount || 0),
         validClassRateCount: validClassRates.length,
         droppedClassIds,
+        requiresReview,
+        reviewWarning,
         categoryRateCount: catCount,
         status: 'copyable',
       });
@@ -184,6 +195,7 @@ export async function previewCopyFeeSchedules(
     targetEffectiveDate,
     copyableCount,
     conflictCount,
+    requiresReviewCount: items.filter(i => i.status === 'copyable' && i.requiresReview).length,
     items,
   };
 }
@@ -214,6 +226,19 @@ export async function executeCopyFeeSchedules(
   const validClassIds = new Set(classesSnap.docs.map(d => d.id));
 
   const copyableItems = preview.items.filter(i => i.status === 'copyable');
+  // Section 6 (UAT-04 hardening): When deleted/unresolved class IDs were dropped during copy,
+  // refuse immediate Copy & Approve so finance staff must review the Draft schedule before approving.
+  const itemsWithDroppedClasses = copyableItems.filter(i => i.droppedClassIds.length > 0);
+  if (wantApprove && itemsWithDroppedClasses.length > 0) {
+    const droppedSummary = itemsWithDroppedClasses
+      .map(i => `${i.feeType}: [${i.droppedClassIds.join(', ')}]`)
+      .join('; ');
+    const err: any = new Error(
+      `Cannot Copy & Approve immediately because deleted/unresolved class rate(s) were dropped (${droppedSummary}). Copy as Draft and review the class rates before approving.`,
+    );
+    err.statusCode = 400;
+    throw err;
+  }
   const targetStatus: 'Draft' | 'Approved' = wantApprove ? 'Approved' : 'Draft';
   const nowIso = new Date().toISOString();
 

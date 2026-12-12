@@ -71,9 +71,40 @@ function termFeeCat(r: any): FeeCat | null {
   }
   return 'o';
 }
+const INACTIVE_BILL_STATUSES = new Set([
+  'pending reversal',
+  'reversed',
+  'void',
+  'voided',
+  'cancelled',
+  'canceled',
+]);
+
+/**
+ * Shared authoritative check (AUD-FIN-21): Reversed, Void/Voided, Cancelled, Pending Reversal,
+ * archived, and voided-flag financial records are excluded from every balance, ledger, and dashboard total.
+ */
+export function isInactiveFinancialRecord(r: any): boolean {
+  if (!r || r.isArchived === true || r.voided === true) return true;
+  const st = String(r.status || '').trim().toLowerCase();
+  return INACTIVE_BILL_STATUSES.has(st);
+}
+
+/**
+ * Shared authoritative check (AUD-FIN-34): Historical opening balances / brought-forward arrears
+ * count in total outstanding receivables & aging, but MUST NOT inflate current-period/current-year
+ * newly billed fee income or collection-rate denominators.
+ */
+export function isOpeningBalanceRecord(r: any): boolean {
+  if (!r) return false;
+  if (r.isOpeningBalance === true || r.isCarryForward === true) return true;
+  const t = String(r.type || '').trim().toLowerCase();
+  return t === 'arrears b/f' || t === 'opening balance';
+}
+
 /** The term + student + fee kind a bill counts towards in termBilling, or null if it does not count. */
 function termBillingKey(r: any): { term: string; sid: string; cat: FeeCat } | null {
-  if (!r || !r.studentId || r.voided === true) return null;
+  if (!r || !r.studentId || isInactiveFinancialRecord(r) || isOpeningBalanceRecord(r)) return null;
   if (!(Number(r.billedAmount) > 0)) return null;
   const cat = termFeeCat(r);
   if (!cat) return null;
@@ -116,8 +147,8 @@ function roundIdx(e: StudentIdx) {
 }
 
 /** Same balance the Student Billing ledger shows for a bill (billed − paid − waived). */
-function ledgerBalance(r: any): number {
-  if (!r || r.isArchived === true || r.status === 'Pending Reversal') return 0;
+export function ledgerBalance(r: any): number {
+  if (isInactiveFinancialRecord(r)) return 0;
   return (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
 }
 
@@ -304,14 +335,17 @@ export async function recalculateSchoolFinancials(schoolId: string, _eventTermId
   // 1. Process parent financial records (billing, arrears, and debt aging)
   snap.forEach(doc => {
     const r = doc.data();
-    if (r.status === 'Pending Reversal') return;
+    if (isInactiveFinancialRecord(r)) return;
+    const isOpening = isOpeningBalanceRecord(r);
     if (r.studentId) {
       const e = (byStudent[String(r.studentId)] = byStudent[String(r.studentId)] || emptyIdx());
-      const yk0 = recordYearKey(r);
-      const yv = (e.years[yk0] = e.years[yk0] || { b: 0, p: 0, w: 0 });
-      yv.b += Number(r.billedAmount) || 0;
-      yv.p += Number(r.amountPaid) || 0;
-      yv.w += Number(r.waiverAmount) || 0;
+      if (!isOpening) {
+        const yk0 = recordYearKey(r);
+        const yv = (e.years[yk0] = e.years[yk0] || { b: 0, p: 0, w: 0 });
+        yv.b += Number(r.billedAmount) || 0;
+        yv.p += Number(r.amountPaid) || 0;
+        yv.w += Number(r.waiverAmount) || 0;
+      }
       const lb = ledgerBalance(r);
       if (lb > 0.009) {
         e.debt += lb;
@@ -329,7 +363,9 @@ export async function recalculateSchoolFinancials(schoolId: string, _eventTermId
     const waiver = Number(r.waiverAmount ?? 0);
     const balance = billed - paid - waiver;
 
-    totalBilled += billed;
+    if (!isOpening) {
+      totalBilled += billed;
+    }
 
     const typeLower = (r.type || r.category || '').toLowerCase();
     let catKey = 'Other';
@@ -339,26 +375,30 @@ export async function recalculateSchoolFinancials(schoolId: string, _eventTermId
     else if (typeLower.includes('pta')) catKey = 'PTA Levy';
 
     if (categoryMap[catKey]) {
-      // Per-fee rates use this academic year's bills (like the overall rate); "owed" covers all terms.
-      if (!currentAcademicYear || recordYearKey(r) === currentAcademicYear) {
+      // Per-fee rates use this academic year's newly billed fees (excluding historical opening balances); "owed" covers all terms.
+      if (!isOpening && (!currentAcademicYear || recordYearKey(r) === currentAcademicYear)) {
         categoryMap[catKey].billed += billed;
         categoryMap[catKey].paid += paid;
         categoryMap[catKey].waived += waiver;
       }
       if (balance > 0.01) categoryMap[catKey].owed += balance;
     }
-    billPaidTotal += paid;
-    billWaivedTotal += waiver;
+    if (!isOpening) {
+      billPaidTotal += paid;
+      billWaivedTotal += waiver;
+    }
     const yk = recordYearKey(r);
-    if (!yearBills[yk]) yearBills[yk] = { billed: 0, paid: 0, waived: 0 };
-    yearBills[yk].billed += billed;
-    yearBills[yk].paid += paid;
-    yearBills[yk].waived += waiver;
-    const yc = (yearCats[yk] = yearCats[yk] || {});
-    const yce = (yc[catKey] = yc[catKey] || { billed: 0, paid: 0, waived: 0 });
-    yce.billed += billed;
-    yce.paid += paid;
-    yce.waived += waiver;
+    if (!isOpening) {
+      if (!yearBills[yk]) yearBills[yk] = { billed: 0, paid: 0, waived: 0 };
+      yearBills[yk].billed += billed;
+      yearBills[yk].paid += paid;
+      yearBills[yk].waived += waiver;
+      const yc = (yearCats[yk] = yearCats[yk] || {});
+      const yce = (yc[catKey] = yc[catKey] || { billed: 0, paid: 0, waived: 0 });
+      yce.billed += billed;
+      yce.paid += paid;
+      yce.waived += waiver;
+    }
 
     if (balance < 0) {
       overpayments += Math.abs(balance);
@@ -869,20 +909,25 @@ function agingBucket(r: any): 'current' | 'age30' | 'age60' | 'age90' {
   return 'age90';
 }
 
-function recordContribution(r: any): { billed: number; outstanding: number; overpaid: number; key: string; bucket: string; paid: number; waived: number; year: string; cat: string } {
-  if (!r || r.isArchived === true || r.status === 'Pending Reversal') return { billed: 0, outstanding: 0, overpaid: 0, key: 'other', bucket: 'current', paid: 0, waived: 0, year: 'unknown', cat: 'Other' };
-  const billed = Number(r.billedAmount ?? r.amount ?? 0) || 0;
-  const balance = billed - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
+export function recordContribution(r: any): { billed: number; outstanding: number; overpaid: number; key: string; bucket: string; paid: number; waived: number; year: string; cat: string; isOpeningBalance: boolean } {
+  if (isInactiveFinancialRecord(r)) return { billed: 0, outstanding: 0, overpaid: 0, key: 'other', bucket: 'current', paid: 0, waived: 0, year: 'unknown', cat: 'Other', isOpeningBalance: false };
+  const isOpening = isOpeningBalanceRecord(r);
+  const rawBilled = Number(r.billedAmount ?? r.amount ?? 0) || 0;
+  const rawPaid = Number(r.amountPaid) || 0;
+  const rawWaived = Number(r.waiverAmount) || 0;
+  const balance = rawBilled - rawPaid - rawWaived;
   return {
-    billed,
+    // AUD-FIN-34: Opening balances count in outstanding receivables/aging, NOT in new period billed/income performance.
+    billed: isOpening ? 0 : rawBilled,
     outstanding: balance > 0.01 ? balance : 0,
     overpaid: balance < 0 ? -balance : 0,
     key: debtKey(r),
     bucket: agingBucket(r),
-    paid: Number(r.amountPaid) || 0,
-    waived: Number(r.waiverAmount) || 0,
+    paid: isOpening ? 0 : rawPaid,
+    waived: isOpening ? 0 : rawWaived,
     year: recordYearKey(r),
     cat: feeCatOf(r),
+    isOpeningBalance: isOpening,
   };
 }
 
@@ -937,11 +982,12 @@ export const onFinancialRecordWrite = onDocumentWritten(
     {
       const parts = (r: any) => {
         const lb = ledgerBalance(r);
-        const live = !!r && r.isArchived !== true && r.status !== 'Pending Reversal';
+        const live = !isInactiveFinancialRecord(r);
+        const perf = live && !isOpeningBalanceRecord(r);
         return {
           sid: r?.studentId ? String(r.studentId) : '', debt: lb > 0 ? lb : 0, credit: lb < 0 ? -lb : 0,
           year: recordYearKey(r),
-          b: live ? Number(r.billedAmount) || 0 : 0, p: live ? Number(r.amountPaid) || 0 : 0, w: live ? Number(r.waiverAmount) || 0 : 0,
+          b: perf ? Number(r.billedAmount) || 0 : 0, p: perf ? Number(r.amountPaid) || 0 : 0, w: perf ? Number(r.waiverAmount) || 0 : 0,
         };
       };
       const pb = parts(before);
