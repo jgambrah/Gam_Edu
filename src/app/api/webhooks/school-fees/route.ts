@@ -3,9 +3,8 @@ import crypto from 'crypto';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { NotificationService } from '@/lib/notification-service';
-import { termStampOfRecord } from '@/lib/term';
 import { getSchoolSecrets } from '@/lib/school-secrets';
-import { applyHeldCreditAfterBillingServer } from '@/lib/credit-allocation-server';
+import { postVerifiedPaystackPayment } from '@/lib/paystack-posting-service';
 
 /**
  * Initializes and returns the Firebase Admin App instance.
@@ -57,10 +56,10 @@ export async function POST(req: NextRequest) {
       const paymentType = data.metadata?.type;
 
       if (paymentType === 'school_fee_payment') {
-        const { schoolId, studentId, recordId } = data.metadata;
+        const { schoolId, studentId } = data.metadata || {};
         
-        if (!schoolId || !studentId || !recordId) {
-            console.error(`Webhook error: Missing metadata for fee payment.`);
+        if (!schoolId || !studentId) {
+            console.error(`Webhook error: Missing schoolId or studentId metadata for fee payment.`);
             return NextResponse.json({ error: 'Incomplete metadata' }, { status: 400 });
         }
 
@@ -84,211 +83,20 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
         }
 
-        // 4. Securely process the payment in a database Transaction
-        const originalRef = db.collection('financialRecords').doc(recordId);
-        const onlineTillRef = db.collection('tills').doc(`online-${schoolId}`); 
-        // Paystack retries webhooks: one event per payment reference, recorded once.
-        const eventRef = db.collection('paystackEvents').doc(String(data.reference));
-
-        const alreadyProcessed = await db.runTransaction(async (t) => {
-          const eventSnap = await t.get(eventRef);
-          if (eventSnap.exists) return true;
-
-          const originalDoc = await t.get(originalRef);
-          if (!originalDoc.exists) throw new Error("Financial record not found");
-
-          // A bill archived by a term rollover no longer carries the balance: pay its Arrears (or Credit)
-          // Brought Forward record in the new term instead, so the payment reduces what is actually owed.
-          let recordRef = originalRef;
-          let recordDoc = originalDoc;
-          const orig: any = originalDoc.data();
-          if (orig?.schoolId && orig.schoolId !== schoolId) throw new Error("Bill does not belong to this school");
-          if (orig?.isArchived === true && orig?.carriedForwardToTermId && orig?.studentId) {
-            const abfRef = db.collection('financialRecords').doc(`abf_${orig.studentId}_${orig.carriedForwardToTermId}`);
-            const cbfRef = db.collection('financialRecords').doc(`cbf_${orig.studentId}_${orig.carriedForwardToTermId}`);
-            const [abfSnap, cbfSnap] = await Promise.all([t.get(abfRef), t.get(cbfRef)]);
-            if (abfSnap.exists) { recordRef = abfRef; recordDoc = abfSnap; }
-            else if (cbfSnap.exists) { recordRef = cbfRef; recordDoc = cbfSnap; }
-          }
-          const paymentRef = recordRef.collection('payments').doc(`ONLINE-${String(data.reference).replace(/[^A-Za-z0-9_-]/g, '')}`);
-          
-          const recordData = recordDoc.data();
-          const currentPaid = recordData?.amountPaid || 0;
-          const billed = recordData?.billedAmount || 0;
-          const waiver = recordData?.waiverAmount || 0;
-          const amountFromPaystack = data.amount / 100;
-          
-          const newTotalPaid = currentPaid + amountFromPaystack;
-          const isFullySettled = (billed - newTotalPaid - waiver) <= 0.01;
-          
-          // A. Update student's bill
-          t.update(recordRef, {
-              amountPaid: newTotalPaid,
-              status: isFullySettled ? 'Paid' : 'Unpaid',
-              lastPaymentDate: new Date()
-          });
-
-          // B. Log detailed receipt for the parent
-          t.set(paymentRef, {
-              id: `ONLINE-${data.reference.slice(0, 8).toUpperCase()}`,
-              amount: amountFromPaystack,
-              method: 'Paystack Online',
-              paidAt: new Date(),
-              processedById: 'SYSTEM',
-              processedByName: 'Automated Online Payment',
-              schoolId: schoolId,
-              studentId: studentId,
-              reference: data.reference,
-              notes: 'Processed via secure Paystack gateway.',
-              ...(() => { const st = termStampOfRecord(recordData); return st ? { termId: st.termId, academicYear: st.academicYear } : {}; })(),
-          });
-
-          // C. Ensure institutional "Online Till" exists and increment balance
-          t.set(onlineTillRef, {
-              schoolId: schoolId,
-              status: 'Open',
-              accountantId: 'SYSTEM',
-              accountantName: 'System (Online)',
-              currentBalance: FieldValue.increment(amountFromPaystack),
-              updatedAt: new Date(),
-              dateOpened: FieldValue.serverTimestamp()
-          }, { merge: true });
-
-          // D. Log transaction to the online till for accounting audits
-          t.set(db.collection(`tills/online-${schoolId}/transactions`).doc(), {
-              amount: amountFromPaystack,
-              studentName: recordData?.studentName || "Unknown Student",
-              timestamp: new Date(),
-              type: 'Payment',
-              description: `Online Payment: ${recordData?.description} (Ref: ${data.reference})`,
-              status: 'Completed',
-              schoolId: schoolId
-          });
-
-          t.set(eventRef, {
-              reference: data.reference, type: 'school_fee_payment', schoolId, studentId,
-              requestedRecordId: recordId, appliedToRecordId: recordRef.id, amount: amountFromPaystack,
-              processedAt: new Date(),
-          });
-          return false;
+        // 4. Delegate to the single authoritative Paystack posting engine (PAY-001..PAY-004)
+        const outcome = await postVerifiedPaystackPayment({
+          db,
+          schoolId,
+          paystackData: data,
+          source: 'webhook',
         });
 
-        if (alreadyProcessed) {
+        if (outcome.alreadyProcessed) {
           console.log(`Webhook: payment ${data.reference} was already recorded; ignoring repeat delivery.`);
           return NextResponse.json({ status: 'already_processed' }, { status: 200 });
         }
 
-        // D2. A parent who paid MORE than the bill: spread the extra onto the pupil's other unpaid bills
-        // (same rule as payments at the cash desk). What cannot be placed stays as the pupil's credit.
-        try {
-          const evSnap = await eventRef.get();
-          const appliedId = String(evSnap.data()?.appliedToRecordId || recordId);
-          const billSnap = await db.collection('financialRecords').doc(appliedId).get();
-          const b: any = billSnap.data() || {};
-          const bal = (Number(b.billedAmount) || 0) - (Number(b.amountPaid) || 0) - (Number(b.waiverAmount) || 0);
-          if (bal < -0.009) {
-            const st = await db.collection('students').doc(String(studentId)).get();
-            const sd: any = st.exists ? st.data() : {};
-            await applyHeldCreditAfterBillingServer(db, schoolId, { ...sd, id: st.id, uid: sd.uid || studentId, hasAccountCredit: true });
-          }
-        } catch (spreadErr) {
-          console.warn('Webhook: could not spread extra payment:', spreadErr);
-        }
-
-        // E. Send DM notification to parents asynchronously
-        try {
-          const studentIdVal = studentId;
-          const recordSnap = await db.collection('financialRecords').doc(recordId).get();
-          const recordData = recordSnap.data();
-          const studentName = recordData?.studentName || "Student";
-          const feeType = recordData?.description || "School Fees";
-          const paymentAmount = data.amount / 100;
-          const receiptId = `ONLINE-${data.reference.slice(0, 8).toUpperCase()}`;
-
-          // 1. Fetch school name
-          const schoolDoc = await db.collection('schools').doc(schoolId).get();
-          const schoolName = schoolDoc.data()?.name || 'our school';
-
-          // 2. Query parents linked to student
-          const parentsSnap = await db.collection('parents')
-            .where('schoolId', '==', schoolId)
-            .where('studentIds', 'array-contains', studentIdVal)
-            .get();
-
-          const senderUid = 'SYSTEM';
-          const senderName = 'System Automated Online Payment';
-          const senderRole = 'System';
-
-          for (const parentDoc of parentsSnap.docs) {
-            const parentData = parentDoc.data();
-            const parentId = parentDoc.id;
-            const parentName = `${parentData.firstName || ''} ${parentData.lastName || ''}`.trim() || 'Parent';
-
-            // 3. Find existing 1-on-1 chat
-            const chatsSnap = await db.collection('direct_messages')
-              .where('schoolId', '==', schoolId)
-              .where('participants', 'array-contains', parentId)
-              .get();
-
-            let chatId = '';
-            const existingChat = chatsSnap.docs.find(d => {
-              const chatData = d.data();
-              return !chatData.isGroup && chatData.participants.includes(senderUid);
-            });
-
-            if (existingChat) {
-              chatId = existingChat.id;
-            } else {
-              // Create new direct chat
-              const newChatRef = await db.collection('direct_messages').add({
-                participants: [senderUid, parentId],
-                participantDetails: {
-                  [senderUid]: { name: senderName, role: senderRole, photoURL: null },
-                  [parentId]: { name: parentName, role: 'Parent', photoURL: parentData.photoURL || null }
-                },
-                lastMessage: 'Receipt acknowledged',
-                lastMessageTime: FieldValue.serverTimestamp(),
-                unreadCount: { [parentId]: 1, [senderUid]: 0 },
-                schoolId,
-                isGroup: false
-              });
-              chatId = newChatRef.id;
-            }
-
-            // 4. Construct direct message content
-            const msgText = `Dear ${parentName},\n\n` +
-              `This is to acknowledge the receipt of your payment of GH₵${paymentAmount.toFixed(2)} ` +
-              `towards ${feeType} for your ward, ${studentName}.\n\n` +
-              `Receipt Reference: ${receiptId}\n` +
-              `Payment Method: Paystack Online\n\n` +
-              `Thank you for your payment. Please contact the accountant, administrator, or the director in case of any discrepancy.\n\n` +
-              `Best regards,\n` +
-              `${senderName}\n` +
-              `${schoolName}`;
-
-            // 5. Send message
-            await db.collection(`direct_messages/${chatId}/messages`).add({
-              text: msgText,
-              senderId: senderUid,
-              createdAt: FieldValue.serverTimestamp(),
-              type: 'text',
-              status: 'sent'
-            });
-
-            // 6. Update direct_messages metadata
-            const chatRef = db.collection('direct_messages').doc(chatId);
-            const chatUpdate: any = {
-              lastMessage: `Payment acknowledged: GH₵${paymentAmount.toFixed(2)}`,
-              lastMessageTime: FieldValue.serverTimestamp()
-            };
-            chatUpdate[`unreadCount.${parentId}`] = FieldValue.increment(1);
-            await chatRef.update(chatUpdate);
-          }
-        } catch (err) {
-          console.error("Failed to send parent notification DM from webhook:", err);
-        }
-
-        console.log(`✅ Successfully processed online payment for Student ${studentId} in School ${schoolId}`);
+        console.log(`✅ Successfully processed online payment ${data.reference} for Student ${studentId} in School ${schoolId} (Receipt: ${outcome.receiptId})`);
       } else if (paymentType === 'wallet_topup') {
         const { schoolId, studentId, parentId, parentName } = data.metadata || {};
         

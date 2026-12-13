@@ -54,6 +54,8 @@ import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatem
 import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
 import { ServiceArrangementsDialog } from '@/components/dashboard/finance/ServiceArrangementsDialog';
 import { BulkTermBillDialog } from '@/components/dashboard/finance/BulkTermBillDialog';
+import { RequestMoMoPaymentDialog } from '@/components/dashboard/finance/RequestMoMoPaymentDialog';
+import { PaystackCollectionsOversight } from '@/components/dashboard/finance/PaystackCollectionsOversight';
 import { BulkBillStudentsDialog } from '@/components/dashboard/finance/BulkBillStudentsDialog';
 import { SingleStudentBillForm } from '@/components/dashboard/finance/SingleStudentBillForm';
 import { useCurrentSchool } from '@/hooks/use-current-school';
@@ -2633,6 +2635,14 @@ function StudentLedgerDetail({
                     </p>
                 )}
                 {student && schoolId && !isClosedTermView && (<ServiceArrangementsDialog student={student} schoolId={schoolId} />)}
+                {student && schoolId && !isClosedTermView && (
+                  <RequestMoMoPaymentDialog
+                    schoolId={schoolId}
+                    student={student as any}
+                    outstandingBalance={Math.max(0, Number(overallSummary?.balance || 0))}
+                    onPaid={handleLoadStudentArchive}
+                  />
+                )}
               </div>
           </div>
 
@@ -5505,6 +5515,9 @@ export default function AccountsPage() {
                     )}
                 </TabsTrigger>
                 <TabsTrigger value="sponsors" className="rounded-lg font-semibold px-4">Sponsors Registry</TabsTrigger>
+                <TabsTrigger value="paystack" className="rounded-lg font-semibold px-4 text-emerald-800 data-[state=active]:bg-emerald-50">
+                    Paystack &amp; Settlements
+                </TabsTrigger>
             </TabsList>
             <TabsContent value="billing" className="space-y-6 pb-20">
                 {/* Director Pending Reversals Action Alert Banner */}
@@ -7517,6 +7530,9 @@ export default function AccountsPage() {
                         </form>
                     </DialogContent>
                 </Dialog>
+            </TabsContent>
+            <TabsContent value="paystack" className="space-y-6 pb-20">
+                {schoolId && <PaystackCollectionsOversight schoolId={schoolId} />}
             </TabsContent>
         </Tabs>
 

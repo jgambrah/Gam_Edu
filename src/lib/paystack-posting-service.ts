@@ -1,0 +1,1141 @@
+/**
+ * Shared Authoritative Paystack Financial Posting, MoMo Initiation & Recovery Service.
+ *
+ * Single authoritative recognition path for:
+ *  - Existing Parent Portal "Pay Online" (`my-bills`)
+ *  - Accountant-initiated "Request MoMo Payment" (MTN / ATMoney direct `pay_offline`, Telecel hosted checkout)
+ *  - Signed, expiring transaction-specific Payment Links (`/pay/req/[token]`) & legacy `/pay/[recordId]`
+ *  - Paystack Webhooks (`POST /api/webhooks/school-fees`)
+ *  - On-demand verification (`POST /api/finance/paystack/verify`) & autonomous background recovery (`PAY-008`)
+ *
+ * Resolves PAY-001 through PAY-009 while preserving per-school merchant accounts, direct-to-school
+ * settlement, the dedicated Online Till (`tills/online-${schoolId}`), and existing receipt/DM flows.
+ */
+import crypto from 'crypto';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { getSchoolSecrets } from './school-secrets';
+import { termStampOfRecord } from './term';
+import { computeAuthoritativeBillStatus, isInactiveFinancialRecord } from './financial-lifecycle';
+import { applyHeldCreditAfterBillingServer } from './credit-allocation-server';
+
+export type MoMoProviderCode = 'mtn' | 'atl' | 'vod';
+
+export type PaystackFeePolicy = 'school_borne' | 'parent_borne';
+
+export type PaystackProviderStatus =
+  | 'initiated'
+  | 'awaiting_authorisation'
+  | 'processing'
+  | 'requires_private_checkout'
+  | 'unsupported_auth_requires_checkout'
+  | 'uncertain'
+  | 'success'
+  | 'failed'
+  | 'expired'
+  | 'cancelled'
+  | 'refund_pending'
+  | 'refunded';
+
+export type PaystackPostingStatus = 'unposted' | 'posted' | 'posting_failed' | 'reconciliation_exception';
+export type PaystackSettlementStatus = 'not_applicable' | 'pending_settlement' | 'settled' | 'exception';
+
+export interface PaystackTransactionPayload {
+  reference: string;
+  status: string; // 'success' | 'failed' | 'abandoned' | 'ongoing' | 'pending' | 'queued' | ...
+  amount: number; // integer pesewas
+  currency: string; // must be 'GHS'
+  fees?: number; // integer pesewas charged by Paystack
+  channel?: string; // 'mobile_money' | 'card' | ...
+  paid_at?: string;
+  gateway_response?: string;
+  metadata?: Record<string, any>;
+  customer?: { email?: string; phone?: string };
+}
+
+export interface PaystackApiAdapter {
+  chargeMoMo(secretKey: string, payload: Record<string, any>): Promise<any>;
+  initializeTransaction(secretKey: string, payload: Record<string, any>): Promise<any>;
+  verifyTransaction(secretKey: string, reference: string): Promise<any>;
+  sendSms?(apiKey: string, params: { senderId: string; to: string; message: string }): Promise<void>;
+}
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const toPesewas = (ghs: number): number => Math.round((Number(ghs) + Number.EPSILON) * 100);
+export const fromPesewas = (pesewas: number): number => r2(Number(pesewas || 0) / 100);
+
+export const ACTIVE_UNRESOLVED_PROVIDER_STATUSES: PaystackProviderStatus[] = [
+  'initiated',
+  'awaiting_authorisation',
+  'processing',
+  'uncertain',
+];
+
+export const DEFINITIVE_FAILURE_PAYSTACK_STATUSES = new Set(['failed', 'abandoned', 'reversed']);
+
+export function normalizeGhanaMoMoPhone(raw: string): string | null {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.length === 10 && digits.startsWith('0')) return digits;
+  if (digits.length === 12 && digits.startsWith('233')) return `0${digits.slice(3)}`;
+  if (digits.length === 9 && /^[25]\d{8}$/.test(digits)) return `0${digits}`;
+  return null;
+}
+
+export function maskPhone(phone: string): string {
+  const d = String(phone || '').replace(/\D+/g, '');
+  if (d.length < 7) return '••••';
+  return `${d.slice(0, 3)}***${d.slice(-4)}`;
+}
+
+/** Minimize publicly displayed student name on unauthenticated payment links (PAY-009). */
+export function maskStudentNamePublic(fullName: string): string {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'Student';
+  if (parts.length === 1) return `${parts[0][0]}.`;
+  const last = parts[parts.length - 1];
+  const firstInitial = parts[0][0];
+  return `${firstInitial}. ${last}`;
+}
+
+export function providerDisplayName(code: MoMoProviderCode): string {
+  if (code === 'mtn') return 'MTN MoMo';
+  if (code === 'atl') return 'ATMoney';
+  return 'Telecel Cash';
+}
+
+/**
+ * Compute authoritative integer-pesewa principal, disclosed parent fee, and gross charge amount
+ * under the school's configured fee policy (Section 4).
+ * Never hardcodes 1.95% as permanent authoritative fee; uses school-configured rate if parent-borne
+ * and prevents double-charging if Paystack already applies customer-borne fees.
+ */
+export function computePaystackChargeBreakdown(params: {
+  principalPesewas: number;
+  feePolicy?: PaystackFeePolicy;
+  configuredFeeRatePercent?: number;
+  paystackAlreadyChargesCustomer?: boolean;
+}): {
+  feePolicy: PaystackFeePolicy;
+  principalPesewas: number;
+  disclosedParentFeePesewas: number;
+  grossChargePesewas: number;
+  studentCreditPesewas: number;
+} {
+  const principalPesewas = Math.max(0, Math.round(Number(params.principalPesewas) || 0));
+  const feePolicy: PaystackFeePolicy = params.feePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne';
+  const ratePct = Number(params.configuredFeeRatePercent || 0);
+
+  if (
+    feePolicy === 'parent_borne' &&
+    !params.paystackAlreadyChargesCustomer &&
+    Number.isFinite(ratePct) &&
+    ratePct > 0 &&
+    ratePct < 15
+  ) {
+    const disclosedParentFeePesewas = Math.round((principalPesewas * ratePct) / 100);
+    return {
+      feePolicy,
+      principalPesewas,
+      disclosedParentFeePesewas,
+      grossChargePesewas: principalPesewas + disclosedParentFeePesewas,
+      studentCreditPesewas: principalPesewas,
+    };
+  }
+
+  return {
+    feePolicy,
+    principalPesewas,
+    disclosedParentFeePesewas: 0,
+    grossChargePesewas: principalPesewas,
+    studentCreditPesewas: principalPesewas,
+  };
+}
+
+function linkSigningSecret(): string {
+  return (
+    process.env.BILLING_PREVIEW_SIGNING_SECRET ||
+    process.env.PAYSTACK_LINK_SIGNING_SECRET ||
+    process.env.FIREBASE_PRIVATE_KEY ||
+    'gam-edu-paystack-link-dev-key'
+  );
+}
+
+/** Sign a compact, tamper-resistant token for `/pay/req/[token]` (PAY-009). */
+export function signPaymentLinkToken(params: {
+  reference: string;
+  schoolId: string;
+  expiresAtIso: string;
+}): string {
+  const payload = Buffer.from(
+    JSON.stringify({ r: params.reference, s: params.schoolId, e: params.expiresAtIso }),
+    'utf8',
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', linkSigningSecret()).update(payload, 'utf8').digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyPaymentLinkToken(
+  token: string,
+  nowMs: number = Date.now(),
+): { valid: true; reference: string; schoolId: string; expiresAtIso: string } | { valid: false; reason: string } {
+  const dot = String(token || '').lastIndexOf('.');
+  if (dot <= 0) return { valid: false, reason: 'malformed' };
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expectedSig = crypto.createHmac('sha256', linkSigningSecret()).update(payload, 'utf8').digest('base64url');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { valid: false, reason: 'invalid_signature' };
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed?.r || !parsed?.s || !parsed?.e) return { valid: false, reason: 'malformed' };
+    const expMs = Date.parse(String(parsed.e));
+    if (!Number.isFinite(expMs) || nowMs > expMs) return { valid: false, reason: 'expired' };
+    return { valid: true, reference: String(parsed.r), schoolId: String(parsed.s), expiresAtIso: String(parsed.e) };
+  } catch {
+    return { valid: false, reason: 'malformed' };
+  }
+}
+
+/** Default live HTTP adapter to Paystack REST API (overridable in tests with mocks). */
+export const defaultPaystackAdapter: PaystackApiAdapter = {
+  async chargeMoMo(secretKey, payload) {
+    const res = await fetch('https://api.paystack.co/charge', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  },
+  async initializeTransaction(secretKey, payload) {
+    const res = await fetch('https://api.paystack.co/transaction/initialize', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  },
+  async verifyTransaction(secretKey, reference) {
+    const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${secretKey}` },
+    });
+    return await res.json();
+  },
+  async sendSms(apiKey, { senderId, to, message }) {
+    await fetch('https://sms.arkesel.com/api/v2/sms/send', {
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sender: senderId.slice(0, 11), message, recipients: [to] }),
+    });
+  },
+};
+
+export interface PostVerifiedPaystackResult {
+  posted: boolean;
+  alreadyProcessed: boolean;
+  reconciliationException?: string;
+  reference: string;
+  receiptId?: string;
+  appliedRecordId?: string;
+  studentCreditAmount?: number;
+  grossAmount?: number;
+  processingFee?: number;
+  expectedNetSettlement?: number;
+  remainingStudentBalance?: number;
+}
+
+/**
+ * Shared Authoritative Paystack Financial Posting Engine (PAY-001..PAY-004, Section 13 & 14).
+ *
+ * Atomically enforces:
+ *  - Strict `status === 'success'` and `currency === 'GHS'` validation (PAY-001)
+ *  - School & student match against authorized paymentRequest and financialRecord (PAY-004)
+ *  - Exactly-once recognition via `paystackEvents/{reference}` inside Firestore transaction
+ *  - Authoritative status via `computeAuthoritativeBillStatus` (PAY-002)
+ *  - Dedicated `tills/online-${schoolId}` credit (zero impact on physical cash drawers)
+ *  - Controlled allocation / holding credit if target bill was archived, settled, or voided
+ *  - Isolated post-commit Parent DM & optional school-configured SMS receipt (zero duplicate posting)
+ */
+export async function postVerifiedPaystackPayment(params: {
+  db: Firestore;
+  schoolId: string;
+  paystackData: PaystackTransactionPayload;
+  source: 'webhook' | 'verify_api' | 'background_recovery';
+  adapter?: PaystackApiAdapter;
+}): Promise<PostVerifiedPaystackResult> {
+  const { db, schoolId, paystackData, source, adapter = defaultPaystackAdapter } = params;
+  const reference = String(paystackData?.reference || '').trim();
+  if (!reference) throw new Error('Missing Paystack transaction reference.');
+
+  // PAY-001: Validate authoritative provider success & GHS currency
+  if (String(paystackData.status || '').toLowerCase() !== 'success') {
+    throw new Error(`Paystack transaction ${reference} is not successful (status="${paystackData.status}").`);
+  }
+  const currency = String(paystackData.currency || '').trim().toUpperCase();
+  if (currency !== 'GHS') {
+    throw new Error(`Unsupported Paystack currency "${currency || 'missing'}". Only GHS is accepted.`);
+  }
+  const grossPesewas = Math.round(Number(paystackData.amount || 0));
+  if (!Number.isFinite(grossPesewas) || grossPesewas <= 0) {
+    throw new Error(`Invalid Paystack amount (${paystackData.amount}) for ${reference}.`);
+  }
+  const processingFeePesewas = Math.max(0, Math.round(Number(paystackData.fees || 0)));
+  const expectedNetSettlementPesewas = Math.max(0, grossPesewas - processingFeePesewas);
+
+  const grossAmount = fromPesewas(grossPesewas);
+  const processingFee = fromPesewas(processingFeePesewas);
+  const expectedNetSettlement = fromPesewas(expectedNetSettlementPesewas);
+  const channel = String(paystackData.channel || 'online').toLowerCase();
+
+  const reqRef = db.collection('paymentRequests').doc(reference);
+  const eventRef = db.collection('paystackEvents').doc(reference);
+  const onlineTillRef = db.collection('tills').doc(`online-${schoolId}`);
+  const safeRef = reference.replace(/[^A-Za-z0-9_-]/g, '');
+  const receiptId = `ONLINE-${safeRef.slice(0, 12).toUpperCase()}`;
+
+  const txOutcome = await db.runTransaction(async t => {
+    const [eventSnap, reqSnap] = await t.getAll(eventRef, reqRef);
+    if (eventSnap.exists) {
+      const ev = eventSnap.data() as any;
+      return {
+        alreadyProcessed: true,
+        posted: false,
+        receiptId: ev?.receiptId || receiptId,
+        appliedRecordId: ev?.appliedToRecordId,
+        studentCreditAmount: Number(ev?.studentCreditAmount ?? ev?.amount ?? grossAmount),
+        grossAmount: Number(ev?.grossAmount ?? ev?.amount ?? grossAmount),
+        processingFee: Number(ev?.processingFee ?? processingFee),
+        expectedNetSettlement: Number(ev?.expectedNetSettlement ?? expectedNetSettlement),
+      };
+    }
+
+    const reqDoc = reqSnap.exists ? (reqSnap.data() as any) : null;
+    // Validate against authoritative server paymentRequest if one exists (never rely solely on client metadata)
+    const meta = paystackData.metadata || {};
+    const authSchoolId = reqDoc ? String(reqDoc.schoolId || '') : String(meta.schoolId || schoolId);
+    const authStudentId = reqDoc ? String(reqDoc.studentId || '') : String(meta.studentId || '');
+    const requestedRecordId = reqDoc
+      ? String(reqDoc.recordId || '')
+      : String(meta.recordId || '');
+
+    if (authSchoolId !== schoolId) {
+      throw new Error(`School mismatch on Paystack reference ${reference}: expected ${schoolId}, got ${authSchoolId}.`);
+    }
+    if (!authStudentId) {
+      throw new Error(`Missing studentId on Paystack reference ${reference}.`);
+    }
+
+    // Student credit principal: if parent-borne fee was explicitly added on paymentRequest,
+    // credit the principal (not the processing fee) to the student's account; otherwise credit gross.
+    let studentCreditPesewas = grossPesewas;
+    let reconciliationException: string | undefined;
+    if (reqDoc) {
+      const expectedGross = Number(reqDoc.grossChargePesewas || 0);
+      const expectedPrincipal = Number(reqDoc.studentCreditPesewas || reqDoc.principalPesewas || 0);
+      if (expectedGross > 0 && Math.abs(grossPesewas - expectedGross) > 1) {
+        reconciliationException = `Paid gross (${fromPesewas(grossPesewas)}) differs from requested gross (${fromPesewas(expectedGross)}). Credited actual received principal.`;
+      } else if (expectedPrincipal > 0 && expectedPrincipal <= grossPesewas) {
+        studentCreditPesewas = expectedPrincipal;
+      }
+    }
+    const studentCreditAmount = fromPesewas(studentCreditPesewas);
+
+    // Resolve target financialRecord safely (PAY-004 + Section 13: never lose recognised funds!)
+    let targetRef: FirebaseFirestore.DocumentReference | null = null;
+    let targetData: any = null;
+
+    if (requestedRecordId) {
+      const origRef = db.collection('financialRecords').doc(requestedRecordId);
+      const origSnap = await t.get(origRef);
+      if (origSnap.exists) {
+        const orig = origSnap.data() as any;
+        if (orig.schoolId && orig.schoolId !== schoolId) {
+          throw new Error(`Target bill ${requestedRecordId} does not belong to school ${schoolId}.`);
+        }
+        if (orig.studentId && String(orig.studentId) !== authStudentId) {
+          reconciliationException = `Bill ${requestedRecordId} belongs to student ${orig.studentId}, not ${authStudentId}. Recorded as unallocated credit for ${authStudentId}.`;
+        } else if (orig.isArchived === true && orig.carriedForwardToTermId && orig.studentId) {
+          const abfRef = db.collection('financialRecords').doc(`abf_${orig.studentId}_${orig.carriedForwardToTermId}`);
+          const cbfRef = db.collection('financialRecords').doc(`cbf_${orig.studentId}_${orig.carriedForwardToTermId}`);
+          const [abfSnap, cbfSnap] = await t.getAll(abfRef, cbfRef);
+          if (abfSnap.exists) {
+            targetRef = abfRef;
+            targetData = abfSnap.data();
+          } else if (cbfSnap.exists) {
+            targetRef = cbfRef;
+            targetData = cbfSnap.data();
+          } else {
+            reconciliationException = `Original bill ${requestedRecordId} was archived without a carried-forward target; credited to holding record.`;
+          }
+        } else if (isInactiveFinancialRecord(orig)) {
+          reconciliationException = `Original bill ${requestedRecordId} is ${orig.status || 'voided'}; credited to unallocated Paystack holding record so funds are preserved.`;
+        } else {
+          targetRef = origRef;
+          targetData = orig;
+        }
+      } else {
+        reconciliationException = `Original bill ${requestedRecordId} no longer exists; credited to unallocated Paystack holding record.`;
+      }
+    }
+
+    // If no specific recordId (student-level MoMo payment) or target bill was voided/missing,
+    // find the student's oldest open unpaid bill, else create a controlled Paystack Credit Holding record.
+    if (!targetRef) {
+      const openBillsSnap = await db
+        .collection('financialRecords')
+        .where('schoolId', '==', schoolId)
+        .where('studentId', '==', authStudentId)
+        .get();
+      const openUnpaid = openBillsSnap.docs
+        .map(d => ({ ref: d.ref, data: d.data() as any }))
+        .filter(({ data }) => {
+          if (isInactiveFinancialRecord(data)) return false;
+          const bal = r2(Number(data.billedAmount || 0) - Number(data.amountPaid || 0) - Number(data.waiverAmount || 0));
+          return bal > 0.009;
+        })
+        .sort((a, b) => {
+          const da = a.data.dueDate?.toMillis?.() || Date.parse(String(a.data.dueDate || '')) || 0;
+          const dbMs = b.data.dueDate?.toMillis?.() || Date.parse(String(b.data.dueDate || '')) || 0;
+          return da - dbMs;
+        });
+
+      if (openUnpaid.length > 0) {
+        const freshSnap = await t.get(openUnpaid[0].ref);
+        if (freshSnap.exists && !isInactiveFinancialRecord(freshSnap.data())) {
+          targetRef = openUnpaid[0].ref;
+          targetData = freshSnap.data();
+        }
+      }
+    }
+
+    if (!targetRef) {
+      // Preserve recognised funds in an auditable Paystack Advance/Credit holding record (never drop funds!)
+      const holdRef = db.collection('financialRecords').doc(`paystack_credit_${safeRef}`);
+      const studentName = String(reqDoc?.studentName || meta.studentName || 'Student');
+      targetRef = holdRef;
+      targetData = {
+        schoolId,
+        studentId: authStudentId,
+        studentName,
+        type: 'Other',
+        description: `Paystack Advance Credit (Ref: ${reference})`,
+        billedAmount: 0,
+        amountPaid: 0,
+        waiverAmount: 0,
+        status: 'Paid',
+        isArchived: false,
+        isAdvanceCreditHolding: true,
+        reconciliationException: reconciliationException || null,
+        createdAt: FieldValue.serverTimestamp(),
+      };
+      t.set(holdRef, targetData);
+    }
+
+    const currentPaid = Number(targetData?.amountPaid || 0);
+    const billed = Number(targetData?.billedAmount || 0);
+    const waiver = Number(targetData?.waiverAmount || 0);
+    const newTotalPaid = r2(currentPaid + studentCreditAmount);
+    const dueMs = targetData?.dueDate?.toMillis?.() || Date.parse(String(targetData?.dueDate || '')) || null;
+    // PAY-002: Authoritative status calculation ('Paid' | 'Partially Paid' | 'Overdue' | 'Unpaid')
+    const nextStatus = computeAuthoritativeBillStatus({
+      billedAmount: billed,
+      amountPaid: newTotalPaid,
+      waiverAmount: waiver,
+      dueDateMs: Number.isFinite(dueMs as number) ? (dueMs as number) : null,
+    });
+
+    t.update(targetRef, {
+      amountPaid: newTotalPaid,
+      status: nextStatus,
+      lastPaymentDate: new Date(),
+      lastPaymentId: receiptId,
+    });
+
+    const paymentRef = targetRef.collection('payments').doc(`ONLINE-${safeRef}`);
+    const initiatedBy = reqDoc?.initiatedByName
+      ? `${reqDoc.initiatedByName} (Paystack MoMo)`
+      : 'Automated Online Payment';
+
+    t.set(paymentRef, {
+      id: receiptId,
+      amount: studentCreditAmount,
+      grossAmount,
+      processingFee,
+      expectedNetSettlement,
+      currency: 'GHS',
+      channel,
+      method: channel === 'mobile_money' ? 'Paystack MoMo' : 'Paystack Online',
+      paidAt: paystackData.paid_at ? new Date(paystackData.paid_at) : new Date(),
+      processedById: reqDoc?.initiatedByUid || 'SYSTEM',
+      processedByName: initiatedBy,
+      schoolId,
+      studentId: authStudentId,
+      reference,
+      paymentRequestId: reqDoc ? reference : null,
+      feePolicy: reqDoc?.feePolicy || 'school_borne',
+      notes: reqDoc
+        ? `Verified Paystack ${providerDisplayName(reqDoc.provider || 'mtn')} payment (Ref: ${reference}).`
+        : 'Processed via secure Paystack gateway.',
+      ...(() => {
+        const st = termStampOfRecord(targetData);
+        return st ? { termId: st.termId, academicYear: st.academicYear } : {};
+      })(),
+    });
+
+    // Dedicated Online Till (NEVER touches physical cash drawer)
+    t.set(
+      onlineTillRef,
+      {
+        schoolId,
+        status: 'Open',
+        accountantId: 'SYSTEM',
+        accountantName: 'System (Online)',
+        currentBalance: FieldValue.increment(studentCreditAmount),
+        grossPaystackTotal: FieldValue.increment(grossAmount),
+        paystackFeesTotal: FieldValue.increment(processingFee),
+        expectedNetSettlementTotal: FieldValue.increment(expectedNetSettlement),
+        updatedAt: new Date(),
+        dateOpened: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+
+    t.set(db.collection(`tills/online-${schoolId}/transactions`).doc(`ONLINE-${safeRef}`), {
+      amount: studentCreditAmount,
+      grossAmount,
+      processingFee,
+      expectedNetSettlement,
+      channel,
+      studentId: authStudentId,
+      studentName: targetData?.studentName || reqDoc?.studentName || 'Student',
+      timestamp: new Date(),
+      type: 'Payment',
+      description: `Paystack ${channel === 'mobile_money' ? 'MoMo' : 'Online'}: ${targetData?.description || 'School Fees'} (Ref: ${reference})`,
+      status: 'Completed',
+      schoolId,
+      reference,
+      initiatedByUid: reqDoc?.initiatedByUid || 'SYSTEM',
+      initiatedByName: initiatedBy,
+    });
+
+    t.create(eventRef, {
+      reference,
+      type: 'school_fee_payment',
+      source,
+      schoolId,
+      studentId: authStudentId,
+      requestedRecordId: requestedRecordId || null,
+      appliedToRecordId: targetRef.id,
+      receiptId,
+      amount: studentCreditAmount,
+      studentCreditAmount,
+      grossAmount,
+      processingFee,
+      expectedNetSettlement,
+      currency: 'GHS',
+      channel,
+      reconciliationException: reconciliationException || null,
+      processedAt: new Date(),
+    });
+
+    if (reqDoc) {
+      t.update(reqRef, {
+        providerStatus: 'success',
+        postingStatus: reconciliationException ? 'reconciliation_exception' : 'posted',
+        settlementStatus: 'pending_settlement',
+        grossAmount,
+        studentCreditAmount,
+        processingFee,
+        expectedNetSettlement,
+        channel,
+        receiptId,
+        appliedToRecordId: targetRef.id,
+        reconciliationException: reconciliationException || null,
+        postedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    return {
+      alreadyProcessed: false,
+      posted: true,
+      reconciliationException,
+      receiptId,
+      appliedRecordId: targetRef.id,
+      studentId: authStudentId,
+      studentName: targetData?.studentName || reqDoc?.studentName || 'Student',
+      description: targetData?.description || 'School Fees',
+      studentCreditAmount,
+      grossAmount,
+      processingFee,
+      expectedNetSettlement,
+      remainingOnBill: r2(Math.max(0, billed - newTotalPaid - waiver)),
+      overpaidOnBill: r2(Math.max(0, newTotalPaid + waiver - billed)),
+      parentPhone: reqDoc?.phone || null,
+    };
+  });
+
+  if (txOutcome.alreadyProcessed) {
+    return {
+      posted: false,
+      alreadyProcessed: true,
+      reference,
+      receiptId: txOutcome.receiptId,
+      appliedRecordId: txOutcome.appliedRecordId,
+      studentCreditAmount: txOutcome.studentCreditAmount,
+      grossAmount: txOutcome.grossAmount,
+      processingFee: txOutcome.processingFee,
+      expectedNetSettlement: txOutcome.expectedNetSettlement,
+    };
+  }
+
+  // Post-commit Step 1: Spread overpayment across student's other unpaid bills (non-blocking)
+  if ((txOutcome as any).overpaidOnBill > 0.009) {
+    try {
+      const st = await db.collection('students').doc(String((txOutcome as any).studentId)).get();
+      const sd: any = st.exists ? st.data() : {};
+      await applyHeldCreditAfterBillingServer(db, schoolId, {
+        ...sd,
+        id: st.id,
+        uid: sd.uid || (txOutcome as any).studentId,
+        hasAccountCredit: true,
+      });
+    } catch (spreadErr) {
+      console.warn('[Paystack] Overpayment allocation warning:', spreadErr);
+    }
+  }
+
+  // Post-commit Step 2: Isolated Parent DM + optional school-configured Arkesel SMS (never duplicates posting!)
+  try {
+    await sendPaystackReceiptNotifications({
+      db,
+      schoolId,
+      reference,
+      studentId: (txOutcome as any).studentId,
+      studentName: (txOutcome as any).studentName,
+      description: (txOutcome as any).description,
+      amountPaid: txOutcome.studentCreditAmount!,
+      receiptId: txOutcome.receiptId!,
+      parentPhone: (txOutcome as any).parentPhone,
+      adapter,
+    });
+  } catch (notifyErr) {
+    console.warn('[Paystack] Post-commit notification failed (payment remains posted):', notifyErr);
+  }
+
+  return {
+    posted: true,
+    alreadyProcessed: false,
+    reconciliationException: (txOutcome as any).reconciliationException,
+    reference,
+    receiptId: txOutcome.receiptId,
+    appliedRecordId: txOutcome.appliedRecordId,
+    studentCreditAmount: txOutcome.studentCreditAmount,
+    grossAmount: txOutcome.grossAmount,
+    processingFee: txOutcome.processingFee,
+    expectedNetSettlement: txOutcome.expectedNetSettlement,
+  };
+}
+
+async function sendPaystackReceiptNotifications(params: {
+  db: Firestore;
+  schoolId: string;
+  reference: string;
+  studentId: string;
+  studentName: string;
+  description: string;
+  amountPaid: number;
+  receiptId: string;
+  parentPhone?: string | null;
+  adapter: PaystackApiAdapter;
+}) {
+  const { db, schoolId, reference, studentId, studentName, description, amountPaid, receiptId, parentPhone, adapter } = params;
+  const eventRef = db.collection('paystackEvents').doc(reference);
+  const evSnap = await eventRef.get();
+  if (evSnap.exists && evSnap.data()?.notificationSentAt) return; // deduplicate notifications
+
+  const [schoolSnap, settingsSnap, parentsSnap] = await Promise.all([
+    db.collection('schools').doc(schoolId).get(),
+    db.collection('schoolSettings').doc(schoolId).get(),
+    db.collection('parents').where('schoolId', '==', schoolId).where('studentIds', 'array-contains', studentId).get(),
+  ]);
+  const schoolName = schoolSnap.data()?.name || settingsSnap.data()?.name || 'Your School';
+  const autoSms = settingsSnap.data()?.paystackAutoSmsReceipt === true;
+
+  // 1. Existing in-app Parent DM notification
+  const senderUid = 'SYSTEM';
+  const senderName = 'System Automated Online Payment';
+  for (const parentDoc of parentsSnap.docs) {
+    const parentData = parentDoc.data();
+    const parentId = parentDoc.id;
+    const parentName = `${parentData.firstName || ''} ${parentData.lastName || ''}`.trim() || 'Parent';
+    const chatsSnap = await db
+      .collection('direct_messages')
+      .where('schoolId', '==', schoolId)
+      .where('participants', 'array-contains', parentId)
+      .get();
+    const existing = chatsSnap.docs.find(d => !d.data().isGroup && d.data().participants?.includes(senderUid));
+    let chatId = existing?.id || '';
+    if (!chatId) {
+      const newChatRef = await db.collection('direct_messages').add({
+        participants: [senderUid, parentId],
+        participantDetails: {
+          [senderUid]: { name: senderName, role: 'System', photoURL: null },
+          [parentId]: { name: parentName, role: 'Parent', photoURL: parentData.photoURL || null },
+        },
+        lastMessage: `Payment acknowledged: GH₵${amountPaid.toFixed(2)}`,
+        lastMessageTime: FieldValue.serverTimestamp(),
+        unreadCount: { [parentId]: 1, [senderUid]: 0 },
+        schoolId,
+        isGroup: false,
+      });
+      chatId = newChatRef.id;
+    }
+    const msgText =
+      `Dear ${parentName},\n\n` +
+      `Payment of GH₵${amountPaid.toFixed(2)} for ${description} (${studentName}) has been confirmed.\n` +
+      `Receipt Reference: ${receiptId}\n\n` +
+      `Thank you.\n${schoolName}`;
+    await db.collection(`direct_messages/${chatId}/messages`).add({
+      text: msgText,
+      senderId: senderUid,
+      createdAt: FieldValue.serverTimestamp(),
+      type: 'text',
+      status: 'sent',
+    });
+    await db.collection('direct_messages').doc(chatId).update({
+      lastMessage: `Payment acknowledged: GH₵${amountPaid.toFixed(2)}`,
+      lastMessageTime: FieldValue.serverTimestamp(),
+      [`unreadCount.${parentId}`]: FieldValue.increment(1),
+    });
+  }
+
+  // 2. Optional school-configured Arkesel SMS receipt (subject to smsApiKey & credits; privacy-minimised)
+  if (autoSms && adapter.sendSms) {
+    const secrets = await getSchoolSecrets(db, schoolId);
+    const recipient = normalizeGhanaMoMoPhone(parentPhone || parentsSnap.docs[0]?.data()?.phone || '');
+    if (secrets.smsApiKey && recipient) {
+      const smsMsg = `${schoolName}: Receipt ${receiptId} — GH₵${amountPaid.toFixed(2)} received for ${maskStudentNamePublic(studentName)}. Thank you.`;
+      await adapter.sendSms(secrets.smsApiKey, {
+        senderId: String(settingsSnap.data()?.smsSenderId || schoolName).replace(/[^A-Za-z0-9 ]/g, '').slice(0, 11) || 'GAMEDU',
+        to: recipient,
+        message: smsMsg,
+      });
+    }
+  }
+
+  await eventRef.update({ notificationSentAt: FieldValue.serverTimestamp() });
+}
+
+/**
+ * PAY-006 Guard + Accountant-Initiated MoMo Payment Request.
+ *
+ * - For MTN (`mtn`) & ATMoney (`atl`): calls Paystack `POST /charge` -> `pay_offline` (direct handset prompt).
+ *   If Paystack unexpectedly returns `send_otp` / unsupported auth -> fails safely to `unsupported_auth_requires_checkout`
+ *   and NEVER exposes an OTP box to the accountant.
+ * - For Telecel (`vod`): goes directly to `POST /transaction/initialize` (hosted checkout) so zero abandoned
+ *   `send_otp` Charge is ever created.
+ * - Before creating any new request for a student, authoritatively verifies any unresolved existing request
+ *   with Paystack (`GET /transaction/verify/:reference`) to prevent overlapping double charges (PAY-006).
+ */
+export async function initiateAccountantMoMoPayment(params: {
+  db: Firestore;
+  caller: { uid: string; name: string; role: string };
+  schoolId: string;
+  studentId: string;
+  recordId?: string;
+  amountGhs: number;
+  phone: string;
+  provider: MoMoProviderCode;
+  parentConsented: boolean;
+  adapter?: PaystackApiAdapter;
+}): Promise<{
+  reference: string;
+  provider: MoMoProviderCode;
+  providerStatus: PaystackProviderStatus;
+  displayText: string;
+  grossChargeAmount: number;
+  studentCreditAmount: number;
+  disclosedParentFee: number;
+  feePolicy: PaystackFeePolicy;
+  privateCheckoutToken?: string;
+  authorizationUrl?: string;
+  accessCode?: string;
+  alreadyPaidByExistingRequest?: PostVerifiedPaystackResult;
+}> {
+  const { db, caller, schoolId, studentId, recordId, amountGhs, phone, provider, parentConsented, adapter = defaultPaystackAdapter } = params;
+
+  if (!parentConsented) {
+    const err: any = new Error('Parent consent confirmation is required before sending a MoMo payment prompt.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const normalizedPhone = normalizeGhanaMoMoPhone(phone);
+  if (!normalizedPhone) {
+    const err: any = new Error('Enter a valid 10-digit Ghana Mobile Money number (e.g. 0241234567).');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!['mtn', 'atl', 'vod'].includes(provider)) {
+    const err: any = new Error('Select a supported Mobile Money provider (MTN MoMo, ATMoney, or Telecel Cash).');
+    err.statusCode = 400;
+    throw err;
+  }
+  const principalPesewas = toPesewas(amountGhs);
+  if (!Number.isFinite(principalPesewas) || principalPesewas < 100 || principalPesewas > 50_000_000) {
+    const err: any = new Error('Payment amount must be between GH₵1.00 and GH₵500,000.00.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const [settingsSnap, studentSnap, secrets] = await Promise.all([
+    db.collection('schoolSettings').doc(schoolId).get(),
+    db.collection('students').doc(studentId).get(),
+    getSchoolSecrets(db, schoolId),
+  ]);
+  const settings = (settingsSnap.exists ? settingsSnap.data() : {}) as any;
+  if (!settings?.enablePaystack || !settings?.paystackPubKey || !secrets.paystackSecKey) {
+    const err: any = new Error('Paystack is not fully configured for this school. Check Admin -> School Profile.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!studentSnap.exists) {
+    const err: any = new Error('Student not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  const student = studentSnap.data() as any;
+  if (student.schoolId && student.schoolId !== schoolId) {
+    const err: any = new Error('Cross-school payment initiation is forbidden.');
+    err.statusCode = 403;
+    throw err;
+  }
+  const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.name || studentId;
+
+  // PAY-006: Authoritatively check any existing unresolved paymentRequests for this student BEFORE creating a new one!
+  const existingReqsSnap = await db
+    .collection('paymentRequests')
+    .where('schoolId', '==', schoolId)
+    .where('studentId', '==', studentId)
+    .get();
+  let supersedesRequestId: string | null = null;
+
+  for (const d of existingReqsSnap.docs) {
+    const prev = d.data() as any;
+    if (prev.postingStatus === 'posted') continue;
+    if (!ACTIVE_UNRESOLVED_PROVIDER_STATUSES.includes(prev.providerStatus)) continue;
+
+    // Query Paystack authoritatively before allowing any replacement
+    let verified: any = null;
+    try {
+      verified = await adapter.verifyTransaction(secrets.paystackSecKey, prev.reference);
+    } catch {
+      const err: any = new Error(
+        `Previous payment request (${prev.reference}) has an uncertain status at Paystack. Wait for background verification before starting another prompt.`,
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const pStatus = String(verified?.data?.status || '').toLowerCase();
+    if (pStatus === 'success') {
+      const posted = await postVerifiedPaystackPayment({
+        db,
+        schoolId,
+        paystackData: verified.data,
+        source: 'verify_api',
+        adapter,
+      });
+      return {
+        reference: prev.reference,
+        provider: prev.provider || provider,
+        providerStatus: 'success',
+        displayText: `Previous payment (${prev.reference}) was already completed at Paystack and has now been credited automatically.`,
+        grossChargeAmount: posted.grossAmount || fromPesewas(principalPesewas),
+        studentCreditAmount: posted.studentCreditAmount || fromPesewas(principalPesewas),
+        disclosedParentFee: 0,
+        feePolicy: prev.feePolicy || 'school_borne',
+        alreadyPaidByExistingRequest: posted,
+      };
+    }
+
+    if (DEFINITIVE_FAILURE_PAYSTACK_STATUSES.has(pStatus)) {
+      await d.ref.update({
+        providerStatus: pStatus === 'abandoned' ? 'expired' : 'failed',
+        gatewayResponse: String(verified?.data?.gateway_response || pStatus),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      supersedesRequestId = prev.reference;
+    } else {
+      // Ongoing / pending / queued / unknown — DO NOT allow overlapping attempt!
+      await d.ref.update({
+        providerStatus: 'uncertain',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const err: any = new Error(
+        `An active MoMo payment request (${prev.reference}) is still pending or uncertain at Paystack. Confirm its final outcome before requesting another payment.`,
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
+  const breakdown = computePaystackChargeBreakdown({
+    principalPesewas,
+    feePolicy: settings.paystackFeePolicy,
+    configuredFeeRatePercent: settings.paystackFeeRatePercent,
+    paystackAlreadyChargesCustomer: settings.paystackCustomerBearsFee === true,
+  });
+
+  const reference = `GAMMOMO_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const customerEmail = student.parentEmail || student.email || `parent-${studentId.slice(0, 8)}@gamedu.app`;
+  const expiresAtIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const metadata = {
+    type: 'school_fee_payment',
+    schoolId,
+    studentId,
+    studentName,
+    recordId: recordId || null,
+    paymentRequestId: reference,
+    initiatedByUid: caller.uid,
+    initiatedByName: caller.name,
+    feePolicy: breakdown.feePolicy,
+    principalPesewas: breakdown.principalPesewas,
+  };
+
+  let providerStatus: PaystackProviderStatus = 'initiated';
+  let displayText = '';
+  let authorizationUrl: string | undefined;
+  let accessCode: string | undefined;
+  let privateCheckoutToken: string | undefined;
+
+  if (provider === 'vod') {
+    // Telecel Cash requires *110# voucher; route directly to Paystack Hosted Checkout (zero abandoned Charge!)
+    const initRes = await adapter.initializeTransaction(secrets.paystackSecKey, {
+      email: customerEmail,
+      amount: breakdown.grossChargePesewas,
+      currency: 'GHS',
+      reference,
+      channels: ['mobile_money'],
+      metadata,
+    });
+    if (!initRes?.status || !initRes?.data?.authorization_url) {
+      const err: any = new Error(initRes?.message || 'Could not initialize Telecel Cash hosted checkout.');
+      err.statusCode = 502;
+      throw err;
+    }
+    providerStatus = 'requires_private_checkout';
+    authorizationUrl = String(initRes.data.authorization_url);
+    accessCode = String(initRes.data.access_code || '');
+    privateCheckoutToken = signPaymentLinkToken({ reference, schoolId, expiresAtIso });
+    displayText = 'Telecel Cash requires private voucher entry. Open the isolated Private Checkout screen for the parent or send the Payment Link.';
+  } else {
+    // MTN MoMo & ATMoney: direct Paystack Charge API (pay_offline handset prompt)
+    const chargeRes = await adapter.chargeMoMo(secrets.paystackSecKey, {
+      email: customerEmail,
+      amount: breakdown.grossChargePesewas,
+      currency: 'GHS',
+      reference,
+      mobile_money: { phone: normalizedPhone, provider },
+      metadata,
+    });
+    const rawStatus = String(chargeRes?.data?.status || '').toLowerCase();
+    if (!chargeRes?.status && rawStatus !== 'pay_offline' && rawStatus !== 'send_otp') {
+      const err: any = new Error(chargeRes?.message || `Paystack rejected ${providerDisplayName(provider)} request.`);
+      err.statusCode = 502;
+      throw err;
+    }
+    if (rawStatus === 'pay_offline' || rawStatus === 'pending') {
+      providerStatus = 'awaiting_authorisation';
+      displayText =
+        String(chargeRes?.data?.display_text || '').trim() ||
+        `Prompt sent to ${maskPhone(normalizedPhone)}. Ask the parent to approve the ${providerDisplayName(provider)} prompt on their phone.`;
+    } else if (rawStatus === 'success') {
+      // Rare immediate test-mode success
+      providerStatus = 'processing';
+      displayText = 'Payment authorised. Finalising verification...';
+    } else {
+      // Unexpected send_otp / send_pin / send_birthday: FAIL SAFELY (never expose OTP input to accountant!)
+      providerStatus = 'unsupported_auth_requires_checkout';
+      displayText =
+        'This transaction requires additional private verification by the provider. Do NOT ask the parent for an OTP/PIN; use Private Checkout or a Payment Link instead.';
+    }
+  }
+
+  await db.collection('paymentRequests').doc(reference).set({
+    reference,
+    schoolId,
+    studentId,
+    studentName,
+    recordId: recordId || null,
+    provider,
+    phoneMasked: maskPhone(normalizedPhone),
+    phone: normalizedPhone,
+    feePolicy: breakdown.feePolicy,
+    principalPesewas: breakdown.principalPesewas,
+    disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
+    grossChargePesewas: breakdown.grossChargePesewas,
+    studentCreditPesewas: breakdown.studentCreditPesewas,
+    grossAmount: fromPesewas(breakdown.grossChargePesewas),
+    studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
+    currency: 'GHS',
+    providerStatus,
+    postingStatus: 'unposted' as PaystackPostingStatus,
+    settlementStatus: 'not_applicable' as PaystackSettlementStatus,
+    displayText,
+    authorizationUrl: authorizationUrl || null,
+    accessCode: accessCode || null,
+    expiresAt: expiresAtIso,
+    supersedesRequestId,
+    parentConsented: true,
+    initiatedByUid: caller.uid,
+    initiatedByName: caller.name,
+    initiatedByRole: caller.role,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+
+  return {
+    reference,
+    provider,
+    providerStatus,
+    displayText,
+    grossChargeAmount: fromPesewas(breakdown.grossChargePesewas),
+    studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
+    disclosedParentFee: fromPesewas(breakdown.disclosedParentFeePesewas),
+    feePolicy: breakdown.feePolicy,
+    privateCheckoutToken,
+    authorizationUrl,
+    accessCode,
+  };
+}
+
+/**
+ * Authoritatively verify one Paystack reference & post if successful (PAY-003 / PAY-008).
+ */
+export async function verifyAndPostPaystackReference(params: {
+  db: Firestore;
+  schoolId: string;
+  reference: string;
+  source?: 'verify_api' | 'background_recovery';
+  adapter?: PaystackApiAdapter;
+}): Promise<{
+  reference: string;
+  providerStatus: PaystackProviderStatus;
+  postingStatus: PaystackPostingStatus;
+  postResult?: PostVerifiedPaystackResult;
+  gatewayResponse?: string;
+}> {
+  const { db, schoolId, reference, source = 'verify_api', adapter = defaultPaystackAdapter } = params;
+  const secrets = await getSchoolSecrets(db, schoolId);
+  if (!secrets.paystackSecKey) {
+    throw new Error(`No Paystack secret key configured for school ${schoolId}.`);
+  }
+
+  const reqRef = db.collection('paymentRequests').doc(reference);
+  const reqSnap = await reqRef.get();
+  if (reqSnap.exists && String(reqSnap.data()?.schoolId || '') !== schoolId) {
+    const err: any = new Error('Cross-school payment verification is forbidden.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const verified = await adapter.verifyTransaction(secrets.paystackSecKey, reference);
+  const pStatus = String(verified?.data?.status || '').toLowerCase();
+  const gatewayResponse = String(verified?.data?.gateway_response || verified?.message || '');
+
+  if (pStatus === 'success') {
+    const postResult = await postVerifiedPaystackPayment({
+      db,
+      schoolId,
+      paystackData: verified.data,
+      source,
+      adapter,
+    });
+    return {
+      reference,
+      providerStatus: 'success',
+      postingStatus: postResult.reconciliationException ? 'reconciliation_exception' : 'posted',
+      postResult,
+      gatewayResponse,
+    };
+  }
+
+  let nextProviderStatus: PaystackProviderStatus = 'uncertain';
+  if (pStatus === 'failed' || pStatus === 'reversed') nextProviderStatus = 'failed';
+  else if (pStatus === 'abandoned') nextProviderStatus = 'expired';
+  else if (pStatus === 'ongoing' || pStatus === 'pending' || pStatus === 'queued') {
+    nextProviderStatus = 'awaiting_authorisation';
+  }
+
+  if (reqSnap.exists) {
+    await reqRef.update({
+      providerStatus: nextProviderStatus,
+      gatewayResponse,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  }
+
+  return {
+    reference,
+    providerStatus: nextProviderStatus,
+    postingStatus: 'unposted',
+    gatewayResponse,
+  };
+}
+
+/**
+ * Bounded Autonomous Background Recovery Sweep (PAY-008).
+ * Covers pending authorisation, uncertain status, delayed webhooks, and temporary posting failures.
+ */
+export async function recoverPendingPaystackRequests(params: {
+  db: Firestore;
+  schoolId?: string;
+  maxItems?: number;
+  adapter?: PaystackApiAdapter;
+}): Promise<{ checked: number; posted: number; resolvedFailed: number; stillPending: number; errors: number }> {
+  const { db, schoolId, maxItems = 25, adapter = defaultPaystackAdapter } = params;
+  const baseQuery = schoolId
+    ? db.collection('paymentRequests').where('schoolId', '==', schoolId)
+    : db.collection('paymentRequests');
+  const snap = await baseQuery.get();
+
+  const candidates = snap.docs
+    .map(d => ({ id: d.id, ...(d.data() as any) }))
+    .filter(
+      r =>
+        r.postingStatus !== 'posted' &&
+        ['initiated', 'awaiting_authorisation', 'processing', 'uncertain', 'success'].includes(
+          String(r.providerStatus || ''),
+        ),
+    )
+    .slice(0, Math.max(1, Math.min(100, maxItems)));
+
+  let checked = 0;
+  let posted = 0;
+  let resolvedFailed = 0;
+  let stillPending = 0;
+  let errors = 0;
+
+  for (const r of candidates) {
+    checked++;
+    try {
+      const outcome = await verifyAndPostPaystackReference({
+        db,
+        schoolId: r.schoolId,
+        reference: r.reference || r.id,
+        source: 'background_recovery',
+        adapter,
+      });
+      if (outcome.postingStatus === 'posted' || outcome.postingStatus === 'reconciliation_exception') posted++;
+      else if (outcome.providerStatus === 'failed' || outcome.providerStatus === 'expired') resolvedFailed++;
+      else stillPending++;
+    } catch {
+      errors++;
+    }
+  }
+
+  return { checked, posted, resolvedFailed, stillPending, errors };
+}

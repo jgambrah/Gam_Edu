@@ -136,6 +136,12 @@ export default function SchoolProfilePage() {
   // Fee Collection States (BYOG)
   const [paystackPubKey, setPaystackPubKey] = useState('');
   const [paystackSecKey, setPaystackSecKey] = useState('');
+  const [paystackFeePolicy, setPaystackFeePolicy] = useState<'school_borne' | 'parent_borne'>('school_borne');
+  const [paystackFeeRatePercent, setPaystackFeeRatePercent] = useState<number>(1.95);
+  const [paystackAlreadyChargesCustomer, setPaystackAlreadyChargesCustomer] = useState(false);
+  const [paystackSettlementDelayDays, setPaystackSettlementDelayDays] = useState<number>(1);
+  const [paystackPayoutThresholdGhs, setPaystackPayoutThresholdGhs] = useState<number>(0);
+  const [paystackAutoSmsReceipt, setPaystackAutoSmsReceipt] = useState(false);
   // Masked status of keys held in the server-only store, e.g. { smsApiKey: '••••1a2b' }.
   const [secretStatus, setSecretStatus] = useState<SecretStatus | null>(null);
   const [enablePaystack, setEnablePaystack] = useState(false);
@@ -227,6 +233,12 @@ export default function SchoolProfilePage() {
 
         setPaystackPubKey(profile.paystackPubKey || '');
         setEnablePaystack(profile.enablePaystack === true);
+        setPaystackFeePolicy(profile.paystackFeePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne');
+        setPaystackFeeRatePercent(typeof profile.paystackFeeRatePercent === 'number' ? profile.paystackFeeRatePercent : 1.95);
+        setPaystackAlreadyChargesCustomer(profile.paystackAlreadyChargesCustomer === true);
+        setPaystackSettlementDelayDays(typeof profile.paystackSettlementDelayDays === 'number' ? profile.paystackSettlementDelayDays : 1);
+        setPaystackPayoutThresholdGhs(typeof profile.paystackPayoutThresholdGhs === 'number' ? profile.paystackPayoutThresholdGhs : 0);
+        setPaystackAutoSmsReceipt(profile.paystackAutoSmsReceipt === true);
         setEnableTransflow(profile.enableTransflow === true);
         setShopTillMode(profile.shopTillMode || 'cashier');
         
@@ -396,6 +408,12 @@ export default function SchoolProfilePage() {
             smsSenderId,
             paystackPubKey,
             enablePaystack,
+            paystackFeePolicy,
+            paystackFeeRatePercent: Number(paystackFeeRatePercent),
+            paystackAlreadyChargesCustomer,
+            paystackSettlementDelayDays: Math.max(1, Math.round(Number(paystackSettlementDelayDays || 1))),
+            paystackPayoutThresholdGhs: Math.max(0, Number(paystackPayoutThresholdGhs || 0)),
+            paystackAutoSmsReceipt,
             enableTransflow,
             shopTillMode,
             reportCardPositionMode,
@@ -427,6 +445,24 @@ export default function SchoolProfilePage() {
         // locations for this school and removes them from there.
         if (user) {
             const idToken = await user.getIdToken();
+            // Server-enforced Director/Administrator Paystack charge policy audit trail
+            try {
+                await fetch('/api/finance/paystack/policy', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+                    body: JSON.stringify({
+                        schoolId,
+                        paystackFeePolicy,
+                        paystackFeeRatePercent: Number(paystackFeeRatePercent),
+                        paystackAlreadyChargesCustomer,
+                        paystackSettlementDelayDays: Math.max(1, Math.round(Number(paystackSettlementDelayDays || 1))),
+                        paystackPayoutThresholdGhs: Math.max(0, Number(paystackPayoutThresholdGhs || 0)),
+                        paystackAutoSmsReceipt,
+                    }),
+                });
+            } catch {
+                // Non-blocking if non-approver saved general branding; server enforces 403 for non-approvers
+            }
             const res = await saveSchoolSecretsAction(idToken, schoolId, { waInstanceId, waToken, smsApiKey, paystackSecKey });
             if (res.ok) {
                 setSecretStatus(res.status);
@@ -948,6 +984,96 @@ export default function SchoolProfilePage() {
                                                         placeholder={savedHint('paystackSecKey', 'sk_live_...')} 
                                                         className="bg-white border-green-200 focus-visible:ring-green-500" 
                                                     />
+                                                </div>
+                                            </div>
+
+                                            {/* Commercial Fee Policy, Settlement Schedule & Auto-SMS Receipt Settings */}
+                                            <div className="space-y-4 pt-3 border-t border-green-200/70">
+                                                <div className="grid md:grid-cols-2 gap-4">
+                                                    <div className="space-y-1.5">
+                                                        <Label className="text-green-900 font-bold text-xs">Transaction Charge Policy (Director / Admin Only)</Label>
+                                                        <select
+                                                            aria-label="Paystack Transaction Charge Policy"
+                                                            value={paystackFeePolicy}
+                                                            onChange={e => setPaystackFeePolicy(e.target.value === 'parent_borne' ? 'parent_borne' : 'school_borne')}
+                                                            className="h-9 w-full rounded-md border border-green-200 bg-white px-2.5 text-xs font-medium"
+                                                        >
+                                                            <option value="school_borne">School bears Paystack transaction charges</option>
+                                                            <option value="parent_borne">Parent bears Paystack transaction charges</option>
+                                                        </select>
+                                                        <p className="text-[11px] text-green-800/80">
+                                                            Student accounts always receive 100% of the school fee amount. Policy changes are logged in the audit trail and never alter past transactions.
+                                                        </p>
+                                                    </div>
+                                                    <div className="space-y-1.5">
+                                                        <Label className="text-green-900 font-bold text-xs">Merchant Processing Rate (%)</Label>
+                                                        <Input
+                                                            type="number"
+                                                            step="0.05"
+                                                            min="0"
+                                                            max="14.95"
+                                                            value={paystackFeeRatePercent}
+                                                            onChange={e => setPaystackFeeRatePercent(Number(e.target.value))}
+                                                            className="h-9 bg-white border-green-200 text-xs"
+                                                        />
+                                                        <p className="text-[11px] text-green-800/80">
+                                                            Match your Paystack merchant pricing agreement (e.g. 1.95%). Actual fee is recorded from Paystack on settlement.
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid md:grid-cols-2 gap-4">
+                                                    <div className="space-y-1.5">
+                                                        <Label className="text-green-900 font-bold text-xs">Expected Settlement Schedule (Working Days)</Label>
+                                                        <Input
+                                                            type="number"
+                                                            min="1"
+                                                            max="10"
+                                                            value={paystackSettlementDelayDays}
+                                                            onChange={e => setPaystackSettlementDelayDays(Math.max(1, Number(e.target.value || 1)))}
+                                                            className="h-9 bg-white border-green-200 text-xs"
+                                                        />
+                                                        <p className="text-[11px] text-green-800/80">
+                                                            Default T+1 working day (excludes weekends and Ghanaian public holidays).
+                                                        </p>
+                                                    </div>
+                                                    <div className="space-y-1.5">
+                                                        <Label className="text-green-900 font-bold text-xs">Minimum Payout Threshold (GH₵)</Label>
+                                                        <Input
+                                                            type="number"
+                                                            min="0"
+                                                            step="1"
+                                                            value={paystackPayoutThresholdGhs}
+                                                            onChange={e => setPaystackPayoutThresholdGhs(Math.max(0, Number(e.target.value || 0)))}
+                                                            className="h-9 bg-white border-green-200 text-xs"
+                                                        />
+                                                        <p className="text-[11px] text-green-800/80">
+                                                            Optional Paystack payout threshold (0 = no minimum threshold).
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="space-y-2">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <Checkbox
+                                                            id="paystackAlreadyChargesCustomer"
+                                                            checked={paystackAlreadyChargesCustomer}
+                                                            onCheckedChange={c => setPaystackAlreadyChargesCustomer(!!c)}
+                                                        />
+                                                        <Label htmlFor="paystackAlreadyChargesCustomer" className="text-xs font-semibold text-green-900 cursor-pointer">
+                                                            Paystack merchant dashboard already adds customer-borne fees (prevents duplicate fee charging)
+                                                        </Label>
+                                                    </div>
+                                                    <div className="flex items-center gap-2.5">
+                                                        <Checkbox
+                                                            id="paystackAutoSmsReceipt"
+                                                            checked={paystackAutoSmsReceipt}
+                                                            onCheckedChange={c => setPaystackAutoSmsReceipt(!!c)}
+                                                        />
+                                                        <Label htmlFor="paystackAutoSmsReceipt" className="text-xs font-semibold text-green-900 cursor-pointer">
+                                                            Send automatic Arkesel SMS receipt after verified Paystack payment (uses school SMS credits)
+                                                        </Label>
+                                                    </div>
                                                 </div>
                                             </div>
                                             
