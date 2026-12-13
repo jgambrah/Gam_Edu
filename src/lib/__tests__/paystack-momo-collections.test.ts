@@ -114,6 +114,7 @@ async function seedSchool(overrides: Record<string, any> = {}) {
   await db.collection('schoolSettings').doc(SID).set({
     name: 'Sunnyside Test Academy',
     enablePaystack: true,
+    enableAccountantMoMo: true,
     paystackPubKey: 'pk_test_123456',
     paystackFeePolicy: 'school_borne',
     paystackAutoSmsReceipt: true,

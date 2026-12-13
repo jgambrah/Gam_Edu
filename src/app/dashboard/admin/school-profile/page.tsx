@@ -142,6 +142,7 @@ export default function SchoolProfilePage() {
   const [paystackSettlementDelayDays, setPaystackSettlementDelayDays] = useState<number>(1);
   const [paystackPayoutThresholdGhs, setPaystackPayoutThresholdGhs] = useState<number>(0);
   const [paystackAutoSmsReceipt, setPaystackAutoSmsReceipt] = useState(false);
+  const [enableAccountantMoMo, setEnableAccountantMoMo] = useState(false);
   // Masked status of keys held in the server-only store, e.g. { smsApiKey: '••••1a2b' }.
   const [secretStatus, setSecretStatus] = useState<SecretStatus | null>(null);
   const [enablePaystack, setEnablePaystack] = useState(false);
@@ -239,6 +240,7 @@ export default function SchoolProfilePage() {
         setPaystackSettlementDelayDays(typeof profile.paystackSettlementDelayDays === 'number' ? profile.paystackSettlementDelayDays : 1);
         setPaystackPayoutThresholdGhs(typeof profile.paystackPayoutThresholdGhs === 'number' ? profile.paystackPayoutThresholdGhs : 0);
         setPaystackAutoSmsReceipt(profile.paystackAutoSmsReceipt === true);
+        setEnableAccountantMoMo(profile.enableAccountantMoMo === true);
         setEnableTransflow(profile.enableTransflow === true);
         setShopTillMode(profile.shopTillMode || 'cashier');
         
@@ -414,6 +416,7 @@ export default function SchoolProfilePage() {
             paystackSettlementDelayDays: Math.max(1, Math.round(Number(paystackSettlementDelayDays || 1))),
             paystackPayoutThresholdGhs: Math.max(0, Number(paystackPayoutThresholdGhs || 0)),
             paystackAutoSmsReceipt,
+            enableAccountantMoMo,
             enableTransflow,
             shopTillMode,
             reportCardPositionMode,
@@ -458,6 +461,7 @@ export default function SchoolProfilePage() {
                         paystackSettlementDelayDays: Math.max(1, Math.round(Number(paystackSettlementDelayDays || 1))),
                         paystackPayoutThresholdGhs: Math.max(0, Number(paystackPayoutThresholdGhs || 0)),
                         paystackAutoSmsReceipt,
+                        enableAccountantMoMo,
                     }),
                 });
             } catch {
@@ -1062,6 +1066,16 @@ export default function SchoolProfilePage() {
                                                         />
                                                         <Label htmlFor="paystackAlreadyChargesCustomer" className="text-xs font-semibold text-green-900 cursor-pointer">
                                                             Paystack merchant dashboard already adds customer-borne fees (prevents duplicate fee charging)
+                                                        </Label>
+                                                    </div>
+                                                    <div className="flex items-center gap-2.5">
+                                                        <Checkbox
+                                                            id="enableAccountantMoMo"
+                                                            checked={enableAccountantMoMo}
+                                                            onCheckedChange={c => setEnableAccountantMoMo(!!c)}
+                                                        />
+                                                        <Label htmlFor="enableAccountantMoMo" className="text-xs font-bold text-emerald-900 cursor-pointer">
+                                                            Enable Accountant-Initiated &ldquo;Request MoMo Payment&rdquo; (School Pilot Activation — Off by Default)
                                                         </Label>
                                                     </div>
                                                     <div className="flex items-center gap-2.5">

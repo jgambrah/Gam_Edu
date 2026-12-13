@@ -801,6 +801,11 @@ export async function initiateAccountantMoMoPayment(params: {
     err.statusCode = 400;
     throw err;
   }
+  if (settings?.enableAccountantMoMo !== true) {
+    const err: any = new Error('Accountant-initiated MoMo collections are not enabled for this school. Enable it in Admin -> School Profile -> Paystack Settings.');
+    err.statusCode = 403;
+    throw err;
+  }
   if (!studentSnap.exists) {
     const err: any = new Error('Student not found.');
     err.statusCode = 404;

@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useUser } from '@/firebase';
+import { useRole } from '@/context/role-context';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,24 @@ export interface RequestMoMoPaymentDialogProps {
 
 const cedi = (n: number) => `GH₵${Number(n || 0).toFixed(2)}`;
 
+const ALLOWED_MOMO_ROLES = new Set([
+  'accountant',
+  'accounts officer',
+  'finance',
+  'finance officer',
+  'bursar',
+  'cashier',
+  'director',
+  'administrator',
+  'admin',
+  'principal',
+  'headmaster',
+  'headmistress',
+  'owner',
+  'super_admin',
+  'super admin',
+]);
+
 export function RequestMoMoPaymentDialog({
   schoolId,
   student,
@@ -61,7 +80,36 @@ export function RequestMoMoPaymentDialog({
   onPaid,
 }: RequestMoMoPaymentDialogProps) {
   const { user } = useUser();
+  const { role } = useRole();
   const { toast } = useToast();
+
+  const roleAllowed = ALLOWED_MOMO_ROLES.has(String(role || '').trim().toLowerCase());
+  const [schoolMoMoEnabled, setSchoolMoMoEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!roleAllowed || !user || !schoolId) {
+      setSchoolMoMoEnabled(false);
+      return;
+    }
+    let live = true;
+    (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch(`/api/finance/paystack/policy?schoolId=${encodeURIComponent(schoolId)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json();
+        if (live && res.ok) {
+          setSchoolMoMoEnabled(json?.policy?.enablePaystack === true && json?.policy?.enableAccountantMoMo === true);
+        }
+      } catch {
+        if (live) setSchoolMoMoEnabled(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [roleAllowed, user, schoolId]);
 
   const studentId = String(student.uid || student.id || '');
   const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.name || 'Student';
@@ -269,16 +317,18 @@ export function RequestMoMoPaymentDialog({
     activeRequest?.providerStatus === 'requires_private_checkout' ||
     activeRequest?.providerStatus === 'unsupported_auth_requires_checkout';
 
+  if (!roleAllowed || !schoolMoMoEnabled) return null;
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
           size="sm"
-          variant="outline"
-          className="border-emerald-300 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100 font-bold text-xs gap-1.5"
+          variant="default"
+          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-xs"
           data-testid="request-momo-payment-trigger"
         >
-          <Smartphone className="h-3.5 w-3.5 text-emerald-700" /> Request MoMo
+          <Smartphone className="h-3.5 w-3.5" /> Request MoMo Payment
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[520px]">

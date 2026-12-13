@@ -65,6 +65,7 @@ export async function GET(req: Request) {
         payoutThresholdGhs,
         additionalHolidays,
         enablePaystack: data.enablePaystack === true,
+        enableAccountantMoMo: data.enableAccountantMoMo === true,
         paystackAutoSmsReceipt: data.paystackAutoSmsReceipt === true,
       },
       disclosure: {
@@ -110,6 +111,8 @@ export async function POST(req: Request) {
     const nextDelayDays = Math.max(1, Math.min(10, Math.round(Number(body?.paystackSettlementDelayDays ?? 1))));
     const nextThresholdGhs = Math.max(0, Number(body?.paystackPayoutThresholdGhs ?? 0));
     const nextAutoSms = typeof body?.paystackAutoSmsReceipt === 'boolean' ? body.paystackAutoSmsReceipt : undefined;
+    const nextEnableAccountantMoMo =
+      typeof body?.enableAccountantMoMo === 'boolean' ? body.enableAccountantMoMo : undefined;
     const nextHolidays = Array.isArray(body?.paystackAdditionalHolidays)
       ? body.paystackAdditionalHolidays.map((s: any) => String(s).trim()).filter((s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s))
       : undefined;
@@ -131,6 +134,7 @@ export async function POST(req: Request) {
       paystackPolicyUpdatedByName: caller.name,
     };
     if (typeof nextAutoSms === 'boolean') updatePayload.paystackAutoSmsReceipt = nextAutoSms;
+    if (typeof nextEnableAccountantMoMo === 'boolean') updatePayload.enableAccountantMoMo = nextEnableAccountantMoMo;
     if (nextHolidays !== undefined) updatePayload.paystackAdditionalHolidays = nextHolidays;
 
     const batch = db.batch();
