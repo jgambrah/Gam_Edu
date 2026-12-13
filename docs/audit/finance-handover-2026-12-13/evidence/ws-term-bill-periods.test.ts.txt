@@ -1,0 +1,81 @@
+// Claude — Term Bill academic period verification on df21e301 (read-only logic, synthetic records only).
+import { describe, it, expect } from 'vitest';
+import { billingTermChoice } from '@/components/finance/BillForTermPicker';
+import { termBillPlacement, buildTermBill } from '../term-bill';
+import { termBillForStudent } from '../term-bill-batch';
+import { makeTermStamp, classifyRecordForRollover } from '../term';
+
+const opts = (p: any, today: string) => {
+  const c = billingTermChoice(p, today);
+  return c ? { options: [c.current, c.next].map(t => `${t.term} ${t.academicYear}`), def: (c.defaultIsNext ? c.next : c.current).termId } : null;
+};
+const T = (y: string, t: string) => makeTermStamp(y, t)!;
+const bill = (id: string, termId: string, billed: number, extra: any = {}) => ({ id, schoolId: 'sA', studentId: 'stu', type: 'Tuition Fee', termId, academicYear: termId.slice(0, 9), term: termId.endsWith('T1') ? 'First Term' : termId.endsWith('T2') ? 'Second Term' : 'Third Term', billedAmount: billed, amountPaid: 0, waiverAmount: 0, status: 'Unpaid', ...extra });
+
+describe('A/B: period options follow the school profile, not code', () => {
+  it('First Term 2026/2027 active -> [First, Second] 2026-2027, current is default', () => {
+    expect(opts({ academicYear: '2026/2027', term: 'First Term', termEndDate: '2026-12-18' }, '2026-12-13'))
+      .toEqual({ options: ['First Term 2026-2027', 'Second Term 2026-2027'], def: '2026-2027_T1' });
+  });
+  it('after the term end date the upcoming term becomes the default (advance billing)', () => {
+    expect(opts({ academicYear: '2026-2027', term: 'First Term', termEndDate: '2026-12-18', nextTermDate: '2027-01-12' }, '2026-12-20')!.def).toBe('2026-2027_T2');
+  });
+  it('Second Term active -> [Second, Third] (Third Term appears with no code change)', () => {
+    expect(opts({ academicYear: '2026-2027', term: 'Second Term' }, '2027-02-01')!.options).toEqual(['Second Term 2026-2027', 'Third Term 2026-2027']);
+  });
+  it('Third Term active -> [Third 2026-2027, First 2027-2028]', () => {
+    expect(opts({ academicYear: '2026-2027', term: 'Third Term' }, '2027-06-01')!.options).toEqual(['Third Term 2026-2027', 'First Term 2027-2028']);
+  });
+  it('new year configured -> First Term 2027-2028 default; legacy spellings normalised', () => {
+    expect(opts({ academicYear: '2027 / 2028', term: 'Term 1' }, '2027-09-10')).toEqual({ options: ['First Term 2027-2028', 'Second Term 2027-2028'], def: '2027-2028_T1' });
+  });
+  it('no current term configured -> no options (UI asks to set School Profile)', () => {
+    expect(opts({ academicYear: '', term: '' }, '2027-01-01')).toBeNull();
+  });
+  it('LIMITATION: once Second Term is active, First Term is no longer a selectable Term Bill period', () => {
+    expect(opts({ academicYear: '2026-2027', term: 'Second Term' }, '2027-02-01')!.options).not.toContain('First Term 2026-2027');
+  });
+  it('LIMITATION: only a three-term structure exists; a two-semester school gets a non-existent "Third Term" as next', () => {
+    expect(opts({ academicYear: '2026-2027', term: 'Semester 2' }, '2027-02-01')!.options).toEqual(['Second Term 2026-2027', 'Third Term 2026-2027']);
+  });
+});
+
+describe('D: financial integrity of the selected period', () => {
+  const recs = [
+    bill('t1', '2026-2027_T1', 500, { amountPaid: 400 }),   // 100 brought forward
+    bill('t2', '2026-2027_T2', 500),                        // current
+    bill('t3', '2026-2027_T3', 600),                        // advance bill for a later term
+    bill('y2', '2027-2028_T1', 700),                        // next academic year
+    bill('arch', '2025-2026_T3', 999, { isArchived: true }), // closed-term record: its balance is on the B/F record
+  ];
+  it('Second Term bill: previous 100 carried, current 500, later-term charges excluded, reconciles to 0.00', () => {
+    const b = buildTermBill({ studentKey: 'stu', term: T('2026-2027', 'Second Term'), records: recs, today: '2027-01-15' });
+    expect([b.summary.previousBalance, b.summary.currentCharges, b.summary.netPayable]).toEqual([100, 500, 600]);
+    expect(b.reconciliation.excludedLaterTermBills).toEqual({ count: 2, balance: 1300 });
+    expect(b.reconciliation.difference).toBe(0);
+    expect(b.reconciliation.includedRecordIds.sort()).toEqual(['t1', 't2']);
+  });
+  it('2027-2028 First Term bill: all 2026-2027 balances are previous; original stamps unchanged', () => {
+    const b = buildTermBill({ studentKey: 'stu', term: T('2027-2028', 'First Term'), records: recs, today: '2027-09-10' });
+    expect([b.summary.previousBalance, b.summary.currentCharges]).toEqual([100 + 500 + 600, 700]);
+    expect(recs.map(r => r.termId)).toEqual(['2026-2027_T1', '2026-2027_T2', '2026-2027_T3', '2027-2028_T1', '2025-2026_T3']);
+  });
+  it('archived (closed-period) records are ignored; advance bills are kept, not carried, at rollover', () => {
+    expect(termBillPlacement(recs[4], T('2026-2027', 'First Term'))).toBe('ignore');
+    expect(classifyRecordForRollover(recs[2], T('2026-2027', 'Second Term'), null).action).toBe('keep');
+    expect(classifyRecordForRollover(recs[1], T('2026-2027', 'Second Term'), null).action).toBe('carry');
+  });
+});
+
+describe('C: school isolation', () => {
+  it('records of another school are never attributed to the student', () => {
+    const other = { ...bill('x', '2026-2027_T2', 9999), schoolId: 'sB' };
+    const b = termBillForStudent({ uid: 'stu', id: 'stu', schoolId: 'sA' }, [bill('t2', '2026-2027_T2', 500), other], { schoolId: 'sA', term: T('2026-2027', 'Second Term'), today: '2027-01-15' } as any);
+    expect(b.summary.currentCharges).toBe(500);
+    expect(b.reconciliation.includedRecordIds).toEqual(['t2']);
+  });
+  it('each school gets its own options from its own profile', () => {
+    expect(opts({ academicYear: '2026-2027', term: 'Second Term' }, '2027-02-01')!.def).toBe('2026-2027_T2');
+    expect(opts({ academicYear: '2027-2028', term: 'First Term' }, '2027-02-01')!.def).toBe('2027-2028_T1');
+  });
+});
