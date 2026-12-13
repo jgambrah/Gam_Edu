@@ -301,3 +301,151 @@ ext build) on ce8dee7c: **compiled successfully, 173/173 pages generated**, all 
 - Use `ce8dee7c` (after CI and Gemini's review) as the integration candidate for the Sunnyside pilot, under the conditions in section 12.
 - Resolve the deployment control question (AUD-FIN-36) before promoting anything: a push to `fixed-version` may reach schools without further action.
 - Production for all schools waits for section 14's blockers.
+
+---
+
+## 17. Final targeted successor verification: `097fef39` (added 13 Dec, after section 16)
+
+This section supersedes the dispositions in sections 4, 5, 7, 12 and 16 wherever they differ. It covers only the successor mandate. It is not a re-audit.
+
+### 17.1 Candidate identity (EXECUTED)
+
+| Item | Result |
+|---|---|
+| Candidate | `097fef392616e46283d88fb24569da6c9345a3b2`, branch `audit/consolidated-corrective-2026-12-13`, Draft PR #6 (unmerged) |
+| Ancestry | 1 commit ahead of my `ce8dee7c`, 0 behind. 13 files, +979 / -166 |
+| Rules mirrors | `firestore.rules` and `src/firestore.rules` identical. LF SHA-256 `c3c50939…76635b9`, which matches Gemini's reported value |
+| Exact-SHA CI | Foundation Verification run 49150046207: success. Jobs `verify`, `rules` (emulator), `e2e-python-sandbox`, `e2e-physics-workbench` all success. Security Rules run 49150046105: success (`rules` job). Both were `pull_request` events with head `097fef39`, so they cover the exact candidate. `CI-EXECUTED` |
+| Local worktree after review | Clean at `097fef39` (my independent test file kept in the notes folder, not on the branch) |
+
+### 17.2 PAY-F03: parent-borne gross-up: CLOSED (Medium)
+
+- **Method (SOURCE + EXECUTED).** `computePaystackChargeBreakdown` finds the smallest integer gross G with `G - fee(G) >= P`. Here `fee(G) = min(round(G*r/100) + fixed, cap)`. The estimate is closed-form, then refined by a bounded ±20 loop that handles half-up rounding boundaries. The student credit always equals the principal. The disclosed fee is `G - P`.
+- **Independent oracle (EXECUTED, 14/14 pass).** I compared the function with a brute-force exhaustive search:
+  - 3,900+ cases: six rates from 0.5% to 8%, principals GH₵1.00 to about GH₵46, plus large values up to GH₵500,000.00.
+  - Fixed-fee and cap models.
+  - Every case matched the minimal gross; credit = principal; school net >= principal.
+- **Mandate scenario (EXECUTED).** Principal 500.00 at 1.95% gives gross 509.94, estimated provider fee 9.94, expected school net 500.00 and student credit 500.00.
+- **No double charge (EXECUTED).** `paystackAlreadyChargesCustomer` or school-borne policy gives gross = principal and a disclosed parent fee of 0. Rates of 15% or more are ignored (gross = principal). Zero principal gives zero.
+- **Disclosure consistency (SOURCE).** All three flows use the same function with the same inputs, including the new fixed fee and cap:
+  - Accountant: `initiateAccountantMoMoPayment`.
+  - Parent Pay Now: `parent/paystack/initiate`.
+  - Payment link: `payment-link`.
+  - Policy preview: the `policy` GET route now returns `breakdown.estimatedProviderFeePesewas` and `expectedSchoolNetPesewas` instead of its own separate arithmetic.
+  - The amount sent to the provider equals the disclosed gross (test asserts 50,994).
+- **Estimated and actual fees are separate (SOURCE + EXECUTED).**
+  - The request stores `estimatedProviderFeePesewas`.
+  - On posting, the actual provider fee is stored as `paystackFeePesewas`, together with `feeEstimateVariancePesewas = actual - estimate` (null when no estimate exists).
+  - A variance never changes the student credit.
+- **My earlier `it.fails` test** is now an ordinary passing test in `paystack-audit-corrective.test.ts` (no `it.fails` remains; only a stale header comment; the file passes in the 148-file, 4,369-test run).
+- **Scope.** This is correct maths under the *configured* tariff model. It does not prove Paystack's real merchant tariff or rounding. That remains PAY-V02 (NOT VERIFIED, section 17.8).
+- **Residual (Low): PAY-F10.** The new `paystackFixedFeePesewas` and `paystackFeeCapPesewas` settings are read by the server but are not in the Director-only protected-field list in `firestore.rules` (`paystackPolicyFieldsUnchanged`), and the policy route can neither set nor audit them. A school administrator could write them straight to `schoolSettings` and change the parent's gross. No screen sets them today, so the default is 0/0 and the behaviour matches the mandate scenario. Recommended fix: add both fields to the protected list in both mirrors and to the policy route (audited, clamped), with one emulator test. This is a hardening item. It does not block the pilot while the fields stay unset.
+
+### 17.3 PAY-F09: durable initiation: CLOSED WITH ONE NEW RESIDUAL (PAY-F11, Medium)
+
+- **Order of operations (SOURCE + EXECUTED).** The accountant and parent paths now write `paymentRequests/{reference}` (`providerStatus: 'initiated'`, `postingStatus: 'unposted'`) before calling Paystack. A test confirms the request exists at the moment the provider is called, and that a failed local write means the provider is never called.
+- **Provider transport error:** the request is marked `uncertain`, stays `unposted` and recoverable by the sweep, and a clear 502 is returned. A second prompt is refused while Paystack reports the transaction as ongoing (no duplicate prompt).
+- **Definitive rejection:** the request is closed `failed` / `not_applicable`. A retry is then allowed.
+- **Success:** the request is updated to `awaiting_authorisation`.
+- **Exactly-once posting is unchanged.** The posting service and `paystackEvents/{reference}` guard are untouched. The full suite remains green. Initiation now only adds a pre-write, and the original posting path is not on that path.
+- **Payment link (SOURCE):** payment-link/route.ts makes the same pre-write (line 68-71) and the same uncertain/failed handling as the parent route. I did not execute a dedicated link test.
+- **NEW RESIDUAL, PAY-F11 (Medium, `GEMINI_BUILD`).**
+  - **What happens.** A request that Paystack never received (crash or network failure *before* dispatch, or a transport failure that never reached Paystack) is stored as `initiated`/`uncertain`. On the next Accountant MoMo attempt for that student, the PAY-006 check calls Paystack verify. Paystack answers "reference not found". The code takes the "ongoing/unknown" branch, marks the request `uncertain` again and returns 409. The sweep also never closes an unknown reference. The student therefore cannot receive another Accountant MoMo prompt until someone edits the record in Firestore.
+  - **Evidence.** EXECUTED: an expected-failure test (`it.fails`) in my independent suite proves a 6-hour-old `initiated` request with an unknown reference still blocks. SOURCE: `paystack-posting-service.ts` lines 933-975 and `functions/src/paystack-recovery.ts` line 220.
+  - **Impact.** There is no financial loss, no double charge and no wrong credit. It is an operational lock-out on one channel for one student. Cash, bank and the Parent Portal are not affected, because the parent route has no PAY-006 block.
+  - **Fix (about 20 lines).** In both the PAY-006 loop and the recovery sweep: when the request is older than its `expiresAt` plus a grace period (for example 30 minutes) and Paystack reports the reference as not found, close it as `expired`, `not_applicable` with a gateway note. Add a test using the existing expected-failure case, converted to an ordinary test.
+  - **Release effect.** Recommended before the Sunnyside pilot. Mandatory before general release.
+
+### 17.4 PAY-V05: historical collections: CLOSED (Medium) WITH LOW RESIDUALS
+
+- **Query (SOURCE).** `collectionGroup('payments').where('schoolId','==',schoolId).get()` is read-only and school-scoped. The same query shape is already used by the production dashboard aggregator, and `firestore.indexes.json` has COLLECTION_GROUP indexes on `payments` led by `schoolId`. No new index entry is needed. I cannot confirm indexes live in the production project. The existing aggregator is the only proxy. There are no writes or backfills.
+- **Real historical shape (EXECUTED).** The legacy receipt shape (`ONLINE-<ref>`, `method: 'Paystack Online'`, `reference`, no `tillId`, no fee fields) is identified and merged. The merge excludes `Cash`, `Bank Transfer`, `isReversal`, other-school receipts and receipts that duplicate a `paymentRequests` record (by reference and by receipt ID). Dates come from `paidAt`/`createdAt`/`timestamp`. The principal is the receipt amount.
+- **Unknown values (EXECUTED).** A historical receipt without fee data shows "Unavailable (Historical)" and "Unverified (Historical)". It is never shown as 0.00. Its settlement status is `historical_unverified` and its settlement date is null. It is excluded from the settlement forecast and from fee totals, and counted separately (`historicalLegacyCount`, `…MissingFeeCount`). The CSV carries the same text. A receipt that does have fee data shows its real figures.
+- **Residuals (Low, `GEMINI_BUILD`, none blocks the pilot):**
+  - **PAY-F12.** The collection-group query ends in `.catch(() => ({ docs: [] }))`, so an index, permission or timeout failure silently shows *no* historical receipts with no warning. Surface a `historicalUnavailable: true` flag and a banner.
+  - **PAY-F13.** A historical receipt later marked `status: 'Reversed'` is still counted as a collection, because only the reversal document itself is excluded. Exclude `status === 'Reversed'`.
+  - **PAY-F14.** The Paystack test is a text heuristic (`notes` containing "paystack"), so a manual receipt that merely mentions Paystack in its note is shown as a Paystack collection. The test documents both behaviours (EXECUTED).
+- **Performance.** The query reads every payment of one school once per request. This is acceptable at pilot scale. It should be paged or aggregated before schools with many years of receipts.
+
+### 17.5 FIN-51: SuperAdmin reversal consistency: CLOSED (Low)
+
+- **Rules change (SOURCE).** On `financialRecords/{r}/payments` create, a SuperAdmin may create a reversal document (`isReversal == true`) only when `reversalCreateConsistent(...)` passes. Non-reversal creates are unchanged. The unrelated catch-all super-admin `write` branch now excludes the `financialRecords/.../payments` path, so the invariant cannot be bypassed through that route.
+- **Legitimate flows (SOURCE).** A consistent three-document reversal batch (receipt marked Reversed, reversal record, bill reduction) by a SuperAdmin remains allowed.
+- **Emulator tests.** An orphan reversal is denied for SuperAdmin and a paired batch is allowed. This runs in the `rules` job of run 49150046207 and 49150046105, both success (`CI-EXECUTED`). Per-test names are not visible without a GitHub sign-in, but the job and its test step succeeded.
+- **Nothing unrelated changed (SOURCE).** The two mirrors differ from `ce8dee7c` by 9 lines each, all in these two places, and remain byte-identical.
+
+### 17.6 My seven earlier fixes preserved (EXECUTED + SOURCE)
+
+PAY-F01, F02, F04, F05, F06, F07, F08 are all present on `097fef39`. The only touched files overlapping them are `policy/route.ts`, the posting service and the two initiate routes. I re-read these diffs, and in each my changes are intact (omitted-field preservation, `paystackAlreadyChargesCustomer` mapping, receipt number, `not_applicable` on closed requests, approver-only settlement confirmation). The full suite passes. This includes `paystack-audit-corrective`, which Gemini extended and which now has 307 more lines. The finance invariants (tenant isolation, role sets, receipts undeletable, reversal consistency) are unchanged.
+
+### 17.7 Resolution of the coordinator observations
+
+| # | Observation | Resolution |
+|---|---|---|
+| A | TypeScript 350 → 351 | EXECUTED: `tsc --noEmit` on `097fef39` gives **350** diagnostics. The same count on `ce8dee7c`. The ratchet baseline is 351 and was not raised. There is therefore no new diagnostic. The 351 in the baseline file is the ceiling, and CI reports the ratchet step as success. |
+| B | Recovery function name | **`recoverPendingPaystackPayments`** is the deployable export (`functions/src/index.ts` line 21, `functions/src/paystack-recovery.ts`, and `functions/lib/index.js` exports it). `paystackRecoverySweep` does not exist as an export. The handover document line 106 is wrong. `runBoundedPaystackRecoverySweep` is an internal helper only. Deploy by the exported name, `recoverPendingPaystackPayments`. |
+| C | Classification | PAY-F09 and PAY-V05 stay Medium and are now closed, with new residuals PAY-F11 (Medium) and PAY-F10/F12/F13/F14 (Low). |
+| D | Authenticated UAT | **NOT VERIFIED.** The handover lists "Authenticated Browser Screenshots: NOT RUN", and I have seen no evidence of an authenticated Accountant, Director or Parent session on `097fef39`. HTTP 200 on a page does not count. The authenticated checklist (section 14) remains an owner action. |
+| E | Full emulator suite after the final rules change | Exact-SHA CI on `097fef39` ran the rules job after the last rules edit, because the head SHA of both runs is the rules-bearing commit. Gemini's earlier full run is therefore superseded by this CI evidence. |
+
+**Test counts (EXECUTED locally, `097fef39`):** 148 files, **4,369 passed, 0 failed**. Vitest reported "2 errors": these are the harness's worker-to-reporter heartbeat (`Timeout calling "onTaskUpdate"`) on a loaded Windows machine. They are not test failures. This is the "timeout" Gemini saw; the standalone rerun passed, and so did my full run. Math oracle: ORACLE_PASSED, 0 false accepts, 0 false rejects. My independent suite: 14/14. **Emulator suite:** I did not run it locally (no Java). The CI result is above. The 1 skipped emulator test is `firestore.junior.rules.test.ts:77`, where `coll === 'junior_abc_words' ? it.skip : it` skips a single parameterised case. It is long-standing, in an unrelated Junior module and not modified by this PR.
+
+### 17.8 Provider verification still outstanding (unchanged, cannot be closed by code)
+
+- **PAY-V01 (real Paystack MoMo behaviour: prompt, callbacks, timing, webhooks) and PAY-V02 (the merchant's actual tariff, rounding, fixed fees and whether Paystack already adds a customer fee): NOT VERIFIED.** No Paystack Test Mode or live run has been done by me or, as far as I can see, by anyone on this candidate. All Paystack evidence is unit tests against a fake adapter, source reading and CI.
+- **PAY-V03 (Online Till and settlement reconciliation against a real settlement), PAY-V04 (browser lifecycle: DEVELOPER-REPORTED only):** open.
+- **PAY-V06 (forecast): SOURCE VERIFIED** (Ghana working days, holidays 2025-2027).
+- **PAY-V07 (exact-candidate CI): CLOSED.** CI-EXECUTED success for `097fef39` (runs above).
+- **What this means.** The code can be accepted only as correct *given* the configured tariff and a fake provider. Real money flow and real provider behaviour must be proven by the owner with one authorised low-value genuine payment (below) before any school other than a supervised pilot relies on it.
+
+### 17.9 Final dispositions
+
+| ID | Final disposition |
+|---|---|
+| PAY-F03 | CLOSED (maths proved under the configured model; real tariff = PAY-V02) |
+| PAY-F09 | CLOSED, with PAY-F11 opened |
+| PAY-V05 | CLOSED, with PAY-F12/F13/F14 opened (Low) |
+| FIN-51 | CLOSED |
+| PAY-V07 | CLOSED (CI-EXECUTED on `097fef39`) |
+| AUD-FIN-36 | OPEN, OWNER_DECISION: production deployment control; checklist below |
+| AUD-FIN-50 | OPEN, VERIFICATION_REQUIRED: authenticated UAT not performed |
+| PAY-V01 / V02 / V03 / V04 | OPEN, owner-executable provider verification |
+| PAY-F10 | OPEN, Low (hardening) |
+| PAY-F11 | OPEN, Medium (the only code defect that I recommend fixing before the pilot) |
+| PAY-F12 / F13 / F14 | OPEN, Low |
+
+### 17.10 Verdicts
+
+| | Verdict | Basis |
+|---|---|---|
+| A. Finance technical | **ACCEPTED** | FIN-51 closed; rules identical in both mirrors; CI-EXECUTED; no regression |
+| B. Paystack technical | **CONDITIONALLY ACCEPTED** | F03, F09, V05 closed. Condition: PAY-F11 fix recommended before the pilot and mandatory before general release; Low residuals F10, F12, F13, F14 tracked. Provider behaviour unverified (PAY-V01/V02) |
+| C. Consolidated integration | **CONDITIONALLY ACCEPTED** | Exact-SHA CI green, 4,369/4,369 local, oracle green. Condition: app, rules and functions must be deployed together (AUD-FIN-36) |
+| D. Controlled Sunnyside pilot | **CONDITIONALLY ACCEPTED** | Owner-executable conditions in 17.11; Accountant MoMo activated for Sunnyside only; one supervised low-value genuine payment first; PAY-F11 fix strongly recommended first |
+| E. General production | **NOT ACCEPTED** | PAY-V01/V02/V03 unverified, PAY-F11 open, AUD-FIN-36 and AUD-FIN-50 open. Re-assess after the pilot |
+
+**Implementation blocker?** There is no *High* blocker and no defect that corrupts money. Recommended next step: one small corrective commit (PAY-F11, and optionally F10/F12/F13) by Gemini, then close development and move to controlled deployment preparation. If the owner prefers to start the pilot on `097fef39` unchanged, the effect is limited to the PAY-F11 operational lock-out, and the support instruction is: if an Accountant MoMo prompt is blocked by a request older than an hour with a "not found" reference, a developer closes it in Firestore.
+
+### 17.11 Owner-executable release checklist (no unconditional order is prescribed)
+
+I have not proven rollout compatibility between old and new app, rules and functions. The facts established are: new rules refuse the old School Profile save (`e0219c27`), old rules contain PAY-F01, and new initiation writes records with `authorizationUrl: null` and status `initiated` that older code never produced. Order the steps below on that basis, and rehearse on a non-production project first.
+
+1. **AUD-FIN-36: establish what is live.**
+   - Vercel: open Deployments, note the commit of the Production deployment serving gam-it-service.app, and compare it with `a545bdb3` (the last `fixed-version` push I saw).
+   - Firebase App Hosting backend `studio`: turn off automatic rollout from `fixed-version`, or accept it explicitly.
+   - Deployed rules and functions: compare `firestore.rules` in the console with the repo file (LF SHA-256 `c3c50939…76635b9` for `097fef39`), and `firebase functions:list`.
+2. **Merge or promote only on explicit owner authorisation.** PRs #4, #5 and #6 are unmerged and I have changed nothing in production.
+3. **Secrets and switches.**
+   - Set a dedicated `BILLING_PREVIEW_SIGNING_SECRET` (not the Paystack key).
+   - Leave bulk billing disabled.
+   - Do not enable Accountant MoMo anywhere except Sunnyside, by the Director through the policy screen.
+4. **Deploy as one coordinated change:** the app (Vercel Production promotion), then `firestore.rules`, then Cloud Functions (including `recoverPendingPaystackPayments`, scheduled every 10 minutes). Check compatibility in staging first. Keep Parent Portal Pay Now working throughout: test it before and after.
+5. **Confirm the merchant charge policy** in the Paystack dashboard: percentage, fixed fee, caps, and whether Paystack adds the fee for the customer. Enter the same policy in School Profile (Director). If a fixed fee or cap applies, wait for PAY-F10 and PAY-F11 fixes, because the server reads those two values and nothing can set them yet.
+6. **One owner-authorised low-value genuine payment** (for example the provider's minimum, with the parent's consent). Verify exactly one provider charge, exactly one student credit and one receipt, the Online Till, the fee and variance fields, the disclosed amount equal to the amount charged, and that repeating the verify or webhook does not credit again.
+7. **Settlement.** After the settlement date, reconcile the Online Till against the Paystack settlement and the bank credit; the Director confirms the receipt. The difference must be GH₵0.00.
+8. **Authenticated UAT (AUD-FIN-50):** Accountant, Director and Parent each complete their flows on the deployed candidate (checklist in section 14).
+9. **Rollback and in-flight payments.** Before any rollback, list `paymentRequests` that are not `posted`/closed, let the recovery function drain them, or verify them by hand against Paystack. Roll back app, rules and functions together. Never delete `paymentRequests` or `paystackEvents`.
+
+### 17.12 Evidence labels for this section
+
+EXECUTED: my independent suite, full Vitest, `tsc`, math oracle, rules hash, fetch and diff. CI-EXECUTED: runs 49150046207 and 49150046105 (emulator and Playwright). SOURCE: line-by-line diff review. NOT VERIFIED: real Paystack behaviour and tariff, authenticated browser flows, production deployment state, production indexes.
