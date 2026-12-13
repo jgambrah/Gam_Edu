@@ -449,3 +449,100 @@ I have not proven rollout compatibility between old and new app, rules and funct
 ### 17.12 Evidence labels for this section
 
 EXECUTED: my independent suite, full Vitest, `tsc`, math oracle, rules hash, fetch and diff. CI-EXECUTED: runs 49150046207 and 49150046105 (emulator and Playwright). SOURCE: line-by-line diff review. NOT VERIFIED: real Paystack behaviour and tariff, authenticated browser flows, production deployment state, production indexes.
+---
+
+## 18. Final targeted acceptance of `568f0be0` (added 13 Dec, after section 17)
+
+This section supersedes sections 16 and 17 where they differ. It covers only the five residual findings, regression, and the release position.
+
+### 18.1 Candidate identity and CI (EXECUTED / CI-EXECUTED)
+
+| Item | Result |
+|---|---|
+| Candidate | `568f0be0f6cdc4cf8328d2ba1ec6f73600cfd6d0` on `audit/consolidated-corrective-2026-12-13` |
+| Ancestry | 1 commit ahead of `097fef39`, 0 behind. 12 files, +592 / -48 |
+| PR #6 | Open, draft, not merged. Head `568f0be0` |
+| Rules mirrors | Identical. LF SHA-256 `354b4aac…2a0c00`, which matches the reported value |
+| CI | Foundation Verification run 49156240565: success (jobs `verify`, `rules` emulator, `e2e-python-sandbox`, `e2e-physics-workbench`). Security Rules run 49156240662: success. Both `pull_request`, head `568f0be0` |
+
+### 18.2 The five findings
+
+**PAY-F11, closed (Medium).** SOURCE + EXECUTED.
+- **Rule.** Paystack must answer "reference not found" (no transaction status; `status:false` with `transaction_not_found` or a not-found message), *and* the request must be older than `expiresAt` + 30 minutes. If `expiresAt` is missing, it must be older than `createdAt` + 60 minutes. Only then is the request closed as `expired` / `not_applicable` with `expiredReason: provider_reference_not_found_past_grace`.
+- **Consistent in all three places:** the Accountant PAY-006 check, the in-app verify/recover path, and the scheduled function. The function source and the committed compiled `functions/lib/paystack-recovery.js` both carry the change.
+- **Independent tests (16/16 pass):**
+  - an old never-dispatched request is closed and a new prompt is allowed;
+  - a request inside its expiry or grace window still blocks (no duplicate prompt);
+  - an old request that Paystack reports as `success` is credited, never closed, with `postingStatus: posted`.
+- **Late success is preserved** because the success branch runs first and posting does not depend on request state. Duplicate prevention is unchanged, so an unknown or ongoing status still blocks. Paystack's 404 body is parsed (the adapter calls `res.json()`), so the not-found detection works on a real response shape. That has not been seen against live Paystack (PAY-V01).
+
+**PAY-F10, closed (Low).** SOURCE + CI-EXECUTED.
+- `paystackFixedFeePesewas` and `paystackFeeCapPesewas` are now in the protected-field list in both rules mirrors, so client writes are refused (super admin excepted).
+- The policy route validates them (fixed fee 0 to 50,000 pesewas, cap 0 to 5,000,000), preserves omitted values, writes them with the policy, and records previous and next values in the audit log. The GET route returns them. Emulator test cases for both fields were added to the existing denial test (passed in the `rules` job).
+- The School Profile screen has no input for them. They are therefore set only through the API, by a Director or Administrator. This is acceptable. It is an owner operating note (section 18.6).
+
+**PAY-F12, closed (Low).** SOURCE.
+- The query failure is no longer swallowed. The API returns `historicalUnavailable` and `historicalStatus` (warning text and a sanitised diagnostic code), and the Director screen shows an amber alert, "Incomplete Historical Collections Data".
+- `firestore.indexes.json` now defines a single-field override for `payments.schoolId` with COLLECTION and COLLECTION_GROUP scopes. **This index must be deployed to the production Firestore project**, and it takes time to build. Until it is READY the Director sees the warning and not silently wrong figures.
+
+**PAY-F13, closed (Low).** SOURCE + EXECUTED.
+- A historical receipt with `status: Reversed` or a `reversedAt` is marked `isAccountingReversed`. It has settlement status `historical_reversed` and is shown as "Historical · Reversed (Accounting)".
+- It is excluded from active collection totals and counted separately (`historicalReversedCount` and principal). It is not counted as an unposted exception, and it is left out of the settlement forecast and the morning summary. The report filter includes the new status.
+- It is described as an accounting reversal, not a Paystack provider refund. The export rows carry the `historical_reversed` status.
+
+**PAY-F14, closed (Low).** SOURCE + EXECUTED.
+- Free-text `notes` are no longer used. A receipt counts only if it has an `ONLINE-` receipt id, an explicit Paystack/online method, or a gateway reference with no physical cashier till and a gateway channel. Cash, cheque, bank, POS and manual MoMo methods are excluded, and cashier-till receipts are excluded.
+- My tests confirm exclusion of: a note that mentions Paystack, a cash receipt carrying a reference and till, a cheque with a reference, a bank receipt noting Paystack, and a "Mobile Money" receipt on a cashier till.
+- **Residual (informational, not a blocker).** A manual mobile-money receipt with a reference, a mobile-money channel and no till at all would still be treated as Paystack. I have not seen such a record, and the legacy shape normally carries a till.
+
+### 18.3 Regression and preservation (EXECUTED)
+
+- Targeted Paystack suites: 37/37 (`paystack-audit-corrective` 18, `momo-collections` 9, `owner-requirements` 7, `settlement-confirm-audit` 3), plus my independent suite 16/16.
+- Full Vitest: 148 files, 4,371 passed, 3 failed. The three failures are unrelated UI tests (`LibraryDashboard` x2, `pcv1-refinement3-playgrounds`). Each failed on a 5 s or 15 s timeout under load, and both files pass in isolation (27/27). CI is green. I treat these as timing flakes. I do not count them as clean passes.
+- TypeScript: 350 diagnostics, unchanged. The ratchet baseline stays 351. Math oracle passed.
+- My seven earlier fixes (PAY-F01, F02, F04, F05, F06, F07, F08) remain intact (the diff touches the same files only to add the five corrections). The finance rules are unchanged apart from the two new protected field names. The mirrors are identical.
+- Not run locally: the emulator suite (no Java). It passed in CI for the exact SHA.
+
+### 18.4 Operational evidence
+
+Gemini's eight authenticated API checks on a synthetic UAT environment are accepted as **authenticated API evidence only**. I have not seen their output, so I cannot confirm what they covered. They are not browser acceptance, not an Accountant/Director/Parent walkthrough, and not a provider lifecycle test. AUD-FIN-50 (authenticated UAT) therefore stays open. PAY-V01 to V04 stay NOT VERIFIED.
+
+### 18.5 Verdicts
+
+| | Verdict |
+|---|---|
+| A. Finance technical | **ACCEPTED** |
+| B. Paystack technical | **ACCEPTED** (code correct under the configured tariff and a fake provider; PAY-F03, F09, V05, F10 to F14 closed) |
+| C. Consolidated integration | **CONDITIONALLY ACCEPTED**: code and CI are green; condition is a compatible deployment of app, rules, indexes and functions (18.6) |
+| D. Controlled Sunnyside pilot | **CONDITIONALLY ACCEPTED**: no implementation blocker; owner conditions only |
+| E. General production release | **NOT ACCEPTED** until the pilot proves real provider behaviour and settlement |
+
+**Implementation blockers: none remain.** I found no High defect and no defect that corrupts money. **Recommendation: close development of this scope.** Further changes would be new scope.
+
+**Owner conditions (not code defects), required before the pilot:** AUD-FIN-36 (establish what is live), index and rules and functions deployment, one supervised low-value genuine payment, settlement reconciliation, and authenticated browser UAT. **Before general release:** PAY-V01/V02/V03 verified on a real payment, plus a successful pilot.
+
+**On engaging schools tomorrow.** The code is ready for the Sunnyside pilot once the owner conditions below are done. It is not ready to be offered as a general product to other schools. Accountant MoMo must stay off everywhere except Sunnyside.
+
+### 18.6 Release checklist and compatibility (owner-executable)
+
+**Compatibility evidence I have, and what it implies:**
+- `firestore.indexes.json` change is additive (one single-field override). Deploying it early cannot break the old or new app. It must be built (READY) before the Director opens the Paystack tab, or the warning banner appears.
+- The new rules refuse client writes of the policy, fixed-fee and cap fields. The consolidated app already strips these from the School Profile save and writes them only through the server route. An older app that writes them from the browser would be refused. The old rules still contain the PAY-F01 hole. So **app and rules belong in one coordinated rollout**. I have not tested an old app with new rules in a live project, and I do not prescribe a step order beyond this.
+- Cloud Functions: the new `recoverPendingPaystackPayments` is backward-compatible (it closes more requests and never opens any). Deploy it with the app. The older version only lacks PAY-F11 closure.
+- In-flight requests written by older code (written after the provider call, with `authorizationUrl` set) are read correctly by the new code. New-format requests (`initiated`, null URL) are only produced by new code, so they must not be processed by older recovery. Another reason not to mix versions.
+
+**Checklist:**
+1. **AUD-FIN-36.** In Vercel, check which commit the Production deployment behind gam-it-service.app is running. In Firebase App Hosting backend `studio`, decide whether `fixed-version` auto-rollout stays on. Compare deployed rules and functions with the repo (rules LF SHA-256 `354b4aac7772f0c49cc6f6557b9fa183da8cdb797ab83ef5744ad3c2742a0c00`; `firebase functions:list`).
+2. Merge or promote only on your explicit authorisation. I have changed nothing in production.
+3. Set a **dedicated `BILLING_PREVIEW_SIGNING_SECRET`**. Keep bulk billing disabled.
+4. Deploy indexes, wait until the `payments.schoolId` COLLECTION_GROUP index is READY, then deploy app, rules and functions together (function name **`recoverPendingPaystackPayments`**; `paystackRecoverySweep` does not exist). Rehearse in a non-production project first. Confirm Parent Portal Pay Now works before and after.
+5. Enable Accountant MoMo for **Sunnyside only** (Director, policy screen). Do not enable it for existing schools automatically.
+6. In the Paystack dashboard, confirm the real merchant charge: rate, fixed fee, cap, and whether Paystack adds the fee for the customer. Enter the same policy. A fixed fee or cap can be set only through the policy API.
+7. **One owner-authorised, low-value genuine payment** at or above the provider minimum, with the parent's consent. Confirm exactly one provider charge, one student credit and one receipt; the disclosed amount equals the amount charged; repeating verify or the webhook does not credit twice.
+8. After the settlement date, reconcile the Online Till against the Paystack settlement and the bank credit. The Director confirms the receipt. The difference must be GH₵0.00.
+9. Authenticated browser UAT for Accountant, Director and Parent (AUD-FIN-50).
+10. Rollback: first drain or verify in-flight `paymentRequests` against Paystack, then roll back app, rules and functions together. Never delete `paymentRequests` or `paystackEvents`.
+
+### 18.7 Final dispositions
+
+PAY-F10, F11, F12, F13, F14: **CLOSED**. PAY-F03, PAY-F09, PAY-V05, FIN-51, PAY-V07: CLOSED (section 17). AUD-FIN-36: OPEN, OWNER_DECISION. AUD-FIN-50: OPEN (authenticated API evidence only). PAY-V01, V02, V03, V04: OPEN, owner-executable provider verification. Paystack Test Mode and live provider behaviour remain **NOT VERIFIED**.
