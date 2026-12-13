@@ -34,22 +34,42 @@ async function getSchoolPaystackSecret(schoolId) {
 }
 async function runBoundedPaystackRecoverySweep(maxItems = 25) {
     var _a, _b, _c, _d;
+    const cap = Math.max(1, Math.min(50, maxItems));
+    // Fetch slightly more than cap so we can prioritise unposted-success items & oldest-checked items (fairness!)
     const snap = await db
         .collection('paymentRequests')
         .where('postingStatus', 'in', ['unposted', 'posting_failed'])
-        .limit(Math.max(1, Math.min(50, maxItems)))
+        .limit(cap * 3)
         .get();
+    const eligible = snap.docs
+        .filter(d => {
+        var _a;
+        const st = String(((_a = d.data()) === null || _a === void 0 ? void 0 : _a.providerStatus) || '');
+        return ['initiated', 'awaiting_authorisation', 'processing', 'uncertain', 'success'].includes(st);
+    })
+        .sort((a, b) => {
+        var _a, _b, _c, _d, _e, _f;
+        const da = a.data();
+        const dbData = b.data();
+        // Priority 1: providerStatus === 'success' (paid at Paystack, awaiting internal posting!)
+        const pa = da.providerStatus === 'success' ? 0 : 1;
+        const pb = dbData.providerStatus === 'success' ? 0 : 1;
+        if (pa !== pb)
+            return pa - pb;
+        // Priority 2: fairness — least recently checked first (prevents head-of-line starvation)
+        const ta = (_c = (_b = (_a = da.lastRecoveryAt) === null || _a === void 0 ? void 0 : _a.toMillis) === null || _b === void 0 ? void 0 : _b.call(_a)) !== null && _c !== void 0 ? _c : 0;
+        const tb = (_f = (_e = (_d = dbData.lastRecoveryAt) === null || _d === void 0 ? void 0 : _d.toMillis) === null || _e === void 0 ? void 0 : _e.call(_d)) !== null && _f !== void 0 ? _f : 0;
+        return ta - tb;
+    });
+    const batchDocs = eligible.slice(0, cap);
+    const backlogRemaining = Math.max(0, eligible.length - batchDocs.length);
     let checked = 0;
     let posted = 0;
     let resolvedTerminal = 0;
     let stillPending = 0;
     let errors = 0;
-    for (const docSnap of snap.docs) {
+    for (const docSnap of batchDocs) {
         const req = docSnap.data();
-        const providerStatus = String(req.providerStatus || '');
-        if (!['initiated', 'awaiting_authorisation', 'processing', 'uncertain', 'success'].includes(providerStatus)) {
-            continue;
-        }
         checked++;
         const schoolId = String(req.schoolId || '');
         const reference = String(req.reference || docSnap.id);
@@ -174,11 +194,18 @@ async function runBoundedPaystackRecoverySweep(maxItems = 25) {
                 await docSnap.ref.update({
                     providerStatus: pStatus === 'abandoned' ? 'expired' : 'failed',
                     gatewayResponse: String(((_d = verified === null || verified === void 0 ? void 0 : verified.data) === null || _d === void 0 ? void 0 : _d.gateway_response) || pStatus),
+                    recoveryAttempts: firestore_1.FieldValue.increment(1),
+                    lastRecoveryAt: firestore_1.FieldValue.serverTimestamp(),
                     updatedAt: firestore_1.FieldValue.serverTimestamp(),
                 });
                 resolvedTerminal++;
             }
             else {
+                await docSnap.ref.update({
+                    recoveryAttempts: firestore_1.FieldValue.increment(1),
+                    lastRecoveryAt: firestore_1.FieldValue.serverTimestamp(),
+                    updatedAt: firestore_1.FieldValue.serverTimestamp(),
+                });
                 stillPending++;
             }
         }
@@ -186,7 +213,7 @@ async function runBoundedPaystackRecoverySweep(maxItems = 25) {
             errors++;
         }
     }
-    return { checked, posted, resolvedTerminal, stillPending, errors };
+    return { checked, posted, resolvedTerminal, stillPending, backlogRemaining, errors };
 }
 exports.recoverPendingPaystackPayments = (0, scheduler_1.onSchedule)({ schedule: 'every 10 minutes', timeZone: 'Africa/Accra', memory: '256MiB', timeoutSeconds: 120 }, async () => {
     const res = await runBoundedPaystackRecoverySweep(25);

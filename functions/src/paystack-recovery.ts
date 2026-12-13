@@ -33,13 +33,37 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
   posted: number;
   resolvedTerminal: number;
   stillPending: number;
+  backlogRemaining: number;
   errors: number;
 }> {
+  const cap = Math.max(1, Math.min(50, maxItems));
+  // Fetch slightly more than cap so we can prioritise unposted-success items & oldest-checked items (fairness!)
   const snap = await db
     .collection('paymentRequests')
     .where('postingStatus', 'in', ['unposted', 'posting_failed'])
-    .limit(Math.max(1, Math.min(50, maxItems)))
+    .limit(cap * 3)
     .get();
+
+  const eligible = snap.docs
+    .filter(d => {
+      const st = String(d.data()?.providerStatus || '');
+      return ['initiated', 'awaiting_authorisation', 'processing', 'uncertain', 'success'].includes(st);
+    })
+    .sort((a, b) => {
+      const da = a.data() as any;
+      const dbData = b.data() as any;
+      // Priority 1: providerStatus === 'success' (paid at Paystack, awaiting internal posting!)
+      const pa = da.providerStatus === 'success' ? 0 : 1;
+      const pb = dbData.providerStatus === 'success' ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      // Priority 2: fairness — least recently checked first (prevents head-of-line starvation)
+      const ta = da.lastRecoveryAt?.toMillis?.() ?? 0;
+      const tb = dbData.lastRecoveryAt?.toMillis?.() ?? 0;
+      return ta - tb;
+    });
+
+  const batchDocs = eligible.slice(0, cap);
+  const backlogRemaining = Math.max(0, eligible.length - batchDocs.length);
 
   let checked = 0;
   let posted = 0;
@@ -47,12 +71,8 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
   let stillPending = 0;
   let errors = 0;
 
-  for (const docSnap of snap.docs) {
+  for (const docSnap of batchDocs) {
     const req = docSnap.data() as any;
-    const providerStatus = String(req.providerStatus || '');
-    if (!['initiated', 'awaiting_authorisation', 'processing', 'uncertain', 'success'].includes(providerStatus)) {
-      continue;
-    }
     checked++;
     const schoolId = String(req.schoolId || '');
     const reference = String(req.reference || docSnap.id);
@@ -198,10 +218,17 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
         await docSnap.ref.update({
           providerStatus: pStatus === 'abandoned' ? 'expired' : 'failed',
           gatewayResponse: String(verified?.data?.gateway_response || pStatus),
+          recoveryAttempts: FieldValue.increment(1),
+          lastRecoveryAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
         resolvedTerminal++;
       } else {
+        await docSnap.ref.update({
+          recoveryAttempts: FieldValue.increment(1),
+          lastRecoveryAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
         stillPending++;
       }
     } catch {
@@ -209,7 +236,7 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
     }
   }
 
-  return { checked, posted, resolvedTerminal, stillPending, errors };
+  return { checked, posted, resolvedTerminal, stillPending, backlogRemaining, errors };
 }
 
 export const recoverPendingPaystackPayments = onSchedule(

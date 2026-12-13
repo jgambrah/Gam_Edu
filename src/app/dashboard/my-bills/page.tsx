@@ -666,24 +666,37 @@ function StudentBillView({ studentId, linked = null, linkFailed = false }: { stu
                                                                 </Button>
                                                             )}
 
-                                                            {/* Paystack Online Payment */}
+                                                            {/* Paystack Online Payment — Server-Authorised Payment Request (Section 3) */}
                                                             {role === 'Parent' && schoolSettings?.enablePaystack && schoolSettings?.paystackPubKey && balance > 0.01 && !(rec as any).isArchived && (
-                                                                <PaystackButton
-                                                                    className="bg-emerald-500 hover:bg-emerald-605 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 shadow-md shadow-emerald-100/50 flex items-center gap-1 h-8 cursor-pointer"
-                                                                    email={user?.email || 'parent@school.com'}
-                                                                    amount={Math.round(balance * 100)} // Convert GHS to Pesewas
-                                                                    currency="GHS"
-                                                                    publicKey={schoolSettings.paystackPubKey}
-                                                                    text="Pay Online"
-                                                                    metadata={{
-                                                                        type: 'school_fee_payment',
-                                                                        schoolId: schoolId,
-                                                                        studentId: studentId,
-                                                                        recordId: rec.id
-                                                                    } as any}
-                                                                    onSuccess={() => toast({ title: "Payment Successful", description: "Your transaction has been received and is processing." })}
-                                                                    onClose={() => {}}
-                                                                />
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 shadow-md shadow-emerald-100/50 flex items-center gap-1 h-8 cursor-pointer"
+                                                                    onClick={async () => {
+                                                                        if (!user || !schoolId || !studentId) return;
+                                                                        try {
+                                                                            const idToken = await user.getIdToken();
+                                                                            const res = await fetch('/api/parent/paystack/initiate', {
+                                                                                method: 'POST',
+                                                                                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+                                                                                body: JSON.stringify({ schoolId, studentId, recordId: rec.id, amountGhs: balance }),
+                                                                            });
+                                                                            const data = await res.json();
+                                                                            if (!res.ok || !data?.result?.authorizationUrl) {
+                                                                                throw new Error(data?.error || 'Could not start online payment.');
+                                                                            }
+                                                                            window.open(data.result.authorizationUrl, '_blank', 'noopener,noreferrer');
+                                                                            toast({
+                                                                                title: 'Paystack Checkout Opened',
+                                                                                description: `Ref ${data.result.reference} — your child's balance updates automatically once payment is confirmed.`,
+                                                                            });
+                                                                        } catch (e: any) {
+                                                                            toast({ variant: 'destructive', title: 'Payment Error', description: e?.message || 'Could not start online payment.' });
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    Pay Online
+                                                                </Button>
                                                             )}
                                                         </div>
                                                     </TableCell>
