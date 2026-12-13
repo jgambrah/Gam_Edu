@@ -365,20 +365,39 @@ describe('UAT-04 Residual: Persistent copyExceptions, School Profile effectiveDa
     expect(destDoc.copyExceptions.droppedClassIds).toEqual(['c_deleted_old']);
     expect(destDoc.effectiveDate).toBe('2026-09-14');
 
-    // Ordinary approve without review confirmation -> 409
+    // Ordinary approve without resolution -> 409
     const blockedApprove = await feeSchedulesRoute(mkReq({ action: 'approve', schoolId: SID, scheduleId: destId }));
     expect(blockedApprove.status).toBe(409);
 
-    // Approve with reviewConfirmed + reviewNote -> 200 and recorded in approvalHistory
+    // Mere acknowledgement (reviewConfirmed + reviewNote) WITHOUT resolving exception -> STILL 409!
+    const ackOnlyApprove = await feeSchedulesRoute(
+      mkReq({ action: 'approve', schoolId: SID, scheduleId: destId, reviewConfirmed: true, reviewNote: 'Acknowledging without resolving' }),
+    );
+    expect(ackOnlyApprove.status).toBe(409);
+
+    // Explicit resolution via resolve_exceptions -> clears requiresReview & persists exceptionResolution
+    const resolveRes = await feeSchedulesRoute(
+      mkReq({
+        action: 'resolve_exceptions',
+        schoolId: SID,
+        scheduleId: destId,
+        resolutions: { c_deleted_old: { action: 'confirm_retired' } },
+        resolutionNote: 'Verified deleted class c_deleted_old is permanently retired',
+      }),
+    );
+    expect(resolveRes.status).toBe(200);
+
+    // Approve AFTER resolution -> 200 and retains both copyExceptions and exceptionResolution
     const okApprove = await feeSchedulesRoute(
-      mkReq({ action: 'approve', schoolId: SID, scheduleId: destId, reviewConfirmed: true, reviewNote: 'Verified deleted class c_deleted_old is archived' }),
+      mkReq({ action: 'approve', schoolId: SID, scheduleId: destId }),
     );
     expect(okApprove.status).toBe(200);
     const approvedDoc = (await h.db.collection('schoolSettings').doc(SID).collection('feeSchedules').doc(destId).get()).data();
     expect(approvedDoc.status).toBe('Approved');
     expect(approvedDoc.requiresReview).toBe(false);
-    expect(approvedDoc.reviewedBy).toBe('dir_1');
-    expect(approvedDoc.approvalHistory[approvedDoc.approvalHistory.length - 1].reviewNote).toMatch(/c_deleted_old/);
+    expect(approvedDoc.exceptionResolution.resolvedBy).toBe('dir_1');
+    expect(approvedDoc.exceptionResolution.resolutionNote).toMatch(/c_deleted_old/);
+    expect(approvedDoc.copyExceptions.droppedClassIds).toEqual(['c_deleted_old']);
   });
 });
 

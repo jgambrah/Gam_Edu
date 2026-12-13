@@ -102,6 +102,149 @@ export async function POST(req: Request) {
       }
     }
 
+    if (action === 'resolve_exceptions') {
+      if (!caller.isApprover) {
+        return NextResponse.json(
+          { error: 'Only a Director or school Administrator can resolve fee schedule exceptions.' },
+          { status: 403 },
+        );
+      }
+      const scheduleId = String(body?.scheduleId || '').trim();
+      const resolutionNote = String(body?.resolutionNote || '').trim().slice(0, 300);
+      const rawResolutions = body?.resolutions;
+      if (!scheduleId) return NextResponse.json({ error: 'scheduleId is required.' }, { status: 400 });
+      if (resolutionNote.length < 10) {
+        return NextResponse.json(
+          { error: 'A resolution note of at least 10 characters is required to document how each exception was resolved.' },
+          { status: 400 },
+        );
+      }
+      if (!rawResolutions || typeof rawResolutions !== 'object' || Array.isArray(rawResolutions)) {
+        return NextResponse.json(
+          { error: 'Explicit per-exception resolutions map is required (remap to an active class or confirm_retired).' },
+          { status: 400 },
+        );
+      }
+
+      const ref = col.doc(scheduleId);
+      const [snap, classesSnap] = await Promise.all([
+        ref.get(),
+        db.collection('classes').where('schoolId', '==', schoolId).get(),
+      ]);
+      if (!snap.exists) return NextResponse.json({ error: 'Fee schedule not found.' }, { status: 404 });
+      const cur: any = snap.data();
+      if (cur.status !== 'Draft') {
+        return NextResponse.json(
+          { error: 'Only Draft schedules can have copy exceptions resolved.' },
+          { status: 409 },
+        );
+      }
+
+      const validClassIds = new Set(classesSnap.docs.map(d => d.id));
+      const nextClassAmounts: Record<string, number> = {
+        ...(cur.classAmounts && typeof cur.classAmounts === 'object' ? cur.classAmounts : {}),
+      };
+      const droppedFromCopy: string[] = Array.isArray(cur.copyExceptions?.droppedClassIds)
+        ? cur.copyExceptions.droppedClassIds.map(String)
+        : [];
+      const currentInvalidIds = Object.keys(nextClassAmounts).filter(cid => !validClassIds.has(cid));
+      const allUnresolvedIds = Array.from(new Set([...droppedFromCopy, ...currentInvalidIds]));
+
+      if (allUnresolvedIds.length === 0 && cur.requiresReview !== true) {
+        return NextResponse.json({ error: 'This schedule has no unresolved exceptions.' }, { status: 400 });
+      }
+
+      const validatedResolutions: Record<string, { action: 'remap' | 'confirm_retired'; targetClassId?: string; amount?: number }> = {};
+      for (const cid of allUnresolvedIds) {
+        const entry = (rawResolutions as Record<string, any>)[cid];
+        if (!entry || (entry.action !== 'remap' && entry.action !== 'confirm_retired')) {
+          return NextResponse.json(
+            {
+              error: `Unresolved exception for class "${cid}" requires an explicit resolution ("remap" to an active class or "confirm_retired").`,
+              unresolvedClassId: cid,
+            },
+            { status: 400 },
+          );
+        }
+        if (entry.action === 'remap') {
+          const targetClassId = String(entry.targetClassId || '').trim();
+          const amount = Math.round((Number(entry.amount) + Number.EPSILON) * 100) / 100;
+          if (!targetClassId || !validClassIds.has(targetClassId)) {
+            return NextResponse.json(
+              { error: `Remap target class "${targetClassId || '(empty)'}" is not an active class in this school.` },
+              { status: 400 },
+            );
+          }
+          if (!Number.isFinite(amount) || amount < 0) {
+            return NextResponse.json(
+              { error: `Remap amount for class "${targetClassId}" must be a valid non-negative number.` },
+              { status: 400 },
+            );
+          }
+          delete nextClassAmounts[cid];
+          nextClassAmounts[targetClassId] = amount;
+          validatedResolutions[cid] = { action: 'remap', targetClassId, amount };
+        } else {
+          delete nextClassAmounts[cid];
+          validatedResolutions[cid] = { action: 'confirm_retired' };
+        }
+      }
+
+      // Final safety check: zero invalid class IDs may remain in nextClassAmounts
+      const remainingInvalid = Object.keys(nextClassAmounts).filter(cid => !validClassIds.has(cid));
+      if (remainingInvalid.length > 0) {
+        return NextResponse.json(
+          { error: `Invalid class ID(s) still present after resolution: ${remainingInvalid.join(', ')}.` },
+          { status: 400 },
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const exceptionResolution = {
+        resolvedBy: caller.uid,
+        resolvedByName: caller.name,
+        resolvedByRole: caller.role,
+        resolvedAt: nowIso,
+        resolutionNote,
+        resolutions: validatedResolutions,
+      };
+      const historyEntry = {
+        action: 'Exceptions Resolved',
+        byUid: caller.uid,
+        byName: caller.name,
+        byRole: caller.role,
+        at: nowIso,
+        note: resolutionNote,
+        resolutions: validatedResolutions,
+      };
+
+      const batch = db.batch();
+      batch.update(ref, {
+        classAmounts: nextClassAmounts,
+        requiresReview: false,
+        exceptionResolution,
+        approvalHistory: [...(Array.isArray(cur.approvalHistory) ? cur.approvalHistory : []), historyEntry],
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const auditRef = db.collection('auditLogs').doc();
+      batch.set(auditRef, {
+        schoolId,
+        userId: caller.uid,
+        userName: caller.name,
+        action: 'FEE_SCHEDULE_EXCEPTIONS_RESOLVED',
+        details: `Resolved ${allUnresolvedIds.length} copy exception(s) on Draft fee schedule "${cur.label || cur.feeType}" (${cur.termId}): ${resolutionNote}`,
+        timestamp: FieldValue.serverTimestamp(),
+      });
+      await batch.commit();
+
+      return NextResponse.json({
+        ok: true,
+        scheduleId,
+        requiresReview: false,
+        exceptionResolution,
+      });
+    }
+
     if (action === 'approve' || action === 'deactivate') {
       if (!caller.isApprover) {
         return NextResponse.json(
@@ -120,32 +263,30 @@ export async function POST(req: Request) {
       const nowIso = new Date().toISOString();
       const reviewNote = String(body?.reviewNote || body?.note || '').trim().slice(0, 240);
 
-      // UAT-04 residual: Re-validate classAmounts against active school classes at approval time
-      // AND gate approval whenever `requiresReview === true` or unresolved class IDs exist.
-      let reviewResolved = false;
+      // UAT-04 residual (Resolution, NOT mere acknowledgement):
+      // Re-validate classAmounts against active school classes at approval time.
+      // Approval is ALWAYS BLOCKED (409) while `requiresReview === true` or any invalid classId
+      // remains in `classAmounts` — even if the caller sends `reviewConfirmed: true` / `reviewNote`.
+      // Exceptions MUST be resolved via `action: 'resolve_exceptions'` first.
       if (action === 'approve') {
         const classesSnap = await db.collection('classes').where('schoolId', '==', schoolId).get();
         const validClassIds = new Set(classesSnap.docs.map(d => d.id));
         const invalidClassIds = cur.classAmounts && typeof cur.classAmounts === 'object'
           ? Object.keys(cur.classAmounts).filter(cid => !validClassIds.has(cid))
           : [];
-        const needsReview = cur.requiresReview === true || invalidClassIds.length > 0;
-        if (needsReview) {
-          if (body?.reviewConfirmed !== true || reviewNote.length < 5) {
-            return NextResponse.json(
-              {
-                error:
-                  invalidClassIds.length > 0
-                    ? `This schedule contains unresolved class rate(s) (${invalidClassIds.join(', ')}) and requires explicit review confirmation (reviewConfirmed: true + reviewNote) before approval.`
-                    : 'This copied schedule has unresolved copy exceptions and requires explicit review confirmation (reviewConfirmed: true + reviewNote) before approval.',
-                requiresReview: true,
-                copyExceptions: cur.copyExceptions || null,
-                invalidClassIds,
-              },
-              { status: 409 },
-            );
-          }
-          reviewResolved = true;
+        if (invalidClassIds.length > 0 || cur.requiresReview === true) {
+          return NextResponse.json(
+            {
+              error:
+                invalidClassIds.length > 0
+                  ? `Cannot approve: schedule still contains unresolved invalid class ID(s) (${invalidClassIds.join(', ')}). Resolve exceptions via "resolve_exceptions" before approving — acknowledgement alone is insufficient.`
+                  : 'Cannot approve: copied schedule has unresolved exceptions (requiresReview: true). Resolve each exception via "resolve_exceptions" before approving — acknowledgement alone is insufficient.',
+              requiresReview: true,
+              copyExceptions: cur.copyExceptions || null,
+              invalidClassIds,
+            },
+            { status: 409 },
+          );
         }
       }
 
@@ -156,12 +297,13 @@ export async function POST(req: Request) {
         byRole: caller.role,
         at: nowIso,
         note: reviewNote,
-        ...(reviewResolved
+        ...(cur.exceptionResolution
           ? {
-              reviewedBy: caller.uid,
-              reviewedByName: caller.name,
-              reviewNote,
-              reviewedAt: nowIso,
+              exceptionResolutionRef: {
+                resolvedBy: cur.exceptionResolution.resolvedBy,
+                resolvedAt: cur.exceptionResolution.resolvedAt,
+                resolutionNote: cur.exceptionResolution.resolutionNote,
+              },
             }
           : {}),
       };
@@ -192,15 +334,6 @@ export async function POST(req: Request) {
               approvedBy: caller.uid,
               approvedByName: caller.name,
               approvedAt: FieldValue.serverTimestamp(),
-              ...(reviewResolved
-                ? {
-                    requiresReview: false,
-                    reviewedBy: caller.uid,
-                    reviewedByName: caller.name,
-                    reviewNote,
-                    reviewedAt: FieldValue.serverTimestamp(),
-                  }
-                : {}),
             }
           : {}),
         approvalHistory: [...(Array.isArray(cur.approvalHistory) ? cur.approvalHistory : []), historyEntry],
@@ -276,9 +409,9 @@ export async function POST(req: Request) {
       status,
       ...(priorUnresolvedReview && !requestedApprove
         ? {
-            requiresReview: true,
-            ...(priorUnresolvedReview.copyExceptions ? { copyExceptions: priorUnresolvedReview.copyExceptions } : {}),
-          }
+          requiresReview: true,
+          ...(priorUnresolvedReview.copyExceptions ? { copyExceptions: priorUnresolvedReview.copyExceptions } : {}),
+        }
         : {}),
       compulsory: body?.compulsory !== false,
       effectiveDate: String(body?.effectiveDate || nowIso.slice(0, 10)).slice(0, 10),

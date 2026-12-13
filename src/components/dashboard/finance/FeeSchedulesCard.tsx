@@ -297,28 +297,45 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     }
   };
 
-  const handleStatusChange = async (scheduleId: string, action: 'approve' | 'deactivate', requiresReview?: boolean) => {
+  const handleStatusChange = async (scheduleId: string, action: 'approve' | 'deactivate', scheduleObj?: any) => {
     if (!user || !isApprover) return;
-    let reviewConfirmed = false;
-    let reviewNote = '';
-    if (action === 'approve' && requiresReview) {
-      const entered = typeof window !== 'undefined'
-        ? window.prompt('This copied schedule has unresolved class-rate exceptions. Enter a brief review note (at least 5 characters) to confirm you have reviewed the rates before approving:')
-        : null;
-      if (!entered || entered.trim().length < 5) {
-        toast({ variant: 'destructive', title: 'Review Confirmation Required', description: 'Approval cancelled — enter a review note of at least 5 characters.' });
-        return;
-      }
-      reviewConfirmed = true;
-      reviewNote = entered.trim();
-    }
     setSaving(true);
     try {
       const token = await user.getIdToken();
+      if (action === 'approve' && scheduleObj?.requiresReview) {
+        const droppedIds: string[] = Array.isArray(scheduleObj?.copyExceptions?.droppedClassIds)
+          ? scheduleObj.copyExceptions.droppedClassIds
+          : [];
+        const note = typeof window !== 'undefined'
+          ? window.prompt(
+              `This copied schedule has unresolved dropped class rate(s) (${droppedIds.join(', ') || 'see exceptions'}). Confirm these classes are retired and enter a resolution note (at least 10 characters) to resolve before approving:`,
+            )
+          : null;
+        if (!note || note.trim().length < 10) {
+          toast({ variant: 'destructive', title: 'Resolution Required', description: 'Approval blocked — enter a resolution note of at least 10 characters.' });
+          setSaving(false);
+          return;
+        }
+        const resolutions: Record<string, { action: 'confirm_retired' }> = {};
+        droppedIds.forEach(cid => { resolutions[cid] = { action: 'confirm_retired' }; });
+        const resolveRes = await fetch('/api/finance/fee-schedules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            action: 'resolve_exceptions',
+            schoolId,
+            scheduleId,
+            resolutions,
+            resolutionNote: note.trim(),
+          }),
+        });
+        const resolveData = await resolveRes.json();
+        if (!resolveRes.ok) throw new Error(resolveData.error || 'Could not resolve schedule exceptions.');
+      }
       const res = await fetch('/api/finance/fee-schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action, schoolId, scheduleId, ...(reviewConfirmed ? { reviewConfirmed, reviewNote } : {}) }),
+        body: JSON.stringify({ action, schoolId, scheduleId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Status update failed.');
@@ -680,8 +697,8 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
                   {isApprover && (
                     <div className="flex items-center gap-2">
                       {s.status === 'Draft' && (
-                        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300 bg-white hover:bg-emerald-50" onClick={() => handleStatusChange(s.id, 'approve', Boolean((s as any).requiresReview))} disabled={saving}>
-                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> {(s as any).requiresReview ? 'Review & Approve' : 'Approve'}
+                        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300 bg-white hover:bg-emerald-50" onClick={() => handleStatusChange(s.id, 'approve', s)} disabled={saving}>
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> {(s as any).requiresReview ? 'Resolve & Approve' : 'Approve'}
                         </Button>
                       )}
                       {s.status === 'Approved' && (
