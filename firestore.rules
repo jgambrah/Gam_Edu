@@ -168,11 +168,11 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return isSignedIn() && (
-        (request.auth.token != null && 'role' in request.auth.token && request.auth.token.role == 'super_admin') ||
-        request.auth.uid == "L4oE5XWweKRYrhtIXn6hB8IDHBC2" ||
-        request.auth.uid == "gZxe3nMbGcQhNgEzkwEZwDBnkFR2" ||
-        (request.auth.token != null && 'email' in request.auth.token && request.auth.token.email in ["jamesgambrah@gmail.com", "atampokaadongo@gmail.com"]) ||
-        request.auth.uid == "7GVi5qCxC4YDnjKkjVwSjAYtQz73"
+        request.auth.uid in ["L4oE5XWweKRYrhtIXn6hB8IDHBC2", "gZxe3nMbGcQhNgEzkwEZwDBnkFR2", "7GVi5qCxC4YDnjKkjVwSjAYtQz73"] ||
+        (request.auth.token != null && (
+          request.auth.token.get('role', '') == 'super_admin' ||
+          request.auth.token.get('email', '') in ["jamesgambrah@gmail.com", "atampokaadongo@gmail.com"]
+        ))
       );
     }
 
@@ -214,31 +214,22 @@ service cloud.firestore {
     }
 
     function isAdminRole(r) {
-      return r in [
-        'Director', 'Administrator', 'Admin', 'administrator', 'director', 'admin',
-        'Principal', 'principal', 'Headmaster', 'headmaster', 'Headmistress', 'headmistress',
-        'Head Teacher', 'head teacher', 'Registrar', 'registrar', 'Admissions', 'admissions',
-        'Owner', 'owner', 'Deputy Head', 'deputy head', 'Vice Principal', 'vice principal'
+      return r is string && r.lower() in [
+        'director', 'administrator', 'admin', 'principal', 'headmaster', 'headmistress',
+        'head teacher', 'registrar', 'admissions', 'owner', 'deputy head', 'vice principal'
       ];
     }
 
     function isAcademicRole(r) {
-      return isAdminRole(r) || r in [
-        'Teacher', 'teacher', 'Subject Teacher', 'subject teacher', 'Class Teacher', 'class teacher',
-        'Form Teacher', 'form teacher', 'Instructor', 'instructor', 'Faculty', 'faculty',
-        'Head of Department', 'head of department', 'Tutor', 'tutor',
-        'Assistant Teacher', 'assistant teacher', 'Teaching Assistant', 'teaching assistant',
-        'Facilitator', 'facilitator', 'Academic Coordinator', 'academic coordinator'
-      ];
+      return isAdminRole(r) || (r is string && r.lower() in [
+        'teacher', 'subject teacher', 'class teacher', 'form teacher', 'instructor', 'faculty',
+        'head of department', 'tutor', 'assistant teacher', 'teaching assistant',
+        'facilitator', 'academic coordinator'
+      ]);
     }
 
     function isAdmin() {
-      return isSignedIn() && (
-        isSuperAdmin() ||
-        request.auth.uid == "7GVi5qCxC4YDnjKkjVwSjAYtQz73" ||
-        (request.auth.token != null && 'email' in request.auth.token && request.auth.token.email == "atampokaadongo@gmail.com") ||
-        isAdminRole(getUserRole())
-      );
+      return isSuperAdmin() || (isSignedIn() && isAdminRole(getUserRole()));
     }
 
     function isTeacher() { 
@@ -322,28 +313,40 @@ service cloud.firestore {
     function isDirector() { return isAdmin(); }
     // Administrators and finance roles only (isFinanceStaff() also lets every teacher/cook in, because
     // attendance billing runs in teachers' sessions — too wide for cash, payroll and settings).
+    function isFinanceOrAdminRoleName(r) {
+      return isAdminRole(r) || (r is string && r.lower() in [
+        'accountant', 'finance', 'bursar', 'cashier', 'accounts officer', 'finance officer'
+      ]);
+    }
     function isFinanceRole() {
-      return isAdmin() || getUserRole() in [
-        'Accountant', 'accountant', 'Finance', 'finance', 'Bursar', 'bursar',
-        'Cashier', 'cashier', 'Accounts Officer', 'accounts officer', 'Finance Officer', 'finance officer'
-      ];
+      return isSuperAdmin() || (isSignedIn() && isFinanceOrAdminRoleName(getUserRole()));
     }
     // The document being written belongs to the user's own school (no writing into another school's books).
     // A document without schoolId is judged by the school it already had.
+    function newDocMatchesSchool(mySid) {
+      return request.resource.data.get('schoolId', mySid) == mySid;
+    }
     function newDocInMySchool() {
-      return isSuperAdmin() || request.resource.data.get('schoolId', getUserSchoolId()) == getUserSchoolId();
+      return isSuperAdmin() || (isSignedIn() && newDocMatchesSchool(getUserSchoolId()));
     }
     // Reading money records: only people of the same school (queries must filter by schoolId — all do).
     function readMySchool() {
       return isSuperAdmin() || (isSignedIn() && (resource == null || resource.data.get('schoolId', '') == getUserSchoolId()));
     }
     // For deletes (there is no new version of the document to look at).
+    function existingDocMatchesSchool(mySid) {
+      return resource.data.get('schoolId', mySid) == mySid;
+    }
     function existingDocInMySchool() {
-      return isSuperAdmin() || resource.data.get('schoolId', getUserSchoolId()) == getUserSchoolId();
+      return isSuperAdmin() || (isSignedIn() && existingDocMatchesSchool(getUserSchoolId()));
+    }
+    function docMatchesSchool(mySid) {
+      let prevSid = resource.data.get('schoolId', '');
+      let nextSid = request.resource.data.get('schoolId', prevSid);
+      return (prevSid == '' ? mySid : prevSid) == mySid && nextSid == (prevSid == '' ? nextSid : prevSid);
     }
     function docInMySchool() {
-      return isSuperAdmin() || (resource.data.get('schoolId', getUserSchoolId()) == getUserSchoolId()
-        && request.resource.data.get('schoolId', resource.data.get('schoolId', '')) == resource.data.get('schoolId', request.resource.data.get('schoolId', '')));
+      return isSuperAdmin() || (isSignedIn() && docMatchesSchool(getUserSchoolId()));
     }
     function isLibrarian() { return isAdmin() || getUserRole() == 'Librarian' || getUserRole() == 'librarian'; }
     function isTransportStaff() { return isAdmin() || getUserRole() == 'Transport Staff' || getUserRole() == 'transport staff'; }
@@ -1505,7 +1508,7 @@ service cloud.firestore {
         || nextStatus == 'Pending Reversal'
         || prevStatus == 'Pending Reversal';
     }
-    function billStatusTransitionAllowed() {
+    function billStatusTransitionAllowed(callerIsAdmin) {
       let nextStatus = request.resource.data.get('status', '');
       let prevStatus = resource.data.get('status', '');
       let settled = request.resource.data.get('amountPaid', 0) + request.resource.data.get('waiverAmount', 0);
@@ -1513,7 +1516,7 @@ service cloud.firestore {
       return !(nextStatus in ['Reversed', 'Void', 'Voided', 'Cancelled', 'Canceled'])
         && statusBeforeReversalChangeAllowed()
         // Leaving Pending Reversal (approval or rejection) requires Director/Admin (AUD-FIN-40).
-        && (prevStatus != 'Pending Reversal' || nextStatus == 'Pending Reversal' || isAdmin())
+        && (prevStatus != 'Pending Reversal' || nextStatus == 'Pending Reversal' || callerIsAdmin)
         // Entering Pending Reversal requires an active paid amount (receipts exist) (AUD-FIN-40 / AUD-FIN-39).
         && (nextStatus != 'Pending Reversal' || resource.data.get('amountPaid', 0) > 0)
         // Client status must agree with post-write amounts (AUD-FIN-39).
@@ -1549,42 +1552,45 @@ service cloud.firestore {
     function newPaymentDoc(recordId) {
       return getAfter(payDocPath(recordId, request.resource.data.lastPaymentId)).data;
     }
-    function namesNewPayment(recordId) {
-      return request.resource.data.get('lastPaymentId', '') is string
-        && request.resource.data.get('lastPaymentId', '') != ''
-        && request.resource.data.get('lastPaymentId', '') != resource.data.get('lastPaymentId', '')
-        && newPaymentDoc(recordId).get('paidAt', null) == request.time;
+    function hasFreshLastPaymentId() {
+      let lp = request.resource.data.get('lastPaymentId', '');
+      return lp is string && lp != '' && lp != resource.data.get('lastPaymentId', '');
     }
     function paymentAddsExactly(recordId) {
-      return namesNewPayment(recordId)
-        && math.abs(newPaymentDoc(recordId).get('amount', 0) - (paidAfter() - paidBefore())) < 0.011;
+      return hasFreshLastPaymentId() && paymentDocAddsExactly(newPaymentDoc(recordId));
     }
-    function ownOpenTill(tid) {
-      return tid != ''
-        && exists(/databases/$(database)/documents/tills/$(tid))
-        && get(/databases/$(database)/documents/tills/$(tid)).data.get('status', '') == 'Open'
+    function paymentDocAddsExactly(pdoc) {
+      return pdoc.get('paidAt', null) == request.time
+        && math.abs(pdoc.get('amount', 0) - (paidAfter() - paidBefore())) < 0.011;
+    }
+    function tillMatchesReceipt(td, rc, tid) {
+      return td.get('status', '') == 'Open'
         // AUD-FIN-44: the app records the till owner as accountantId (cash-till/page.tsx, accounts/page.tsx).
-        && get(/databases/$(database)/documents/tills/$(tid)).data.get('accountantId', '') == request.auth.uid;
+        && td.get('accountantId', '') == request.auth.uid
+        && (rc.get('tillId', '') == tid
+            || (rc.get('tillId', '') == '' && td.get('dateOpened', null) is timestamp
+                && rc.get('paidAt', null) is timestamp && rc.get('paidAt', null) >= td.get('dateOpened', null)));
     }
-    function reversalRecorded(recordId) {
-      let revDoc = newPaymentDoc(recordId);
-      return namesNewPayment(recordId)
+    // AUD-FIN-44 & AUD-FIN-47: a cashier's own-till reversal may only reverse a receipt taken on that same open till.
+    function ownOpenTillWithReceipt(recordId, rid, tid) {
+      return tid is string && tid != '' && rid is string && rid != ''
+        && exists(/databases/$(database)/documents/tills/$(tid))
+        && tillMatchesReceipt(
+             get(/databases/$(database)/documents/tills/$(tid)).data,
+             get(payDocPath(recordId, rid)).data,
+             tid);
+    }
+    function reversalRecorded(recordId, callerIsAdmin) {
+      return hasFreshLastPaymentId() && reversalDocValid(recordId, newPaymentDoc(recordId), callerIsAdmin);
+    }
+    function reversalDocValid(recordId, revDoc, callerIsAdmin) {
+      return revDoc.get('paidAt', null) == request.time
         && revDoc.get('isReversal', false) == true
         // AUD-FIN-40 & Section 18.1: Only Director/Admin may complete submitted/historical receipt reversals;
         // cashiers may perform immediate reversal ONLY on their own Open till before submission.
-        && ((resource.data.get('status', '') != 'Pending Reversal' && ownOpenTill(revDoc.get('tillId', ''))
-             && receiptOnTill(recordId, revDoc.get('reversedReceiptId', ''), revDoc.get('tillId', '')))
-            || isAdmin());
-    }
-    // AUD-FIN-47: a cashier's own-till reversal may only reverse a receipt taken on that same open till
-    // (recorded with its tillId, or without one but after the till was opened, as the dialog checks).
-    function receiptOnTill(recordId, rid, tid) {
-      let rc = get(payDocPath(recordId, rid)).data;
-      let opened = get(/databases/$(database)/documents/tills/$(tid)).data.get('dateOpened', null);
-      return rid is string && rid != ''
-        && (rc.get('tillId', '') == tid
-            || (rc.get('tillId', '') == '' && opened is timestamp
-                && rc.get('paidAt', null) is timestamp && rc.get('paidAt', null) >= opened));
+        && (callerIsAdmin
+            || (resource.data.get('status', '') != 'Pending Reversal'
+                && ownOpenTillWithReceipt(recordId, revDoc.get('reversedReceiptId', ''), revDoc.get('tillId', ''))));
     }
     function billPath(recordId) { return /databases/$(database)/documents/financialRecords/$(recordId); }
     // The bill's amount paid falls by at least this receipt's amount in the same save (AUD-FIN-47).
@@ -1595,17 +1601,27 @@ service cloud.firestore {
     // A reversal record ("<receipt>-REV") is only valid together with its receipt being marked Reversed,
     // for exactly the receipt's amount, with the bill reduced in the same save, by the same people who may
     // complete the reversal (Director/Admin, or the cashier on their own open till before submission).
-    function reversalCreateConsistent(recordId, paymentId) {
+    function reversalCreateConsistent(recordId, paymentId, callerIsAdmin) {
       let rid = request.resource.data.get('reversedReceiptId', '');
-      let tid = request.resource.data.get('tillId', '');
       return rid is string && rid != '' && paymentId == rid + '-REV'
-        && get(payDocPath(recordId, rid)).data.get('status', '') != 'Reversed'
-        && getAfter(payDocPath(recordId, rid)).data.get('status', '') == 'Reversed'
-        && math.abs(request.resource.data.get('amount', 0) + get(payDocPath(recordId, rid)).data.get('amount', 0)) < 0.011
-        && billPaidFellBy(recordId, get(payDocPath(recordId, rid)).data.get('amount', 0))
-        && (isAdmin()
-            || (get(billPath(recordId)).data.get('status', '') != 'Pending Reversal'
-                && ownOpenTill(tid) && receiptOnTill(recordId, rid, tid)));
+        && reversalCreateMatchesDocs(
+             recordId, rid, request.resource.data.get('tillId', ''),
+             get(payDocPath(recordId, rid)).data,
+             getAfter(payDocPath(recordId, rid)).data,
+             get(billPath(recordId)).data,
+             callerIsAdmin);
+    }
+    function reversalCreateMatchesDocs(recordId, rid, tid, orig, origAfter, billBefore, callerIsAdmin) {
+      let origAmt = orig.get('amount', 0);
+      return orig.get('status', '') != 'Reversed'
+        && origAfter.get('status', '') == 'Reversed'
+        && math.abs(request.resource.data.get('amount', 0) + origAmt) < 0.011
+        && (billBefore.get('amountPaid', 0) - getAfter(billPath(recordId)).data.get('amountPaid', 0)) >= origAmt - 0.011
+        && (callerIsAdmin
+            || (billBefore.get('status', '') != 'Pending Reversal'
+                && tid is string && tid != ''
+                && exists(/databases/$(database)/documents/tills/$(tid))
+                && tillMatchesReceipt(get(/databases/$(database)/documents/tills/$(tid)).data, orig, tid)));
     }
     function allocationAppended() {
       return request.resource.data.get('creditAllocations', []).size() == resource.data.get('creditAllocations', []).size() + 1;
@@ -1624,11 +1640,26 @@ service cloud.firestore {
       return allocationAppended()
         && math.abs(lastAllocation().get('toOthers', 0) - (paidBefore() - paidAfter())) < 0.011;
     }
-    function amountPaidChangeAllowed(recordId) {
+    function amountPaidChangeAllowed(recordId, callerIsAdmin) {
       return paidAfter() == paidBefore()
-        || isSuperAdmin()
         || (paidAfter() > paidBefore() && (paymentAddsExactly(recordId) || creditMovedIn()))
-        || (paidAfter() < paidBefore() && (reversalRecorded(recordId) || creditMovedOut()));
+        || (paidAfter() < paidBefore() && (reversalRecorded(recordId, callerIsAdmin) || creditMovedOut()));
+    }
+    function financialRecordUpdateAllowed(recordId, r) {
+      let callerIsAdmin = isAdminRole(r);
+      let callerIsFin = isFinanceOrAdminRoleName(r);
+      return docMatchesSchool(getUserSchoolId())
+        && ((callerIsFin && billCoreFieldsUnchanged() && billStatusTransitionAllowed(callerIsAdmin))
+            || (dailyVoidOrRestoreOnly() && (isAcademicRole(r) || callerIsFin)))
+        && (resource.data.get('isArchived', false) != true || callerIsAdmin)
+        && waiverChangeAllowed()
+        && amountPaidChangeAllowed(recordId, callerIsAdmin);
+    }
+    function paymentCreateAllowed(recordId, paymentId, r) {
+      return isFinanceOrAdminRoleName(r)
+        && newDocMatchesSchool(getUserSchoolId())
+        && (request.resource.data.get('isReversal', false) != true
+            || reversalCreateConsistent(recordId, paymentId, isAdminRole(r)));
     }
 
     function receiptAmountKept() {
@@ -1649,9 +1680,13 @@ service cloud.firestore {
         || (!wasReversed && !nowReversed)
         || (!wasReversed && nowReversed
             && existsAfter(payDocPath(recordId, paymentId + '-REV'))
-            && getAfter(payDocPath(recordId, paymentId + '-REV')).data.get('isReversal', false) == true
-            && math.abs(getAfter(payDocPath(recordId, paymentId + '-REV')).data.get('amount', 0) + resource.data.get('amount', 0)) < 0.011
-            && billPaidFellBy(recordId, resource.data.get('amount', 0)));
+            && reversalRecordMatchesReceipt(recordId, getAfter(payDocPath(recordId, paymentId + '-REV')).data));
+    }
+    function reversalRecordMatchesReceipt(recordId, revAfter) {
+      let amt = resource.data.get('amount', 0);
+      return revAfter.get('isReversal', false) == true
+        && math.abs(revAfter.get('amount', 0) + amt) < 0.011
+        && billPaidFellBy(recordId, amt);
     }
 
     // Bills and receipts are read only by people of the SAME school (before, any signed-in user of any
@@ -1701,15 +1736,8 @@ service cloud.firestore {
         // closures; exceptional sessions only for the services the school enabled).
         && (!(request.resource.data.get('type', '') in ['Canteen Fee (Daily)', 'Transport Fee (Daily)'])
             || isSuperAdmin() || dailyLevyDateAllowed(recordId, request.resource.data));
-      allow update: if docInMySchool()
-        && ((isFinanceRole()
-              && billCoreFieldsUnchanged()
-              && billStatusTransitionAllowed())
-            || (dailyVoidOrRestoreOnly() && (isAcademicByRole() || isFinanceRole()))
-            || isSuperAdmin())
-        && (resource.data.get('isArchived', false) != true || isAdmin())
-        && waiverChangeAllowed()
-        && amountPaidChangeAllowed(recordId);
+      allow update: if isSuperAdmin()
+        || (isSignedIn() && financialRecordUpdateAllowed(recordId, getUserRole()));
       // Deleting a non-existent bill is a no-op (attendance corrections delete "just in case").
       // Staff may only remove an UNPAID daily canteen/transport bill (student re-marked absent).
       // Section 3 / 5G & AUD-FIN-35: Paid, partially paid, archived, and server-posted bills
@@ -1731,13 +1759,14 @@ service cloud.firestore {
         // Receipts follow their bill's school.
         allow read: if isSuperAdmin() || (isSignedIn()
           && receiptOfBillReadable(get(/databases/$(database)/documents/financialRecords/$(recordId)).data));
-        allow create: if isFinanceRole() && newDocInMySchool()
-          && (request.resource.data.get('isReversal', false) != true || reversalCreateConsistent(recordId, paymentId));
+        allow create: if isSuperAdmin()
+          || (isSignedIn() && paymentCreateAllowed(recordId, paymentId, getUserRole()));
         // A receipt's amount cannot be edited afterwards (only split out by a recorded credit move), and a
         // receipt can only be marked "Reversed" together with its reversal record — so money taken can
         // never quietly disappear from the books.
         // Its date is fixed too: re-dating an old receipt must not let it be counted again as a new payment.
-        allow update: if isFinanceRole() && docInMySchool() && receiptAmountKept() && reversalHasRecord(recordId, paymentId)
+        allow update: if (isSuperAdmin() || (isSignedIn() && isFinanceOrAdminRoleName(getUserRole()) && docMatchesSchool(getUserSchoolId())))
+          && receiptAmountKept() && reversalHasRecord(recordId, paymentId)
           && request.resource.data.get('paidAt', null) == resource.data.get('paidAt', null);
         allow delete: if false; // receipts are permanent; use reversals instead
       }
