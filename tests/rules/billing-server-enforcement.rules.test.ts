@@ -403,14 +403,28 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
     });
     await assertFails(badRevBatch.commit());
 
-    // 6. Cashier CAN perform immediate reversal on their OWN Open till (Section 18.1 — Mavis Test)
+    // 6. Cashier CAN perform immediate reversal on their OWN Open till (Section 18.1 — Mavis Test):
+    //    the receipt taken on that till is marked Reversed, its -REV record is written, the bill is reduced.
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'financialRecords', 'partial-bill-1', 'payments', 'R2'), {
+        id: 'R2', schoolId: S, studentId: 'stu-1', amount: 100, method: 'Cash', status: 'Completed',
+        tillId: 'till-acc-open', paidAt: new Date('2026-12-13T08:00:00Z'),
+      });
+    });
     const openTillRevBatch = writeBatch(accDb);
+    openTillRevBatch.update(doc(accDb, 'financialRecords', 'partial-bill-1', 'payments', 'R2'), {
+      status: 'Reversed',
+      reversedAt: serverTimestamp(),
+      reversedBy: 'Accountant',
+    });
     openTillRevBatch.set(doc(accDb, 'financialRecords', 'partial-bill-1', 'payments', 'R2-REV'), {
       id: 'R2-REV',
       schoolId: S,
       studentId: 'stu-1',
       amount: -100,
       isReversal: true,
+      reversedReceiptId: 'R2',
+      notes: 'Immediate Reversal of Receipt #R2. Reason: Wrong pupil selected',
       tillId: 'till-acc-open',
       paidAt: serverTimestamp(),
     });
@@ -431,5 +445,64 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
     );
     await assertFails(updateDoc(doc(accDb, 'financialRecords', 'paid-bill-1'), { status: 'Paid' }));
     await assertSucceeds(updateDoc(doc(dirDb, 'financialRecords', 'paid-bill-1'), { status: 'Paid' }));
+  });
+
+  it('AUD-FIN-47: receipt, reversal record, bill and till stay consistent; reversed receipts stay reversed', async () => {
+    const accDb = as('acc-1');
+    const dirDb = as('dir-1');
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      // A receipt taken on another (earlier, submitted) till.
+      await setDoc(doc(db, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), {
+        id: 'R9', schoolId: S, studentId: 'stu-1', amount: 450, method: 'Cash', status: 'Completed',
+        tillId: 'till-acc-submitted', paidAt: new Date('2026-12-01T08:00:00Z'),
+      });
+    });
+    const rev = (db: any, extra: Record<string, any> = {}) => ({
+      id: 'R9-REV', schoolId: S, studentId: 'stu-1', amount: -450, isReversal: true, reversedReceiptId: 'R9',
+      paidAt: serverTimestamp(), ...extra,
+    });
+    const billDown = { amountPaid: 0, status: 'Unpaid', lastPaymentId: 'R9-REV' };
+    const markReversed = { status: 'Reversed', reversedAt: serverTimestamp(), reversedBy: 'x' };
+
+    // 1. A stand-alone reversal record (receipt and bill untouched) is denied, even for the Director.
+    for (const db of [accDb, dirDb]) {
+      await assertFails(setDoc(doc(db, 'financialRecords', 'paid-bill-1', 'payments', 'R9-REV'), rev(db)));
+    }
+    // 2. Receipt marked Reversed with its record but the bill NOT reduced: denied (money would vanish from collections only).
+    for (const db of [accDb, dirDb]) {
+      const b = writeBatch(db);
+      b.update(doc(db, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), markReversed);
+      b.set(doc(db, 'financialRecords', 'paid-bill-1', 'payments', 'R9-REV'), rev(db));
+      await assertFails(b.commit());
+    }
+    // 3. Reversal record for a different amount than the receipt: denied.
+    {
+      const b = writeBatch(dirDb);
+      b.update(doc(dirDb, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), markReversed);
+      b.set(doc(dirDb, 'financialRecords', 'paid-bill-1', 'payments', 'R9-REV'), rev(dirDb, { amount: -50 }));
+      b.update(doc(dirDb, 'financialRecords', 'paid-bill-1'), { amountPaid: 400, status: 'Partially Paid', lastPaymentId: 'R9-REV' });
+      await assertFails(b.commit());
+    }
+    // 4. Cashier naming their own open till cannot reverse a receipt taken on another till (historical): denied.
+    {
+      const b = writeBatch(accDb);
+      b.update(doc(accDb, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), markReversed);
+      b.set(doc(accDb, 'financialRecords', 'paid-bill-1', 'payments', 'R9-REV'), rev(accDb, { tillId: 'till-acc-open' }));
+      b.update(doc(accDb, 'financialRecords', 'paid-bill-1'), billDown);
+      await assertFails(b.commit());
+    }
+    // 5. The Director completes the historical reversal consistently: allowed.
+    {
+      const b = writeBatch(dirDb);
+      b.update(doc(dirDb, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), markReversed);
+      b.set(doc(dirDb, 'financialRecords', 'paid-bill-1', 'payments', 'R9-REV'), rev(dirDb));
+      b.update(doc(dirDb, 'financialRecords', 'paid-bill-1'), billDown);
+      await assertSucceeds(b.commit());
+    }
+    // 6. A reversed receipt cannot be switched back to count as money received again.
+    for (const db of [accDb, dirDb]) {
+      await assertFails(updateDoc(doc(db, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), { status: 'Completed' }));
+    }
   });
 });

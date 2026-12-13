@@ -673,7 +673,9 @@ function ReversalRequestDialog({ record, activeTill, open, setOpen, onUpdate }: 
         // If there are payments, check if all were logged under the current active till
         return payments.every(p => {
             if (p.tillId && p.tillId === activeTill.id) return true;
-            
+            // A receipt from another till is never an own-till correction (mirrors rules receiptOnTill, AUD-FIN-47).
+            if (p.tillId) return false;
+
             // Fallback: Check if payment was paid during the active till session (paidAt >= dateOpened)
             const payTime = p.paidAt?.toMillis ? p.paidAt.toMillis() : p.paidAt?.seconds ? p.paidAt.seconds * 1000 : 0;
             return payTime >= openTime;
@@ -706,6 +708,12 @@ function ReversalRequestDialog({ record, activeTill, open, setOpen, onUpdate }: 
 
     async function handleImmediateReversal() {
         if (!firestore || !record.id || isSubmitting) return;
+        // AUD-FIN-48: an own-till correction records the cashier's reason (shown to the Director with the reversal).
+        const correctionReason = reason.trim();
+        if (correctionReason.length < 5) {
+            toast({ variant: 'destructive', title: 'Reason Required', description: 'Enter a short reason for this correction.' });
+            return;
+        }
         setIsSubmitting(true);
         try {
             const batch = writeBatch(firestore);
@@ -728,7 +736,8 @@ function ReversalRequestDialog({ record, activeTill, open, setOpen, onUpdate }: 
                     id: revId,
                     amount: -payment.amount,
                     method: payment.method,
-                    notes: `Immediate Reversal of Receipt #${payment.id}`,
+                    notes: `Immediate Reversal of Receipt #${payment.id}. Reason: ${correctionReason}`,
+                    reversalReason: correctionReason,
                     paidAt: serverTimestamp(),
                     processedById: user?.uid || 'system',
                     processedByName: user?.displayName || user?.email || 'System',
@@ -789,8 +798,9 @@ function ReversalRequestDialog({ record, activeTill, open, setOpen, onUpdate }: 
                 chargeDescription: record.description,
                 billedAmount: record.billedAmount,
                 amountReversed: totalReversed,
-                reason: 'Immediate Reversal',
+                reason: `Immediate Reversal: ${correctionReason}`,
                 approvedBy: 'Cashier (Immediate)',
+                approvedByUid: user?.uid || null,
                 timestamp: serverTimestamp(),
                 schoolId: record.schoolId || ''
             });
@@ -857,7 +867,11 @@ function ReversalRequestDialog({ record, activeTill, open, setOpen, onUpdate }: 
                                     All payments associated with this charge were logged during your current open till session. Your till balance will be automatically adjusted.
                                 </p>
                             </div>
-                            <Button variant="destructive" onClick={handleImmediateReversal} disabled={isSubmitting} className="w-full h-11 text-sm font-black uppercase tracking-wider shadow-sm mt-2">
+                            <div className="space-y-2">
+                                <Label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Reason for Correction</Label>
+                                <Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Recorded against the wrong pupil" className="min-h-[70px] text-sm" />
+                            </div>
+                            <Button variant="destructive" onClick={handleImmediateReversal} disabled={isSubmitting || reason.trim().length < 5} className="w-full h-11 text-sm font-black uppercase tracking-wider shadow-sm mt-2">
                                 {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>} Execute Immediate Reversal
                             </Button>
                         </>

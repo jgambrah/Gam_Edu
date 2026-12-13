@@ -302,6 +302,22 @@ export async function POST(req: Request) {
       const nowIso = new Date().toISOString();
       const reviewNote = String(body?.reviewNote || body?.note || '').trim().slice(0, 240);
 
+      // AUD-FIN-49: only a Draft can be approved; only a Draft or the Approved version can be deactivated.
+      // Approved, Superseded and Inactive versions are history and are never re-opened by these actions.
+      const allowedFrom = action === 'approve' ? ['Draft'] : ['Draft', 'Approved'];
+      const lifecycleConflict = (st: unknown) =>
+        NextResponse.json(
+          {
+            error:
+              action === 'approve' && st === 'Approved'
+                ? 'This fee schedule is already approved.'
+                : `A ${String(st || 'missing')} fee schedule cannot be ${action === 'approve' ? 'approved' : 'deactivated'}.`,
+            status: st || null,
+          },
+          { status: 409 },
+        );
+      if (!allowedFrom.includes(cur.status)) return lifecycleConflict(cur.status);
+
       // UAT-04 residual (Resolution, NOT mere acknowledgement):
       // Re-validate classAmounts against active school classes at approval time.
       // Approval is ALWAYS BLOCKED (409) while `requiresReview === true` or any invalid classId
@@ -347,48 +363,63 @@ export async function POST(req: Request) {
           : {}),
       };
 
-      const batch = db.batch();
-      // When approving, supersede any previously Approved version of the exact same (termId, feeType)
-      if (action === 'approve') {
-        const prevSnap = await col
-          .where('termId', '==', cur.termId)
-          .where('feeSlug', '==', cur.feeSlug || normalizeFeeSlug(cur.feeType))
-          .where('status', '==', 'Approved')
-          .get();
-        prevSnap.docs.forEach(d => {
+      // AUD-FIN-49: re-read inside a transaction so a repeated or concurrent request cannot approve twice,
+      // supersede a version approved in the meantime, or append duplicate history.
+      const auditRef = db.collection('auditLogs').doc();
+      const conflictStatus = await db.runTransaction(async tx => {
+        const freshSnap = await tx.get(ref);
+        const fresh: any = freshSnap.exists ? freshSnap.data() : null;
+        if (!fresh || !allowedFrom.includes(fresh.status)) return fresh?.status || 'missing';
+        if (action === 'approve' && fresh.requiresReview === true) return 'unresolved';
+        let prevDocs: any[] = [];
+        if (action === 'approve') {
+          // When approving, supersede any previously Approved version of the exact same (termId, feeType)
+          const prevSnap = await tx.get(
+            col
+              .where('termId', '==', fresh.termId)
+              .where('feeSlug', '==', fresh.feeSlug || normalizeFeeSlug(fresh.feeType))
+              .where('status', '==', 'Approved'),
+          );
+          prevDocs = prevSnap.docs;
+        }
+        prevDocs.forEach(d => {
           if (d.id !== scheduleId) {
-            batch.update(d.ref, {
+            tx.update(d.ref, {
               status: 'Superseded',
               supersededBy: scheduleId,
               updatedAt: FieldValue.serverTimestamp(),
             });
           }
         });
+        tx.update(ref, {
+          status: nextStatus,
+          ...(action === 'approve'
+            ? {
+                approvedBy: caller.uid,
+                approvedByName: caller.name,
+                approvedAt: FieldValue.serverTimestamp(),
+              }
+            : {}),
+          approvalHistory: [...(Array.isArray(fresh.approvalHistory) ? fresh.approvalHistory : []), historyEntry],
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        tx.set(auditRef, {
+          schoolId,
+          userId: caller.uid,
+          userName: caller.name,
+          action: action === 'approve' ? 'FEE_SCHEDULE_APPROVED' : 'FEE_SCHEDULE_DEACTIVATED',
+          details: `${nextStatus} fee schedule "${fresh.label || fresh.feeType}" (v${fresh.version || 1}, ${fresh.termId}).`,
+          timestamp: FieldValue.serverTimestamp(),
+        });
+        return null;
+      });
+      if (conflictStatus === 'unresolved') {
+        return NextResponse.json(
+          { error: 'Cannot approve: copied schedule has unresolved exceptions.', requiresReview: true },
+          { status: 409 },
+        );
       }
-
-      batch.update(ref, {
-        status: nextStatus,
-        ...(action === 'approve'
-          ? {
-              approvedBy: caller.uid,
-              approvedByName: caller.name,
-              approvedAt: FieldValue.serverTimestamp(),
-            }
-          : {}),
-        approvalHistory: [...(Array.isArray(cur.approvalHistory) ? cur.approvalHistory : []), historyEntry],
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-
-      const auditRef = db.collection('auditLogs').doc();
-      batch.set(auditRef, {
-        schoolId,
-        userId: caller.uid,
-        userName: caller.name,
-        action: action === 'approve' ? 'FEE_SCHEDULE_APPROVED' : 'FEE_SCHEDULE_DEACTIVATED',
-        details: `${nextStatus} fee schedule "${cur.label || cur.feeType}" (v${cur.version || 1}, ${cur.termId}).`,
-        timestamp: FieldValue.serverTimestamp(),
-      });
-      await batch.commit();
+      if (conflictStatus) return lifecycleConflict(conflictStatus);
 
       return NextResponse.json({ ok: true, scheduleId, status: nextStatus });
     }
@@ -479,6 +510,16 @@ export async function POST(req: Request) {
     if (requestedApprove) {
       existingSame.docs.forEach(d => {
         if ((d.data() as any).status === 'Approved') {
+          batch.update(d.ref, { status: 'Superseded', supersededBy: ref.id, updatedAt: FieldValue.serverTimestamp() });
+        }
+      });
+    }
+    // AUD-FIN-49: the unresolved copied Draft is replaced by this edited version (which carries its exceptions),
+    // so it is marked Superseded rather than left as a second open Draft that blocks later approvals.
+    if (priorUnresolvedReview && !requestedApprove) {
+      existingSame.docs.forEach(d => {
+        const dd = d.data() as any;
+        if (dd.status === 'Draft' && dd.requiresReview === true) {
           batch.update(d.ref, { status: 'Superseded', supersededBy: ref.id, updatedAt: FieldValue.serverTimestamp() });
         }
       });
