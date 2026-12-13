@@ -1734,6 +1734,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Paystack MoMo & Payment Link requests: server-only writes (Admin SDK); own-school finance staff may read.
+    match /paymentRequests/{requestId} {
+      allow read, get, list: if isSuperAdmin() || (isFinanceRole() && readMySchool());
+      allow write: if false;
+    }
+
     match /waiverRequests/{requestId} {
       // Waiver requests name a student and an amount: same visibility as the student's bills (was: any signed-in user of any school).
       allow read, get, list: if isSuperAdmin() || (readMySchool() && (resource == null || canSeeStudentFinance(resource.data)));

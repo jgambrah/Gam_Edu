@@ -136,6 +136,8 @@ export default function SchoolProfilePage() {
   // Fee Collection States (BYOG)
   const [paystackPubKey, setPaystackPubKey] = useState('');
   const [paystackSecKey, setPaystackSecKey] = useState('');
+  const [paystackFeePolicy, setPaystackFeePolicy] = useState<'school_borne' | 'parent_borne'>('school_borne');
+  const [paystackAutoSmsReceipt, setPaystackAutoSmsReceipt] = useState(false);
   // Masked status of keys held in the server-only store, e.g. { smsApiKey: '••••1a2b' }.
   const [secretStatus, setSecretStatus] = useState<SecretStatus | null>(null);
   const [enablePaystack, setEnablePaystack] = useState(false);
@@ -227,6 +229,8 @@ export default function SchoolProfilePage() {
 
         setPaystackPubKey(profile.paystackPubKey || '');
         setEnablePaystack(profile.enablePaystack === true);
+        setPaystackFeePolicy(profile.paystackFeePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne');
+        setPaystackAutoSmsReceipt(profile.paystackAutoSmsReceipt === true);
         setEnableTransflow(profile.enableTransflow === true);
         setShopTillMode(profile.shopTillMode || 'cashier');
         
@@ -396,6 +400,8 @@ export default function SchoolProfilePage() {
             smsSenderId,
             paystackPubKey,
             enablePaystack,
+            paystackFeePolicy,
+            paystackAutoSmsReceipt,
             enableTransflow,
             shopTillMode,
             reportCardPositionMode,
@@ -948,6 +954,32 @@ export default function SchoolProfilePage() {
                                                         placeholder={savedHint('paystackSecKey', 'sk_live_...')} 
                                                         className="bg-white border-green-200 focus-visible:ring-green-500" 
                                                     />
+                                                </div>
+                                            </div>
+
+                                            {/* Commercial Fee Policy & Auto-SMS Receipt Settings */}
+                                            <div className="grid md:grid-cols-2 gap-4 pt-2 border-t border-green-200/70">
+                                                <div className="space-y-1.5">
+                                                    <Label className="text-green-900 font-bold text-xs">Transaction Charge Policy</Label>
+                                                    <select
+                                                        aria-label="Paystack Transaction Charge Policy"
+                                                        value={paystackFeePolicy}
+                                                        onChange={e => setPaystackFeePolicy(e.target.value === 'parent_borne' ? 'parent_borne' : 'school_borne')}
+                                                        className="h-9 w-full rounded-md border border-green-200 bg-white px-2.5 text-xs font-medium"
+                                                    >
+                                                        <option value="school_borne">School absorbs Paystack fee (Default)</option>
+                                                        <option value="parent_borne">Parent pays disclosed fee (where enabled on merchant)</option>
+                                                    </select>
+                                                </div>
+                                                <div className="flex items-center gap-2.5 pt-4">
+                                                    <Checkbox
+                                                        id="paystackAutoSmsReceipt"
+                                                        checked={paystackAutoSmsReceipt}
+                                                        onCheckedChange={c => setPaystackAutoSmsReceipt(!!c)}
+                                                    />
+                                                    <Label htmlFor="paystackAutoSmsReceipt" className="text-xs font-semibold text-green-900 cursor-pointer">
+                                                        Send automatic Arkesel SMS receipt after verified Paystack payment (uses school SMS credits)
+                                                    </Label>
                                                 </div>
                                             </div>
                                             

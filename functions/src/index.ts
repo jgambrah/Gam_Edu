@@ -18,3 +18,4 @@ export {
   reconcileDailyBillsAfternoon,
   reconcileDailyBillsEvening,
 } from './daily-billing';
+export { recoverPendingPaystackPayments } from './paystack-recovery';

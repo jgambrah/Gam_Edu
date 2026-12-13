@@ -54,6 +54,7 @@ import { GenerateStatement } from '@/components/dashboard/finance/GenerateStatem
 import { TermBillDialog } from '@/components/dashboard/finance/TermBillDialog';
 import { ServiceArrangementsDialog } from '@/components/dashboard/finance/ServiceArrangementsDialog';
 import { BulkTermBillDialog } from '@/components/dashboard/finance/BulkTermBillDialog';
+import { RequestMoMoPaymentDialog } from '@/components/dashboard/finance/RequestMoMoPaymentDialog';
 import { BulkBillStudentsDialog } from '@/components/dashboard/finance/BulkBillStudentsDialog';
 import { SingleStudentBillForm } from '@/components/dashboard/finance/SingleStudentBillForm';
 import { useCurrentSchool } from '@/hooks/use-current-school';
@@ -2619,6 +2620,14 @@ function StudentLedgerDetail({
                     </p>
                 )}
                 {student && schoolId && !isClosedTermView && (<ServiceArrangementsDialog student={student} schoolId={schoolId} />)}
+                {student && schoolId && !isClosedTermView && (
+                  <RequestMoMoPaymentDialog
+                    schoolId={schoolId}
+                    student={student as any}
+                    outstandingBalance={Math.max(0, Number(overallSummary?.balance || 0))}
+                    onPaid={handleLoadStudentArchive}
+                  />
+                )}
               </div>
           </div>
 
