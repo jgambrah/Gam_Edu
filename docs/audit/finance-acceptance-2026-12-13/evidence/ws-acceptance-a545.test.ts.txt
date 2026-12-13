@@ -1,0 +1,461 @@
+// Claude final acceptance audit — candidate d27010f4. Synthetic data only, in-memory Firestore stand-in.
+// "OK ..." asserts required behaviour. "DEFECT ..." asserts the defective behaviour observed on d27010f4
+// (passes while the defect exists; fails once corrected). "FIXED ..." asserts the corrected behaviour.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const h = vi.hoisted(() => ({ db: null as any, caller: null as any }));
+vi.mock('@/lib/finance-guard', () => ({ requireFinanceStaff: async () => h.caller }));
+vi.mock('@/lib/firebaseAdmin', () => ({ getAdminDb: () => h.db, getAdminAuth: () => ({}) }));
+
+import { POST as scheduleRoute } from '@/app/api/finance/fee-schedules/route';
+import { POST as correctRoute } from '@/app/api/finance/bills/correct/route';
+import { executeAuthoritativeBillingPost, loadSchoolBillingContext } from '../billing-post-service';
+import { computeAuthoritativeBulkPreview, type BulkPreviewRequest } from '../bulk-billing-preview';
+import { executeCopyFeeSchedules } from '../fee-schedule-copy';
+import { computeLedgerFigures } from '../finance-summary';
+import { calculateBillingTotals, calculateAgingBuckets } from '../financials';
+import { buildStatementLedger, statementPeriodTotals } from '../statement-ledger';
+import { recordBalance, orderAllocationTargets } from '../credit-allocation';
+import { buildTermBill } from '../term-bill';
+import { makeTermStamp } from '../term';
+import { evaluateUnbilledStudents, isApprovedFullTuitionExemption } from '../unbilled-students';
+import * as appLifecycle from '../financial-lifecycle';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const fnAgg = require('../../../functions/lib/dashboard-aggregators.js');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const fnLife = require('../../../functions/lib/financial-lifecycle.js');
+
+type Data = Record<string, any>;
+function resolve(prev: Data | undefined, data: Data, merge: boolean): Data {
+  const out: Data = merge && prev ? { ...prev } : {};
+  for (const [k, v] of Object.entries(data)) {
+    const n = v?.constructor?.name || '';
+    if (/ServerTimestamp/i.test(n)) out[k] = new Date();
+    else if (/Increment/i.test(n)) out[k] = (Number(out[k]) || 0) + Number((v as any).operand ?? (v as any)._operand);
+    else if (/ArrayUnion/i.test(n)) out[k] = [...(Array.isArray(out[k]) ? out[k] : []), ...((v as any).elements ?? (v as any)._elements ?? [])];
+    else if (/Delete/i.test(n)) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+class FakeDb {
+  store = new Map<string, Data>(); auto = 0;
+  collection(p: string) { return new Coll(this, p); }
+  collectionGroup(name: string) { return new Coll(this, '', [], name); }
+  batch() { return new Writer(this); }
+  async runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    const w = new Writer(this);
+    const tx = {
+      get: async (r: any) => r.get(), getAll: async (...rs: any[]) => Promise.all(rs.map(r => r.get())),
+      create: (r: any, d: Data) => { w.create(r, d); return tx; }, set: (r: any, d: Data, o?: any) => { w.set(r, d, o); return tx; },
+      update: (r: any, d: Data) => { w.update(r, d); return tx; }, delete: (r: any) => { w.delete(r); return tx; },
+    };
+    const res = await fn(tx); await w.commit(); return res;
+  }
+}
+class Writer {
+  ops: Array<() => void> = [];
+  constructor(private db: FakeDb) {}
+  create(r: Doc, d: Data) { this.ops.push(() => { if (this.db.store.has(r.path)) throw new Error('ALREADY_EXISTS ' + r.path); this.db.store.set(r.path, resolve(undefined, d, false)); }); return this; }
+  set(r: Doc, d: Data, o?: any) { this.ops.push(() => this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, !!o?.merge))); return this; }
+  update(r: Doc, d: Data) { this.ops.push(() => { if (!this.db.store.has(r.path)) throw new Error('NOT_FOUND'); this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, true)); }); return this; }
+  delete(r: Doc) { this.ops.push(() => this.db.store.delete(r.path)); return this; }
+  async commit() { this.ops.forEach(f => f()); }
+}
+const snap = (path: string, d: Data | undefined, ref: Doc) => ({ id: path.split('/').pop()!, exists: d !== undefined, ref, data: () => (d ? { ...d } : undefined) });
+class Doc {
+  constructor(private db: FakeDb, public path: string) {}
+  get id() { return this.path.split('/').pop()!; }
+  collection(c: string) { return new Coll(this.db, `${this.path}/${c}`); }
+  async get() { return snap(this.path, this.db.store.get(this.path), this); }
+  async set(d: Data, o?: any) { await new Writer(this.db).set(this, d, o).commit(); }
+  async update(d: Data) { await new Writer(this.db).update(this, d).commit(); }
+}
+class Coll {
+  constructor(private db: FakeDb, public path: string, private filters: Array<[string, string, any]> = [], private group?: string) {}
+  doc(id?: string) { return new Doc(this.db, `${this.path}/${id ?? `auto${++this.db.auto}`}`); }
+  where(f: string, op: string, v: any) { return new Coll(this.db, this.path, [...this.filters, [f, op, v]], this.group); }
+  limit() { return this; } orderBy() { return this; } select() { return this; }
+  async add(d: Data) { const r = this.doc(); await r.set(d); return r; }
+  async get() {
+    const docs = [...this.db.store.entries()]
+      .filter(([p]) => p.startsWith(this.path + '/') && !p.slice(this.path.length + 1).includes('/'))
+      .filter(([, d]) => this.filters.every(([f, op, v]) => op === '==' ? d[f] === v : op === 'in' ? (v as any[]).includes(d[f]) : op === '!=' ? d[f] !== v : true))
+      .map(([p, d]) => snap(p, d, new Doc(this.db, p)));
+    return { docs, size: docs.length, empty: docs.length === 0, forEach: (cb: any) => docs.forEach(cb) };
+  }
+}
+
+const SID = 'school_d27';
+const DIRECTOR = { uid: 'dir_1', name: 'Director', role: 'Director', isApprover: true };
+const ADMINISTRATOR = { uid: 'adm_1', name: 'Administrator', role: 'Administrator', isApprover: true };
+const ACCOUNTANT = { uid: 'acc_1', name: 'Accountant', role: 'Accountant', isApprover: false };
+const T2 = makeTermStamp('2026-2027', 'Second Term')!;
+const T3 = makeTermStamp('2026-2027', 'Third Term')!;
+const req = (body: any) => new Request('http://x/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const all = (db: FakeDb, prefix: string) => [...db.store.entries()].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => ({ path: p, ...d }));
+const billsOf = (db: FakeDb) => all(db, 'financialRecords/').filter(b => !b.path.includes('/payments/'));
+const sched = (db: FakeDb, id: string) => db.collection('schoolSettings').doc(SID).collection('feeSchedules').doc(id);
+
+beforeEach(() => { process.env.GAM_EDU_ENABLE_BULK_BILLING_POST = 'true'; h.db = new FakeDb(); h.caller = ACCOUNTANT; });
+
+// ───────────────────────────── AUD-FIN-40 ─────────────────────────────
+const B = (id: string, extra: Data) => ({ id, schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 500, amountPaid: 0, waiverAmount: 0, status: 'Unpaid', ...extra });
+const STUDENTS = [{ uid: 'stu_1', id: 'stu_1', schoolId: SID, firstName: 'A', lastName: 'B', classId: 'c1', enrollmentStatus: 'Active' }];
+const fnOutstanding = (rs: any[]) => rs.reduce((a, r) => a + fnAgg.recordContribution(r).outstanding, 0);
+const receivableEverywhere = (r: any) => {
+  const client = computeLedgerFigures([r], STUDENTS, '2026-2027', () => '2026-2027').gross;
+  const fn = fnOutstanding([r]);
+  const fnLb = fnAgg.ledgerBalance(r);
+  const totals = calculateBillingTotals([r], []).grossReceivables;
+  const aging = Object.values(calculateAgingBuckets([r], new Date('2027-03-01'))).reduce((a: number, v: any) => a + (Number(v?.amount) || 0), 0);
+  // credit allocation: a bill is a target only if the allocator's lifecycle filter keeps it
+  const credit = orderAllocationTargets([r], { id: 'src', type: 'Tuition Fee' }).reduce((a: number, t: any) => a + recordBalance(t), 0);
+  const tb: any = buildTermBill({ studentKey: 'stu_1', term: T2, records: [r], today: '2027-01-15' });
+  const tbBal = tb.summary.netPayable;
+  const stmt = buildStatementLedger([r], []);
+  const st = statementPeriodTotals(stmt, 0);
+  return { client, fn, fnLb, totals, aging, credit, tbBal, stmtBilled: st.totalBilled - st.totalPaid - (Number(r.amountPaid) || 0) };
+};
+
+describe('AUD-FIN-40 bill vs receipt reversal — GH₵500 bill, GH₵200 paid, GH₵300 owed (d27010f4)', () => {
+  it('OK legacy Pending Reversal keeps the 300 receivable in every ledger, Term Bill, statement, credit allocation and aging', () => {
+    const r = B('pr', { status: 'Pending Reversal', amountPaid: 200, statusBeforeReversal: 'Partially Paid' });
+    const x = receivableEverywhere(r);
+    expect([x.client, x.fn, x.fnLb, x.totals, x.aging, x.credit, x.tbBal, x.stmtBilled]).toEqual([300, 300, 300, 300, 300, 300, 300, 300]);
+  });
+  it('OK receiptReversalRequest.status=pending (non-status request) keeps 300', () => {
+    const r = B('pr2', { status: 'Partially Paid', amountPaid: 200, receiptReversalRequest: { status: 'pending' } });
+    const x = receivableEverywhere(r);
+    expect([x.client, x.fn, x.fnLb, x.totals, x.credit, x.tbBal]).toEqual([300, 300, 300, 300, 300, 300]);
+    expect(appLifecycle.hasPendingReversalRequest(r)).toBe(true);
+  });
+  it('OK rejected (status restored) keeps 300; approved-but-not-completed (still Pending Reversal) keeps 300', () => {
+    for (const r of [B('rj', { status: 'Partially Paid', amountPaid: 200, reversalRejectedAt: '2027-01-02' }), B('ap', { status: 'Pending Reversal', amountPaid: 200, reversalApprovedAt: '2027-01-02' })]) {
+      const x = receivableEverywhere(r);
+      expect([x.client, x.fn, x.fnLb, x.totals, x.credit, x.tbBal]).toEqual([300, 300, 300, 300, 300, 300]);
+    }
+  });
+  it('OK completed reversal gives exactly 500 owed; collections count the receipt once (200 then 0), never negative or twice', () => {
+    const done = B('c', { status: 'Unpaid', amountPaid: 0, lastPaymentId: 'rcpt1-REV' });
+    const x = receivableEverywhere(done);
+    expect([x.client, x.fn, x.fnLb, x.totals, x.credit, x.tbBal]).toEqual([500, 500, 500, 500, 500, 500]);
+    const pendingPays = [{ id: 'rcpt1', amount: 200, status: 'Completed' }];
+    const donePays = [{ id: 'rcpt1', amount: 200, status: 'Reversed' }, { id: 'rcpt1-REV', amount: -200, status: 'Completed', isReversal: true }];
+    expect(calculateBillingTotals([], pendingPays).totalCollected).toBe(200);
+    expect(calculateBillingTotals([], donePays).totalCollected).toBe(0);
+    const st = statementPeriodTotals(buildStatementLedger([done], donePays), 500);
+    expect([st.totalBilled, st.totalPaid]).toEqual([500, 0]);
+    // repeated processing of the same completed state does not move the figure
+    expect(receivableEverywhere(done).fn).toBe(500);
+  });
+  it('OK completed bill void (Reversed/Void/voided:true) is excluded identically by app and functions predicates', () => {
+    const cases = [{ status: 'Reversed' }, { status: 'Void' }, { status: 'Voided' }, { status: 'Cancelled' }, { status: 'Canceled' }, { voided: true }, { isArchived: true }];
+    for (const c of cases) {
+      const r = B('v', c);
+      expect(appLifecycle.isInactiveFinancialRecord(r)).toBe(true);
+      expect(fnLife.isInactiveFinancialRecord(r)).toBe(true);
+      const x = receivableEverywhere(r);
+      expect([x.client, x.fn, x.fnLb, x.totals, x.credit, x.tbBal]).toEqual([0, 0, 0, 0, 0, 0]);
+    }
+  });
+  it('OK daily levy voided to 0 and partial payments: no stray receivable; part-paid 500/200 owes 300', () => {
+    const dv = B('d', { type: 'Canteen Fee (Daily)', billedAmount: 0, originalBilledAmount: 10, voided: true, status: 'Paid' });
+    expect(receivableEverywhere(dv).fn).toBe(0);
+    expect(receivableEverywhere(B('pp', { status: 'Partially Paid', amountPaid: 200 })).fn).toBe(300);
+  });
+  it('OK app and compiled functions lifecycle predicates agree on a mixed set (parity)', () => {
+    const rs = [B('a', {}), B('b', { status: 'Pending Reversal', amountPaid: 1 }), B('c', { voided: true }), B('d', { status: 'reversed' }), B('e', { type: 'Arrears B/F' }), B('f', { isCarryForward: true })];
+    for (const r of rs) {
+      expect(fnLife.isInactiveFinancialRecord(r)).toBe(appLifecycle.isInactiveFinancialRecord(r));
+      expect(fnLife.isOpeningBalanceRecord(r)).toBe(appLifecycle.isOpeningBalanceRecord(r));
+      expect(fnLife.hasPendingReversalRequest(r)).toBe(appLifecycle.hasPendingReversalRequest(r));
+    }
+    const pays = [{ status: 'Completed' }, { status: 'Reversed' }, { status: 'Pending Reversal' }, { isCarryForward: true }];
+    for (const p of pays) expect(fnLife.isInactivePaymentRecord(p)).toBe(appLifecycle.isInactivePaymentRecord(p));
+    expect(appLifecycle.isInactivePaymentRecord({ status: 'Pending Reversal' })).toBe(false);
+  });
+});
+
+// ───────────────────────────── AUD-FIN-41 ─────────────────────────────
+async function seedBill(id: string, extra: Data = {}) {
+  await h.db.collection('schoolSettings').doc(SID).set({ schoolId: SID, closedTermIds: ['2025-2026_T3'] });
+  await h.db.collection('financialRecords').doc(id).set(B(id, { description: 'Tuition', updatedAt: new Date('2027-01-10T10:00:00Z'), ...extra }));
+}
+const correct = (body: Data) => correctRoute(req({ schoolId: SID, reason: 'Wrong class rate entered at billing', ...body }));
+const rec = async (id: string) => (await h.db.collection('financialRecords').doc(id).get()).data() as any;
+const reviews = () => all(h.db, 'financeReviews/');
+
+describe('AUD-FIN-41 bill correction route decision matrix (d27010f4)', () => {
+  it('OK Accountant may correct an unpaid manual bill amount: history, original amount, audit log and Director review are written atomically', async () => {
+    await seedBill('m1', { billedAmount: 450 });
+    const res = await correct({ recordId: 'm1', changes: { billedAmount: 500 } });
+    expect(res.status).toBe(200);
+    const r = await rec('m1');
+    expect([r.billedAmount, r.originalBilledAmount, r.status, r.lastEditedBy]).toEqual([500, 450, 'Unpaid', 'acc_1']);
+    expect(r.editHistory.length).toBe(1);
+    expect(r.editHistory[0]).toMatchObject({ before: { billedAmount: 450 }, after: { billedAmount: 500 }, reason: 'Wrong class rate entered at billing', byUid: 'acc_1', byRole: 'Accountant' });
+    expect(all(h.db, 'auditLogs/').filter(a => a.action === 'EDIT_BILL').length).toBe(1);
+    expect(reviews().length).toBe(1);
+    expect(reviews()[0]).toMatchObject({ kind: 'increased', status: 'pending', editedBy: 'acc_1' });
+  });
+  it('OK +50 correction moves the functions receivable by exactly +50 (reconciliation)', async () => {
+    await seedBill('m2', { billedAmount: 450, amountPaid: 100, status: 'Partially Paid' });
+    h.caller = DIRECTOR;
+    const before = fnOutstanding([await rec('m2')]);
+    expect((await correct({ recordId: 'm2', changes: { billedAmount: 500 } })).status).toBe(200);
+    expect(fnOutstanding([await rec('m2')]) - before).toBe(50);
+  });
+  it('OK Accountant: schedule-generated amount 403, description 200; part-paid amount 403; fully paid 403; opening balance 403', async () => {
+    await seedBill('s1', { scheduleId: 'sch', billingKey: 'k1' });
+    expect((await correct({ recordId: 's1', changes: { billedAmount: 400 } })).status).toBe(403);
+    expect((await correct({ recordId: 's1', changes: { description: 'Second Term Tuition (KG)' } })).status).toBe(200);
+    await seedBill('p1', { amountPaid: 100, status: 'Partially Paid' });
+    expect((await correct({ recordId: 'p1', changes: { billedAmount: 400 } })).status).toBe(403);
+    await seedBill('f1', { amountPaid: 500, status: 'Paid' });
+    expect((await correct({ recordId: 'f1', changes: { description: 'x y z' } })).status).toBe(403);
+    await seedBill('o1', { type: 'Arrears B/F', isOpeningBalance: true });
+    expect((await correct({ recordId: 'o1', changes: { description: 'Arrears' } })).status).toBe(403);
+  });
+  it('OK Director: schedule override marks pricingSource; opening balance needs evidenceRef; below-settled needs confirmCreateCredit', async () => {
+    h.caller = DIRECTOR;
+    await seedBill('s2', { scheduleId: 'sch', billingKey: 'k2' });
+    expect((await correct({ recordId: 's2', changes: { billedAmount: 375 } })).status).toBe(200);
+    expect((await rec('s2'))).toMatchObject({ pricingSource: 'override', isOverride: true, originalBilledAmount: 500 });
+    await seedBill('o2', { type: 'Arrears B/F', isOpeningBalance: true, billedAmount: 250 });
+    expect((await correct({ recordId: 'o2', changes: { billedAmount: 200 } })).status).toBe(400);
+    expect((await correct({ recordId: 'o2', changes: { billedAmount: 200 }, evidenceRef: 'Ledger 2025 p.14' })).status).toBe(200);
+    expect((await rec('o2')).editHistory[0].evidenceRef).toBe('Ledger 2025 p.14');
+    await seedBill('p2', { amountPaid: 300, status: 'Partially Paid' });
+    expect((await correct({ recordId: 'p2', changes: { billedAmount: 250 } })).status).toBe(400);
+    expect((await correct({ recordId: 'p2', changes: { billedAmount: 250 }, confirmCreateCredit: true })).status).toBe(200);
+    const p2 = await rec('p2');
+    expect([p2.status, fnAgg.ledgerBalance(p2), fnAgg.recordContribution(p2).overpaid]).toEqual(['Paid', -50, 50]);
+  });
+  it('OK refused states: pending reversal 409, receiptReversalRequest 409, closed period 409, reversed/void/voided 409, cross-school 403', async () => {
+    h.caller = DIRECTOR;
+    const cases: Array<[string, Data, number]> = [
+      ['pr', { status: 'Pending Reversal', amountPaid: 100 }, 409],
+      ['rr', { receiptReversalRequest: { status: 'pending' } }, 409],
+      ['cl', { academicYear: '2025-2026', term: 'Third Term', termId: '2025-2026_T3' }, 409],
+      ['rv', { status: 'Reversed' }, 409],
+      ['vd', { status: 'Void' }, 409],
+      ['vf', { voided: true }, 409],
+      ['xs', { schoolId: 'other_school' }, 403],
+    ];
+    for (const [id, extra, code] of cases) {
+      await seedBill(id, extra);
+      expect([id, (await correct({ recordId: id, changes: { description: 'Changed description' } })).status]).toEqual([id, code]);
+      expect((await rec(id)).editHistory).toBeUndefined();
+    }
+  });
+  it('OK input validation: short reason 400, forbidden field 400, no-op 400, stale expectedUpdatedAtMs 409', async () => {
+    await seedBill('iv');
+    expect((await correctRoute(req({ schoolId: SID, recordId: 'iv', reason: 'short', changes: { billedAmount: 400 } }))).status).toBe(400);
+    expect((await correct({ recordId: 'iv', changes: { amountPaid: 500 } })).status).toBe(400);
+    expect((await correct({ recordId: 'iv', changes: { billedAmount: 500 } })).status).toBe(400);
+    expect((await correct({ recordId: 'iv', changes: { billedAmount: 400 }, expectedUpdatedAtMs: Date.parse('2027-01-01T00:00:00Z') })).status).toBe(409);
+    expect((await rec('iv')).billedAmount).toBe(500);
+  });
+  it('OK Director own correction creates no self-review (Director is the reviewer)', async () => {
+    h.caller = DIRECTOR;
+    await seedBill('d1');
+    expect((await correct({ recordId: 'd1', changes: { billedAmount: 400 } })).status).toBe(200);
+    expect(reviews().length).toBe(0);
+  });
+  it('DEFECT an Administrator (approver, not Director/Owner) reducing a fully paid bill reaches no Director review: the route only reviews non-approvers and the trigger skips server writes', async () => {
+    h.caller = ADMINISTRATOR;
+    await seedBill('a1', { amountPaid: 500, status: 'Paid' });
+    expect((await correct({ recordId: 'a1', changes: { billedAmount: 300 }, confirmCreateCredit: true })).status).toBe(200);
+    expect(reviews().length).toBe(0);
+  });
+});
+
+// ───────────────────────────── AUD-FIN-42 / UAT-03 ─────────────────────────────
+async function seedUat03(db: FakeDb) {
+  await db.collection('classes').doc('c_kg1').set({ schoolId: SID, name: 'KG 1', section: 'KG' });
+  await db.collection('classes').doc('c_nur2').set({ schoolId: SID, name: 'Nursery 2', section: 'Nursery' });
+  await db.collection('classes').doc('c_p1').set({ schoolId: SID, name: 'Primary 1', section: 'Primary' });
+  await db.collection('classes').doc('c_kg2').set({ schoolId: SID, name: 'KG 2', section: 'KG' });
+  await db.collection('schoolSettings').doc(SID).set({ schoolId: SID });
+  await sched(db, 'sch_t2').set({
+    schoolId: SID, feeType: 'Tuition Fee', feeSlug: 'tuition_fee', label: 'Second Term Tuition', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId,
+    version: 1, status: 'Approved', compulsory: true, defaultAmount: 450, classAmounts: { c_kg1: 500, 'Nursery 2': 500 },
+  });
+  const stu = (id: string, classId: string, extra: Data = {}) => db.collection('students').doc(id).set({ uid: id, schoolId: SID, studentId: id.toUpperCase(), firstName: 'S', lastName: id, classId, enrollmentStatus: 'Active', ...extra });
+  await stu('kg1', 'c_kg1'); await stu('nur2', 'c_nur2'); await stu('p1', 'c_p1'); await stu('kg1_conc', 'c_kg1');
+  await db.collection('serviceArrangements').doc('conc1').set({ schoolId: SID, studentId: 'kg1_conc', status: 'Approved', feeType: 'Tuition Fee', discountPercent: 25 });
+}
+const REQ = (term = 'Second Term', scheduleId = 'sch_t2'): BulkPreviewRequest => ({ schoolId: SID, academicYear: '2026-2027', term, dueDate: '2099-02-20', targetScope: 'school', feeItems: [{ scheduleId }] });
+async function preview(db: FakeDb, request: BulkPreviewRequest) {
+  const ctx = await loadSchoolBillingContext(db as any, SID);
+  return computeAuthoritativeBulkPreview({ request, caller: { uid: ACCOUNTANT.uid, isApprover: false }, students: ctx.students, classes: ctx.classes, schedules: ctx.schedules, existingRecords: ctx.existingRecords, concessionsByStudent: ctx.concessionsByStudent, closedTermIds: ctx.closedTermIds }) as any;
+}
+const byStudent = (p: any) => Object.fromEntries(p.lines.map((l: any) => [l.studentUid, l]));
+
+describe('AUD-FIN-42 pricing precedence (d27010f4)', () => {
+  it('OK KG/Nursery 500, default 450, 25% → 375 preserved', async () => {
+    await seedUat03(h.db);
+    const by = byStudent(await preview(h.db, REQ()));
+    expect([by.kg1.netAmount, by.nur2.netAmount, by.p1.netAmount, by.kg1_conc.netAmount]).toEqual([500, 500, 450, 375]);
+  });
+  it('OK section vs boarding conflict (no class rate) now needs review and does not post', async () => {
+    await seedUat03(h.db);
+    await sched(h.db, 'sch_t2').update({ sectionAmounts: { KG: 500 }, categoryAmounts: { Boarding: 900 } });
+    await h.db.collection('students').doc('kg2').set({ uid: 'kg2', schoolId: SID, studentId: 'KG2', firstName: 'S', lastName: 'kg2', classId: 'c_kg2', enrollmentStatus: 'Active', boardingStatus: 'Boarding' });
+    const sel = { ...REQ(), targetScope: 'selected' as const, studentIds: ['kg2'] };
+    const p = await preview(h.db, sel);
+    expect(p.lines[0].status).toBe('needs_review');
+    const r: any = await executeAuthoritativeBillingPost(h.db as any, ACCOUNTANT as any, { mode: 'single', request: sel, previewHash: p.previewHash, previewToken: p.previewToken }).catch(e => ({ postedCount: 0, e }));
+    expect(r.postedCount ?? 0).toBe(0);
+    expect(billsOf(h.db).length).toBe(0);
+  });
+  it('OK class rate beats matching section rate when no boarding conflict; equal section/boarding rates do not flag', async () => {
+    await seedUat03(h.db);
+    await sched(h.db, 'sch_t2').update({ sectionAmounts: { KG: 480, Primary: 450 }, categoryAmounts: { Boarding: 450 } });
+    await h.db.collection('students').doc('p1').update({ boardingStatus: 'Boarding' });
+    const by = byStudent(await preview(h.db, REQ()));
+    expect([by.kg1.status, by.kg1.netAmount]).toEqual(['eligible', 500]);
+    expect([by.p1.status, by.p1.netAmount]).toEqual(['eligible', 450]);
+  });
+});
+
+// ───────────────────────────── UAT-04 residual ─────────────────────────────
+const COPY = { schoolId: SID, sourceAcademicYear: '2026-2027', sourceTerm: 'Second Term', targetAcademicYear: '2026-2027', targetTerm: 'Third Term', targetEffectiveDate: '2027-04-20' };
+async function copyT3(db: FakeDb, extraClassAmounts: Data = {}) {
+  if (Object.keys(extraClassAmounts).length) await sched(db, 'sch_t2').update({ classAmounts: { c_kg1: 500, 'Nursery 2': 500, ...extraClassAmounts } });
+  const r = await executeCopyFeeSchedules(db as any, ACCOUNTANT as any, COPY);
+  return r.createdScheduleIds[0];
+}
+const approve = (scheduleId: string, extra: Data = {}) => scheduleRoute(req({ schoolId: SID, action: 'approve', scheduleId, ...extra }));
+const ACK = { reviewConfirmed: true, reviewNote: 'Checked' };
+
+describe('UAT-04 copy review gate (d27010f4)', () => {
+  it('OK (1,7) Draft keeps exceptions after save and reopen; copying creates zero bills; source unchanged (6)', async () => {
+    await seedUat03(h.db);
+    const before = JSON.stringify((await sched(h.db, 'sch_t2').get()).data());
+    const id = await copyT3(h.db);
+    const d: any = (await sched(h.db, id).get()).data();
+    expect([d.status, d.requiresReview, d.copyExceptions.droppedClassIds, d.copyExceptions.droppedRates]).toEqual(['Draft', true, ['Nursery 2'], { 'Nursery 2': 500 }]);
+    expect(billsOf(h.db).length).toBe(0);
+    expect(JSON.stringify((await sched(h.db, 'sch_t2').get()).data())).toBe(before);
+  });
+  it('OK (2) approval without confirmation is refused 409 and the Draft is unchanged', async () => {
+    await seedUat03(h.db);
+    const id = await copyT3(h.db);
+    h.caller = DIRECTOR;
+    expect((await approve(id)).status).toBe(409);
+    expect((await approve(id, { reviewConfirmed: true, reviewNote: 'ok' })).status).toBe(409);
+    expect((await sched(h.db, id).get()).data()).toMatchObject({ status: 'Draft', requiresReview: true });
+  });
+  it('OK (3) [a545bdb3] confirmation + note alone no longer approves while the exception is unresolved (was DEFECT at d27010f4)', async () => {
+    await seedUat03(h.db);
+    const id = await copyT3(h.db);
+    h.caller = DIRECTOR;
+    expect((await approve(id, ACK)).status).toBe(409);
+    expect((await sched(h.db, id).get()).data()).toMatchObject({ status: 'Draft', requiresReview: true });
+  });
+  it('OK (8) repeated copy creates no second destination schedule', async () => {
+    await seedUat03(h.db);
+    await copyT3(h.db);
+    const r2 = await executeCopyFeeSchedules(h.db as any, ACCOUNTANT as any, COPY);
+    expect(r2.copiedCount).toBe(0);
+    expect(all(h.db, `schoolSettings/${SID}/feeSchedules/`).filter(s => s.termId === T3.termId).length).toBe(1);
+  });
+});
+
+// ───────────────────────────── Students without bills ─────────────────────────────
+describe('Students without bills evaluator (d27010f4)', () => {
+  const NOW = Date.parse('2027-01-20T00:00:00Z');
+  const base = (id: string, extra: Data = {}) => ({ uid: id, studentId: id.toUpperCase(), firstName: 'S', lastName: id, classId: 'c1', enrollmentStatus: 'Active', isImported: true, ...extra });
+  it('OK flags active unbilled; full exemption is not a missing bill; partial concession billed>0 counts as billed; inactive/archived excluded', () => {
+    const out = evaluateUnbilledStudents({
+      rosterStudents: { a: base('a'), b: base('b'), c: base('c', { tuitionExempt: true }), d: base('d', { enrollmentStatus: 'Withdrawn' }), e: base('e', { isArchived: true }), f: base('f') },
+      termFeesForCurrentTerm: { b: { t: 375 }, f: { o: 30 } },
+      currentTerm: T2, nowMs: NOW,
+    });
+    expect(out.map(s => [s.id, s.noTuition, s.otherFees])).toEqual([['a', true, 0], ['f', true, 30]]);
+  });
+  it('OK approved 100% concession is an exemption; 25% concession is not; pending one is not', () => {
+    expect(isApprovedFullTuitionExemption({ status: 'Approved', discountPercent: 100, feeType: 'Tuition Fee' })).toBe(true);
+    expect(isApprovedFullTuitionExemption({ status: 'Approved', discountPercent: 25, feeType: 'Tuition Fee' })).toBe(false);
+    expect(isApprovedFullTuitionExemption({ status: 'Pending', discountPercent: 100, feeType: 'Tuition Fee' })).toBe(false);
+    expect(isApprovedFullTuitionExemption({ status: 'Approved', discountPercent: 100, feeType: 'Canteen Fee (Daily)' })).toBe(false);
+  });
+  it('OK only current-term fees count (caller passes current-term map); keys by uid / admissionNo; new pupil without admission fee flagged', () => {
+    const out = evaluateUnbilledStudents({
+      rosterStudents: { g: base('g', { admissionNo: 'ADM9' }), n: base('n', { isImported: false, admissionDate: '2027-01-08' }) },
+      termFeesForCurrentTerm: { ADM9: { t: 450 }, n: { t: 450 } },
+      currentTerm: T2, termStartDate: '2027-01-06', nowMs: NOW,
+    });
+    expect(out.map(s => [s.id, s.noTuition, s.noAdmission])).toEqual([['n', false, true]]);
+  });
+});
+
+// ───────────────────────────── UAT-04 resolve_exceptions (a545bdb3) ─────────────────────────────
+const resolveEx = (scheduleId: string, resolutions: Data, resolutionNote = 'Reviewed class mapping with bursar on 13 Dec') =>
+  scheduleRoute(req({ schoolId: SID, action: 'resolve_exceptions', scheduleId, resolutions, resolutionNote }));
+
+describe('UAT-04 resolve_exceptions (a545bdb3)', () => {
+  it('OK (4,5,6,7) remap to the active class, then approve: Nursery 2 bills 500; resolution traceable; original exception kept; source intact; zero bills', async () => {
+    await seedUat03(h.db);
+    const before = JSON.stringify((await sched(h.db, 'sch_t2').get()).data());
+    const id = await copyT3(h.db);
+    h.caller = DIRECTOR;
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'remap', targetClassId: 'c_nur2', amount: 500 } })).status).toBe(200);
+    expect((await approve(id)).status).toBe(200);
+    const d: any = (await sched(h.db, id).get()).data();
+    expect([d.status, d.requiresReview, d.classAmounts, d.copyExceptions.droppedClassIds]).toEqual(['Approved', false, { c_kg1: 500, c_nur2: 500 }, ['Nursery 2']]);
+    expect(d.exceptionResolution).toMatchObject({ resolvedBy: 'dir_1', resolutions: { 'Nursery 2': { action: 'remap', targetClassId: 'c_nur2', amount: 500 } } });
+    expect(d.approvalHistory.map((x: any) => x.action)).toEqual(['Copied as Draft', 'Exceptions Resolved', 'Approved']);
+    expect(d.approvalHistory[2].exceptionResolutionRef.resolvedBy).toBe('dir_1');
+    expect(all(h.db, 'auditLogs/').some(a => a.action === 'FEE_SCHEDULE_EXCEPTIONS_RESOLVED')).toBe(true);
+    expect(JSON.stringify((await sched(h.db, 'sch_t2').get()).data())).toBe(before);
+    expect(billsOf(h.db).length).toBe(0);
+    const by = byStudent(await preview(h.db, REQ('Third Term', id)));
+    expect([by.kg1.netAmount, by.nur2.netAmount, by.p1.netAmount, by.kg1_conc.netAmount]).toEqual([500, 500, 450, 375]);
+  });
+  it('OK guards: Accountant 403; short note 400; missing per-exception resolution 400; remap to a non-existent class 400; non-Draft 409', async () => {
+    await seedUat03(h.db);
+    const id = await copyT3(h.db);
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'confirm_retired' } })).status).toBe(403);
+    h.caller = DIRECTOR;
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'confirm_retired' } }, 'short')).status).toBe(400);
+    expect((await resolveEx(id, {})).status).toBe(400);
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'remap', targetClassId: 'c_gone', amount: 500 } })).status).toBe(400);
+    expect((await sched(h.db, 'sch_t2').get()).data()!.status).toBe('Approved');
+    expect((await resolveEx('sch_t2', { x: { action: 'confirm_retired' } })).status).toBe(409);
+  });
+  it('OK a genuinely retired class (no destination class, no pupils) is resolved by confirm_retired and approval follows', async () => {
+    await seedUat03(h.db);
+    const id = await copyT3(h.db, { c_deleted: 700 });
+    h.caller = DIRECTOR;
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'remap', targetClassId: 'c_nur2', amount: 500 }, c_deleted: { action: 'confirm_retired' } })).status).toBe(200);
+    expect((await approve(id)).status).toBe(200);
+  });
+  it('DEFECT R1 confirm_retired is accepted for "Nursery 2" although that class exists and has an active pupil: the 500 rate is removed and the pupil bills 450', async () => {
+    await seedUat03(h.db);
+    const id = await copyT3(h.db);
+    h.caller = DIRECTOR;
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'confirm_retired' } })).status).toBe(200);
+    expect((await approve(id)).status).toBe(200);
+    expect(byStudent(await preview(h.db, REQ('Third Term', id))).nur2.netAmount).toBe(450);
+  });
+  it('DEFECT R2 a remap onto a class that already has a different rate overwrites it silently (c_kg1 500 → 600)', async () => {
+    await seedUat03(h.db);
+    const id = await copyT3(h.db);
+    h.caller = DIRECTOR;
+    expect((await resolveEx(id, { 'Nursery 2': { action: 'remap', targetClassId: 'c_kg1', amount: 600 } })).status).toBe(200);
+    expect(((await sched(h.db, id).get()).data() as any).classAmounts.c_kg1).toBe(600);
+  });
+  it('DEFECT R3 edit path: a new version with approveImmediately + reviewConfirmed is Approved while the copied Draft exception is unresolved', async () => {
+    await seedUat03(h.db);
+    await copyT3(h.db);
+    h.caller = DIRECTOR;
+    const res = await scheduleRoute(req({ schoolId: SID, feeType: 'Tuition Fee', academicYear: '2026-2027', term: 'Third Term', defaultAmount: 450, classAmounts: { c_kg1: 500 }, approveImmediately: true, reviewConfirmed: true }));
+    expect(res.status).toBe(200);
+    const approved = all(h.db, `schoolSettings/${SID}/feeSchedules/`).filter(s => s.termId === T3.termId && s.status === 'Approved');
+    expect(approved.length).toBe(1);
+    expect(approved[0].exceptionResolution).toBeUndefined();
+  });
+});
