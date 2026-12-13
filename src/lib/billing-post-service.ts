@@ -260,14 +260,7 @@ export async function loadSchoolBillingContext(db: Firestore, schoolId: string) 
   };
 }
 
-const IGNORED_RECONCILE_STATUSES = new Set([
-  'pending reversal',
-  'reversed',
-  'void',
-  'voided',
-  'cancelled',
-  'canceled',
-]);
+import { isInactiveFinancialRecord, isOpeningBalanceRecord } from './financial-lifecycle';
 
 /**
  * Authoritative server-side financial reconciliation for `dashboard_summaries/{schoolId}` (BILL-42).
@@ -290,17 +283,12 @@ export async function reconcileSchoolDashboardSummary(
 
   for (const docSnap of snap.docs) {
     const d = docSnap.data() as any;
-    if (d.isArchived === true || d.voided === true) continue;
-    const status = String(d.status || '').trim().toLowerCase();
-    if (IGNORED_RECONCILE_STATUSES.has(status)) continue;
+    if (isInactiveFinancialRecord(d)) continue;
     const billed = Number(d.billedAmount || 0);
     const waiver = Number(d.waiverAmount || 0);
     const paid = Number(d.amountPaid || 0);
     const balance = r2(billed - waiver - paid);
-    const isOpening =
-      d.isOpeningBalance === true ||
-      d.isCarryForward === true ||
-      /^(arrears b\/f|opening balance)$/i.test(String(d.type || '').trim());
+    const isOpening = isOpeningBalanceRecord(d);
     // AUD-FIN-34: Opening balances count in outstanding receivables, not new billed fee income.
     if (!isOpening) {
       totalBilled = r2(totalBilled + Math.max(0, billed - waiver));

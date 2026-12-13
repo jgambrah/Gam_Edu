@@ -1457,10 +1457,19 @@ service cloud.firestore {
         && isAmount(d.get('billedAmount', null)) && d.billedAmount > 0 && d.billedAmount <= 10000;
     }
     // Voiding or restoring a daily levy after an attendance correction: nothing else may change.
+    // AUD-FIN-39: Only exact void (billedAmount -> 0, originalBilledAmount == previous billedAmount, voided: true)
+    // or exact restore (billedAmount == originalBilledAmount, voided: false) is permitted.
     function dailyVoidOrRestoreOnly() {
+      let isVoid = request.resource.data.get('voided', false) == true
+        && request.resource.data.get('billedAmount', -1) == 0
+        && request.resource.data.get('originalBilledAmount', -1) == resource.data.get('billedAmount', -2);
+      let isRestore = request.resource.data.get('voided', true) == false
+        && resource.data.get('voided', false) == true
+        && request.resource.data.get('billedAmount', -1) == resource.data.get('originalBilledAmount', -2);
       return isDailyLevyType(resource.data.get('type', ''))
         && request.resource.data.get('type', '') == resource.data.get('type', '')
         && request.resource.data.get('studentId', '') == resource.data.get('studentId', '')
+        && (isVoid || isRestore)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'billedAmount', 'originalBilledAmount', 'waiverAmount', 'originalWaiverAmount', 'status',
           'voided', 'voidReason', 'voidedAt', 'restoredAt']);
@@ -1473,23 +1482,44 @@ service cloud.firestore {
         && data.get('isArchived', false) != true;
     }
 
-    // AUD-FIN-02: Protect financially significant core fields on existing bills from unauthorized
-    // direct client-side mutation. Scheduled/general/opening-balance obligations must be created
-    // or corrected via audited server routes; client updates remain permitted for payments/receipts,
-    // credit allocations, Director waivers, Pending Reversal requests/rejections, and daily void/restore.
+    // AUD-FIN-02 & AUD-FIN-39: Protect financially significant core & lifecycle fields on existing bills
+    // from unauthorized direct client-side mutation. Scheduled/general/opening-balance obligations must
+    // be created or corrected via audited server routes (`/api/finance/billing/post`, `/api/finance/bills/correct`);
+    // client updates remain permitted for payments/receipts, credit allocations, Director waivers,
+    // Pending Reversal requests/approvals, and daily service void/restore.
     function billCoreFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
         'billedAmount', 'grossAmount', 'discountAmount',
         'type', 'studentId', 'academicYear', 'term', 'termId',
         'isArchived', 'isOpeningBalance', 'isCarryForward',
-        'batchId', 'billingKey', 'scheduleId', 'scheduleVersion', 'occurrenceKey'
+        'batchId', 'billingKey', 'scheduleId', 'scheduleVersion', 'occurrenceKey',
+        'voided', 'voidReason', 'voidedAt', 'restoredAt',
+        'originalBilledAmount', 'originalWaiverAmount',
+        'createdBy', 'createdAt', 'schoolId'
       ]);
+    }
+    function statusBeforeReversalChangeAllowed() {
+      let nextStatus = request.resource.data.get('status', '');
+      let prevStatus = resource.data.get('status', '');
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['statusBeforeReversal'])
+        || nextStatus == 'Pending Reversal'
+        || prevStatus == 'Pending Reversal';
     }
     function billStatusTransitionAllowed() {
       let nextStatus = request.resource.data.get('status', '');
       let prevStatus = resource.data.get('status', '');
-      return nextStatus == prevStatus
-        || !(nextStatus in ['Reversed', 'Void', 'Voided', 'Cancelled', 'Canceled']);
+      let settled = request.resource.data.get('amountPaid', 0) + request.resource.data.get('waiverAmount', 0);
+      let billed = request.resource.data.get('billedAmount', 0);
+      return !(nextStatus in ['Reversed', 'Void', 'Voided', 'Cancelled', 'Canceled'])
+        && statusBeforeReversalChangeAllowed()
+        // Leaving Pending Reversal (approval or rejection) requires Director/Admin (AUD-FIN-40).
+        && (prevStatus != 'Pending Reversal' || nextStatus == 'Pending Reversal' || isAdmin())
+        // Entering Pending Reversal requires an active paid amount (receipts exist) (AUD-FIN-40 / AUD-FIN-39).
+        && (nextStatus != 'Pending Reversal' || resource.data.get('amountPaid', 0) > 0)
+        // Client status must agree with post-write amounts (AUD-FIN-39).
+        && (nextStatus != 'Paid' || settled >= billed - 0.009)
+        && (nextStatus != 'Partially Paid' || (settled > 0.009 && settled < billed - 0.009))
+        && (!(nextStatus in ['Unpaid', 'Overdue']) || settled < billed - 0.009);
     }
 
     // Waivers are a write-off: only administrators/directors may change waiverAmount. Two automatic
@@ -1529,9 +1559,20 @@ service cloud.firestore {
       return namesNewPayment(recordId)
         && math.abs(newPaymentDoc(recordId).get('amount', 0) - (paidAfter() - paidBefore())) < 0.011;
     }
+    function ownOpenTill(tid) {
+      return tid != ''
+        && exists(/databases/$(database)/documents/tills/$(tid))
+        && get(/databases/$(database)/documents/tills/$(tid)).data.get('status', '') == 'Open'
+        && get(/databases/$(database)/documents/tills/$(tid)).data.get('cashierId', '') == request.auth.uid;
+    }
     function reversalRecorded(recordId) {
+      let revDoc = newPaymentDoc(recordId);
       return namesNewPayment(recordId)
-        && newPaymentDoc(recordId).get('isReversal', false) == true;
+        && revDoc.get('isReversal', false) == true
+        // AUD-FIN-40 & Section 18.1: Only Director/Admin may complete submitted/historical receipt reversals;
+        // cashiers may perform immediate reversal ONLY on their own Open till before submission.
+        && ((resource.data.get('status', '') != 'Pending Reversal' && ownOpenTill(revDoc.get('tillId', '')))
+            || isAdmin());
     }
     function allocationAppended() {
       return request.resource.data.get('creditAllocations', []).size() == resource.data.get('creditAllocations', []).size() + 1;
@@ -1620,11 +1661,11 @@ service cloud.firestore {
         && (!(request.resource.data.get('type', '') in ['Canteen Fee (Daily)', 'Transport Fee (Daily)'])
             || isSuperAdmin() || dailyLevyDateAllowed(recordId, request.resource.data));
       allow update: if docInMySchool()
-        && (isSuperAdmin()
+        && ((isFinanceRole()
+              && billCoreFieldsUnchanged()
+              && billStatusTransitionAllowed())
             || (dailyVoidOrRestoreOnly() && (isAcademicByRole() || isFinanceRole()))
-            || (isFinanceRole()
-                && billCoreFieldsUnchanged()
-                && billStatusTransitionAllowed()))
+            || isSuperAdmin())
         && (resource.data.get('isArchived', false) != true || isAdmin())
         && waiverChangeAllowed()
         && amountPaidChangeAllowed(recordId);

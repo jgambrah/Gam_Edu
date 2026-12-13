@@ -297,15 +297,28 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     }
   };
 
-  const handleStatusChange = async (scheduleId: string, action: 'approve' | 'deactivate') => {
+  const handleStatusChange = async (scheduleId: string, action: 'approve' | 'deactivate', requiresReview?: boolean) => {
     if (!user || !isApprover) return;
+    let reviewConfirmed = false;
+    let reviewNote = '';
+    if (action === 'approve' && requiresReview) {
+      const entered = typeof window !== 'undefined'
+        ? window.prompt('This copied schedule has unresolved class-rate exceptions. Enter a brief review note (at least 5 characters) to confirm you have reviewed the rates before approving:')
+        : null;
+      if (!entered || entered.trim().length < 5) {
+        toast({ variant: 'destructive', title: 'Review Confirmation Required', description: 'Approval cancelled — enter a review note of at least 5 characters.' });
+        return;
+      }
+      reviewConfirmed = true;
+      reviewNote = entered.trim();
+    }
     setSaving(true);
     try {
       const token = await user.getIdToken();
       const res = await fetch('/api/finance/fee-schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action, schoolId, scheduleId }),
+        body: JSON.stringify({ action, schoolId, scheduleId, ...(reviewConfirmed ? { reviewConfirmed, reviewNote } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Status update failed.');
@@ -644,6 +657,11 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
                       <Badge className={isApproved ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' : 'bg-amber-100 text-amber-800 hover:bg-amber-100'}>
                         {s.status}
                       </Badge>
+                      {(s as any).requiresReview && (
+                        <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 text-[10px]" data-testid="schedule-review-required-badge">
+                          Review Required
+                        </Badge>
+                      )}
                       <span className="text-xs font-medium text-slate-600">{s.term} · {s.academicYear}</span>
                     </div>
                     <p className="text-xs text-slate-600">
@@ -653,12 +671,17 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
                       {s.compulsory ? ' · Compulsory' : ' · Optional'}
                       {s.effectiveDate ? ` · Effective ${s.effectiveDate}` : ''}
                     </p>
+                    {(s as any).requiresReview && (s as any).copyExceptions?.droppedClassIds?.length > 0 && (
+                      <p className="text-[11px] font-medium text-rose-700">
+                        Dropped class rate(s) during copy: {(s as any).copyExceptions.droppedClassIds.join(', ')} — review before approving.
+                      </p>
+                    )}
                   </div>
                   {isApprover && (
                     <div className="flex items-center gap-2">
                       {s.status === 'Draft' && (
-                        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300 bg-white hover:bg-emerald-50" onClick={() => handleStatusChange(s.id, 'approve')} disabled={saving}>
-                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Approve
+                        <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300 bg-white hover:bg-emerald-50" onClick={() => handleStatusChange(s.id, 'approve', Boolean((s as any).requiresReview))} disabled={saving}>
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> {(s as any).requiresReview ? 'Review & Approve' : 'Approve'}
                         </Button>
                       )}
                       {s.status === 'Approved' && (

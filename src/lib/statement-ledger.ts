@@ -1,4 +1,5 @@
 import type { DateRange } from 'react-day-picker';
+import { isInactiveFinancialRecord, isOpeningBalanceRecord } from './financial-lifecycle';
 
 export interface StatementLedgerEntry {
   id: string;
@@ -23,6 +24,7 @@ export function buildStatementLedger(
 
   // 1. Charges (debits) and waivers (credits)
   (records || []).forEach(rec => {
+    if (isInactiveFinancialRecord(rec)) return;
     const recDate = rec.createdAt?.toDate ? rec.createdAt.toDate() : new Date();
     entries.push({
       id: `charge-${rec.id}`,
@@ -107,13 +109,11 @@ export function outstandingBreakdown(records: any[] | undefined, closingBalance?
   const order = ['Tuition', 'Canteen', 'Transport', 'PTA Levy', 'Other', 'Arrears (earlier terms)'];
   const owed: Record<string, number> = {};
   (records || []).forEach(r => {
-    const st = String(r?.status || '').trim().toLowerCase();
-    if (r?.isArchived === true || st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
+    if (isInactiveFinancialRecord(r)) return;
     const bal = (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
     if (bal <= 0.009) return;
     const t = `${r.type || ''} ${r.title || ''} ${r.description || ''}`.toLowerCase();
-    const isOpening = r.isOpeningBalance === true || r.isCarryForward === true
-      || /opening balance|brought forward|arrears/.test(t);
+    const isOpening = isOpeningBalanceRecord(r) || /opening balance|brought forward|arrears/.test(t);
     const cat = isOpening ? 'Arrears (earlier terms)'
       : t.includes('tuition') || t.includes('school fee') ? 'Tuition'
       : t.includes('canteen') || t.includes('feeding') ? 'Canteen'

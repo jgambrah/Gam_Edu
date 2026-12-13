@@ -24,24 +24,15 @@ import { Input } from '@/components/ui/input';
 import { Loader2, UserX, Receipt } from 'lucide-react';
 import { readOnceCached } from '@/lib/firestore-once';
 import { currentTermFromProfile, type TermStamp } from '@/lib/term';
+import {
+    evaluateUnbilledStudents,
+    isApprovedFullTuitionExemption,
+    type FlaggedUnbilledStudent as Flagged,
+} from '@/lib/unbilled-students';
 
-type Flagged = {
-    id: string; name: string; classId: string; studentId: string;
-    isNew: boolean; noTuition: boolean; noAdmission: boolean; otherFees: number;
-};
 type Filter = 'all' | 'tuition' | 'new';
 
 const TEN_MIN = 10 * 60 * 1000;
-const DAY = 24 * 60 * 60 * 1000;
-const isActiveStudent = (s: any) => s && s.isArchived !== true && (s.enrollmentStatus === 'Active' || !s.enrollmentStatus);
-const toMs = (v: any): number => {
-    if (!v) return 0;
-    if (typeof v?.toMillis === 'function') return v.toMillis();
-    if (typeof v?.seconds === 'number') return v.seconds * 1000;
-    if (typeof v?._seconds === 'number') return v._seconds * 1000;
-    const t = new Date(v).getTime();
-    return Number.isFinite(t) ? t : 0;
-};
 
 export function UnbilledStudentsPanel({ schoolId }: { schoolId?: string | null }) {
     const firestore = useFirestore();
@@ -61,7 +52,7 @@ export function UnbilledStudentsPanel({ schoolId }: { schoolId?: string | null }
         let timer: any;
         const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 20000); });
         try {
-            const [profileArr, rosterArr, billingArr] = await Promise.race([Promise.all([
+            const [profileArr, rosterArr, billingArr, exemptArr] = await Promise.race([Promise.all([
                 readOnceCached(`unbilled:profile:${schoolId}`, async () => {
                     const s = await getDoc(doc(firestore, 'schools', schoolId));
                     let p: any = s.exists() ? s.data() : null;
@@ -74,11 +65,20 @@ export function UnbilledStudentsPanel({ schoolId }: { schoolId?: string | null }
                 }, { ttlMs: TEN_MIN, force }),
                 readOnceCached(`unbilled:roster:${schoolId}`, async () => { const s = await getDoc(doc(firestore, 'studentRoster', schoolId)); return [s.exists() ? s.data() : null]; }, { ttlMs: TEN_MIN, force }),
                 readOnceCached(`unbilled:billing:${schoolId}`, async () => { const s = await getDoc(doc(firestore, 'termBilling', schoolId)); return [s.exists() ? s.data() : null]; }, { ttlMs: TEN_MIN, force }),
+                readOnceCached(`unbilled:exempt:${schoolId}`, async () => {
+                    try {
+                        const snap = await getDocs(query(collection(firestore, 'serviceArrangements'), where('schoolId', '==', schoolId)));
+                        return snap.docs.map(d => d.data()).filter(isApprovedFullTuitionExemption).map((a: any) => String(a.studentId || a.studentUid || '')).filter(Boolean);
+                    } catch {
+                        return [];
+                    }
+                }, { ttlMs: TEN_MIN, force }),
             ]), timeout]);
             clearTimeout(timer);
             const profile: any = profileArr[0];
             const roster: any = rosterArr[0];
             const billing: any = billingArr[0];
+            const exemptKeys = new Set<string>(Array.isArray(exemptArr) ? exemptArr : []);
             const stamp = currentTermFromProfile(profile);
             setTerm(stamp);
             if (!stamp) { setState('noterm'); return; }
@@ -86,29 +86,13 @@ export function UnbilledStudentsPanel({ schoolId }: { schoolId?: string | null }
             // Until the server has counted every existing bill once (by fee kind), the tally would be incomplete.
             if (!billing?.rebuiltAt || billing?.v !== 2) { setState('preparing'); return; }
 
-            // "New this term": joined on/after the term start date (School Profile), else within the last 120 days.
-            const termStartMs = toMs(profile?.termStartDate);
-            const newSince = termStartMs || (Date.now() - 120 * DAY);
-
-            const fees: Record<string, { t?: number; a?: number; o?: number }> = billing.termFees?.[stamp.termId] || {};
-            const out: Flagged[] = [];
-            Object.entries(roster.students as Record<string, any>).forEach(([id, s]) => {
-                if (!isActiveStudent(s)) return;
-                // Bills may carry any of the pupil's ids (doc id, login uid, student/admission number).
-                const keys = Array.from(new Set([id, s.uid, s.studentId, s.admissionNo, s.admissionNumber].filter(Boolean).map(String)));
-                let t = 0, a = 0, o = 0;
-                keys.forEach(k => { const f = fees[k]; if (f) { t += Number(f.t) || 0; a += Number(f.a) || 0; o += Number(f.o) || 0; } });
-                const joinedMs = toMs(s.admissionDate) || toMs(s.enrollmentDate) || toMs(s.createdAt);
-                const isNew = s.isImported !== true && joinedMs > 0 && joinedMs >= newSince;
-                const noTuition = t <= 0;
-                const noAdmission = isNew && a <= 0;
-                if (!noTuition && !noAdmission) return;
-                out.push({
-                    id, name: `${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Unnamed pupil', classId: s.classId || '',
-                    studentId: s.studentId || s.admissionNo || '', isNew, noTuition, noAdmission, otherFees: o,
-                });
+            const out = evaluateUnbilledStudents({
+                rosterStudents: roster.students as Record<string, any>,
+                termFeesForCurrentTerm: billing.termFees?.[stamp.termId] || {},
+                currentTerm: stamp,
+                termStartDate: profile?.termStartDate,
+                approvedTuitionExemptKeys: exemptKeys,
             });
-            out.sort((x, y) => x.classId.localeCompare(y.classId) || x.name.localeCompare(y.name));
             setList(out);
             setState('ready');
         } catch (e) {

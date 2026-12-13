@@ -30,7 +30,7 @@ function vacationScenario() {
     rec({ ...T2, type: 'Canteen Fee (Termly)', description: 'Canteen Fee - Termly', billedAmount: 400 }),
     rec({ ...T3, type: 'Examination Fee', description: 'BECE registration', billedAmount: 250 }), // prepared for a later term
     rec({ ...T1, type: 'Tuition Fee', billedAmount: 999, isArchived: true }), // closed-term original: ignored
-    rec({ ...T2, type: 'Tuition Fee', billedAmount: 77, status: 'Pending Reversal' }), // ignored like the ledger
+    rec({ ...T2, type: 'Tuition Fee', billedAmount: 77, status: 'Reversed' }), // completed reversal: ignored like the ledger
   ];
 }
 

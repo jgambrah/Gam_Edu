@@ -71,36 +71,12 @@ function termFeeCat(r: any): FeeCat | null {
   }
   return 'o';
 }
-const INACTIVE_BILL_STATUSES = new Set([
-  'pending reversal',
-  'reversed',
-  'void',
-  'voided',
-  'cancelled',
-  'canceled',
-]);
-
-/**
- * Shared authoritative check (AUD-FIN-21): Reversed, Void/Voided, Cancelled, Pending Reversal,
- * archived, and voided-flag financial records are excluded from every balance, ledger, and dashboard total.
- */
-export function isInactiveFinancialRecord(r: any): boolean {
-  if (!r || r.isArchived === true || r.voided === true) return true;
-  const st = String(r.status || '').trim().toLowerCase();
-  return INACTIVE_BILL_STATUSES.has(st);
-}
-
-/**
- * Shared authoritative check (AUD-FIN-34): Historical opening balances / brought-forward arrears
- * count in total outstanding receivables & aging, but MUST NOT inflate current-period/current-year
- * newly billed fee income or collection-rate denominators.
- */
-export function isOpeningBalanceRecord(r: any): boolean {
-  if (!r) return false;
-  if (r.isOpeningBalance === true || r.isCarryForward === true) return true;
-  const t = String(r.type || '').trim().toLowerCase();
-  return t === 'arrears b/f' || t === 'opening balance';
-}
+import {
+  isInactiveFinancialRecord,
+  isInactivePaymentRecord,
+  isOpeningBalanceRecord,
+} from './financial-lifecycle';
+export { isInactiveFinancialRecord, isInactivePaymentRecord, isOpeningBalanceRecord };
 
 /** The term + student + fee kind a bill counts towards in termBilling, or null if it does not count. */
 function termBillingKey(r: any): { term: string; sid: string; cat: FeeCat } | null {
@@ -443,7 +419,7 @@ export async function recalculateSchoolFinancials(schoolId: string, _eventTermId
 
   const processItem = (p: any, docId: string) => {
     if (!p) return;
-    if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal') return;
+    if (isInactivePaymentRecord(p)) return;
     const amount = Number(p.amount) || Number(p.amountPaid) || Number(p.totalAmount) || 0;
     if (amount <= 0) return;
 
@@ -611,14 +587,18 @@ export async function recalculateSchoolFinancials(schoolId: string, _eventTermId
  * the scheduler then falls back to the full rebuild.
  */
 export async function refreshOpenDebts(schoolId: string): Promise<void> {
-  const [studentsSnap, unpaidSnap, summarySnap, balancesSnap, profileSnap, settingsSnap] = await Promise.all([
+  const [studentsSnap, settingsSnap, summarySnap, balancesSnap, profileSnap] = await Promise.all([
     db.collection('students').where('schoolId', '==', schoolId).get(),
-    db.collection('financialRecords').where('schoolId', '==', schoolId).where('status', '!=', 'Paid').get(),
+    db.collection('schoolSettings').doc(schoolId).get(),
     SUMMARY(schoolId).get(),
     BALANCES(schoolId).get(),
     db.collection('schools').doc(schoolId).get(),
-    db.collection('schoolSettings').doc(schoolId).get(),
   ]);
+  const openOnly = settingsSnap.data()?.billsHaveArchiveFlag === true;
+  // AUD-FIN-39: Never rely on `status != 'Paid'` to exclude debt; query open records and filter by authoritative amounts.
+  const unpaidSnap = openOnly
+    ? await db.collection('financialRecords').where('schoolId', '==', schoolId).where('isArchived', '==', false).get()
+    : await db.collection('financialRecords').where('schoolId', '==', schoolId).get();
   const summary: any = summarySnap.data() || {};
   if (!summary.financials?.yearCats) throw new Error('No per-year totals yet — run the full rebuild first.');
 
@@ -641,7 +621,7 @@ export async function refreshOpenDebts(schoolId: string): Promise<void> {
 
   unpaidSnap.forEach(d => {
     const r: any = d.data();
-    if (r.isArchived === true || r.status === 'Pending Reversal') return;
+    if (isInactiveFinancialRecord(r)) return;
     const lb = ledgerBalance(r);
     if (r.studentId && lb > 0.009) {
       const k = String(r.studentId);
@@ -937,8 +917,7 @@ function streamKey(p: any): 'tuition' | 'canteen' | 'transport' | 'auxiliary' {
 }
 
 function paymentContribution(p: any): { amount: number; ms: number; stream: string } | null {
-  if (!p || p.isArchived === true || p.isCarryForward === true) return null;
-  if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal') return null;
+  if (isInactivePaymentRecord(p)) return null;
   const amount = Number(p.amount) || Number(p.amountPaid) || Number(p.totalAmount) || 0;
   if (amount <= 0) return null;
   const dv = p.paidAt || p.createdAt || p.date || p.timestamp;

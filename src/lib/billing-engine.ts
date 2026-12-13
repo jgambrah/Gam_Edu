@@ -130,19 +130,11 @@ export function validateOccurrenceKey(occurrenceKey?: string | null): string {
   return slug;
 }
 
-export const INACTIVE_OBLIGATION_STATUSES = new Set([
-  'pending reversal',
-  'reversed',
-  'void',
-  'voided',
-  'cancelled',
-  'canceled',
-]);
-
-/** True when a financial record is reversed, voided, cancelled, or pending reversal (never owed). */
-export function isInactiveObligationStatus(status: unknown): boolean {
-  return INACTIVE_OBLIGATION_STATUSES.has(String(status || '').trim().toLowerCase());
-}
+import {
+  INACTIVE_BILL_STATUSES as INACTIVE_OBLIGATION_STATUSES,
+  isInactiveObligationStatus,
+} from './financial-lifecycle';
+export { INACTIVE_OBLIGATION_STATUSES, isInactiveObligationStatus };
 
 /** Deterministic, collision-resistant Firestore document ID for a scheduled/bulk financial record.
  * Always includes a canonical 16-hex-char hash suffix over the full (schoolId, billingKey) pair
@@ -440,12 +432,16 @@ export function resolveScheduledFeeAmount(params: {
   let pricingBasis = 'Default Rate';
 
   // 3. Section rate
+  let matchedSectionVal: number | undefined;
+  let matchedSectionLabel = '';
   if (student.section && schedule.sectionAmounts) {
     const secKey = Object.keys(schedule.sectionAmounts).find(k => normClassKey(k) === normClassKey(student.section));
     if (secKey && typeof schedule.sectionAmounts[secKey] === 'number') {
-      gross = schedule.sectionAmounts[secKey];
+      matchedSectionVal = schedule.sectionAmounts[secKey];
+      matchedSectionLabel = `Section Rate — ${student.section}`;
+      gross = matchedSectionVal;
       source = 'schedule_section';
-      pricingBasis = `Section Rate — ${student.section}`;
+      pricingBasis = matchedSectionLabel;
     }
   }
 
@@ -486,8 +482,10 @@ export function resolveScheduledFeeAmount(params: {
   }
   gross = r2(gross);
 
-  // Section 6 / AUD-FIN-11: Flag ambiguous overlapping class vs boarding/category rates when they differ,
-  // so finance staff explicitly review or override rather than silently billing a boarder at a day class rate.
+  // Section 6 / AUD-FIN-11 / AUD-FIN-42: Flag ambiguous overlapping rates when competing tiers disagree:
+  // - class vs category (Boarding/Day) when both match and differ
+  // - category (Boarding/Day) vs section when no class rate matched and both match and differ
+  // (Class + Section without conflicting category does NOT flag: class is strictly more specific than section.)
   if (
     typeof matchedClassVal === 'number' &&
     typeof matchedCategoryVal === 'number' &&
@@ -500,6 +498,23 @@ export function resolveScheduledFeeAmount(params: {
       exempt: false,
       needsReview: true,
       reviewReason: `Overlapping ${pricingBasis} (GH₵${r2(matchedClassVal).toFixed(2)}) and ${matchedCategoryLabel} (GH₵${r2(matchedCategoryVal).toFixed(2)}) — review or Director override required`,
+      source,
+      pricingBasis,
+    };
+  }
+  if (
+    typeof matchedClassVal !== 'number' &&
+    typeof matchedCategoryVal === 'number' &&
+    typeof matchedSectionVal === 'number' &&
+    Math.abs(r2(matchedCategoryVal) - r2(matchedSectionVal)) > 0.009
+  ) {
+    return {
+      grossAmount: gross,
+      discountAmount: 0,
+      netAmount: gross,
+      exempt: false,
+      needsReview: true,
+      reviewReason: `Overlapping ${matchedCategoryLabel} (GH₵${r2(matchedCategoryVal).toFixed(2)}) and ${matchedSectionLabel} (GH₵${r2(matchedSectionVal).toFixed(2)}) — review or Director override required`,
       source,
       pricingBasis,
     };

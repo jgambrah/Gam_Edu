@@ -51,7 +51,7 @@ export function calculateBillingTotals(
 } {
   let totalCollected = 0;
   payments.forEach((p: any) => {
-    if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal') return;
+    if (isInactivePaymentRecord(p)) return;
     const amount = Number(p.amount) || Number(p.amountPaid) || 0;
     if (amount > 0) totalCollected += amount;
   });
@@ -61,8 +61,7 @@ export function calculateBillingTotals(
   let overpaymentCredits = 0;
 
   invoices.forEach((inv: any) => {
-    const st = String(inv?.status || '').trim().toLowerCase();
-    if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
+    if (isInactiveFinancialRecord(inv)) return;
     const billed = Number(inv.billedAmount) || 0;
     const paid = Number(inv.amountPaid) || 0;
     const waiver = Number(inv.waiverAmount) || 0;
@@ -100,6 +99,8 @@ export function calculateBillingTotals(
  * - days60: 31 to 60 days overdue
  * - days90Plus: > 60 days overdue (61+ days overdue)
  */
+import { isInactiveFinancialRecord, isInactivePaymentRecord } from './financial-lifecycle';
+
 export function calculateAgingBuckets(
   unpaidInvoices: any[] = [],
   asOfDate: Date = new Date()
@@ -113,8 +114,7 @@ export function calculateAgingBuckets(
   };
 
   unpaidInvoices.forEach((inv: any) => {
-    const st = String(inv?.status || '').trim().toLowerCase();
-    if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
+    if (isInactiveFinancialRecord(inv)) return;
     const billed = Number(inv.billedAmount) || 0;
     const paid = Number(inv.amountPaid) || 0;
     const waiver = Number(inv.waiverAmount) || 0;

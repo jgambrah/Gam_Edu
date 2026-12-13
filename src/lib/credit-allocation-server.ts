@@ -21,11 +21,11 @@ const toMillis = (v: any): number => {
   return isNaN(d.getTime()) ? 0 : d.getTime();
 };
 
+import { isInactiveFinancialRecord } from './financial-lifecycle';
+
 const balanceOf = (r: any) => round2((Number(r?.billedAmount) || 0) - (Number(r?.amountPaid) || 0) - (Number(r?.waiverAmount) || 0));
 const isAllocatable = (r: any) =>
-  !!r &&
-  !['pending reversal', 'reversed', 'void', 'voided', 'cancelled', 'canceled'].includes(String(r.status || '').trim().toLowerCase()) &&
-  !r.isArchived && r.type !== 'Correction / Reversal';
+  !isInactiveFinancialRecord(r) && r.type !== 'Correction / Reversal';
 const feeFamily = (r: any) => String(r?.type || '').replace(/\s*\((Daily|Termly)\)\s*$/i, '').trim().toLowerCase();
 const statusFor = (billed: number, paid: number, waiver: number, prev?: string) =>
   billed - paid - waiver <= 0.001 ? 'Paid' : (prev === 'Overdue' ? 'Overdue' : 'Unpaid');

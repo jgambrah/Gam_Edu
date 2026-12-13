@@ -111,6 +111,8 @@ export interface LedgerFigures {
  * `yearOf` returns a bill's academic year ("2026-2027"); `currentYear` selects the bills the collection
  * rate is measured on.
  */
+import { isInactiveFinancialRecord, isOpeningBalanceRecord } from './financial-lifecycle';
+
 export function computeLedgerFigures(records: any[], students: any[] | null | undefined, currentYear: string, yearOf: (r: any) => string): LedgerFigures {
   const keys = activeStudentKeySet(students);
   const cats: Record<string, { billed: number; paid: number; waived: number; owed: number }> = {};
@@ -124,8 +126,7 @@ export function computeLedgerFigures(records: any[], students: any[] | null | un
   };
   const now = new Date();
   (records || []).forEach(r => {
-    const st = String(r?.status || '').trim().toLowerCase();
-    if (!r || r.isArchived === true || r.voided === true || st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
+    if (isInactiveFinancialRecord(r)) return;
     if (keys.size > 0 && r.studentId && !keys.has(String(r.studentId))) return;
     const billed = Number(r.billedAmount) || 0;
     const paid = Number(r.amountPaid) || 0;
@@ -134,10 +135,7 @@ export function computeLedgerFigures(records: any[], students: any[] | null | un
     const cat = feeCategoryOf(r);
     // AUD-FIN-34: Historical opening balances / carry-forward arrears count in total receivables & aging,
     // NOT in newly generated current-year fee performance / collection-rate denominators.
-    const isOpening =
-      r.isOpeningBalance === true ||
-      r.isCarryForward === true ||
-      /^(arrears b\/f|opening balance)$/i.test(String(r.type || '').trim());
+    const isOpening = isOpeningBalanceRecord(r);
     const inYear = !currentYear || yearOf(r) === currentYear;
     if (inYear && !isOpening) {
       f.performance.billed += billed; f.performance.paid += paid; f.performance.waived += waived;

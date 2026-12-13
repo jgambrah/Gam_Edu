@@ -1,8 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.onParentWrite = exports.onBehavioralWrite = exports.onAdmissionWrite = exports.onStaffAttendanceWrite = exports.onPaymentSubcollectionWrite = exports.onFinancialRecordWrite = exports.onAttendanceWrite = exports.onStudentWrite = void 0;
-exports.isInactiveFinancialRecord = isInactiveFinancialRecord;
-exports.isOpeningBalanceRecord = isOpeningBalanceRecord;
+exports.onParentWrite = exports.onBehavioralWrite = exports.onAdmissionWrite = exports.onStaffAttendanceWrite = exports.onPaymentSubcollectionWrite = exports.onFinancialRecordWrite = exports.onAttendanceWrite = exports.onStudentWrite = exports.isOpeningBalanceRecord = exports.isInactivePaymentRecord = exports.isInactiveFinancialRecord = void 0;
 exports.ledgerBalance = ledgerBalance;
 exports.recalculateSchoolFinancials = recalculateSchoolFinancials;
 exports.refreshOpenDebts = refreshOpenDebts;
@@ -83,40 +81,13 @@ function termFeeCat(r) {
     }
     return 'o';
 }
-const INACTIVE_BILL_STATUSES = new Set([
-    'pending reversal',
-    'reversed',
-    'void',
-    'voided',
-    'cancelled',
-    'canceled',
-]);
-/**
- * Shared authoritative check (AUD-FIN-21): Reversed, Void/Voided, Cancelled, Pending Reversal,
- * archived, and voided-flag financial records are excluded from every balance, ledger, and dashboard total.
- */
-function isInactiveFinancialRecord(r) {
-    if (!r || r.isArchived === true || r.voided === true)
-        return true;
-    const st = String(r.status || '').trim().toLowerCase();
-    return INACTIVE_BILL_STATUSES.has(st);
-}
-/**
- * Shared authoritative check (AUD-FIN-34): Historical opening balances / brought-forward arrears
- * count in total outstanding receivables & aging, but MUST NOT inflate current-period/current-year
- * newly billed fee income or collection-rate denominators.
- */
-function isOpeningBalanceRecord(r) {
-    if (!r)
-        return false;
-    if (r.isOpeningBalance === true || r.isCarryForward === true)
-        return true;
-    const t = String(r.type || '').trim().toLowerCase();
-    return t === 'arrears b/f' || t === 'opening balance';
-}
+const financial_lifecycle_1 = require("./financial-lifecycle");
+Object.defineProperty(exports, "isInactiveFinancialRecord", { enumerable: true, get: function () { return financial_lifecycle_1.isInactiveFinancialRecord; } });
+Object.defineProperty(exports, "isInactivePaymentRecord", { enumerable: true, get: function () { return financial_lifecycle_1.isInactivePaymentRecord; } });
+Object.defineProperty(exports, "isOpeningBalanceRecord", { enumerable: true, get: function () { return financial_lifecycle_1.isOpeningBalanceRecord; } });
 /** The term + student + fee kind a bill counts towards in termBilling, or null if it does not count. */
 function termBillingKey(r) {
-    if (!r || !r.studentId || isInactiveFinancialRecord(r) || isOpeningBalanceRecord(r))
+    if (!r || !r.studentId || (0, financial_lifecycle_1.isInactiveFinancialRecord)(r) || (0, financial_lifecycle_1.isOpeningBalanceRecord)(r))
         return null;
     if (!(Number(r.billedAmount) > 0))
         return null;
@@ -154,7 +125,7 @@ function roundIdx(e) {
 }
 /** Same balance the Student Billing ledger shows for a bill (billed − paid − waived). */
 function ledgerBalance(r) {
-    if (isInactiveFinancialRecord(r))
+    if ((0, financial_lifecycle_1.isInactiveFinancialRecord)(r))
         return 0;
     return (Number(r.billedAmount) || 0) - (Number(r.amountPaid) || 0) - (Number(r.waiverAmount) || 0);
 }
@@ -335,9 +306,9 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
     snap.forEach(doc => {
         var _a, _b, _c, _d;
         const r = doc.data();
-        if (isInactiveFinancialRecord(r))
+        if ((0, financial_lifecycle_1.isInactiveFinancialRecord)(r))
             return;
-        const isOpening = isOpeningBalanceRecord(r);
+        const isOpening = (0, financial_lifecycle_1.isOpeningBalanceRecord)(r);
         if (r.studentId) {
             const e = (byStudent[String(r.studentId)] = byStudent[String(r.studentId)] || emptyIdx());
             if (!isOpening) {
@@ -458,7 +429,7 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
         var _a, _b;
         if (!p)
             return;
-        if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal')
+        if ((0, financial_lifecycle_1.isInactivePaymentRecord)(p))
             return;
         const amount = Number(p.amount) || Number(p.amountPaid) || Number(p.totalAmount) || 0;
         if (amount <= 0)
@@ -622,17 +593,21 @@ async function recalculateSchoolFinancials(schoolId, _eventTermId) {
  * the scheduler then falls back to the full rebuild.
  */
 async function refreshOpenDebts(schoolId) {
-    var _a, _b, _c, _d, _e;
-    const [studentsSnap, unpaidSnap, summarySnap, balancesSnap, profileSnap, settingsSnap] = await Promise.all([
+    var _a, _b, _c, _d, _e, _f;
+    const [studentsSnap, settingsSnap, summarySnap, balancesSnap, profileSnap] = await Promise.all([
         db.collection('students').where('schoolId', '==', schoolId).get(),
-        db.collection('financialRecords').where('schoolId', '==', schoolId).where('status', '!=', 'Paid').get(),
+        db.collection('schoolSettings').doc(schoolId).get(),
         SUMMARY(schoolId).get(),
         BALANCES(schoolId).get(),
         db.collection('schools').doc(schoolId).get(),
-        db.collection('schoolSettings').doc(schoolId).get(),
     ]);
+    const openOnly = ((_a = settingsSnap.data()) === null || _a === void 0 ? void 0 : _a.billsHaveArchiveFlag) === true;
+    // AUD-FIN-39: Never rely on `status != 'Paid'` to exclude debt; query open records and filter by authoritative amounts.
+    const unpaidSnap = openOnly
+        ? await db.collection('financialRecords').where('schoolId', '==', schoolId).where('isArchived', '==', false).get()
+        : await db.collection('financialRecords').where('schoolId', '==', schoolId).get();
     const summary = summarySnap.data() || {};
-    if (!((_a = summary.financials) === null || _a === void 0 ? void 0 : _a.yearCats))
+    if (!((_b = summary.financials) === null || _b === void 0 ? void 0 : _b.yearCats))
         throw new Error('No per-year totals yet — run the full rebuild first.');
     const activeStudentIds = new Set();
     studentsSnap.forEach(sDoc => {
@@ -654,7 +629,7 @@ async function refreshOpenDebts(schoolId) {
     unpaidSnap.forEach(d => {
         var _a, _b, _c, _d;
         const r = d.data();
-        if (r.isArchived === true || r.status === 'Pending Reversal')
+        if ((0, financial_lifecycle_1.isInactiveFinancialRecord)(r))
             return;
         const lb = ledgerBalance(r);
         if (r.studentId && lb > 0.009) {
@@ -697,7 +672,7 @@ async function refreshOpenDebts(schoolId) {
     });
     const r2 = (n) => Math.round(n * 100) / 100;
     const currentStamp = (0, term_utils_1.currentTermFromProfile)(profileSnap.data()) || (0, term_utils_1.currentTermFromProfile)(settingsSnap.data());
-    const currentAcademicYear = (currentStamp === null || currentStamp === void 0 ? void 0 : currentStamp.academicYear) || ((_b = summary.financials) === null || _b === void 0 ? void 0 : _b.currentAcademicYear) || '';
+    const currentAcademicYear = (currentStamp === null || currentStamp === void 0 ? void 0 : currentStamp.academicYear) || ((_c = summary.financials) === null || _c === void 0 ? void 0 : _c.currentAcademicYear) || '';
     const cats = (currentAcademicYear && summary.financials.yearCats[currentAcademicYear]) || {};
     const categoryCollections = Object.keys(owedByCat).map(name => {
         const v = cats[name] || { billed: 0, paid: 0, waived: 0 };
@@ -706,7 +681,7 @@ async function refreshOpenDebts(schoolId) {
         return { name, billed: r2(Number(v.billed) || 0), paid: r2(Number(v.paid) || 0), waived: r2(Number(v.waived) || 0), outstanding: owed,
             rate: nb > 0 ? Math.min(100, ((Number(v.paid) || 0) / nb) * 100) : (owed > 0.01 ? 0 : 100) };
     });
-    const yb = currentAcademicYear ? (_d = (_c = summary.financials) === null || _c === void 0 ? void 0 : _c.yearBills) === null || _d === void 0 ? void 0 : _d[currentAcademicYear] : null;
+    const yb = currentAcademicYear ? (_e = (_d = summary.financials) === null || _d === void 0 ? void 0 : _d.yearBills) === null || _e === void 0 ? void 0 : _e[currentAcademicYear] : null;
     const collectible = yb ? (Number(yb.billed) || 0) - (Number(yb.waived) || 0) : 0;
     await SUMMARY(schoolId).set({
         schoolId,
@@ -714,7 +689,7 @@ async function refreshOpenDebts(schoolId) {
         financials: Object.assign({ totalOutstanding: r2(totalOutstanding), arrearsCount, streamDebts: { tuition: r2(streamDebts.tuition), canteen: r2(streamDebts.canteen), transport: r2(streamDebts.transport), other: r2(streamDebts.other) }, categoryCollections,
             currentAcademicYear, 
             // Years that no longer have debt are written as 0 (a merge would otherwise keep their old figure).
-            debtByYear: Object.fromEntries([...new Set([...Object.keys(((_e = summary.financials) === null || _e === void 0 ? void 0 : _e.debtByYear) || {}), ...Object.keys(debtByYearN)])]
+            debtByYear: Object.fromEntries([...new Set([...Object.keys(((_f = summary.financials) === null || _f === void 0 ? void 0 : _f.debtByYear) || {}), ...Object.keys(debtByYearN)])]
                 .map(y => { var _a, _b; return [y, { total: r2(((_a = debtByYearN[y]) === null || _a === void 0 ? void 0 : _a.total) || 0), tuition: r2(((_b = debtByYearN[y]) === null || _b === void 0 ? void 0 : _b.tuition) || 0) }]; })) }, (yb ? { collectionRate: collectible > 0 ? Math.min(100, Math.round(((Number(yb.paid) || 0) / collectible) * 1000) / 10) : 0 } : {})),
         debtAging: {
             current: r2(current), age30: r2(age30), age60: r2(age60), age90: r2(age90),
@@ -940,9 +915,9 @@ function agingBucket(r) {
 }
 function recordContribution(r) {
     var _a, _b;
-    if (isInactiveFinancialRecord(r))
+    if ((0, financial_lifecycle_1.isInactiveFinancialRecord)(r))
         return { billed: 0, outstanding: 0, overpaid: 0, key: 'other', bucket: 'current', paid: 0, waived: 0, year: 'unknown', cat: 'Other', isOpeningBalance: false };
-    const isOpening = isOpeningBalanceRecord(r);
+    const isOpening = (0, financial_lifecycle_1.isOpeningBalanceRecord)(r);
     const rawBilled = Number((_b = (_a = r.billedAmount) !== null && _a !== void 0 ? _a : r.amount) !== null && _b !== void 0 ? _b : 0) || 0;
     const rawPaid = Number(r.amountPaid) || 0;
     const rawWaived = Number(r.waiverAmount) || 0;
@@ -967,9 +942,7 @@ function streamKey(p) {
 }
 function paymentContribution(p) {
     var _a, _b;
-    if (!p || p.isArchived === true || p.isCarryForward === true)
-        return null;
-    if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal')
+    if ((0, financial_lifecycle_1.isInactivePaymentRecord)(p))
         return null;
     const amount = Number(p.amount) || Number(p.amountPaid) || Number(p.totalAmount) || 0;
     if (amount <= 0)
@@ -1013,8 +986,8 @@ exports.onFinancialRecordWrite = (0, firestore_1.onDocumentWritten)('financialRe
     {
         const parts = (r) => {
             const lb = ledgerBalance(r);
-            const live = !isInactiveFinancialRecord(r);
-            const perf = live && !isOpeningBalanceRecord(r);
+            const live = !(0, financial_lifecycle_1.isInactiveFinancialRecord)(r);
+            const perf = live && !(0, financial_lifecycle_1.isOpeningBalanceRecord)(r);
             return {
                 sid: (r === null || r === void 0 ? void 0 : r.studentId) ? String(r.studentId) : '', debt: lb > 0 ? lb : 0, credit: lb < 0 ? -lb : 0,
                 year: recordYearKey(r),

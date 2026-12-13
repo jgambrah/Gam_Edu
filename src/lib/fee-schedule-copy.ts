@@ -95,13 +95,17 @@ export async function previewCopyFeeSchedules(
   }
 
   const col = db.collection('schoolSettings').doc(schoolId).collection('feeSchedules');
-  const [settingsSnap, classesSnap, allSchedulesSnap] = await Promise.all([
+  const [settingsSnap, schoolSnap, classesSnap, allSchedulesSnap] = await Promise.all([
     db.collection('schoolSettings').doc(schoolId).get(),
+    db.collection('schools').doc(schoolId).get(),
     db.collection('classes').where('schoolId', '==', schoolId).get(),
     col.get(),
   ]);
 
-  const settings = (settingsSnap.exists ? settingsSnap.data() : {}) as any;
+  const settings = {
+    ...(schoolSnap.exists ? (schoolSnap.data() as any) : {}),
+    ...(settingsSnap.exists ? (settingsSnap.data() as any) : {}),
+  };
   const closedSet = new Set<string>(
     [
       ...(Array.isArray(settings?.rolledOverTermIds) ? settings.rolledOverTermIds : []),
@@ -134,7 +138,12 @@ export async function previewCopyFeeSchedules(
     destActiveBySlug.set(slug, s);
   }
 
-  const targetEffectiveDate = String(input.targetEffectiveDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  // UAT-04 §6: Default destination effectiveDate from School Profile nextTermDate (or termStartDate), not "today"
+  const profileDate = String(settings?.nextTermDate || settings?.reopeningDate || settings?.termStartDate || '').trim();
+  const defaultEffectiveDate = /^\d{4}-\d{2}-\d{2}/.test(profileDate)
+    ? profileDate.slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+  const targetEffectiveDate = String(input.targetEffectiveDate || defaultEffectiveDate).slice(0, 10);
   const items: CopyPreviewItem[] = [];
   let copyableCount = 0;
   let conflictCount = 0;
@@ -263,18 +272,29 @@ export async function executeCopyFeeSchedules(
         return { created: false };
       }
 
-      // Filter classAmounts strictly to valid destination school classes
+      // Filter classAmounts strictly to valid destination school classes and preserve dropped exceptions
       const validClassAmounts: Record<string, number> = {};
       const dropped: string[] = [];
+      const droppedRates: Record<string, number> = {};
       if (src.classAmounts && typeof src.classAmounts === 'object') {
         for (const [cid, amt] of Object.entries(src.classAmounts)) {
           if (validClassIds.has(cid) && typeof amt === 'number' && Number.isFinite(amt) && amt >= 0) {
             validClassAmounts[cid] = amt;
           } else {
             dropped.push(cid);
+            if (typeof amt === 'number' && Number.isFinite(amt)) droppedRates[cid] = amt;
           }
         }
       }
+      const hasExceptions = dropped.length > 0;
+      const copyExceptions = hasExceptions
+        ? {
+            droppedClassIds: dropped,
+            droppedRates,
+            sourceScheduleId: item.sourceScheduleId,
+            sourceVersion: Number(src.version || 1),
+          }
+        : null;
 
       const nextLabel = String(src.label || src.feeType).replace(
         new RegExp(String(src.term || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
@@ -290,7 +310,9 @@ export async function executeCopyFeeSchedules(
         term: dstStamp.term,
         termId: dstStamp.termId,
         version: 1,
-        status: targetStatus,
+        status: hasExceptions ? 'Draft' : targetStatus,
+        requiresReview: hasExceptions,
+        ...(copyExceptions ? { copyExceptions } : {}),
         compulsory: src.compulsory !== false,
         effectiveDate: preview.targetEffectiveDate,
         defaultAmount: Number(src.defaultAmount || 0),
@@ -308,17 +330,19 @@ export async function executeCopyFeeSchedules(
         createdByName: caller.name,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
-        ...(wantApprove
+        ...(wantApprove && !hasExceptions
           ? { approvedBy: caller.uid, approvedByName: caller.name, approvedAt: FieldValue.serverTimestamp() }
           : {}),
         approvalHistory: [
           {
-            action: wantApprove ? 'Copied & Approved (New Term Approval)' : 'Copied as Draft',
+            action: wantApprove && !hasExceptions ? 'Copied & Approved (New Term Approval)' : 'Copied as Draft',
             byUid: caller.uid,
             byName: caller.name,
             byRole: caller.role,
             at: nowIso,
-            note: `Copied from ${preview.sourceTermId} schedule ${item.sourceScheduleId} (v${src.version || 1})`,
+            note: hasExceptions
+              ? `Copied from ${preview.sourceTermId} schedule ${item.sourceScheduleId} (v${src.version || 1}); review required — dropped class rate(s): ${dropped.join(', ')}`
+              : `Copied from ${preview.sourceTermId} schedule ${item.sourceScheduleId} (v${src.version || 1})`,
           },
         ],
       });

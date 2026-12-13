@@ -127,6 +127,16 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
         status: 'Unpaid',
         voided: false,
       });
+      await setDoc(doc(db, 'tills', 'till-acc-open'), {
+        schoolId: S,
+        cashierId: 'acc-1',
+        status: 'Open',
+      });
+      await setDoc(doc(db, 'tills', 'till-acc-submitted'), {
+        schoolId: S,
+        cashierId: 'acc-1',
+        status: 'Submitted',
+      });
     });
   });
 
@@ -327,5 +337,99 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
         voidedAt: serverTimestamp(),
       }),
     );
+  });
+
+  it('AUD-FIN-39 & AUD-FIN-40: freezes lifecycle/void fields, enforces amount-consistent status, and restricts reversal completion', async () => {
+    const accDb = as('acc-1');
+    const dirDb = as('dir-1');
+    const teacherDb = as('teacher-1');
+
+    // 1. Newly frozen lifecycle fields denied for both Accountant and Director
+    const frozenPatches: Array<Record<string, any>> = [
+      { voided: true },
+      { voidReason: 'fake' },
+      { originalBilledAmount: 10 },
+      { originalWaiverAmount: 5 },
+      { createdBy: 'spoof' },
+      { schoolId: OTHER },
+    ];
+    for (const patch of frozenPatches) {
+      await assertFails(updateDoc(doc(accDb, 'financialRecords', 'posted-unpaid-1'), patch));
+      await assertFails(updateDoc(doc(dirDb, 'financialRecords', 'posted-unpaid-1'), patch));
+    }
+
+    // 2. Marking an unpaid bill Paid without payment is DENIED (AUD-FIN-39)
+    await assertFails(updateDoc(doc(accDb, 'financialRecords', 'posted-unpaid-1'), { status: 'Paid' }));
+    await assertFails(updateDoc(doc(dirDb, 'financialRecords', 'posted-unpaid-1'), { status: 'Paid' }));
+
+    // 3. Requesting Pending Reversal on an unpaid bill (amountPaid == 0) is DENIED (AUD-FIN-40 / AUD-FIN-39)
+    await assertFails(
+      updateDoc(doc(accDb, 'financialRecords', 'posted-unpaid-1'), {
+        status: 'Pending Reversal',
+        statusBeforeReversal: 'Unpaid',
+        reversalReason: 'No receipt exists',
+      }),
+    );
+
+    // 4. Daily void with arbitrary non-zero billedAmount is DENIED (AUD-FIN-39)
+    await assertFails(
+      updateDoc(doc(teacherDb, 'financialRecords', 'canteen-stu-1-2026-10-12'), {
+        billedAmount: 5,
+        originalBilledAmount: 10,
+        waiverAmount: 0,
+        originalWaiverAmount: 0,
+        status: 'Unpaid',
+        voided: true,
+        voidReason: 'Bad amount',
+        voidedAt: serverTimestamp(),
+      }),
+    );
+
+    // 5. Accountant CANNOT reverse a receipt on a Submitted till (AUD-FIN-40)
+    const badRevBatch = writeBatch(accDb);
+    badRevBatch.set(doc(accDb, 'financialRecords', 'partial-bill-1', 'payments', 'R1-REV'), {
+      id: 'R1-REV',
+      schoolId: S,
+      studentId: 'stu-1',
+      amount: -100,
+      isReversal: true,
+      tillId: 'till-acc-submitted',
+      paidAt: serverTimestamp(),
+    });
+    badRevBatch.update(doc(accDb, 'financialRecords', 'partial-bill-1'), {
+      amountPaid: 0,
+      status: 'Unpaid',
+      lastPaymentId: 'R1-REV',
+    });
+    await assertFails(badRevBatch.commit());
+
+    // 6. Cashier CAN perform immediate reversal on their OWN Open till (Section 18.1 — Mavis Test)
+    const openTillRevBatch = writeBatch(accDb);
+    openTillRevBatch.set(doc(accDb, 'financialRecords', 'partial-bill-1', 'payments', 'R2-REV'), {
+      id: 'R2-REV',
+      schoolId: S,
+      studentId: 'stu-1',
+      amount: -100,
+      isReversal: true,
+      tillId: 'till-acc-open',
+      paidAt: serverTimestamp(),
+    });
+    openTillRevBatch.update(doc(accDb, 'financialRecords', 'partial-bill-1'), {
+      amountPaid: 0,
+      status: 'Unpaid',
+      lastPaymentId: 'R2-REV',
+    });
+    await assertSucceeds(openTillRevBatch.commit());
+
+    // 7. Pending Reversal on a paid bill can ONLY be rejected/completed by Director/Admin, NOT Accountant (AUD-FIN-40)
+    await assertSucceeds(
+      updateDoc(doc(accDb, 'financialRecords', 'paid-bill-1'), {
+        status: 'Pending Reversal',
+        statusBeforeReversal: 'Paid',
+        reversalReason: 'Duplicate payment',
+      }),
+    );
+    await assertFails(updateDoc(doc(accDb, 'financialRecords', 'paid-bill-1'), { status: 'Paid' }));
+    await assertSucceeds(updateDoc(doc(dirDb, 'financialRecords', 'paid-bill-1'), { status: 'Paid' }));
   });
 });

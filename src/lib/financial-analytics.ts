@@ -6,6 +6,7 @@
 
 import { startOfDay } from 'date-fns';
 import { calculateCollectionRate, isSameAcademicYear } from './financials';
+import { isInactiveFinancialRecord, isInactivePaymentRecord } from './financial-lifecycle';
 
 export interface PaymentItem {
   id?: string;
@@ -341,10 +342,7 @@ export function computeFinancialMetrics({
 
   // Filter financial records by campus, term, and academic year
   const filteredRecords = financialRecords.filter((r: any) => {
-    const st = String(r?.status || '').trim().toLowerCase();
-    if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return false;
-    // Archived by a term rollover: the remaining balance lives on the Brought Forward record instead.
-    if (r.isArchived === true) return false;
+    if (isInactiveFinancialRecord(r)) return false;
     if (allStudentIds.size > 0 && r.studentId && !allStudentIds.has(r.studentId) && students.length > 0) return false;
     if (campusId && !isCampusMatch(r.campusId, campusId)) return false;
     if (termId && r.termId && r.termId !== termId) return false;
@@ -354,9 +352,7 @@ export function computeFinancialMetrics({
 
   // Filter payments by term, academic year, campus
   const filteredPayments = payments.filter((p: any) => {
-    if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal') return false;
-    // Credit carried over from a closed term is not new cash.
-    if (p.isCarryForward === true) return false;
+    if (isInactivePaymentRecord(p)) return false;
     if (allStudentIds.size > 0 && p.studentId && !allStudentIds.has(p.studentId) && students.length > 0) return false;
     if (campusId && !isCampusMatch(p.campusId, campusId)) return false;
     if (termId && p.termId && p.termId !== termId) return false;
@@ -385,8 +381,7 @@ export function computeFinancialMetrics({
 
   // Helper to add a payment entry safely without double counting
   const processPaymentEntry = (p: any) => {
-    if (!p) return;
-    if (p.status === 'Reversed' || p.status === 'Cancelled' || p.status === 'Pending Reversal') return;
+    if (isInactivePaymentRecord(p)) return;
     const amount = Number(p.amount) || Number(p.amountPaid) || Number(p.lastPaymentAmount) || 0;
     if (amount <= 0) return;
 
@@ -722,8 +717,7 @@ export function computeFinancialMetrics({
   let allTimeAdvancePayments = 0;
   if (Array.isArray(financialRecords)) {
     financialRecords.forEach((r: any) => {
-      const st = String(r?.status || '').trim().toLowerCase();
-      if (st === 'pending reversal' || st === 'reversed' || st === 'void' || st === 'voided' || st === 'cancelled' || st === 'canceled') return;
+      if (isInactiveFinancialRecord(r)) return;
       const billed = Number(r.billedAmount ?? r.amount ?? 0);
       const paid = Number(r.amountPaid ?? 0);
       const waiver = Number(r.waiverAmount ?? 0);

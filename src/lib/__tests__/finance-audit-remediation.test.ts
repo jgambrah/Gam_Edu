@@ -42,8 +42,8 @@ const STUDENTS = [
   { uid: 'stu_3', id: 'stu_3', schoolId: SID, studentId: 'S3', firstName: 'Yaa', lastName: 'Asante', classId: 'c1', enrollmentStatus: 'Active', boardingStatus: 'Boarding' },
 ];
 
-describe('AUD-FIN-21 & AUD-FIN-34: Cloud Functions aggregator & client ledger parity', () => {
-  it('excludes Reversed, Void, Voided, Cancelled, Pending Reversal, and voided:true bills identically in functions aggregator and client ledger', () => {
+describe('AUD-FIN-21, AUD-FIN-34 & AUD-FIN-40: Cloud Functions aggregator & client ledger parity', () => {
+  it('excludes Reversed, Void, Voided, Cancelled, and voided:true bills while keeping Pending Reversal active identically in functions aggregator and client ledger', () => {
     const ledger = [
       { id: 'b1', schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 500, amountPaid: 200, waiverAmount: 0, status: 'Partially Paid' },
       { id: 'b2', schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 500, amountPaid: 0, waiverAmount: 0, status: 'Reversed' },
@@ -51,7 +51,8 @@ describe('AUD-FIN-21 & AUD-FIN-34: Cloud Functions aggregator & client ledger pa
       { id: 'b4', schoolId: SID, studentId: 'stu_1', type: 'PTA Levy', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 50, amountPaid: 0, waiverAmount: 0, status: 'Voided' },
       { id: 'b5', schoolId: SID, studentId: 'stu_1', type: 'ICT Fee', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 80, amountPaid: 0, waiverAmount: 0, status: 'Cancelled' },
       { id: 'b6', schoolId: SID, studentId: 'stu_1', type: 'Canteen Fee (Daily)', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 10, amountPaid: 0, waiverAmount: 0, status: 'Unpaid', voided: true },
-      { id: 'b7', schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 400, amountPaid: 0, waiverAmount: 0, status: 'Pending Reversal' },
+      // AUD-FIN-40: Pending Reversal MUST remain recognised at its current balance until completed!
+      { id: 'b7', schoolId: SID, studentId: 'stu_1', type: 'Tuition Fee', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId, billedAmount: 400, amountPaid: 100, waiverAmount: 0, status: 'Pending Reversal' },
     ];
 
     const client = computeLedgerFigures(ledger, STUDENTS, '2026-2027', () => '2026-2027');
@@ -66,8 +67,8 @@ describe('AUD-FIN-21 & AUD-FIN-34: Cloud Functions aggregator & client ledger pa
       if (lb > 0) fnStudentDebt += lb;
     }
 
-    expect(client.performance.billed).toBe(500);
-    expect(client.gross).toBe(300);
+    expect(client.performance.billed).toBe(900); // 500 (b1) + 400 (b7 pending reversal)
+    expect(client.gross).toBe(600); // 300 (b1) + 300 (b7 pending reversal)
     expect(fnBilled).toBe(client.performance.billed);
     expect(fnOutstanding).toBe(client.gross);
     expect(fnStudentDebt).toBe(client.gross);

@@ -493,83 +493,46 @@ function EditRecordDialog({
     });
 
     async function onSubmit(values: z.infer<typeof financialRecordSchema>) {
-        if (!firestore || !record.id) return;
+        if (!user || !record.id) return;
         const newBilled = round2Money(values.billedAmount);
-        const oldBilled = round2Money(record.billedAmount);
-        if (!isDirector && editReason.trim().length < 5) {
-            toast({ variant: 'destructive', title: 'Reason Required', description: 'Briefly say why this bill is being changed (e.g. "Wrong amount entered, fee is GH₵450"). The Director will see it.' });
+        const settled = round2Money((record.amountPaid || 0) + (record.waiverAmount || 0));
+        if (editReason.trim().length < 10) {
+            toast({ variant: 'destructive', title: 'Reason Required', description: 'Enter at least 10 characters explaining why this bill is being corrected (e.g. "Wrong amount entered, fee is GH₵450").' });
             return;
         }
-        if (newBilled < round2Money((record.amountPaid || 0) + (record.waiverAmount || 0)) - 0.009) {
-            const ok = typeof window === 'undefined' || window.confirm(`The new amount (GH₵${newBilled.toFixed(2)}) is less than what has already been paid and waived. The difference will become the student's credit. Continue?`);
+        let confirmCreateCredit = false;
+        if (newBilled < settled - 0.009) {
+            const ok = typeof window === 'undefined' || window.confirm(`The new amount (GH₵${newBilled.toFixed(2)}) is less than what has already been paid and waived (GH₵${settled.toFixed(2)}). The difference will become the student's credit. Continue?`);
             if (!ok) return;
+            confirmCreateCredit = true;
         }
         setIsSubmitting(true);
         try {
-            const recordRef = doc(firestore, 'financialRecords', record.id);
-            
-            // Retain academicYear and term, prioritizing existing record or active academic year
-            const resolvedAcademicYear = values.academicYear || record.academicYear || activeAcademicYear;
-            const resolvedTerm = values.term || record.term;
-
-            const rawPayload: Record<string, any> = {
-                type: values.type,
-                description: values.description,
-                billedAmount: newBilled,
-                dueDate: Timestamp.fromDate(values.dueDate),
-                updatedAt: serverTimestamp(),
-                lastEditReason: editReason.trim(),
-                lastEditedBy: user?.uid || '',
-                // A new id per save: the server lists exactly these deliberate edits for the Director.
-                lastEditId: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-            };
-
-            if (resolvedAcademicYear) {
-                rawPayload.academicYear = resolvedAcademicYear;
-            }
-            if (resolvedTerm) {
-                rawPayload.term = resolvedTerm;
-            }
-            const editStamp = makeTermStamp(resolvedAcademicYear, resolvedTerm);
-            if (editStamp) {
-                rawPayload.termId = editStamp.termId;
-            }
-
-            // Sanitize payload to strip any undefined values before calling updateDoc
-            const sanitizedPayload = Object.fromEntries(
-                Object.entries(rawPayload).filter(([_, v]) => v !== undefined)
-            );
-            
-            const editorName = profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Staff');
-            // Re-read inside a transaction: status follows the CURRENT payments/waivers (keeps "Overdue"),
-            // and every change is kept in editHistory + the audit log.
-            await runTransaction(firestore, async (tx) => {
-                const snap = await tx.get(recordRef);
-                if (!snap.exists()) throw new Error('Bill not found.');
-                const cur: any = snap.data();
-                if (cur.isArchived === true) throw new Error('This bill belongs to a closed term and cannot be edited.');
-                const changes: Record<string, any> = {};
-                (['type', 'description', 'billedAmount', 'termId'] as const).forEach(k => { if (k in sanitizedPayload && cur[k] !== sanitizedPayload[k]) changes[k] = { from: cur[k] ?? null, to: sanitizedPayload[k] ?? null }; });
-                tx.update(recordRef, {
-                    ...sanitizedPayload,
-                    status: standardStatus(newBilled, Number(cur.amountPaid) || 0, Number(cur.waiverAmount) || 0, cur.status),
-                    ...(cur.originalBilledAmount === undefined && cur.billedAmount !== newBilled ? { originalBilledAmount: cur.billedAmount } : {}),
-                    editHistory: arrayUnion({ at: new Date().toISOString(), by: user?.uid || '', byName: editorName, changes, reason: editReason.trim() }),
-                });
-                if (Object.keys(changes).length) {
-                    tx.set(doc(collection(firestore, 'auditLogs')), {
-                        schoolId: cur.schoolId || '',
-                        userName: editorName,
-                        userId: user?.uid || null,
-                        action: 'EDIT_BILL',
-                        details: `Edited "${cur.description || 'bill'}" for ${cur.studentName || 'student'}: ` + Object.entries(changes).map(([k, v]: any) => `${k} ${v.from} → ${v.to}`).join('; ') + (editReason.trim() ? ` | Reason: ${editReason.trim()}` : ''),
-                        recordId: record.id,
-                        timestamp: serverTimestamp(),
-                    });
-                }
+            const token = await user.getIdToken();
+            const res = await fetch('/api/finance/bills/correct', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                    schoolId: record.schoolId || '',
+                    recordId: record.id,
+                    changes: {
+                        billedAmount: newBilled,
+                        description: values.description,
+                        dueDate: values.dueDate instanceof Date ? values.dueDate.toISOString() : String(values.dueDate),
+                    },
+                    reason: editReason.trim(),
+                    confirmCreateCredit,
+                }),
             });
-            
-            toast({ title: 'Bill Updated', description: isDirector ? undefined : 'The change has been sent to the Director\'s review list.' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Failed to update bill.');
+
+            toast({
+                title: 'Bill Updated',
+                description: data?.result?.reviewCreated
+                    ? 'The correction has been audited and sent to the Director\'s review list.'
+                    : 'The correction has been recorded in the audit trail.',
+            });
             setEditReason('');
             onUpdate();
             setOpen(false);
@@ -5351,7 +5314,8 @@ export default function AccountsPage() {
             billedAmount: record.billedAmount,
             amountReversed: totalReversed,
             reason: (record as any).reversalReason || 'Director Approved Reversal',
-            approvedBy: 'Director',
+            approvedBy: user?.displayName || user?.email || 'Director',
+            approvedByUid: user?.uid || null,
             timestamp: serverTimestamp(),
             schoolId: record.schoolId || ''
         });

@@ -117,13 +117,53 @@ export async function POST(req: Request) {
       const cur: any = snap.data();
 
       const nextStatus = action === 'approve' ? 'Approved' : 'Inactive';
+      const nowIso = new Date().toISOString();
+      const reviewNote = String(body?.reviewNote || body?.note || '').trim().slice(0, 240);
+
+      // UAT-04 residual: Re-validate classAmounts against active school classes at approval time
+      // AND gate approval whenever `requiresReview === true` or unresolved class IDs exist.
+      let reviewResolved = false;
+      if (action === 'approve') {
+        const classesSnap = await db.collection('classes').where('schoolId', '==', schoolId).get();
+        const validClassIds = new Set(classesSnap.docs.map(d => d.id));
+        const invalidClassIds = cur.classAmounts && typeof cur.classAmounts === 'object'
+          ? Object.keys(cur.classAmounts).filter(cid => !validClassIds.has(cid))
+          : [];
+        const needsReview = cur.requiresReview === true || invalidClassIds.length > 0;
+        if (needsReview) {
+          if (body?.reviewConfirmed !== true || reviewNote.length < 5) {
+            return NextResponse.json(
+              {
+                error:
+                  invalidClassIds.length > 0
+                    ? `This schedule contains unresolved class rate(s) (${invalidClassIds.join(', ')}) and requires explicit review confirmation (reviewConfirmed: true + reviewNote) before approval.`
+                    : 'This copied schedule has unresolved copy exceptions and requires explicit review confirmation (reviewConfirmed: true + reviewNote) before approval.',
+                requiresReview: true,
+                copyExceptions: cur.copyExceptions || null,
+                invalidClassIds,
+              },
+              { status: 409 },
+            );
+          }
+          reviewResolved = true;
+        }
+      }
+
       const historyEntry = {
         action: nextStatus,
         byUid: caller.uid,
         byName: caller.name,
         byRole: caller.role,
-        at: new Date().toISOString(),
-        note: String(body?.note || '').trim().slice(0, 240),
+        at: nowIso,
+        note: reviewNote,
+        ...(reviewResolved
+          ? {
+              reviewedBy: caller.uid,
+              reviewedByName: caller.name,
+              reviewNote,
+              reviewedAt: nowIso,
+            }
+          : {}),
       };
 
       const batch = db.batch();
@@ -147,7 +187,22 @@ export async function POST(req: Request) {
 
       batch.update(ref, {
         status: nextStatus,
-        ...(action === 'approve' ? { approvedBy: caller.uid, approvedByName: caller.name, approvedAt: FieldValue.serverTimestamp() } : {}),
+        ...(action === 'approve'
+          ? {
+              approvedBy: caller.uid,
+              approvedByName: caller.name,
+              approvedAt: FieldValue.serverTimestamp(),
+              ...(reviewResolved
+                ? {
+                    requiresReview: false,
+                    reviewedBy: caller.uid,
+                    reviewedByName: caller.name,
+                    reviewNote,
+                    reviewedAt: FieldValue.serverTimestamp(),
+                  }
+                : {}),
+            }
+          : {}),
         approvalHistory: [...(Array.isArray(cur.approvalHistory) ? cur.approvalHistory : []), historyEntry],
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -186,9 +241,24 @@ export async function POST(req: Request) {
     const maxVersion = existingSame.docs.reduce((m, d) => Math.max(m, Number((d.data() as any).version || 0)), 0);
     const version = maxVersion + 1;
 
+    // UAT-04 §4: Editing a Draft with unresolved review exceptions into a new version preserves the flag until reviewed.
+    const priorUnresolvedReview = existingSame.docs
+      .map(d => d.data() as any)
+      .find(d => d.status === 'Draft' && d.requiresReview === true);
+
     const requestedApprove = body?.approveImmediately === true;
     if (requestedApprove && !caller.isApprover) {
       return NextResponse.json({ error: 'Only a Director or Administrator can approve schedules immediately.' }, { status: 403 });
+    }
+    if (requestedApprove && priorUnresolvedReview && body?.reviewConfirmed !== true) {
+      return NextResponse.json(
+        {
+          error: 'An existing Draft for this fee has unresolved copy review exceptions. Confirm review before approving.',
+          requiresReview: true,
+          copyExceptions: priorUnresolvedReview.copyExceptions || null,
+        },
+        { status: 409 },
+      );
     }
     const status = requestedApprove ? 'Approved' : 'Draft';
 
@@ -204,6 +274,12 @@ export async function POST(req: Request) {
       termId: stamp.termId,
       version,
       status,
+      ...(priorUnresolvedReview && !requestedApprove
+        ? {
+            requiresReview: true,
+            ...(priorUnresolvedReview.copyExceptions ? { copyExceptions: priorUnresolvedReview.copyExceptions } : {}),
+          }
+        : {}),
       compulsory: body?.compulsory !== false,
       effectiveDate: String(body?.effectiveDate || nowIso.slice(0, 10)).slice(0, 10),
       defaultAmount,

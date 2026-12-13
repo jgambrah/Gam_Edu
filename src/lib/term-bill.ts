@@ -128,11 +128,11 @@ const labelOf = (r: any) => {
   return type && !desc.toLowerCase().includes(type.toLowerCase().split(' ')[0]) ? `${type} — ${desc}` : desc;
 };
 
-const INACTIVE_BILL_STATUSES = new Set(['pending reversal', 'reversed', 'void', 'voided', 'cancelled', 'canceled']);
+import { isInactiveFinancialRecord } from './financial-lifecycle';
 
 /** Where a record belongs relative to the selected term. */
 export function termBillPlacement(r: any, term: TermStamp, termStartDate?: string | null): 'previous' | 'current' | 'later' | 'ignore' {
-  if (!r || r.isArchived === true || INACTIVE_BILL_STATUSES.has(String(r.status || '').trim().toLowerCase())) return 'ignore';
+  if (isInactiveFinancialRecord(r)) return 'ignore';
   const stamp = termStampOfRecord(r);
   // Balances carried INTO the selected term (Arrears/Credit Brought Forward, rollover adjustments) are previous balance.
   if (isCarriedBalanceRecord(r) || r.adjustsRolloverId) {
