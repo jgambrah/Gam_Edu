@@ -324,7 +324,7 @@ export function normalizeChannelCategory(
   const src = String(rec.sourceChannel || '').toLowerCase();
   if (src === 'legacy_webhook' || src === 'historical_legacy') return 'historical_legacy';
   const ref = String(rec.reference || '').toUpperCase();
-  if (src === 'accountant_momo' || ref.startsWith('GAMMOMO_')) return 'accountant_momo';
+  if (src === 'accountant_momo' || ref.startsWith('GAMMOMO_') || ref.startsWith('GAMCHK_')) return 'accountant_momo';
   if (src === 'parent_portal' || ref.startsWith('GAMPAR_')) return 'parent_portal';
   if (src === 'payment_link' || ref.startsWith('GAMLNK_') || ref.startsWith('GAMLINK_')) return 'payment_link';
   return 'other';
@@ -441,8 +441,8 @@ export function mergeHistoricalPaystackPayments(
 
     const rawRef = String(
       data.reference ||
-        data.paymentRequestId ||
-        (String(item.id || '').toUpperCase().startsWith('ONLINE-') ? String(item.id).slice(7) : item.id),
+      data.paymentRequestId ||
+      (String(item.id || '').toUpperCase().startsWith('ONLINE-') ? String(item.id).slice(7) : item.id),
     ).trim();
     if (!rawRef) continue;
 
@@ -608,17 +608,17 @@ export function buildCollectionReportRows(
     const expectedSettlementDate = isHistoricalLegacy
       ? null
       : rec.expectedSettlementDate ||
-        (rec.providerStatus === 'success' ? computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config) : null);
+      (rec.providerStatus === 'success' ? computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config) : null);
     const actualSettlementDate = extractIsoDate(rec.actualSettlementDate);
     const settlementStatus = String(
       rec.settlementStatus ||
-        (isAccountingReversed
-          ? 'historical_reversed'
-          : isHistoricalLegacy
-            ? 'historical_unverified'
-            : rec.providerStatus === 'success'
-              ? 'pending_settlement'
-              : 'not_applicable'),
+      (isAccountingReversed
+        ? 'historical_reversed'
+        : isHistoricalLegacy
+          ? 'historical_unverified'
+          : rec.providerStatus === 'success'
+            ? 'pending_settlement'
+            : 'not_applicable'),
     );
 
     // Apply filters

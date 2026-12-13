@@ -676,6 +676,122 @@ describe('audit PAY-F13 & PAY-F14: reversed historical receipts and reliable Pay
   });
 });
 
+describe('Seamless Paystack Customer Verification Window (MTN/AT OTP, direct handset, Telecel, cancellation & posting)', () => {
+  it('MTN MoMo returning send_otp seamlessly closes initial charge doc, pre-writes GAMCHK_ checkout, returns Paystack authorizationUrl/accessCode, and posts once on verification', async () => {
+    await seedSchool();
+    let seenCheckoutBeforeInit: any = null;
+    const otpAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async () => ({ status: true, data: { status: 'send_otp', display_text: 'Please send OTP' } }),
+      initializeTransaction: async (_sk, body) => {
+        const snap = await db.collection('paymentRequests').doc(body.reference).get();
+        seenCheckoutBeforeInit = snap.exists ? snap.data() : null;
+        return {
+          status: true,
+          data: {
+            authorization_url: `https://checkout.paystack.com/${body.reference}`,
+            access_code: `AC_${body.reference}`,
+          },
+        };
+      },
+      verifyTransaction: async (_sk, ref) => ({
+        status: true,
+        data: {
+          reference: ref,
+          status: 'success',
+          amount: 50000,
+          fees: 975,
+          currency: 'GHS',
+          channel: 'mobile_money',
+          paid_at: '2026-12-13T21:00:00.000Z',
+          metadata: { schoolId: SID, studentId: 'stu_1', recordId: 'bill_1' },
+        },
+      }),
+    };
+
+    const r = await initiateAccountantMoMoPayment({
+      db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+      amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter: otpAdapter,
+    });
+
+    expect(r.reference).toMatch(/^GAMCHK_/);
+    expect(r.providerStatus).toBe('requires_private_checkout');
+    expect(r.customerVerificationRequired).toBe(true);
+    expect(r.authorizationUrl).toBe(`https://checkout.paystack.com/${r.reference}`);
+    expect(r.accessCode).toBe(`AC_${r.reference}`);
+    // Durable pre-write verified BEFORE initializeTransaction was called (PAY-F09)
+    expect(seenCheckoutBeforeInit).not.toBeNull();
+    expect(seenCheckoutBeforeInit.providerStatus).toBe('initiated');
+    expect(seenCheckoutBeforeInit.postingStatus).toBe('unposted');
+
+    // Initial GAMMOMO_ doc was closed cleanly so it never blocks PAY-006 or crowds recovery
+    const allReqs = (await db.collection('paymentRequests').get()).docs.map((d: any) => d.data());
+    const initialDoc = allReqs.find((d: any) => String(d.reference).startsWith('GAMMOMO_'));
+    expect(initialDoc.providerStatus).toBe('failed');
+    expect(initialDoc.postingStatus).toBe('not_applicable');
+
+    // Verify & post after customer completes Paystack window
+    const verified = await verifyAndPostPaystackReference({
+      db: db as any, schoolId: SID, reference: r.reference, source: 'verify_api', adapter: otpAdapter,
+    });
+    expect(verified.providerStatus).toBe('success');
+    expect(verified.postingStatus).toBe('posted');
+    expect(verified.postResult?.studentCreditAmount).toBe(500);
+    expect((await db.collection('financialRecords').doc('bill_1').get()).data()?.amountPaid).toBe(500);
+
+    // Second verify is idempotent (exactly-once posting)
+    const second = await verifyAndPostPaystackReference({
+      db: db as any, schoolId: SID, reference: r.reference, source: 'verify_api', adapter: otpAdapter,
+    });
+    expect(second.postResult?.alreadyProcessed).toBe(true);
+    expect((await db.collection('financialRecords').doc('bill_1').get()).data()?.amountPaid).toBe(500);
+
+    // Director Collections still categorizes GAMCHK_ as accountant_momo
+    const { normalizeChannelCategory } = await import('../paystack-settlement-service');
+    expect(normalizeChannelCategory({ reference: r.reference, schoolId: SID, studentId: 'stu_1', providerStatus: 'success', postingStatus: 'posted' })).toBe('accountant_momo');
+  });
+
+  it('AT Money direct handset approval (pay_offline) stays on direct awaiting_authorisation without hosted checkout', async () => {
+    await seedSchool();
+    let initCalled = false;
+    const directAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async () => ({ status: true, data: { status: 'pay_offline', display_text: 'Approve on ATMoney phone' } }),
+      initializeTransaction: async () => { initCalled = true; return { status: true, data: {} }; },
+    };
+
+    const r = await initiateAccountantMoMoPayment({
+      db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+      amountGhs: 300, phone: '0271234567', provider: 'atl', parentConsented: true, adapter: directAdapter,
+    });
+    expect(r.providerStatus).toBe('awaiting_authorisation');
+    expect(r.reference).toMatch(/^GAMMOMO_/);
+    expect(initCalled).toBe(false);
+  });
+
+  it('Telecel Cash routes straight to Paystack Hosted Checkout with authorizationUrl and accessCode (zero Charge API call)', async () => {
+    await seedSchool();
+    let chargeCalled = false;
+    const vodAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async () => { chargeCalled = true; return {}; },
+      initializeTransaction: async (_sk, body) => ({
+        status: true,
+        data: { authorization_url: `https://checkout.paystack.com/${body.reference}`, access_code: 'AC_VOD_1' },
+      }),
+    };
+
+    const r = await initiateAccountantMoMoPayment({
+      db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+      amountGhs: 250, phone: '0201234567', provider: 'vod', parentConsented: true, adapter: vodAdapter,
+    });
+    expect(chargeCalled).toBe(false);
+    expect(r.providerStatus).toBe('requires_private_checkout');
+    expect(r.authorizationUrl).toContain('checkout.paystack.com');
+    expect(r.accessCode).toBe('AC_VOD_1');
+  });
+});
+
 describe('audit PAY-F07: closed requests leave the recovery query', () => {
   it('an abandoned request becomes expired and not_applicable, so it cannot crowd out live requests', async () => {
     await db.collection('paymentRequests').doc('GAMMOMO_1797_X').set({

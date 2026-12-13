@@ -3,15 +3,19 @@
 /**
  * Accountant-Initiated "Request MoMo Payment" Dialog (Mavis Test Compliant).
  *
- * Simple 5-step cashier flow:
+ * Seamless Ghanaian MoMo merchant experience:
  *  1. Confirm student & authoritative outstanding balance
- *  2. Enter agreed payment amount
- *  3. Confirm/edit parent MoMo number & select provider (MTN / ATMoney / Telecel)
+ *  2. Enter agreed payment amount (with authoritative school-policy charge disclosure)
+ *  3. Enter parent MoMo number & select network (MTN MoMo / ATMoney / Telecel Cash)
  *  4. Confirm parent consent -> click "Request MoMo Payment"
- *  5. Parent privately approves on handset (MTN/AT) or isolated Private Checkout (Telecel)
- *     -> GAM EDU verifies, credits student account, updates Online Till, and generates receipt.
+ *  5. Two seamless provider-supported completion paths:
+ *     - Direct handset prompt (MTN/AT when Paystack returns pay_offline): parent privately enters MoMo PIN on their phone.
+ *     - Integrated Paystack Customer Verification Window (when Paystack requires OTP on MTN/AT, or Telecel Cash voucher):
+ *       automatically opens Paystack's official hosted checkout window (`PaystackPop.resumeTransaction` / `checkout.paystack.com`)
+ *       right on the Accounts Office computer — zero Vercel login, zero separate smartphone/internet required, zero GAM EDU session exposure.
+ *  6. GAM EDU automatically confirms payment, credits 100% of principal, updates Online Till, and provides immediate receipt.
  *
- * NEVER requests, collects, or stores parent PINs, OTPs, or voucher codes.
+ * NEVER requests, collects, logs, or stores parent PINs, OTPs, or voucher codes.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useUser } from '@/firebase';
@@ -28,10 +32,13 @@ import {
   ExternalLink,
   Link2,
   Loader2,
+  Printer,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Smartphone,
   AlertTriangle,
+  XCircle,
 } from 'lucide-react';
 import type { MoMoProviderCode } from '@/lib/paystack-posting-service';
 
@@ -71,6 +78,116 @@ const ALLOWED_MOMO_ROLES = new Set([
   'super_admin',
   'super admin',
 ]);
+
+declare global {
+  interface Window {
+    PaystackPop?: new () => {
+      resumeTransaction: (
+        accessCode: string,
+        callbacks?: {
+          onSuccess?: (transaction?: any) => void;
+          onCancel?: () => void;
+          onError?: (error?: any) => void;
+        },
+      ) => void;
+    };
+  }
+}
+
+let paystackInlineScriptPromise: Promise<boolean> | null = null;
+
+function loadPaystackInlineV2(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (typeof window.PaystackPop === 'function') return Promise.resolve(true);
+  if (paystackInlineScriptPromise) return paystackInlineScriptPromise;
+
+  paystackInlineScriptPromise = new Promise<boolean>((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://js.paystack.co/v2/inline.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(typeof window.PaystackPop === 'function'), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      setTimeout(() => resolve(typeof window.PaystackPop === 'function'), 2500);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://js.paystack.co/v2/inline.js';
+    script.async = true;
+    script.onload = () => resolve(typeof window.PaystackPop === 'function');
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+
+  return paystackInlineScriptPromise;
+}
+
+type PaymentUiStage =
+  | 'ready'
+  | 'customer_verification_required'
+  | 'awaiting_phone_approval'
+  | 'confirming'
+  | 'successful'
+  | 'unsuccessful_or_cancelled'
+  | 'confirmation_pending';
+
+function resolvePaymentUiStage(activeRequest: any, verifying: boolean, customerCancelled: boolean): PaymentUiStage {
+  if (!activeRequest) return 'ready';
+  const posting = String(activeRequest.postingStatus || '');
+  const providerSt = String(activeRequest.providerStatus || '');
+
+  if (posting === 'posted' || posting === 'reconciliation_exception') return 'successful';
+  if (verifying || providerSt === 'processing') return 'confirming';
+  if (providerSt === 'failed' || providerSt === 'expired' || customerCancelled) return 'unsuccessful_or_cancelled';
+  if (providerSt === 'requires_private_checkout' || providerSt === 'unsupported_auth_requires_checkout') {
+    return 'customer_verification_required';
+  }
+  if (providerSt === 'awaiting_authorisation') return 'awaiting_phone_approval';
+  return 'confirmation_pending';
+}
+
+const STAGE_META: Record<
+  Exclude<PaymentUiStage, 'ready'>,
+  { label: string; badgeClass: string; boxClass: string; guidance: string }
+> = {
+  customer_verification_required: {
+    label: 'Customer Verification Required',
+    badgeClass: 'bg-indigo-600 text-white',
+    boxClass: 'border-indigo-200 bg-indigo-50/70',
+    guidance:
+      'Paystack requires one-time verification. Let the parent enter their SMS verification code or voucher privately in the Paystack window — never ask for their SMS code or MoMo PIN.',
+  },
+  awaiting_phone_approval: {
+    label: "Awaiting Approval on Customer's Phone",
+    badgeClass: 'bg-amber-600 text-white',
+    boxClass: 'border-amber-200 bg-amber-50/70',
+    guidance:
+      "Ask the parent to check their mobile phone and approve the Mobile Money prompt using their private MoMo PIN. This screen updates automatically once confirmed.",
+  },
+  confirming: {
+    label: 'Confirming Payment',
+    badgeClass: 'bg-blue-600 text-white',
+    boxClass: 'border-blue-200 bg-blue-50/70',
+    guidance: "Verifying the payment with Paystack and crediting the student's account automatically...",
+  },
+  successful: {
+    label: 'Payment Successful',
+    badgeClass: 'bg-emerald-600 text-white',
+    boxClass: 'border-emerald-300 bg-emerald-50/70',
+    guidance: 'Payment verified and credited automatically to the student account and Online Till.',
+  },
+  unsuccessful_or_cancelled: {
+    label: 'Payment Unsuccessful or Cancelled',
+    badgeClass: 'bg-rose-600 text-white',
+    boxClass: 'border-rose-200 bg-rose-50/70',
+    guidance: 'No funds were credited. Confirm status if the parent already approved, or start a fresh payment request.',
+  },
+  confirmation_pending: {
+    label: 'Payment Confirmation Pending',
+    badgeClass: 'bg-amber-700 text-white',
+    boxClass: 'border-amber-300 bg-amber-50/80',
+    guidance:
+      'Paystack confirmation is still pending. Do not start a second payment yet — click "Check Payment Status" or wait for automatic background confirmation.',
+  },
+};
 
 export function RequestMoMoPaymentDialog({
   schoolId,
@@ -123,6 +240,7 @@ export function RequestMoMoPaymentDialog({
 
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [customerCancelled, setCustomerCancelled] = useState(false);
   const [activeRequest, setActiveRequest] = useState<any>(null);
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -145,10 +263,13 @@ export function RequestMoMoPaymentDialog({
       setErrorMsg(null);
       setActiveRequest(null);
       setGeneratedLink(null);
+      setCustomerCancelled(false);
+      // Warm up Paystack v2 inline SDK in background while dialog is open
+      void loadPaystackInlineV2();
     }
   }, [open, outstandingBalance, defaultPhone]);
 
-  // Fetch authoritative school charge policy & amount disclosure before initiation (Sections 1-3)
+  // Fetch authoritative school charge policy & amount disclosure before initiation
   useEffect(() => {
     if (!open || !user || !schoolId) return;
     const amt = Number(amount || 0);
@@ -200,6 +321,7 @@ export function RequestMoMoPaymentDialog({
           gatewayResponse: outcome.gatewayResponse,
         }));
         if (outcome.postingStatus === 'posted' || outcome.postingStatus === 'reconciliation_exception') {
+          setCustomerCancelled(false);
           toast({
             title: 'MoMo Payment Confirmed',
             description: `${cedi(outcome.postResult?.studentCreditAmount || Number(amount))} credited automatically (Receipt ${outcome.postResult?.receiptId || ''}).`,
@@ -215,21 +337,64 @@ export function RequestMoMoPaymentDialog({
     [user, schoolId, amount, toast, onPaid],
   );
 
-  // Automatic status polling while dialog is open & awaiting authorisation (background recovery also runs server-side)
+  // Launch Paystack's official cross-origin customer verification window directly on the Accounts computer.
+  // Never routes through Vercel preview URLs and never exposes the accountant's GAM EDU session.
+  const openPaystackCustomerWindow = useCallback(
+    async (req: { reference: string; accessCode?: string; authorizationUrl?: string }) => {
+      if (typeof window === 'undefined') return;
+      setCustomerCancelled(false);
+      const { reference, accessCode, authorizationUrl } = req;
+
+      if (accessCode) {
+        const loaded = await loadPaystackInlineV2();
+        if (loaded && typeof window.PaystackPop === 'function') {
+          try {
+            const popup = new window.PaystackPop();
+            popup.resumeTransaction(accessCode, {
+              onSuccess: () => {
+                setActiveRequest((prev: any) => (prev ? { ...prev, providerStatus: 'processing' } : prev));
+                void checkStatus(reference, false);
+              },
+              onCancel: () => {
+                setCustomerCancelled(true);
+                void checkStatus(reference, true);
+              },
+              onError: () => {
+                if (authorizationUrl) {
+                  window.open(authorizationUrl, 'paystack_customer_checkout', 'width=520,height=740,noopener,noreferrer');
+                }
+              },
+            });
+            return;
+          } catch {
+            // Fall through to direct Paystack hosted checkout popup
+          }
+        }
+      }
+
+      if (authorizationUrl) {
+        window.open(authorizationUrl, 'paystack_customer_checkout', 'width=520,height=740,noopener,noreferrer');
+      }
+    },
+    [checkStatus],
+  );
+
+  // Automatic status polling while dialog is open & awaiting authorisation
   useEffect(() => {
     if (!open || !activeRequest?.reference) return;
     const st = String(activeRequest.providerStatus || '');
     if (!['awaiting_authorisation', 'processing', 'requires_private_checkout', 'uncertain'].includes(st)) return;
-    if (activeRequest.postingStatus === 'posted') return;
+    if (activeRequest.postingStatus === 'posted' || activeRequest.postingStatus === 'reconciliation_exception') return;
     const id = setInterval(() => {
-      checkStatus(activeRequest.reference, true);
-    }, 6000);
+      void checkStatus(activeRequest.reference, true);
+    }, 5000);
     return () => clearInterval(id);
   }, [open, activeRequest?.reference, activeRequest?.providerStatus, activeRequest?.postingStatus, checkStatus]);
 
   const handleRequestMoMo = async () => {
     if (!user || !schoolId || !studentId) return;
     setErrorMsg(null);
+    setCustomerCancelled(false);
     setBusy(true);
     try {
       const token = await user.getIdToken();
@@ -248,18 +413,30 @@ export function RequestMoMoPaymentDialog({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Could not send MoMo payment request.');
-      setActiveRequest(data.result);
-      if (data.result?.privateCheckoutToken && typeof window !== 'undefined') {
-        setGeneratedLink(`${window.location.origin}/pay/req/${data.result.privateCheckoutToken}`);
+      const result = data.result;
+      setActiveRequest(result);
+      if (result?.privateCheckoutToken && typeof window !== 'undefined') {
+        setGeneratedLink(`${window.location.origin}/pay/req/${result.privateCheckoutToken}`);
       }
-      if (data.result?.alreadyPaidByExistingRequest) {
+      if (result?.alreadyPaidByExistingRequest) {
         toast({
           title: 'Previous Payment Already Completed',
-          description: data.result.displayText,
+          description: result.displayText,
         });
         onPaid?.();
+      } else if (result?.providerStatus === 'requires_private_checkout' && (result?.accessCode || result?.authorizationUrl)) {
+        // Seamlessly open Paystack's official customer verification window right away (zero extra click!)
+        toast({
+          title: 'Customer Verification Window Ready',
+          description: 'Let the parent complete verification privately in the Paystack window.',
+        });
+        void openPaystackCustomerWindow({
+          reference: result.reference,
+          accessCode: result.accessCode,
+          authorizationUrl: result.authorizationUrl,
+        });
       } else {
-        toast({ title: 'MoMo Request Created', description: data.result.displayText });
+        toast({ title: 'MoMo Prompt Sent', description: result.displayText });
       }
     } catch (e: any) {
       setErrorMsg(e?.message || 'Failed to initiate MoMo request.');
@@ -271,6 +448,7 @@ export function RequestMoMoPaymentDialog({
   const handleGenerateLink = async (supersedesRequestId?: string) => {
     if (!user || !schoolId || !studentId) return;
     setErrorMsg(null);
+    setCustomerCancelled(false);
     setBusy(true);
     try {
       const token = await user.getIdToken();
@@ -296,9 +474,10 @@ export function RequestMoMoPaymentDialog({
         reference: data.result.reference,
         providerStatus: 'requires_private_checkout',
         postingStatus: 'unposted',
-        displayText: 'Secure signed payment link generated. Open Private Checkout for the parent or share the link.',
+        authorizationUrl: data.result.authorizationUrl,
+        displayText: 'Remote payment link ready. Share the link with the parent or open the Paystack checkout window directly.',
       });
-      toast({ title: 'Secure Payment Link Ready', description: 'Share with parent or open Private Checkout.' });
+      toast({ title: 'Payment Link Ready', description: 'Share with a remote parent via WhatsApp or SMS.' });
     } catch (e: any) {
       setErrorMsg(e?.message || 'Could not create payment link.');
     } finally {
@@ -312,10 +491,11 @@ export function RequestMoMoPaymentDialog({
     toast({ title: 'Payment Link Copied', description: 'Send to parent via SMS or WhatsApp.' });
   };
 
-  const isPaid = activeRequest?.postingStatus === 'posted' || activeRequest?.postingStatus === 'reconciliation_exception';
-  const needsCheckoutFallback =
-    activeRequest?.providerStatus === 'requires_private_checkout' ||
-    activeRequest?.providerStatus === 'unsupported_auth_requires_checkout';
+  const uiStage = resolvePaymentUiStage(activeRequest, verifying, customerCancelled);
+  const isPaid = uiStage === 'successful';
+  const isTerminalClosed =
+    activeRequest?.providerStatus === 'failed' || activeRequest?.providerStatus === 'expired';
+  const hasCustomerCheckoutWindow = Boolean(activeRequest?.accessCode || activeRequest?.authorizationUrl);
 
   if (!roleAllowed || !schoolMoMoEnabled) return null;
 
@@ -337,8 +517,8 @@ export function RequestMoMoPaymentDialog({
             <Smartphone className="h-5 w-5 text-emerald-600" /> Request MoMo Payment (Paystack)
           </DialogTitle>
           <DialogDescription>
-            Send a Mobile Money payment prompt directly to the parent&apos;s phone. Verified payments credit the
-            student&apos;s account and Online Till automatically — do not record manually again.
+            Collect school fees via Mobile Money on this computer. Verified payments credit the student&apos;s
+            account and Online Till automatically — do not record manually again.
           </DialogDescription>
         </DialogHeader>
 
@@ -355,7 +535,7 @@ export function RequestMoMoPaymentDialog({
             </div>
           </div>
 
-          {!activeRequest ? (
+          {uiStage === 'ready' ? (
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -383,13 +563,13 @@ export function RequestMoMoPaymentDialog({
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold">Mobile Money Provider</Label>
+                <Label className="text-xs font-bold">Mobile Money Network</Label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      ['mtn', 'MTN MoMo', 'Phone prompt'],
-                      ['atl', 'ATMoney', 'Phone prompt'],
-                      ['vod', 'Telecel Cash', 'Private checkout'],
+                      ['mtn', 'MTN MoMo', 'Phone prompt / OTP'],
+                      ['atl', 'ATMoney', 'Phone prompt / OTP'],
+                      ['vod', 'Telecel Cash', 'Paystack window'],
                     ] as Array<[MoMoProviderCode, string, string]>
                   ).map(([code, label, hint]) => (
                     <button
@@ -410,7 +590,7 @@ export function RequestMoMoPaymentDialog({
                 </div>
               </div>
 
-              {/* Authoritative Transaction Amount Disclosure (Sections 1, 2 & 3) */}
+              {/* Authoritative Transaction Amount Disclosure */}
               {disclosure && Number(amount || 0) > 0 && (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-1.5 text-xs" data-testid="momo-amount-disclosure">
                   <div className="flex items-center justify-between">
@@ -459,13 +639,13 @@ export function RequestMoMoPaymentDialog({
                   data-testid="momo-consent-checkbox"
                 />
                 <span>
-                  I confirm the parent has consented to pay the total amount of{' '}
+                  I confirm the parent has consented to pay{' '}
                   <strong>{cedi(disclosure ? disclosure.totalPayableByParentGhs : Number(amount || 0))}</strong>
                   {disclosure?.feePolicy === 'parent_borne' && disclosure.parentProcessingChargeGhs > 0
                     ? ` (School Fee ${cedi(disclosure.schoolFeePrincipalGhs)} + Processing Charge ${cedi(disclosure.parentProcessingChargeGhs)})`
                     : ''}{' '}
                   via Mobile Money.{' '}
-                  <span className="text-slate-500">(Never ask for or enter the parent&apos;s PIN, OTP, or voucher.)</span>
+                  <span className="text-slate-500">(Never ask for the parent&apos;s MoMo PIN or SMS code.)</span>
                 </span>
               </label>
 
@@ -484,8 +664,9 @@ export function RequestMoMoPaymentDialog({
                   disabled={busy || !Number(amount)}
                   onClick={() => handleGenerateLink()}
                   className="text-xs gap-1.5"
+                  title="Optional: send a payment link if the parent is not physically present"
                 >
-                  <Link2 className="h-3.5 w-3.5" /> Send Payment Link
+                  <Link2 className="h-3.5 w-3.5" /> Remote Payment Link
                 </Button>
                 <Button
                   type="button"
@@ -495,36 +676,19 @@ export function RequestMoMoPaymentDialog({
                   data-testid="momo-submit-btn"
                 >
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Smartphone className="h-3.5 w-3.5" />}
-                  {provider === 'vod' ? 'Start Telecel Private Checkout' : 'Request MoMo Payment'}
+                  Request Payment
                 </Button>
               </div>
             </div>
           ) : (
             <div className="space-y-3">
-              <div
-                className={`rounded-xl border p-4 space-y-2 ${
-                  isPaid
-                    ? 'border-emerald-300 bg-emerald-50/70'
-                    : activeRequest.providerStatus === 'failed' || activeRequest.providerStatus === 'expired'
-                    ? 'border-rose-200 bg-rose-50/70'
-                    : 'border-amber-200 bg-amber-50/70'
-                }`}
-              >
+              {/* Clear Mavis-Friendly Payment Status Card */}
+              <div className={`rounded-xl border p-4 space-y-2 ${STAGE_META[uiStage].boxClass}`} data-testid={`momo-stage-${uiStage}`}>
                 <div className="flex items-center justify-between gap-2">
                   <Badge variant="outline" className="font-mono text-[10px] bg-white">
                     {activeRequest.reference}
                   </Badge>
-                  <Badge
-                    className={
-                      isPaid
-                        ? 'bg-emerald-600 text-white'
-                        : activeRequest.providerStatus === 'failed' || activeRequest.providerStatus === 'expired'
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-amber-600 text-white'
-                    }
-                  >
-                    {isPaid ? 'Confirmed & Posted' : String(activeRequest.providerStatus || 'pending').replace(/_/g, ' ')}
-                  </Badge>
+                  <Badge className={STAGE_META[uiStage].badgeClass}>{STAGE_META[uiStage].label}</Badge>
                 </div>
 
                 {isPaid ? (
@@ -534,40 +698,65 @@ export function RequestMoMoPaymentDialog({
                       {cedi(activeRequest.postResult?.studentCreditAmount || activeRequest.studentCreditAmount || Number(amount))}{' '}
                       credited automatically!
                     </p>
-                    <p>Receipt Reference: <strong>{activeRequest.postResult?.receiptId || 'Generated'}</strong></p>
+                    <p>
+                      Receipt Reference: <strong>{activeRequest.postResult?.receiptId || 'Generated'}</strong>
+                    </p>
                     <p className="text-[11px] text-emerald-800">
-                      Posted to Online Till (does not affect physical cash drawer). Receipt sent to parent.
+                      Posted to Online Till (does not affect physical cash drawer). Director collections updated.
                     </p>
                   </div>
+                ) : uiStage === 'confirming' ? (
+                  <div className="flex items-center gap-2 text-xs text-blue-900 font-medium">
+                    <Loader2 className="h-4 w-4 animate-spin text-blue-600 shrink-0" />
+                    <span>{STAGE_META[uiStage].guidance}</span>
+                  </div>
+                ) : uiStage === 'unsuccessful_or_cancelled' ? (
+                  <div className="space-y-1 text-xs text-rose-900">
+                    <p className="font-semibold flex items-center gap-1.5">
+                      <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                      {customerCancelled
+                        ? 'Customer closed the Paystack verification window before completing payment.'
+                        : activeRequest.gatewayResponse || STAGE_META[uiStage].guidance}
+                    </p>
+                    <p className="text-[11px] text-rose-800">{STAGE_META[uiStage].guidance}</p>
+                  </div>
                 ) : (
-                  <p className="text-xs text-slate-800 leading-relaxed">{activeRequest.displayText}</p>
+                  <div className="space-y-1 text-xs text-slate-800 leading-relaxed">
+                    <p className="font-medium">{STAGE_META[uiStage].guidance}</p>
+                    {activeRequest.displayText && activeRequest.displayText !== STAGE_META[uiStage].guidance && (
+                      <p className="text-[11px] text-slate-600">{activeRequest.displayText}</p>
+                    )}
+                  </div>
                 )}
               </div>
 
-              {/* PAY-007 Isolated Private Checkout / Payment Link Fallback */}
-              {!isPaid && needsCheckoutFallback && (
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 space-y-2 text-xs">
+              {/* Integrated Paystack Customer Verification Window Controls */}
+              {!isPaid && !isTerminalClosed && (uiStage === 'customer_verification_required' || customerCancelled) && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 space-y-2.5 text-xs">
                   <p className="font-bold text-indigo-950 flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 text-indigo-600" /> Private Parent Checkout (Isolated Screen)
+                    <ShieldCheck className="h-4 w-4 text-indigo-600" /> Paystack Customer Verification Window
                   </p>
                   <p className="text-indigo-900">
-                    Opens a dedicated single-payment screen with no access to other students or school reports.
+                    Opens Paystack&apos;s official secure checkout directly on this computer (no parent smartphone,
+                    internet, or GAM EDU login needed; your accountant session stays isolated).
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {generatedLink ? (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs gap-1.5"
-                          onClick={() => window.open(generatedLink, '_blank', 'noopener,noreferrer')}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" /> Open Isolated Checkout
-                        </Button>
-                        <Button type="button" size="sm" variant="outline" className="bg-white text-xs gap-1.5" onClick={copyLink}>
-                          <Copy className="h-3.5 w-3.5" /> Copy Link
-                        </Button>
-                      </>
+                    {hasCustomerCheckoutWindow ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-1.5"
+                        data-testid="momo-open-paystack-window-btn"
+                        onClick={() =>
+                          void openPaystackCustomerWindow({
+                            reference: activeRequest.reference,
+                            accessCode: activeRequest.accessCode,
+                            authorizationUrl: activeRequest.authorizationUrl,
+                          })
+                        }
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> Open Paystack Verification Window
+                      </Button>
                     ) : (
                       <Button
                         type="button"
@@ -576,29 +765,65 @@ export function RequestMoMoPaymentDialog({
                         onClick={() => handleGenerateLink(activeRequest.reference)}
                         className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs gap-1.5"
                       >
-                        <Link2 className="h-3.5 w-3.5" /> Create Private Checkout Session
+                        <Link2 className="h-3.5 w-3.5" /> Open Verification Session
+                      </Button>
+                    )}
+                    {generatedLink && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="bg-white text-xs gap-1.5"
+                        onClick={copyLink}
+                        title="Optional: share link with a parent who is not physically present"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> Copy Remote Link
                       </Button>
                     )}
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-1">
+              {errorMsg && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800 flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {!isPaid ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={verifying}
-                    onClick={() => checkStatus(activeRequest.reference)}
-                    className="text-xs gap-1.5"
-                  >
-                    {verifying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                    Check Payment Status
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={verifying}
+                      onClick={() => checkStatus(activeRequest.reference)}
+                      className="text-xs gap-1.5"
+                    >
+                      {verifying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                      Check Payment Status
+                    </Button>
+                    {isTerminalClosed && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setActiveRequest(null);
+                          setCustomerCancelled(false);
+                          setErrorMsg(null);
+                        }}
+                        className="text-xs gap-1.5"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Try Again
+                      </Button>
+                    )}
+                  </div>
                 ) : (
-                  <Button type="button" size="sm" variant="outline" onClick={() => window.print()} className="text-xs">
-                    Print Receipt
+                  <Button type="button" size="sm" variant="outline" onClick={() => window.print()} className="text-xs gap-1.5">
+                    <Printer className="h-3.5 w-3.5" /> Print Receipt
                   </Button>
                 )}
                 <Button type="button" size="sm" onClick={() => setOpen(false)} className="text-xs">

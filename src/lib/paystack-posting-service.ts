@@ -901,6 +901,7 @@ export async function initiateAccountantMoMoPayment(params: {
   privateCheckoutToken?: string;
   authorizationUrl?: string;
   accessCode?: string;
+  customerVerificationRequired?: boolean;
   alreadyPaidByExistingRequest?: PostVerifiedPaystackResult;
 }> {
   const { db, caller, schoolId, studentId, recordId, amountGhs, phone, provider, parentConsented, adapter = defaultPaystackAdapter } = params;
@@ -1223,7 +1224,137 @@ export async function initiateAccountantMoMoPayment(params: {
       providerStatus = 'processing';
       displayText = 'Payment authorised. Finalising verification...';
     } else {
-      // Unexpected send_otp / send_pin / send_birthday: FAIL SAFELY (never expose OTP input to accountant!)
+      // Paystack returned send_otp / send_pin / send_birthday on direct Charge API.
+      // Never ask the accountant to collect parent OTPs/PINs!
+      // Instead, close this uncompleted Charge API attempt cleanly (no PAY-006 lock-out) and
+      // seamlessly initialize a fresh Paystack Hosted Checkout session (new GAMCHK_ reference,
+      // durably pre-written per PAY-F09) so the parent completes verification privately in
+      // Paystack's official checkout window right on the Accounts Office computer.
+      const checkoutRef = `GAMCHK_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const checkoutReqRef = db.collection('paymentRequests').doc(checkoutRef);
+      const checkoutMeta = { ...metadata, paymentRequestId: checkoutRef };
+
+      // Durable pre-write BEFORE calling Paystack initializeTransaction (PAY-F09)
+      await checkoutReqRef.set({
+        reference: checkoutRef,
+        schoolId,
+        studentId,
+        studentName,
+        recordId: recordId || null,
+        provider,
+        sourceChannel: 'accountant_momo',
+        phoneMasked: maskPhone(normalizedPhone),
+        phone: normalizedPhone,
+        feePolicy: breakdown.feePolicy,
+        principalPesewas: breakdown.principalPesewas,
+        disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
+        estimatedProviderFeePesewas: breakdown.estimatedProviderFeePesewas,
+        grossChargePesewas: breakdown.grossChargePesewas,
+        studentCreditPesewas: breakdown.studentCreditPesewas,
+        grossAmount: fromPesewas(breakdown.grossChargePesewas),
+        studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
+        currency: 'GHS',
+        providerStatus: 'initiated' as PaystackProviderStatus,
+        postingStatus: 'unposted' as PaystackPostingStatus,
+        settlementStatus: 'not_applicable' as PaystackSettlementStatus,
+        displayText: 'Preparing Paystack customer verification window...',
+        authorizationUrl: null,
+        accessCode: null,
+        expiresAt: expiresAtIso,
+        supersedesRequestId: reference,
+        parentConsented: true,
+        initiatedByUid: caller.uid,
+        initiatedByName: caller.name,
+        initiatedByRole: caller.role,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      let initRes: any = null;
+      try {
+        initRes = await adapter.initializeTransaction(secrets.paystackSecKey, {
+          email: customerEmail,
+          amount: breakdown.grossChargePesewas,
+          currency: 'GHS',
+          reference: checkoutRef,
+          channels: ['mobile_money'],
+          metadata: checkoutMeta,
+        });
+      } catch (initErr: any) {
+        // Close the superseded direct-charge attempt and keep checkoutRef uncertain for recovery (PAY-F09)
+        await reqRef.update({
+          providerStatus: 'failed' as PaystackProviderStatus,
+          postingStatus: 'not_applicable' as PaystackPostingStatus,
+          gatewayResponse: `Direct charge required ${rawStatus || 'send_otp'}; transitioned to ${checkoutRef}`,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        try {
+          await checkoutReqRef.update({
+            providerStatus: 'uncertain' as PaystackProviderStatus,
+            postingStatus: 'unposted' as PaystackPostingStatus,
+            gatewayResponse: String(initErr?.message || 'Paystack connection/timeout error during verification checkout initialization'),
+            displayText: 'Customer verification window could not be opened due to a connection error. Check status before retrying.',
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        } catch {
+          // Pre-written checkoutReqRef remains durable
+        }
+        const err: any = new Error(
+          `Paystack customer verification initialization (${checkoutRef}) encountered a network error and is marked uncertain. Verify before retrying.`,
+        );
+        err.statusCode = 502;
+        err.reference = checkoutRef;
+        throw err;
+      }
+
+      if (initRes?.status && initRes?.data?.authorization_url) {
+        // Close the initial direct-charge doc cleanly so it never blocks PAY-006 or crowds recovery
+        await reqRef.update({
+          providerStatus: 'failed' as PaystackProviderStatus,
+          postingStatus: 'not_applicable' as PaystackPostingStatus,
+          gatewayResponse: `Direct charge required ${rawStatus || 'send_otp'}; seamlessly transitioned to Paystack Hosted Checkout (${checkoutRef})`,
+          displayText: 'Transitioned to Paystack customer verification window.',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        const checkoutUrl = String(initRes.data.authorization_url);
+        const checkoutAccessCode = String(initRes.data.access_code || '');
+        const checkoutToken = signPaymentLinkToken({ reference: checkoutRef, schoolId, expiresAtIso });
+        const checkoutDisplay =
+          `Paystack requires one-time customer verification for ${providerDisplayName(provider)}. ` +
+          'Let the parent complete verification privately in the Paystack window — never ask for their SMS code or MoMo PIN.';
+
+        await checkoutReqRef.update({
+          providerStatus: 'requires_private_checkout' as PaystackProviderStatus,
+          displayText: checkoutDisplay,
+          authorizationUrl: checkoutUrl,
+          accessCode: checkoutAccessCode || null,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        return {
+          reference: checkoutRef,
+          provider,
+          providerStatus: 'requires_private_checkout',
+          displayText: checkoutDisplay,
+          grossChargeAmount: fromPesewas(breakdown.grossChargePesewas),
+          studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
+          disclosedParentFee: fromPesewas(breakdown.disclosedParentFeePesewas),
+          feePolicy: breakdown.feePolicy,
+          privateCheckoutToken: checkoutToken,
+          authorizationUrl: checkoutUrl,
+          accessCode: checkoutAccessCode,
+          customerVerificationRequired: true,
+        };
+      }
+
+      // Hosted checkout fallback unavailable (e.g. non-checkout adapter): close unused checkoutRef and fail safely
+      await checkoutReqRef.update({
+        providerStatus: 'failed' as PaystackProviderStatus,
+        postingStatus: 'not_applicable' as PaystackPostingStatus,
+        gatewayResponse: String(initRes?.message || 'Hosted checkout fallback unavailable'),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       providerStatus = 'unsupported_auth_requires_checkout';
       displayText =
         'This transaction requires additional private verification by the provider. Do NOT ask the parent for an OTP/PIN; use Private Checkout or a Payment Link instead.';
