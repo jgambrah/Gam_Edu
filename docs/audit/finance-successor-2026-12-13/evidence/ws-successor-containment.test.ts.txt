@@ -1,0 +1,218 @@
+// Claude successor audit — emergency containment (0d02599b) and successor (df21e301).
+// Real Next.js route handlers + real billing service against an in-memory Firestore stand-in (serial). Synthetic data only.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const h = vi.hoisted(() => ({ db: null as any, caller: null as any }));
+vi.mock('@/lib/finance-guard', () => ({ requireFinanceStaff: async () => h.caller }));
+vi.mock('@/lib/firebaseAdmin', () => ({ getAdminDb: () => h.db, getAdminAuth: () => ({}) }));
+
+import { POST as postRoute } from '@/app/api/finance/billing/post/route';
+import { POST as reverseRoute } from '@/app/api/finance/billing/reverse/route';
+import { executeAuthoritativeBillingPost, loadSchoolBillingContext } from '../billing-post-service';
+import { computeAuthoritativeBulkPreview, type BulkPreviewRequest } from '../bulk-billing-preview';
+import { makeTermStamp } from '../term';
+
+type Data = Record<string, any>;
+function resolve(prev: Data | undefined, data: Data, merge: boolean): Data {
+  const out: Data = merge && prev ? { ...prev } : {};
+  for (const [k, v] of Object.entries(data)) {
+    const n = v?.constructor?.name || '';
+    if (/ServerTimestamp/i.test(n)) out[k] = new Date();
+    else if (/Increment/i.test(n)) out[k] = (Number(out[k]) || 0) + Number((v as any).operand ?? (v as any)._operand);
+    else if (/Delete/i.test(n)) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+export class FakeDb {
+  store = new Map<string, Data>(); auto = 0;
+  collection(p: string) { return new Coll(this, p); }
+  collectionGroup(name: string) { return new Coll(this, '', [], name); }
+  batch() { return new Writer(this); }
+  async runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    const w = new Writer(this);
+    const tx = {
+      get: async (r: any) => r.get(), getAll: async (...rs: any[]) => Promise.all(rs.map(r => r.get())),
+      create: (r: any, d: Data) => { w.create(r, d); return tx; }, set: (r: any, d: Data, o?: any) => { w.set(r, d, o); return tx; },
+      update: (r: any, d: Data) => { w.update(r, d); return tx; }, delete: (r: any) => { w.delete(r); return tx; },
+    };
+    const res = await fn(tx); await w.commit(); return res;
+  }
+}
+class Writer {
+  ops: Array<() => void> = [];
+  constructor(private db: FakeDb) {}
+  create(r: Doc, d: Data) { this.ops.push(() => { if (this.db.store.has(r.path)) throw new Error('ALREADY_EXISTS ' + r.path); this.db.store.set(r.path, resolve(undefined, d, false)); }); return this; }
+  set(r: Doc, d: Data, o?: any) { this.ops.push(() => this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, !!o?.merge))); return this; }
+  update(r: Doc, d: Data) { this.ops.push(() => { if (!this.db.store.has(r.path)) throw new Error('NOT_FOUND'); this.db.store.set(r.path, resolve(this.db.store.get(r.path), d, true)); }); return this; }
+  delete(r: Doc) { this.ops.push(() => this.db.store.delete(r.path)); return this; }
+  async commit() { this.ops.forEach(f => f()); }
+}
+const snap = (path: string, d: Data | undefined, ref: Doc) => ({ id: path.split('/').pop()!, exists: d !== undefined, ref, data: () => (d ? { ...d } : undefined) });
+class Doc {
+  constructor(private db: FakeDb, public path: string) {}
+  get id() { return this.path.split('/').pop()!; }
+  get parent() { const segs = this.path.split('/'); const coll = segs.slice(0, -1).join('/'); const parentDoc = segs.length > 2 ? new Doc(this.db, segs.slice(0, -2).join('/')) : null; return { id: segs[segs.length - 2], path: coll, parent: parentDoc }; }
+  collection(c: string) { return new Coll(this.db, `${this.path}/${c}`); }
+  async get() { return snap(this.path, this.db.store.get(this.path), this); }
+  async set(d: Data, o?: any) { await new Writer(this.db).set(this, d, o).commit(); }
+  async update(d: Data) { await new Writer(this.db).update(this, d).commit(); }
+}
+class Coll {
+  constructor(private db: FakeDb, public path: string, private filters: Array<[string, string, any]> = [], private group?: string) {}
+  doc(id?: string) { return new Doc(this.db, `${this.path}/${id ?? `auto${++this.db.auto}`}`); }
+  where(f: string, op: string, v: any) { return new Coll(this.db, this.path, [...this.filters, [f, op, v]], this.group); }
+  limit() { return this; }
+  orderBy() { return this; }
+  select() { return this; }
+  async add(d: Data) { const r = this.doc(); await r.set(d); return r; }
+  async get() {
+    const docs = [...this.db.store.entries()]
+      .filter(([p]) => {
+        if (this.group) { const s = p.split('/'); return s.length >= 2 && s[s.length - 2] === this.group; }
+        return p.startsWith(this.path + '/') && !p.slice(this.path.length + 1).includes('/');
+      })
+      .filter(([, d]) => this.filters.every(([f, op, v]) => op === '==' ? d[f] === v : op === 'in' ? (v as any[]).includes(d[f]) : op === '!=' ? d[f] !== v : true))
+      .map(([p, d]) => snap(p, d, new Doc(this.db, p)));
+    return { docs, size: docs.length, empty: docs.length === 0, forEach: (cb: any) => docs.forEach(cb) };
+  }
+}
+
+export const SID = 'school_succ';
+export const DIRECTOR = { uid: 'dir_1', name: 'Director', role: 'Director', isApprover: true };
+export const ACCOUNTANT = { uid: 'acc_1', name: 'Accountant', role: 'Accountant', isApprover: false };
+export const T2 = makeTermStamp('2026-2027', 'Second Term')!;
+export async function seed(db: FakeDb, n = 3) {
+  await db.collection('classes').doc('c1').set({ schoolId: SID, name: 'Primary 1', section: 'Primary' });
+  await db.collection('classes').doc('c2').set({ schoolId: SID, name: 'JHS 1', section: 'JHS' });
+  await db.collection('schoolSettings').doc(SID).collection('feeSchedules').doc('sch_tuition').set({
+    schoolId: SID, feeType: 'Tuition Fee', label: 'T2 Tuition', academicYear: '2026-2027', term: 'Second Term', termId: T2.termId,
+    version: 1, status: 'Approved', compulsory: true, defaultAmount: 450, classAmounts: { c1: 400, c2: 500 },
+  });
+  for (let i = 1; i <= n; i++) {
+    await db.collection('students').doc(`stu_${i}`).set({ uid: `stu_${i}`, schoolId: SID, studentId: `ID${i}`, firstName: 'S', lastName: String(i), classId: i % 2 ? 'c1' : 'c2', enrollmentStatus: 'Active' });
+  }
+}
+export const REQ: BulkPreviewRequest = { schoolId: SID, academicYear: '2026-2027', term: 'Second Term', dueDate: '2099-02-20', targetScope: 'school', feeItems: [{ scheduleId: 'sch_tuition' }] };
+export const ONE = (sid = 'stu_1', over: Partial<BulkPreviewRequest> = {}): BulkPreviewRequest => ({ ...REQ, targetScope: 'selected', studentIds: [sid], ...over });
+export async function preview(db: FakeDb, caller: any, request: BulkPreviewRequest) {
+  const ctx = await loadSchoolBillingContext(db as any, SID);
+  return computeAuthoritativeBulkPreview({ request, caller: { uid: caller.uid, isApprover: caller.isApprover }, students: ctx.students, classes: ctx.classes, schedules: ctx.schedules, existingRecords: ctx.existingRecords, concessionsByStudent: ctx.concessionsByStudent, closedTermIds: ctx.closedTermIds }) as any;
+}
+export async function postConfirmed(db: FakeDb, caller: any, mode: 'single' | 'bulk', request: BulkPreviewRequest) {
+  const p = await preview(db, caller, request);
+  return executeAuthoritativeBillingPost(db as any, caller, { mode, request, previewHash: p.previewHash, previewToken: p.previewToken });
+}
+const req = (body: any) => new Request('http://x/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+export const bills = async (db: FakeDb) => (await db.collection('financialRecords').where('schoolId', '==', SID).get()).docs.map(d => ({ id: d.id, ...d.data()! }));
+
+beforeEach(() => { delete process.env.GAM_EDU_ENABLE_BULK_BILLING_POST; h.db = new FakeDb(); h.caller = ACCOUNTANT; });
+afterEach(() => { vi.useRealTimers(); delete process.env.GAM_EDU_ENABLE_BULK_BILLING_POST; });
+
+describe('Emergency containment — route level, gate unset', () => {
+  const bad: Array<[string, any]> = [
+    ['single + school scope', { mode: 'single', request: REQ }],
+    ['single + class scope', { mode: 'single', request: { ...REQ, targetScope: 'class', classIds: ['c1'] } }],
+    ['single + 2 students', { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1', 'stu_2'] } }],
+    ['single + duplicated id', { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1', 'stu_1'] } }],
+    ['single + selected + classIds', { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: ['stu_1'], classIds: ['c2'] } }],
+    ['single + resumeBatchId', { mode: 'single', resumeBatchId: 'batch_x', request: ONE() }],
+    ['single + empty id', { mode: 'single', request: { ...REQ, targetScope: 'selected', studentIds: [''] } }],
+  ];
+  for (const [name, body] of bad) {
+    it(`OK rejects ${name} with 400 and writes nothing`, async () => {
+      await seed(h.db);
+      const res = await postRoute(req(body));
+      expect(res.status).toBe(400);
+      expect((await bills(h.db)).length).toBe(0);
+    });
+  }
+  it('OK unknown mode value falls into bulk and is refused (503)', async () => {
+    await seed(h.db);
+    const res = await postRoute(req({ mode: 'SINGLE', request: ONE() }));
+    expect(res.status).toBe(503);
+    expect((await bills(h.db)).length).toBe(0);
+  });
+  it('OK bulk with a valid confirmed preview is still refused (503) while the gate is off', async () => {
+    await seed(h.db);
+    const p = await preview(h.db, ACCOUNTANT, REQ);
+    const res = await postRoute(req({ mode: 'bulk', request: REQ, previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(503);
+    expect((await bills(h.db)).length).toBe(0);
+  });
+  it('OK batch reversal refused (503) while the gate is off, even for a Director', async () => {
+    h.caller = DIRECTOR;
+    const res = await reverseRoute(req({ schoolId: SID, batchId: 'b1', reason: 'x' }));
+    expect(res.status).toBe(503);
+  });
+  it('OK single without preview confirmation is refused (409) and writes nothing', async () => {
+    await seed(h.db);
+    const res = await postRoute(req({ mode: 'single', request: ONE() }));
+    expect(res.status).toBe(409);
+    expect((await bills(h.db)).length).toBe(0);
+  });
+  it('OK single with a valid preview posts exactly one bill (400.00, class c1)', async () => {
+    await seed(h.db);
+    const p = await preview(h.db, ACCOUNTANT, ONE());
+    const res = await postRoute(req({ mode: 'single', request: ONE(), previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(200);
+    const b = await bills(h.db);
+    expect(b.length).toBe(1);
+    expect([b[0].studentId, b[0].billedAmount, b[0].isOpeningBalance]).toEqual(['stu_1', 400, false]);
+  });
+  it('OK a second identical single post is not double-billed', async () => {
+    await seed(h.db);
+    for (let i = 0; i < 2; i++) {
+      const p = await preview(h.db, ACCOUNTANT, ONE());
+      await postRoute(req({ mode: 'single', request: ONE(), previewHash: p.previewHash, previewToken: p.previewToken }));
+    }
+    expect((await bills(h.db)).length).toBe(1);
+  });
+  it('OK preview token of another user, tampered hash, or expired token is refused (409)', async () => {
+    await seed(h.db);
+    const pDir = await preview(h.db, DIRECTOR, ONE());
+    let res = await postRoute(req({ mode: 'single', request: ONE(), previewHash: pDir.previewHash, previewToken: pDir.previewToken }));
+    expect(res.status).toBe(409);
+    const p = await preview(h.db, ACCOUNTANT, ONE());
+    res = await postRoute(req({ mode: 'single', request: ONE(), previewHash: 'f'.repeat(64), previewToken: p.previewToken }));
+    expect(res.status).toBe(409);
+    res = await postRoute(req({ mode: 'single', request: ONE(), previewHash: p.previewHash, previewToken: `2020-01-01T00:00:00.000Z.${p.previewToken.split('.').pop()}` }));
+    expect(res.status).toBe(409);
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(Date.now() + 16 * 60_000));
+    res = await postRoute(req({ mode: 'single', request: ONE(), previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(409);
+    expect((await bills(h.db)).length).toBe(0);
+  });
+  it('OK preview confirmed for student 1 cannot be used to post student 2', async () => {
+    await seed(h.db);
+    const p = await preview(h.db, ACCOUNTANT, ONE('stu_1'));
+    const res = await postRoute(req({ mode: 'single', request: ONE('stu_2'), previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(409);
+    expect((await bills(h.db)).length).toBe(0);
+  });
+  it('OK request-level isOpeningBalance is ignored for a scheduled charge', async () => {
+    await seed(h.db);
+    const p = await preview(h.db, ACCOUNTANT, ONE());
+    const res = await postRoute(req({ mode: 'single', isOpeningBalance: true, request: ONE(), previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(200);
+    const [b] = await bills(h.db);
+    expect([b.type, b.isOpeningBalance, b.isCarryForward]).toEqual(['Tuition Fee', false, false]);
+  });
+  it('OK legitimate opening balance via single mode is classified Arrears B/F + opening balance', async () => {
+    await seed(h.db);
+    const r = ONE('stu_1', { feeItems: [{ isOpeningBalance: true, customAmount: 250, originalPeriod: '2025-2026 Third Term', overrideReason: '2025-2026 Third Term — Ref: L-77' } as any] });
+    const p = await preview(h.db, ACCOUNTANT, r);
+    const res = await postRoute(req({ mode: 'single', request: r, previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(200);
+    const [b] = await bills(h.db);
+    expect([b.type, b.isOpeningBalance, b.isCarryForward, b.billedAmount]).toEqual(['Arrears B/F', true, true, 250]);
+  });
+  it('OK gate "true" re-enables bulk with a confirmed preview (control works both ways)', async () => {
+    await seed(h.db);
+    process.env.GAM_EDU_ENABLE_BULK_BILLING_POST = 'true';
+    const p = await preview(h.db, ACCOUNTANT, REQ);
+    const res = await postRoute(req({ mode: 'bulk', request: REQ, previewHash: p.previewHash, previewToken: p.previewToken }));
+    expect(res.status).toBe(200);
+    expect((await bills(h.db)).length).toBe(3);
+  });
+});
