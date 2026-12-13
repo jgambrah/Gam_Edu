@@ -193,3 +193,19 @@ describe('audit PAY-F03 (OPEN DEFECT, expected failure): parent-borne gross-up s
     expect(b.grossChargePesewas - providerFee).toBeGreaterThanOrEqual(50000);
   });
 });
+
+describe('audit PAY-F07: closed requests leave the recovery query', () => {
+  it('an abandoned request becomes expired and not_applicable, so it cannot crowd out live requests', async () => {
+    await db.collection('paymentRequests').doc('GAMMOMO_1797_X').set({
+      reference: 'GAMMOMO_1797_X', schoolId: SID, studentId: 'stu_1', providerStatus: 'awaiting_authorisation', postingStatus: 'unposted',
+    });
+    const adapter: PaystackApiAdapter = { ...okAdapter(), verifyTransaction: async () => ({ status: true, data: { status: 'abandoned', gateway_response: 'abandoned' } }) };
+    const out = await verifyAndPostPaystackReference({ db: db as any, schoolId: SID, reference: 'GAMMOMO_1797_X', adapter });
+    expect(out.providerStatus).toBe('expired');
+    const doc = (await db.collection('paymentRequests').doc('GAMMOMO_1797_X').get()).data()!;
+    expect(doc.providerStatus).toBe('expired');
+    expect(doc.postingStatus).toBe('not_applicable');
+    // no money moved
+    expect((await db.collection('financialRecords').doc('bill_1').get()).data()?.amountPaid).toBe(0);
+  });
+});

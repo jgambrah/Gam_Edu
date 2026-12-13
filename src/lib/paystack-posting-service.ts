@@ -36,7 +36,7 @@ export type PaystackProviderStatus =
   | 'refund_pending'
   | 'refunded';
 
-export type PaystackPostingStatus = 'unposted' | 'posted' | 'posting_failed' | 'reconciliation_exception';
+export type PaystackPostingStatus = 'unposted' | 'posted' | 'posting_failed' | 'reconciliation_exception' | 'not_applicable';
 export type PaystackSettlementStatus = 'not_applicable' | 'pending_settlement' | 'settled' | 'exception';
 
 export interface PaystackTransactionPayload {
@@ -871,6 +871,7 @@ export async function initiateAccountantMoMoPayment(params: {
     if (DEFINITIVE_FAILURE_PAYSTACK_STATUSES.has(pStatus)) {
       await d.ref.update({
         providerStatus: pStatus === 'abandoned' ? 'expired' : 'failed',
+        postingStatus: 'not_applicable', // PAY-F07: closed requests leave the recovery query
         gatewayResponse: String(verified?.data?.gateway_response || pStatus),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -1081,6 +1082,7 @@ export async function verifyAndPostPaystackReference(params: {
   if (reqSnap.exists) {
     await reqRef.update({
       providerStatus: nextProviderStatus,
+      ...(nextProviderStatus === 'failed' || nextProviderStatus === 'expired' ? { postingStatus: 'not_applicable' } : {}),
       gatewayResponse,
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -1089,7 +1091,7 @@ export async function verifyAndPostPaystackReference(params: {
   return {
     reference,
     providerStatus: nextProviderStatus,
-    postingStatus: 'unposted',
+    postingStatus: nextProviderStatus === 'failed' || nextProviderStatus === 'expired' ? 'not_applicable' : 'unposted',
     gatewayResponse,
   };
 }

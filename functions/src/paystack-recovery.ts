@@ -100,7 +100,8 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
           expectedPrincipal > 0 && expectedPrincipal <= grossPesewas ? r2(expectedPrincipal / 100) : grossAmount;
 
         const safeRef = reference.replace(/[^A-Za-z0-9_-]/g, '');
-        const receiptId = `ONLINE-${safeRef.slice(0, 12).toUpperCase()}`;
+        // PAY-F04: same receipt number as the posting service (random tail of the reference).
+        const receiptId = `ONLINE-${safeRef.slice(-12).toUpperCase()}`;
         const eventRef = db.collection('paystackEvents').doc(reference);
         const onlineTillRef = db.collection('tills').doc(`online-${schoolId}`);
 
@@ -115,7 +116,9 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
           let targetData: any = null;
           if (targetRef) {
             const snapBill = await t.get(targetRef);
-            if (snapBill.exists && !isInactiveFinancialRecord(snapBill.data()) && String(snapBill.data()?.schoolId || '') === schoolId) {
+            // PAY-F07b: only the requested student's own bill in this school is credited (otherwise the funds go to the holding record).
+            if (snapBill.exists && !isInactiveFinancialRecord(snapBill.data()) && String(snapBill.data()?.schoolId || '') === schoolId
+              && (!snapBill.data()?.studentId || String(snapBill.data()?.studentId) === String(req.studentId))) {
               targetData = snapBill.data();
             } else {
               targetRef = null;
@@ -217,6 +220,8 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
       } else if (['failed', 'abandoned', 'reversed'].includes(pStatus)) {
         await docSnap.ref.update({
           providerStatus: pStatus === 'abandoned' ? 'expired' : 'failed',
+          // PAY-F07: a closed request leaves the recovery query (it would otherwise stay 'unposted' for ever and crowd out live ones).
+          postingStatus: 'not_applicable',
           gatewayResponse: String(verified?.data?.gateway_response || pStatus),
           recoveryAttempts: FieldValue.increment(1),
           lastRecoveryAt: FieldValue.serverTimestamp(),

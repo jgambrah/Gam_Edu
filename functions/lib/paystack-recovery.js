@@ -94,11 +94,12 @@ async function runBoundedPaystackRecoverySweep(maxItems = 25) {
                 const expectedPrincipal = Number(req.studentCreditPesewas || req.principalPesewas || 0);
                 const studentCreditAmount = expectedPrincipal > 0 && expectedPrincipal <= grossPesewas ? r2(expectedPrincipal / 100) : grossAmount;
                 const safeRef = reference.replace(/[^A-Za-z0-9_-]/g, '');
-                const receiptId = `ONLINE-${safeRef.slice(0, 12).toUpperCase()}`;
+                // PAY-F04: same receipt number as the posting service (random tail of the reference).
+                const receiptId = `ONLINE-${safeRef.slice(-12).toUpperCase()}`;
                 const eventRef = db.collection('paystackEvents').doc(reference);
                 const onlineTillRef = db.collection('tills').doc(`online-${schoolId}`);
                 const didPost = await db.runTransaction(async (t) => {
-                    var _a;
+                    var _a, _b, _c;
                     const evSnap = await t.get(eventRef);
                     if (evSnap.exists) {
                         t.update(docSnap.ref, { providerStatus: 'success', postingStatus: 'posted', updatedAt: firestore_1.FieldValue.serverTimestamp() });
@@ -108,7 +109,9 @@ async function runBoundedPaystackRecoverySweep(maxItems = 25) {
                     let targetData = null;
                     if (targetRef) {
                         const snapBill = await t.get(targetRef);
-                        if (snapBill.exists && !(0, financial_lifecycle_1.isInactiveFinancialRecord)(snapBill.data()) && String(((_a = snapBill.data()) === null || _a === void 0 ? void 0 : _a.schoolId) || '') === schoolId) {
+                        // PAY-F07b: only the requested student's own bill in this school is credited (otherwise the funds go to the holding record).
+                        if (snapBill.exists && !(0, financial_lifecycle_1.isInactiveFinancialRecord)(snapBill.data()) && String(((_a = snapBill.data()) === null || _a === void 0 ? void 0 : _a.schoolId) || '') === schoolId
+                            && (!((_b = snapBill.data()) === null || _b === void 0 ? void 0 : _b.studentId) || String((_c = snapBill.data()) === null || _c === void 0 ? void 0 : _c.studentId) === String(req.studentId))) {
                             targetData = snapBill.data();
                         }
                         else {
@@ -193,6 +196,8 @@ async function runBoundedPaystackRecoverySweep(maxItems = 25) {
             else if (['failed', 'abandoned', 'reversed'].includes(pStatus)) {
                 await docSnap.ref.update({
                     providerStatus: pStatus === 'abandoned' ? 'expired' : 'failed',
+                    // PAY-F07: a closed request leaves the recovery query (it would otherwise stay 'unposted' for ever and crowd out live ones).
+                    postingStatus: 'not_applicable',
                     gatewayResponse: String(((_d = verified === null || verified === void 0 ? void 0 : verified.data) === null || _d === void 0 ? void 0 : _d.gateway_response) || pStatus),
                     recoveryAttempts: firestore_1.FieldValue.increment(1),
                     lastRecoveryAt: firestore_1.FieldValue.serverTimestamp(),
