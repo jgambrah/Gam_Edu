@@ -51,6 +51,11 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Paystack paymentRequests & payst
         reference: 'GAMMOMO_1',
         schoolId: S,
       });
+      await setDoc(doc(db, 'paystackSettlements', 'school-a_batch_1'), {
+        schoolId: S,
+        settlementDate: '2026-12-14',
+        status: 'provider_reported_settled',
+      });
     });
   });
 
@@ -71,5 +76,13 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Paystack paymentRequests & payst
     // paystackEvents completely server-only
     await assertFails(getDoc(doc(as('dir-1'), 'paystackEvents', 'GAMMOMO_1')));
     await assertFails(setDoc(doc(as('dir-1'), 'paystackEvents', 'GAMMOMO_2'), { schoolId: S }));
+
+    // paystackSettlements: own-school finance read only, ALL client writes denied
+    await assertSucceeds(getDoc(doc(as('dir-1'), 'paystackSettlements', 'school-a_batch_1')));
+    await assertSucceeds(getDoc(doc(as('acc-1'), 'paystackSettlements', 'school-a_batch_1')));
+    await assertFails(getDoc(doc(as('acc-b'), 'paystackSettlements', 'school-a_batch_1')));
+    await assertFails(getDoc(doc(as('teacher-1'), 'paystackSettlements', 'school-a_batch_1')));
+    await assertFails(setDoc(doc(as('dir-1'), 'paystackSettlements', 'forged_batch'), { schoolId: S, status: 'reconciled' }));
+    await assertFails(updateDoc(doc(as('dir-1'), 'paystackSettlements', 'school-a_batch_1'), { status: 'reconciled' }));
   });
 });

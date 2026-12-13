@@ -78,6 +78,16 @@ export function RequestMoMoPaymentDialog({
   const [activeRequest, setActiveRequest] = useState<any>(null);
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [disclosure, setDisclosure] = useState<{
+    schoolFeePrincipalGhs: number;
+    parentProcessingChargeGhs: number;
+    estimatedProviderChargeGhs: number;
+    totalPayableByParentGhs: number;
+    studentAccountCreditGhs: number;
+    expectedSchoolNetSettlementGhs: number;
+    feePolicy: 'school_borne' | 'parent_borne';
+    paystackAlreadyChargesCustomer: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -89,6 +99,36 @@ export function RequestMoMoPaymentDialog({
       setGeneratedLink(null);
     }
   }, [open, outstandingBalance, defaultPhone]);
+
+  // Fetch authoritative school charge policy & amount disclosure before initiation (Sections 1-3)
+  useEffect(() => {
+    if (!open || !user || !schoolId) return;
+    const amt = Number(amount || 0);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setDisclosure(null);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch(
+          `/api/finance/paystack/policy?schoolId=${encodeURIComponent(schoolId)}&amountGhs=${encodeURIComponent(amt.toFixed(2))}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        const data = await res.json();
+        if (live && res.ok && data?.disclosure) {
+          setDisclosure(data.disclosure);
+        }
+      } catch {
+        // Ignore transient network errors during typing
+      }
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [open, user, schoolId, amount]);
 
   const checkStatus = useCallback(
     async (ref: string, silent = false) => {
@@ -320,6 +360,46 @@ export function RequestMoMoPaymentDialog({
                 </div>
               </div>
 
+              {/* Authoritative Transaction Amount Disclosure (Sections 1, 2 & 3) */}
+              {disclosure && Number(amount || 0) > 0 && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-1.5 text-xs" data-testid="momo-amount-disclosure">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-indigo-950 uppercase tracking-wider text-[10px]">
+                      Transaction Amount Disclosure
+                    </span>
+                    <Badge variant="outline" className="text-[10px] bg-white border-indigo-200 text-indigo-800">
+                      {disclosure.feePolicy === 'parent_borne' ? 'Parent Bears Charge' : 'School Bears Charge'}
+                    </Badge>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>School Fee Amount (Credited to Student):</span>
+                    <span className="font-bold text-slate-900">{cedi(disclosure.schoolFeePrincipalGhs)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>
+                      {disclosure.feePolicy === 'parent_borne'
+                        ? 'Processing Charge (Paid by Parent):'
+                        : 'Est. Paystack Charge (Borne by School):'}
+                    </span>
+                    <span className="font-semibold text-slate-800">
+                      {disclosure.feePolicy === 'parent_borne'
+                        ? disclosure.paystackAlreadyChargesCustomer
+                          ? 'Applied by Paystack at checkout'
+                          : cedi(disclosure.parentProcessingChargeGhs)
+                        : `${cedi(disclosure.estimatedProviderChargeGhs)} (GH₵0.00 to parent)`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-indigo-200/70 pt-1.5 text-sm font-black text-indigo-950">
+                    <span>Total Amount Payable by Parent:</span>
+                    <span>{cedi(disclosure.totalPayableByParentGhs)}</span>
+                  </div>
+                  <p className="text-[10px] text-indigo-800/80">
+                    Approved school policy (cannot be overridden per transaction). Student account receives full{' '}
+                    <strong>{cedi(disclosure.studentAccountCreditGhs)}</strong>.
+                  </p>
+                </div>
+              )}
+
               <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -329,8 +409,12 @@ export function RequestMoMoPaymentDialog({
                   data-testid="momo-consent-checkbox"
                 />
                 <span>
-                  I confirm the parent has consented to this{' '}
-                  <strong>{cedi(Number(amount || 0))}</strong> Mobile Money request.{' '}
+                  I confirm the parent has consented to pay the total amount of{' '}
+                  <strong>{cedi(disclosure ? disclosure.totalPayableByParentGhs : Number(amount || 0))}</strong>
+                  {disclosure?.feePolicy === 'parent_borne' && disclosure.parentProcessingChargeGhs > 0
+                    ? ` (School Fee ${cedi(disclosure.schoolFeePrincipalGhs)} + Processing Charge ${cedi(disclosure.parentProcessingChargeGhs)})`
+                    : ''}{' '}
+                  via Mobile Money.{' '}
                   <span className="text-slate-500">(Never ask for or enter the parent&apos;s PIN, OTP, or voucher.)</span>
                 </span>
               </label>
