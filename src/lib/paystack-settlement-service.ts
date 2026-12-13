@@ -16,7 +16,16 @@
  *    and NEVER modifies student balances when a settlement variance exists.
  */
 
-import { maskPhone, toPesewas, fromPesewas, type PaystackFeePolicy } from './paystack-posting-service';
+import type { PaystackFeePolicy } from './paystack-posting-service';
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const toPesewas = (ghs: number): number => Math.round((Number(ghs) + Number.EPSILON) * 100);
+export const fromPesewas = (pesewas: number): number => r2(Number(pesewas || 0) / 100);
+function maskPhone(phone: string): string {
+  const d = String(phone || '').replace(/\D+/g, '');
+  if (d.length < 7) return '••••';
+  return `${d.slice(0, 3)}***${d.slice(-4)}`;
+}
 
 export type ExtendedSettlementStatus =
   | 'not_applicable'

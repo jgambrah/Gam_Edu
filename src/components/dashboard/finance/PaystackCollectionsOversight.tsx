@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import {
   exportPaystackReportCsv,
+  fromPesewas,
   type CollectionReportRow,
   type DailyCollectionSummary,
   type MorningSettlementSummary,
   type PaystackSettlementBatchDoc,
   type SettlementForecastBucket,
 } from '@/lib/paystack-settlement-service';
-import { fromPesewas } from '@/lib/paystack-posting-service';
 
 const cedi = (n: number) => `GH₵${Number(n || 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
