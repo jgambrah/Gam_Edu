@@ -22,6 +22,11 @@ export async function POST(req: Request) {
     const body = await req.json();
     const schoolId = String(body?.schoolId || '').trim();
     const caller = await requireFinanceStaff(req, schoolId);
+    // PAY-F08: confirming that money reached the bank is a Director/Administrator control (the Accountant who raises
+    // the MoMo requests must not also be the one who signs off the settlement).
+    if (!caller.isApprover) {
+      return NextResponse.json({ error: 'Only the School Director or an authorised Administrator can confirm a settlement receipt.' }, { status: 403 });
+    }
     const db = getAdminDb();
 
     const batchIdInput = String(body?.batchId || '').trim();
@@ -78,6 +83,15 @@ export async function POST(req: Request) {
       const mergedRefs = Array.from(
         new Set([...(Array.isArray(existing?.transactionReferences) ? existing.transactionReferences : []), ...transactionReferences]),
       );
+
+      // PAY-F08: every reference must be one of THIS school's Paystack requests (no cross-school writes, no stray documents).
+      if (mergedRefs.length > 450) throw new Error('Too many transactions in one settlement batch (max 450).');
+      const prSnaps = await Promise.all(mergedRefs.map(refId => tx.get(db.collection('paymentRequests').doc(refId))));
+      prSnaps.forEach((s, i) => {
+        if (!s.exists || String((s.data() as any)?.schoolId || '') !== schoolId) {
+          throw new Error(`Reference ${mergedRefs[i]} is not a Paystack request of this school.`);
+        }
+      });
 
       tx.set(
         batchRef,

@@ -146,7 +146,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       schoolId,
-      canConfirmSettlements: true,
+      canConfirmSettlements: caller.isApprover,
       canModifyPolicy: caller.isApprover,
       todayIso,
       morningSummary,
