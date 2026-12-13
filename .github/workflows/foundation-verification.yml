@@ -43,6 +43,8 @@ jobs:
       - name: Independent mathematical oracle (fails on any discrepancy)
         run: npx tsx scripts/math-oracle/run-independent-oracle.ts --no-write
       - name: TypeScript error ratchet (count may only go down)
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: node scripts/audit/tsc-report.mjs --ratchet
 
   e2e-physics-workbench:
