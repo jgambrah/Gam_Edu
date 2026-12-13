@@ -1563,7 +1563,8 @@ service cloud.firestore {
       return tid != ''
         && exists(/databases/$(database)/documents/tills/$(tid))
         && get(/databases/$(database)/documents/tills/$(tid)).data.get('status', '') == 'Open'
-        && get(/databases/$(database)/documents/tills/$(tid)).data.get('cashierId', '') == request.auth.uid;
+        // AUD-FIN-44: the app records the till owner as accountantId (cash-till/page.tsx, accounts/page.tsx).
+        && get(/databases/$(database)/documents/tills/$(tid)).data.get('accountantId', '') == request.auth.uid;
     }
     function reversalRecorded(recordId) {
       let revDoc = newPaymentDoc(recordId);

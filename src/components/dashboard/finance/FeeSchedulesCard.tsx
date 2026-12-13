@@ -306,9 +306,29 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
         const droppedIds: string[] = Array.isArray(scheduleObj?.copyExceptions?.droppedClassIds)
           ? scheduleObj.copyExceptions.droppedClassIds
           : [];
+        // A dropped key that still names one of this school's classes is remapped to that class at the copied
+        // rate (never silently retired); only keys that match no class are confirmed as retired.
+        const droppedRates: Record<string, number> = scheduleObj?.copyExceptions?.droppedRates || {};
+        const normKey = (v: unknown) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const plan: Record<string, { action: 'remap'; targetClassId: string; amount: number } | { action: 'confirm_retired' }> = {};
+        const planLines: string[] = [];
+        for (const cid of droppedIds) {
+          const matches = classes.filter(c => c.id === cid || normKey(c.name) === normKey(cid));
+          if (matches.length === 1 && typeof droppedRates[cid] === 'number') {
+            plan[cid] = { action: 'remap', targetClassId: matches[0].id, amount: droppedRates[cid] };
+            planLines.push(`${cid} -> ${matches[0].name} at GH₵${droppedRates[cid].toFixed(2)}`);
+          } else if (matches.length === 0) {
+            plan[cid] = { action: 'confirm_retired' };
+            planLines.push(`${cid} -> retired (no such class now)`);
+          } else {
+            toast({ variant: 'destructive', title: 'Resolution Required', description: `"${cid}" matches a class but its rate cannot be mapped automatically. Edit the schedule to set that class's rate.` });
+            setSaving(false);
+            return;
+          }
+        }
         const note = typeof window !== 'undefined'
           ? window.prompt(
-              `This copied schedule has unresolved dropped class rate(s) (${droppedIds.join(', ') || 'see exceptions'}). Confirm these classes are retired and enter a resolution note (at least 10 characters) to resolve before approving:`,
+              `This copied schedule has dropped class rate(s). They will be resolved as follows:\n${planLines.join('\n')}\n\nEnter a resolution note (at least 10 characters) to resolve and approve:`,
             )
           : null;
         if (!note || note.trim().length < 10) {
@@ -316,8 +336,7 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
           setSaving(false);
           return;
         }
-        const resolutions: Record<string, { action: 'confirm_retired' }> = {};
-        droppedIds.forEach(cid => { resolutions[cid] = { action: 'confirm_retired' }; });
+        const resolutions = plan;
         const resolveRes = await fetch('/api/finance/fee-schedules', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

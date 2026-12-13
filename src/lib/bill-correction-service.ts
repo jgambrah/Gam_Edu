@@ -18,6 +18,7 @@ import {
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 const ALLOWED_CHANGE_KEYS = new Set(['billedAmount', 'description', 'dueDate']);
+const OWNER_ROLES = new Set(['director', 'owner']);
 
 export interface BillCorrectionCaller {
   uid: string;
@@ -331,9 +332,11 @@ export async function executeAuthoritativeBillCorrection(
       timestamp: FieldValue.serverTimestamp(),
     });
 
-    // Atomic Director "Fee Changes to Review" entry when caller is not an approver
+    // Atomic Director "Fee Changes to Review" entry for every editor except the Director/Owner themself
+    // (AUD-FIN-46: mirrors OWNER_ROLES in functions/src/finance-review.ts; the trigger skips these
+    // server-side writes, so Administrator/Principal corrections must be reviewed here).
     let reviewCreated = false;
-    if (!caller.isApprover) {
+    if (!OWNER_ROLES.has(String(caller.role || '').trim().toLowerCase())) {
       reviewCreated = true;
       const kind = amountChanged ? (nextBilled < oldBilled ? 'reduced' : 'increased') : 'details';
       const highRisk = kind === 'reduced' && paid > 0.009;

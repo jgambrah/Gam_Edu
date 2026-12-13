@@ -129,12 +129,12 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
       });
       await setDoc(doc(db, 'tills', 'till-acc-open'), {
         schoolId: S,
-        cashierId: 'acc-1',
+        accountantId: 'acc-1',
         status: 'Open',
       });
       await setDoc(doc(db, 'tills', 'till-acc-submitted'), {
         schoolId: S,
-        cashierId: 'acc-1',
+        accountantId: 'acc-1',
         status: 'Submitted',
       });
     });

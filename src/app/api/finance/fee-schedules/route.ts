@@ -155,6 +155,25 @@ export async function POST(req: Request) {
       }
 
       const validatedResolutions: Record<string, { action: 'remap' | 'confirm_retired'; targetClassId?: string; amount?: number }> = {};
+      // Residual UAT-04 checks: a "retired" key must not still name a class of this school or pupils in it,
+      // and a remap must not silently replace a different rate already set for its target class.
+      const norm = (v: unknown) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const classNameIds = new Map<string, string[]>();
+      classesSnap.docs.forEach(d => {
+        const k = norm((d.data() as any)?.name);
+        if (k) classNameIds.set(k, [...(classNameIds.get(k) || []), d.id]);
+      });
+      const retiredKeys = allUnresolvedIds.filter(cid => (rawResolutions as Record<string, any>)[cid]?.action === 'confirm_retired');
+      const enrolledKeys = new Set<string>();
+      if (retiredKeys.length > 0) {
+        const studentsSnap = await db.collection('students').where('schoolId', '==', schoolId).get();
+        studentsSnap.docs.forEach(d => {
+          const s: any = d.data();
+          if (s?.isArchived === true || (s?.enrollmentStatus && s.enrollmentStatus !== 'Active')) return;
+          if (s?.classId) enrolledKeys.add(String(s.classId));
+          if (s?.className) enrolledKeys.add(norm(s.className));
+        });
+      }
       for (const cid of allUnresolvedIds) {
         const entry = (rawResolutions as Record<string, any>)[cid];
         if (!entry || (entry.action !== 'remap' && entry.action !== 'confirm_retired')) {
@@ -181,10 +200,30 @@ export async function POST(req: Request) {
               { status: 400 },
             );
           }
+          const existing = nextClassAmounts[targetClassId];
+          if (typeof existing === 'number' && Math.abs(existing - amount) > 0.009) {
+            return NextResponse.json(
+              {
+                error: `Class "${targetClassId}" already has a rate of GH₵${existing.toFixed(2)}; remapping "${cid}" at GH₵${amount.toFixed(2)} would replace it. Use the same amount or correct the rate in a new version.`,
+                unresolvedClassId: cid,
+              },
+              { status: 409 },
+            );
+          }
           delete nextClassAmounts[cid];
           nextClassAmounts[targetClassId] = amount;
           validatedResolutions[cid] = { action: 'remap', targetClassId, amount };
         } else {
+          const stillClass = validClassIds.has(cid) || (classNameIds.get(norm(cid)) || []).length > 0;
+          if (stillClass || enrolledKeys.has(cid) || enrolledKeys.has(norm(cid))) {
+            return NextResponse.json(
+              {
+                error: `"${cid}" still names a class or enrolled pupils in this school, so its rate cannot be confirmed as retired. Remap it to the active class instead.`,
+                unresolvedClassId: cid,
+              },
+              { status: 409 },
+            );
+          }
           delete nextClassAmounts[cid];
           validatedResolutions[cid] = { action: 'confirm_retired' };
         }
@@ -383,10 +422,11 @@ export async function POST(req: Request) {
     if (requestedApprove && !caller.isApprover) {
       return NextResponse.json({ error: 'Only a Director or Administrator can approve schedules immediately.' }, { status: 403 });
     }
-    if (requestedApprove && priorUnresolvedReview && body?.reviewConfirmed !== true) {
+    // UAT-04 residual: acknowledgement must not bypass resolution on the edit path either.
+    if (requestedApprove && priorUnresolvedReview) {
       return NextResponse.json(
         {
-          error: 'An existing Draft for this fee has unresolved copy review exceptions. Confirm review before approving.',
+          error: 'An existing Draft for this fee has unresolved copy exceptions. Resolve them (resolve_exceptions) before approving a version for this fee and term.',
           requiresReview: true,
           copyExceptions: priorUnresolvedReview.copyExceptions || null,
         },
