@@ -7,6 +7,7 @@ import {
   computeDailyCollectionSummary,
   computeExpectedSettlementForecast,
   computeMorningSettlementSummary,
+  mergeHistoricalPaystackPayments,
   type CollectionReportFilters,
   type PaystackCollectionRecord,
   type PaystackSettlementBatchDoc,
@@ -34,11 +35,14 @@ export async function GET(req: Request) {
     const caller = await requireFinanceStaff(req, schoolId);
     const db = getAdminDb();
 
-    const [settingsSnap, tillSnap, reqSnap, batchSnap] = await Promise.all([
+    const [settingsSnap, tillSnap, reqSnap, batchSnap, legacyPaySnap] = await Promise.all([
       db.collection('schoolSettings').doc(schoolId).get(),
       db.collection('tills').doc(`online-${schoolId}`).get(),
       db.collection('paymentRequests').where('schoolId', '==', schoolId).get(),
       db.collection('paystackSettlements').where('schoolId', '==', schoolId).get(),
+      typeof (db as any).collectionGroup === 'function'
+        ? db.collectionGroup('payments').where('schoolId', '==', schoolId).get().catch(() => ({ docs: [] as any[] }))
+        : Promise.resolve({ docs: [] as any[] }),
     ]);
 
     const settings = settingsSnap.exists ? (settingsSnap.data() as Record<string, any>) : {};
@@ -132,14 +136,21 @@ export async function GET(req: Request) {
       initiatedBy: url.searchParams.get('initiatedBy') || 'all',
     };
 
+    const rawLegacyPayments = (legacyPaySnap?.docs || []).map((d: any) => ({
+      id: d.id,
+      recordId: d.ref?.parent?.parent?.id ?? null,
+      data: (d.data ? d.data() : {}) as Record<string, any>,
+    }));
+    const allRecords = mergeHistoricalPaystackPayments(requests, rawLegacyPayments, schoolId);
+
     const todayIso = new Date().toISOString().slice(0, 10);
-    const rows = buildCollectionReportRows(requests, filters, config);
+    const rows = buildCollectionReportRows(allRecords, filters, config);
     const matchingRefSet = new Set(rows.map((r) => r.reference));
-    const filteredRequests = requests.filter((r) => matchingRefSet.has(r.reference));
+    const filteredRequests = allRecords.filter((r) => matchingRefSet.has(r.reference));
 
     const dailySummary = computeDailyCollectionSummary(filteredRequests, settlementBatches);
-    const morningSummary = computeMorningSettlementSummary(requests, settlementBatches, todayIso, config);
-    const forecast = computeExpectedSettlementForecast(requests, todayIso, config);
+    const morningSummary = computeMorningSettlementSummary(allRecords, settlementBatches, todayIso, config);
+    const forecast = computeExpectedSettlementForecast(allRecords, todayIso, config);
     const unpostedExceptions = rows.filter((r) => r.providerStatus === 'success' && r.postingStatus !== 'posted');
 
     const till = tillSnap.exists ? (tillSnap.data() as Record<string, any>) : null;

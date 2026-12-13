@@ -12,11 +12,11 @@ import {
 } from '@/lib/paystack-posting-service';
 
 /**
- * Server-Authorised Parent Portal "Pay Online" Initiation API (Section 3).
+ * Server-Authorised Parent Portal "Pay Online" Initiation API (Section 3 & PAY-F09).
  *
- * Ensures Parent Pay Now uses the EXACT SAME server-authorised `paymentRequests/{reference}`,
- * school fee-policy breakdown, Paystack `POST /transaction/initialize`, and `PAY-008` recovery
- * controls as Accountant-Initiated MoMo and Signed Payment Links.
+ * Ensures Parent Pay Now uses the EXACT SAME server-authorised `paymentRequests/{reference}`
+ * durable pre-provider write, school fee-policy breakdown, Paystack `POST /transaction/initialize`,
+ * and `PAY-008` recovery controls as Accountant-Initiated MoMo and Signed Payment Links.
  */
 export async function POST(req: Request) {
   try {
@@ -98,66 +98,109 @@ export async function POST(req: Request) {
       principalPesewas,
       feePolicy: settings.paystackFeePolicy,
       configuredFeeRatePercent: settings.paystackFeeRatePercent,
+      fixedFeePesewas: settings.paystackFixedFeePesewas,
+      feeCapPesewas: settings.paystackFeeCapPesewas,
       // PAY-F02: the Director policy saves paystackAlreadyChargesCustomer; paystackCustomerBearsFee was never written by any screen.
-    paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
+      paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
     });
 
     const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.name || studentId;
     const reference = `GAMPAR_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const expiresAtIso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
-    const initRes = await defaultPaystackAdapter.initializeTransaction(secrets.paystackSecKey, {
-      email: decoded.email || student.parentEmail || `parent-${studentId.slice(0, 8)}@gamedu.app`,
-      amount: breakdown.grossChargePesewas,
-      currency: 'GHS',
-      reference,
-      channels: ['mobile_money', 'card'],
-      metadata: {
-        type: 'school_fee_payment',
-        schoolId,
-        studentId,
-        studentName,
-        recordId,
-        paymentRequestId: reference,
-        initiatedByUid: uid,
-        initiatedByName: decoded.name || decoded.email || 'Parent Portal',
-        feePolicy: breakdown.feePolicy,
-        principalPesewas: breakdown.principalPesewas,
-      },
-    });
-
-    if (!initRes?.status || !initRes?.data?.authorization_url) {
-      return NextResponse.json(
-        { error: initRes?.message || 'Could not initialize Paystack checkout.' },
-        { status: 502 },
-      );
-    }
-
-    await db.collection('paymentRequests').doc(reference).set({
+    // PAY-F09: Durably persist paymentRequests/{reference} BEFORE calling Paystack.
+    // If this local write fails, Paystack is NEVER called.
+    const reqRef = db.collection('paymentRequests').doc(reference);
+    await reqRef.set({
       reference,
       schoolId,
       studentId,
       studentName,
       recordId,
       provider: 'parent_portal',
+      sourceChannel: 'parent_portal',
       feePolicy: breakdown.feePolicy,
       principalPesewas: breakdown.principalPesewas,
       disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
+      estimatedProviderFeePesewas: breakdown.estimatedProviderFeePesewas,
       grossChargePesewas: breakdown.grossChargePesewas,
       studentCreditPesewas: breakdown.studentCreditPesewas,
       grossAmount: fromPesewas(breakdown.grossChargePesewas),
       studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
       currency: 'GHS',
-      providerStatus: 'awaiting_authorisation',
+      providerStatus: 'initiated',
       postingStatus: 'unposted',
       settlementStatus: 'not_applicable',
-      authorizationUrl: String(initRes.data.authorization_url),
-      accessCode: String(initRes.data.access_code || ''),
+      authorizationUrl: null,
+      accessCode: null,
       expiresAt: expiresAtIso,
       initiatedByUid: uid,
       initiatedByName: decoded.name || decoded.email || 'Parent Portal',
       initiatedByRole: 'Parent',
       createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    let initRes: any;
+    try {
+      initRes = await defaultPaystackAdapter.initializeTransaction(secrets.paystackSecKey, {
+        email: decoded.email || student.parentEmail || `parent-${studentId.slice(0, 8)}@gamedu.app`,
+        amount: breakdown.grossChargePesewas,
+        currency: 'GHS',
+        reference,
+        channels: ['mobile_money', 'card'],
+        metadata: {
+          type: 'school_fee_payment',
+          schoolId,
+          studentId,
+          studentName,
+          recordId,
+          paymentRequestId: reference,
+          initiatedByUid: uid,
+          initiatedByName: decoded.name || decoded.email || 'Parent Portal',
+          feePolicy: breakdown.feePolicy,
+          principalPesewas: breakdown.principalPesewas,
+        },
+      });
+    } catch (providerErr: any) {
+      // PAY-F09: Provider transport/5xx/timeout error -> mark uncertain & keep unposted for recovery
+      try {
+        await reqRef.update({
+          providerStatus: 'uncertain',
+          postingStatus: 'unposted',
+          gatewayResponse: String(providerErr?.message || 'Paystack connection/timeout error during checkout initialization'),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch {
+        // Pre-written doc with providerStatus='initiated', postingStatus='unposted' remains durable
+      }
+      return NextResponse.json(
+        {
+          error: `Online checkout initialization (${reference}) encountered a network error. Please wait briefly before retrying.`,
+          reference,
+        },
+        { status: 502 },
+      );
+    }
+
+    if (!initRes?.status || !initRes?.data?.authorization_url) {
+      // Definitive provider rejection -> close cleanly (PAY-F07)
+      await reqRef.update({
+        providerStatus: 'failed',
+        postingStatus: 'not_applicable',
+        gatewayResponse: String(initRes?.message || 'Could not initialize Paystack checkout.'),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json(
+        { error: initRes?.message || 'Could not initialize Paystack checkout.' },
+        { status: 502 },
+      );
+    }
+
+    await reqRef.update({
+      providerStatus: 'awaiting_authorisation',
+      authorizationUrl: String(initRes.data.authorization_url),
+      accessCode: String(initRes.data.access_code || ''),
       updatedAt: FieldValue.serverTimestamp(),
     });
 

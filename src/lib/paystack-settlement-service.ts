@@ -34,6 +34,7 @@ export type ExtendedSettlementStatus =
   | 'bank_confirmed'
   | 'reconciled'
   | 'reconciliation_exception'
+  | 'historical_unverified'
   | 'exception';
 
 export interface SchoolSettlementConfig {
@@ -83,6 +84,10 @@ export interface PaystackCollectionRecord {
   actualSettlementDate?: string | null;
   paidAt?: string | null;
   createdAt?: string | null;
+  /** PAY-V05: True when read-only merged from legacy financialRecords/{id}/payments without a paymentRequests doc. */
+  isHistoricalLegacy?: boolean;
+  /** PAY-V05: Explicitly false when historical payment has no recorded Paystack processing fee. */
+  feeDataAvailable?: boolean;
 }
 
 export interface PaystackSettlementBatchDoc {
@@ -309,13 +314,155 @@ export function normalizeCollectionFinancials(rec: PaystackCollectionRecord) {
   };
 }
 
-export function normalizeChannelCategory(rec: PaystackCollectionRecord): 'accountant_momo' | 'parent_portal' | 'payment_link' | 'other' {
+export function normalizeChannelCategory(
+  rec: PaystackCollectionRecord,
+): 'accountant_momo' | 'parent_portal' | 'payment_link' | 'historical_legacy' | 'other' {
+  if (rec.isHistoricalLegacy === true) return 'historical_legacy';
   const src = String(rec.sourceChannel || '').toLowerCase();
+  if (src === 'legacy_webhook' || src === 'historical_legacy') return 'historical_legacy';
   const ref = String(rec.reference || '').toUpperCase();
   if (src === 'accountant_momo' || ref.startsWith('GAMMOMO_')) return 'accountant_momo';
   if (src === 'parent_portal' || ref.startsWith('GAMPAR_')) return 'parent_portal';
-  if (src === 'payment_link' || ref.startsWith('GAMLNK_')) return 'payment_link';
+  if (src === 'payment_link' || ref.startsWith('GAMLNK_') || ref.startsWith('GAMLINK_')) return 'payment_link';
   return 'other';
+}
+
+function isLegacyPaystackPaymentDoc(docId: string, data: Record<string, any>): boolean {
+  if (!data || data.isReversal === true || data.voided === true || data.isVoid === true) return false;
+  const idUpper = String(docId || data.id || '').toUpperCase();
+  if (idUpper.startsWith('ONLINE-')) return true;
+  const method = String(data.method || '').toLowerCase();
+  const channel = String(data.channel || '').toLowerCase();
+  const notes = String(data.notes || '').toLowerCase();
+  const ref = String(data.reference || '').trim();
+  if (method.includes('paystack') || method === 'online' || method.includes('online payment')) return true;
+  if (notes.includes('paystack')) return true;
+  if (ref && (channel === 'mobile_money' || channel === 'card' || channel === 'paystack')) return true;
+  return false;
+}
+
+function rawTimestampToIso(val: any): string | null {
+  if (!val) return null;
+  if (typeof val === 'string') return val;
+  if (val instanceof Date) return val.toISOString();
+  if (typeof val?.toDate === 'function') return val.toDate().toISOString();
+  if (typeof val?._seconds === 'number') return new Date(val._seconds * 1000).toISOString();
+  if (typeof val?.seconds === 'number') return new Date(val.seconds * 1000).toISOString();
+  return null;
+}
+
+/**
+ * PAY-V05: Read-only merge of historical Paystack payment receipts (`financialRecords/{id}/payments`)
+ * into the Director's Paystack Collections & Settlements view without mutating or backfilling data.
+ *
+ * Safeguards:
+ * - Strictly enforces `schoolId` isolation.
+ * - Deduplicates against existing `paymentRequests` by both `reference` and `receiptId`.
+ * - Explicitly marks missing fee / net-settlement fields (`feeDataAvailable: false`) so historical
+ *   receipts never fabricate GH₵0.00 fees or distort T+1 settlement forecasts.
+ */
+export function mergeHistoricalPaystackPayments(
+  requests: PaystackCollectionRecord[],
+  rawLegacyPayments: Array<{ id: string; recordId?: string | null; data: Record<string, any> }>,
+  schoolId: string,
+): PaystackCollectionRecord[] {
+  const existingRefs = new Set<string>();
+  const existingReceipts = new Set<string>();
+
+  for (const r of requests) {
+    if (r.reference) {
+      const refNorm = String(r.reference).trim().toUpperCase();
+      existingRefs.add(refNorm);
+      existingRefs.add(`ONLINE-${refNorm}`);
+    }
+    if (r.receiptId) {
+      existingReceipts.add(String(r.receiptId).trim().toUpperCase());
+    }
+  }
+
+  const merged: PaystackCollectionRecord[] = [...requests];
+  const seenHistoricalRefs = new Set<string>();
+
+  for (const item of rawLegacyPayments) {
+    const data = item.data || {};
+    if (String(data.schoolId || '').trim() !== schoolId) continue;
+    if (!isLegacyPaystackPaymentDoc(item.id, data)) continue;
+
+    const rawRef = String(
+      data.reference ||
+        data.paymentRequestId ||
+        (String(item.id || '').toUpperCase().startsWith('ONLINE-') ? String(item.id).slice(7) : item.id),
+    ).trim();
+    if (!rawRef) continue;
+
+    const refUpper = rawRef.toUpperCase();
+    const receiptId = String(data.id || item.id || '').trim();
+    const receiptUpper = receiptId.toUpperCase();
+
+    if (
+      existingRefs.has(refUpper) ||
+      existingRefs.has(`ONLINE-${refUpper}`) ||
+      (receiptUpper && existingReceipts.has(receiptUpper)) ||
+      seenHistoricalRefs.has(refUpper)
+    ) {
+      continue;
+    }
+    seenHistoricalRefs.add(refUpper);
+
+    const amountGhs = Math.max(0, Number(data.amount || 0));
+    const grossGhs = typeof data.grossAmount === 'number' && data.grossAmount > 0 ? data.grossAmount : amountGhs;
+    const hasFee =
+      typeof data.paystackFeePesewas === 'number' ||
+      (typeof data.processingFee === 'number' && Number.isFinite(data.processingFee));
+    const paystackFeePesewas =
+      typeof data.paystackFeePesewas === 'number'
+        ? Math.max(0, Math.round(data.paystackFeePesewas))
+        : typeof data.processingFee === 'number' && Number.isFinite(data.processingFee)
+          ? Math.max(0, toPesewas(data.processingFee))
+          : undefined;
+    const expectedNetPesewas =
+      typeof data.expectedNetSettlement === 'number' && Number.isFinite(data.expectedNetSettlement)
+        ? Math.max(0, toPesewas(data.expectedNetSettlement))
+        : hasFee && paystackFeePesewas !== undefined
+          ? Math.max(0, toPesewas(grossGhs) - paystackFeePesewas)
+          : undefined;
+
+    const paidAtIso = rawTimestampToIso(data.paidAt || data.createdAt || data.timestamp);
+
+    merged.push({
+      reference: rawRef,
+      schoolId,
+      studentId: String(data.studentId || ''),
+      studentName: String(data.studentName || data.studentId || 'Student'),
+      recordId: item.recordId || (data.recordId ? String(data.recordId) : null),
+      receiptId: receiptId || null,
+      channel: String(data.channel || 'online'),
+      sourceChannel: 'legacy_webhook',
+      provider: String(data.provider || data.channel || 'online'),
+      initiatedByUid: data.processedById ? String(data.processedById) : null,
+      initiatedByName: String(data.processedByName || 'Historical Paystack (Legacy)'),
+      feePolicy: data.feePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne',
+      principalPesewas: toPesewas(amountGhs),
+      principalAmountGhs: amountGhs,
+      grossChargePesewas: toPesewas(grossGhs),
+      grossPaidGhs: grossGhs,
+      paystackFeePesewas,
+      studentCreditPesewas: toPesewas(amountGhs),
+      studentCreditGhs: amountGhs,
+      expectedNetSettlementPesewas: expectedNetPesewas,
+      providerStatus: 'success',
+      postingStatus: 'posted',
+      settlementStatus: 'historical_unverified',
+      expectedSettlementDate: null,
+      actualSettlementDate: null,
+      paidAt: paidAtIso,
+      createdAt: paidAtIso,
+      isHistoricalLegacy: true,
+      feeDataAvailable: hasFee,
+    });
+  }
+
+  return merged;
 }
 
 export function normalizeNetwork(rec: PaystackCollectionRecord): string {
@@ -341,7 +488,7 @@ export interface CollectionReportRow {
   studentName: string;
   studentAdmissionNumber: string;
   receiptNumber: string;
-  channelCategory: 'accountant_momo' | 'parent_portal' | 'payment_link' | 'other';
+  channelCategory: 'accountant_momo' | 'parent_portal' | 'payment_link' | 'historical_legacy' | 'other';
   channelLabel: string;
   initiatedByUid: string;
   initiatedByName: string;
@@ -352,9 +499,11 @@ export interface CollectionReportRow {
   principalGhs: number;
   grossPaidGhs: number;
   actualProcessingChargeGhs: number;
+  actualProcessingChargeDisplay: string;
   feePolicy: PaystackFeePolicy;
   studentCreditGhs: number;
   expectedNetSettlementGhs: number;
+  expectedNetSettlementDisplay: string;
   refundAdjustmentGhs: number;
   providerStatus: string;
   postingStatus: string;
@@ -362,12 +511,15 @@ export interface CollectionReportRow {
   settlementBatchId: string;
   expectedSettlementDate: string | null;
   actualSettlementDate: string | null;
+  isHistoricalLegacy: boolean;
+  feeDataAvailable: boolean;
 }
 
 const CHANNEL_LABELS: Record<string, string> = {
   accountant_momo: 'Accountant MoMo',
   parent_portal: 'Parent Portal Pay Now',
   payment_link: 'Secure Payment Link',
+  historical_legacy: 'Historical Paystack (Legacy)',
   other: 'Paystack Other',
 };
 
@@ -393,12 +545,18 @@ export function buildCollectionReportRows(
     const channelCategory = normalizeChannelCategory(rec);
     const network = normalizeNetwork(rec);
     const isMoMo = isMobileMoneyRecord(rec);
+    const isHistoricalLegacy = rec.isHistoricalLegacy === true;
+    const feeDataAvailable = isHistoricalLegacy ? rec.feeDataAvailable === true : true;
     const collectionDate = extractIsoDate(rec.paidAt || rec.createdAt);
-    const expectedSettlementDate =
-      rec.expectedSettlementDate ||
-      (rec.providerStatus === 'success' ? computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config) : null);
+    const expectedSettlementDate = isHistoricalLegacy
+      ? null
+      : rec.expectedSettlementDate ||
+        (rec.providerStatus === 'success' ? computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config) : null);
     const actualSettlementDate = extractIsoDate(rec.actualSettlementDate);
-    const settlementStatus = String(rec.settlementStatus || (rec.providerStatus === 'success' ? 'pending_settlement' : 'not_applicable'));
+    const settlementStatus = String(
+      rec.settlementStatus ||
+        (isHistoricalLegacy ? 'historical_unverified' : rec.providerStatus === 'success' ? 'pending_settlement' : 'not_applicable'),
+    );
 
     // Apply filters
     if (filters.collectionDateFrom && (!collectionDate || collectionDate < filters.collectionDateFrom)) continue;
@@ -437,10 +595,16 @@ export function buildCollectionReportRows(
       maskedPhone: rec.parentPhoneMasked || (rec.parentPhone ? maskPhone(rec.parentPhone) : '—'),
       principalGhs: fromPesewas(fin.principalPesewas),
       grossPaidGhs: fromPesewas(fin.grossPaidPesewas),
-      actualProcessingChargeGhs: fromPesewas(fin.actualFeePesewas),
+      actualProcessingChargeGhs: feeDataAvailable ? fromPesewas(fin.actualFeePesewas) : 0,
+      actualProcessingChargeDisplay: feeDataAvailable
+        ? fromPesewas(fin.actualFeePesewas).toFixed(2)
+        : 'Unavailable (Historical)',
       feePolicy: fin.feePolicy,
       studentCreditGhs: fromPesewas(fin.studentCreditPesewas),
-      expectedNetSettlementGhs: fromPesewas(fin.expectedNetSettlementPesewas),
+      expectedNetSettlementGhs: feeDataAvailable ? fromPesewas(fin.expectedNetSettlementPesewas) : 0,
+      expectedNetSettlementDisplay: feeDataAvailable
+        ? fromPesewas(fin.expectedNetSettlementPesewas).toFixed(2)
+        : 'Unverified (Historical)',
       refundAdjustmentGhs: fromPesewas(fin.refundAdjustmentPesewas),
       providerStatus: rec.providerStatus,
       postingStatus: rec.postingStatus,
@@ -448,6 +612,8 @@ export function buildCollectionReportRows(
       settlementBatchId: rec.settlementBatchId || '',
       expectedSettlementDate,
       actualSettlementDate,
+      isHistoricalLegacy,
+      feeDataAvailable,
     });
   }
 
@@ -457,6 +623,9 @@ export function buildCollectionReportRows(
 export interface DailyCollectionSummary {
   successfulCount: number;
   unpostedExceptionCount: number;
+  historicalLegacyCount: number;
+  historicalLegacyPrincipalGhs: number;
+  historicalLegacyMissingFeeCount: number;
   totalPrincipalGhs: number;
   totalGrossPaidGhs: number;
   totalProcessingChargesGhs: number;
@@ -480,6 +649,9 @@ export function computeDailyCollectionSummary(
 ): DailyCollectionSummary {
   let successfulCount = 0;
   let unpostedExceptionCount = 0;
+  let historicalLegacyCount = 0;
+  let historicalLegacyPrincipalP = 0;
+  let historicalLegacyMissingFeeCount = 0;
   let totalPrincipalP = 0;
   let totalGrossP = 0;
   let totalChargesP = 0;
@@ -504,6 +676,21 @@ export function computeDailyCollectionSummary(
     includedRefs.add(rec.reference);
     totalPrincipalP += fin.principalPesewas;
     totalGrossP += fin.grossPaidPesewas;
+
+    if (rec.isHistoricalLegacy === true) {
+      historicalLegacyCount += 1;
+      historicalLegacyPrincipalP += fin.principalPesewas;
+      if (rec.feeDataAvailable !== true) {
+        historicalLegacyMissingFeeCount += 1;
+        // PAY-V05: Never fabricate missing historical fees or inflate active expected settlement totals
+        continue;
+      }
+      totalChargesP += fin.actualFeePesewas;
+      schoolChargesP += fin.schoolBorneChargePesewas;
+      parentChargesP += fin.parentFundedChargePesewas;
+      continue;
+    }
+
     totalChargesP += fin.actualFeePesewas;
     schoolChargesP += fin.schoolBorneChargePesewas;
     parentChargesP += fin.parentFundedChargePesewas;
@@ -539,6 +726,9 @@ export function computeDailyCollectionSummary(
   return {
     successfulCount,
     unpostedExceptionCount,
+    historicalLegacyCount,
+    historicalLegacyPrincipalGhs: fromPesewas(historicalLegacyPrincipalP),
+    historicalLegacyMissingFeeCount,
     totalPrincipalGhs: fromPesewas(totalPrincipalP),
     totalGrossPaidGhs: fromPesewas(totalGrossP),
     totalProcessingChargesGhs: fromPesewas(totalChargesP),
@@ -592,8 +782,9 @@ export function computeExpectedSettlementForecast(
 
   for (const rec of requests) {
     if (rec.providerStatus !== 'success' || rec.postingStatus !== 'posted') continue;
+    if (rec.isHistoricalLegacy === true) continue;
     const st = String(rec.settlementStatus || 'pending_settlement');
-    if (st === 'bank_confirmed' || st === 'reconciled') continue;
+    if (st === 'bank_confirmed' || st === 'reconciled' || st === 'historical_unverified') continue;
 
     const expDate = rec.expectedSettlementDate || computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config);
     if (!expDate) continue;
@@ -836,10 +1027,10 @@ export function exportPaystackReportCsv(rows: CollectionReportRow[]): string {
         r.maskedPhone,
         r.principalGhs.toFixed(2),
         r.grossPaidGhs.toFixed(2),
-        r.actualProcessingChargeGhs.toFixed(2),
+        r.feeDataAvailable ? r.actualProcessingChargeGhs.toFixed(2) : 'Unavailable (Historical)',
         r.feePolicy === 'parent_borne' ? 'Parent Bears Charges' : 'School Bears Charges',
         r.studentCreditGhs.toFixed(2),
-        r.expectedNetSettlementGhs.toFixed(2),
+        r.feeDataAvailable ? r.expectedNetSettlementGhs.toFixed(2) : 'Unverified (Historical)',
         r.providerStatus,
         r.postingStatus,
         r.settlementStatus,

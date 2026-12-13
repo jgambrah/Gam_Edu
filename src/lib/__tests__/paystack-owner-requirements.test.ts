@@ -121,15 +121,16 @@ describe('GAM EDU Owner Requirements — Paystack Charges, Collections & Settlem
     expect(fromPesewas(normSchool.schoolBorneChargePesewas)).toBe(10);
     expect(fromPesewas(normSchool.parentFundedChargePesewas)).toBe(0);
 
-    // Scenario B — Parent bears GH₵10
+    // Scenario B — Parent bears Paystack 2.0% fee (PAY-F03 exact gross-up: 510.20 - 2% = 500.00 net)
     const parentBorne = computePaystackChargeBreakdown({
       principalPesewas: toPesewas(500),
       feePolicy: 'parent_borne',
       configuredFeeRatePercent: 2.0,
     });
-    expect(fromPesewas(parentBorne.grossChargePesewas)).toBe(510);
+    expect(fromPesewas(parentBorne.grossChargePesewas)).toBe(510.2);
     expect(fromPesewas(parentBorne.studentCreditPesewas)).toBe(500);
-    expect(fromPesewas(parentBorne.disclosedParentFeePesewas)).toBe(10);
+    expect(fromPesewas(parentBorne.disclosedParentFeePesewas)).toBe(10.2);
+    expect(fromPesewas(parentBorne.expectedSchoolNetPesewas)).toBe(500);
 
     const normParent = normalizeCollectionFinancials({
       reference: 'GAMMOMO_PAR_1',
@@ -159,15 +160,16 @@ describe('GAM EDU Owner Requirements — Paystack Charges, Collections & Settlem
     expect(fromPesewas(noDoubleCharge.grossChargePesewas)).toBe(500);
     expect(fromPesewas(noDoubleCharge.studentCreditPesewas)).toBe(500);
 
-    // Custom merchant-specific rate (1.50%) — not hardcoded
+    // Custom merchant-specific rate (1.50%) — exact gross-up: 1015.23 - round(1015.23 * 1.5%) = 1000.00 net
     const customMerchant = computePaystackChargeBreakdown({
       principalPesewas: toPesewas(1000),
       feePolicy: 'parent_borne',
       configuredFeeRatePercent: 1.5,
     });
-    expect(fromPesewas(customMerchant.disclosedParentFeePesewas)).toBe(15);
-    expect(fromPesewas(customMerchant.grossChargePesewas)).toBe(1015);
+    expect(fromPesewas(customMerchant.disclosedParentFeePesewas)).toBe(15.23);
+    expect(fromPesewas(customMerchant.grossChargePesewas)).toBe(1015.23);
     expect(fromPesewas(customMerchant.studentCreditPesewas)).toBe(1000);
+    expect(fromPesewas(customMerchant.expectedSchoolNetPesewas)).toBe(1000);
   });
 
   it('Scenario 8 & 9: Policy changes are Director/Admin-only, logged in auditLogs, and preserve historical transactions', async () => {

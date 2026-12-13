@@ -103,48 +103,108 @@ export function providerDisplayName(code: MoMoProviderCode): string {
 }
 
 /**
- * Compute authoritative integer-pesewa principal, disclosed parent fee, and gross charge amount
- * under the school's configured fee policy (Section 4).
- * Never hardcodes 1.95% as permanent authoritative fee; uses school-configured rate if parent-borne
- * and prevents double-charging if Paystack already applies customer-borne fees.
+ * Compute authoritative integer-pesewa principal, disclosed parent fee, estimated provider fee,
+ * expected school net settlement, and gross charge amount under the school's configured fee policy
+ * (Section 4 & PAY-F03).
+ *
+ * When the school selects `parent_borne` (and Paystack is NOT already adding customer fees at checkout),
+ * applies exact integer-pesewa gross-up so that when Paystack deducts its percentage (plus optional
+ * fixed fee, subject to optional cap) from the GROSS amount paid by the parent, the school's net
+ * settlement is at least 100% of the intended school fee principal:
+ *
+ *   smallest integer G >= P such that G - fee(G) >= P
+ *   where fee(G) = min(round(G * r / 100) + fixedFeePesewas, feeCapPesewas)
+ *
+ * Example: P = 50000 (GH₵500.00), r = 1.95% -> G = 50994 (GH₵509.94),
+ *          fee(50994) = round(994.383) = 994 (GH₵9.94), net = 50000 (GH₵500.00).
+ *
+ * Never hardcodes 1.95% as a permanent fee; respects school-configured rates and prevents
+ * double-charging when `paystackAlreadyChargesCustomer === true`.
  */
 export function computePaystackChargeBreakdown(params: {
   principalPesewas: number;
   feePolicy?: PaystackFeePolicy;
   configuredFeeRatePercent?: number;
+  fixedFeePesewas?: number;
+  feeCapPesewas?: number;
   paystackAlreadyChargesCustomer?: boolean;
 }): {
   feePolicy: PaystackFeePolicy;
   principalPesewas: number;
   disclosedParentFeePesewas: number;
+  estimatedProviderFeePesewas: number;
+  expectedSchoolNetPesewas: number;
   grossChargePesewas: number;
   studentCreditPesewas: number;
 } {
   const principalPesewas = Math.max(0, Math.round(Number(params.principalPesewas) || 0));
   const feePolicy: PaystackFeePolicy = params.feePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne';
-  const ratePct = Number(params.configuredFeeRatePercent || 0);
+  const rawRate = Number(params.configuredFeeRatePercent || 0);
+  const ratePct = Number.isFinite(rawRate) && rawRate > 0 && rawRate < 15 ? rawRate : 0;
+  const rawFixed = Math.round(Number(params.fixedFeePesewas || 0));
+  const fixedP = Number.isFinite(rawFixed) && rawFixed > 0 ? rawFixed : 0;
+  const rawCap = Math.round(Number(params.feeCapPesewas || 0));
+  const capP = Number.isFinite(rawCap) && rawCap > 0 ? rawCap : 0;
+
+  const calcProviderFee = (grossP: number): number => {
+    if (grossP <= 0) return 0;
+    const pctFee = ratePct > 0 ? Math.round((grossP * ratePct) / 100) : 0;
+    const combined = pctFee + fixedP;
+    return capP > 0 ? Math.min(combined, capP) : combined;
+  };
 
   if (
+    principalPesewas > 0 &&
     feePolicy === 'parent_borne' &&
     !params.paystackAlreadyChargesCustomer &&
-    Number.isFinite(ratePct) &&
-    ratePct > 0 &&
-    ratePct < 15
+    (ratePct > 0 || fixedP > 0)
   ) {
-    const disclosedParentFeePesewas = Math.round((principalPesewas * ratePct) / 100);
+    // Exact integer-pesewa gross-up (PAY-F03): smallest G >= P such that G - calcProviderFee(G) >= P
+    let grossP =
+      ratePct > 0
+        ? Math.ceil((principalPesewas + fixedP) / (1 - ratePct / 100))
+        : principalPesewas + fixedP;
+    if (capP > 0 && grossP > principalPesewas + capP) {
+      grossP = principalPesewas + capP;
+    }
+    if (grossP < principalPesewas) grossP = principalPesewas;
+
+    // Exact deterministic boundary refinement (handles half-up rounding boundaries)
+    let guard = 0;
+    while (grossP - calcProviderFee(grossP) < principalPesewas && guard < 20) {
+      grossP += 1;
+      guard += 1;
+    }
+    guard = 0;
+    while (grossP > principalPesewas && grossP - 1 - calcProviderFee(grossP - 1) >= principalPesewas && guard < 20) {
+      grossP -= 1;
+      guard += 1;
+    }
+
+    const estimatedProviderFeePesewas = calcProviderFee(grossP);
+    const disclosedParentFeePesewas = grossP - principalPesewas;
+    const expectedSchoolNetPesewas = Math.max(0, grossP - estimatedProviderFeePesewas);
+
     return {
       feePolicy,
       principalPesewas,
       disclosedParentFeePesewas,
-      grossChargePesewas: principalPesewas + disclosedParentFeePesewas,
+      estimatedProviderFeePesewas,
+      expectedSchoolNetPesewas,
+      grossChargePesewas: grossP,
       studentCreditPesewas: principalPesewas,
     };
   }
+
+  const estimatedProviderFeePesewas =
+    feePolicy === 'school_borne' ? calcProviderFee(principalPesewas) : 0;
 
   return {
     feePolicy,
     principalPesewas,
     disclosedParentFeePesewas: 0,
+    estimatedProviderFeePesewas,
+    expectedSchoolNetPesewas: Math.max(0, principalPesewas - estimatedProviderFeePesewas),
     grossChargePesewas: principalPesewas,
     studentCreditPesewas: principalPesewas,
   };
@@ -543,6 +603,14 @@ export async function postVerifiedPaystackPayment(params: {
     });
 
     if (reqDoc) {
+      const estimatedFeeP =
+        typeof reqDoc.estimatedProviderFeePesewas === 'number'
+          ? Math.round(reqDoc.estimatedProviderFeePesewas)
+          : typeof reqDoc.disclosedParentFeePesewas === 'number' && reqDoc.feePolicy === 'parent_borne'
+            ? Math.round(reqDoc.disclosedParentFeePesewas)
+            : null;
+      const feeEstimateVariancePesewas = estimatedFeeP !== null ? processingFeePesewas - estimatedFeeP : null;
+
       t.update(reqRef, {
         providerStatus: 'success',
         postingStatus: reconciliationException ? 'reconciliation_exception' : 'posted',
@@ -550,11 +618,15 @@ export async function postVerifiedPaystackPayment(params: {
         grossAmount,
         studentCreditAmount,
         processingFee,
+        paystackFeePesewas: processingFeePesewas,
         expectedNetSettlement,
+        expectedNetSettlementPesewas,
+        ...(feeEstimateVariancePesewas !== null ? { feeEstimateVariancePesewas } : {}),
         channel,
         receiptId,
         appliedToRecordId: targetRef.id,
         reconciliationException: reconciliationException || null,
+        paidAt: paystackData.paid_at ? new Date(paystackData.paid_at) : new Date(),
         postedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -894,6 +966,8 @@ export async function initiateAccountantMoMoPayment(params: {
     principalPesewas,
     feePolicy: settings.paystackFeePolicy,
     configuredFeeRatePercent: settings.paystackFeeRatePercent,
+    fixedFeePesewas: settings.paystackFixedFeePesewas,
+    feeCapPesewas: settings.paystackFeeCapPesewas,
     // PAY-F02: the Director policy saves paystackAlreadyChargesCustomer; paystackCustomerBearsFee was never written by any screen.
     paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
   });
@@ -914,6 +988,46 @@ export async function initiateAccountantMoMoPayment(params: {
     principalPesewas: breakdown.principalPesewas,
   };
 
+  // PAY-F09: Durably persist paymentRequests/{reference} BEFORE calling Paystack so that
+  // a network timeout, 5xx, or server interruption after provider dispatch NEVER loses
+  // local tracking, PAY-006 duplicate blocking, or PAY-008 background recovery.
+  // If this local write fails, Paystack is NEVER called.
+  const reqRef = db.collection('paymentRequests').doc(reference);
+  await reqRef.set({
+    reference,
+    schoolId,
+    studentId,
+    studentName,
+    recordId: recordId || null,
+    provider,
+    sourceChannel: 'accountant_momo',
+    phoneMasked: maskPhone(normalizedPhone),
+    phone: normalizedPhone,
+    feePolicy: breakdown.feePolicy,
+    principalPesewas: breakdown.principalPesewas,
+    disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
+    estimatedProviderFeePesewas: breakdown.estimatedProviderFeePesewas,
+    grossChargePesewas: breakdown.grossChargePesewas,
+    studentCreditPesewas: breakdown.studentCreditPesewas,
+    grossAmount: fromPesewas(breakdown.grossChargePesewas),
+    studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
+    currency: 'GHS',
+    providerStatus: 'initiated' as PaystackProviderStatus,
+    postingStatus: 'unposted' as PaystackPostingStatus,
+    settlementStatus: 'not_applicable' as PaystackSettlementStatus,
+    displayText: 'Initiating payment request with Paystack...',
+    authorizationUrl: null,
+    accessCode: null,
+    expiresAt: expiresAtIso,
+    supersedesRequestId,
+    parentConsented: true,
+    initiatedByUid: caller.uid,
+    initiatedByName: caller.name,
+    initiatedByRole: caller.role,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+
   let providerStatus: PaystackProviderStatus = 'initiated';
   let displayText = '';
   let authorizationUrl: string | undefined;
@@ -922,15 +1036,46 @@ export async function initiateAccountantMoMoPayment(params: {
 
   if (provider === 'vod') {
     // Telecel Cash requires *110# voucher; route directly to Paystack Hosted Checkout (zero abandoned Charge!)
-    const initRes = await adapter.initializeTransaction(secrets.paystackSecKey, {
-      email: customerEmail,
-      amount: breakdown.grossChargePesewas,
-      currency: 'GHS',
-      reference,
-      channels: ['mobile_money'],
-      metadata,
-    });
+    let initRes: any;
+    try {
+      initRes = await adapter.initializeTransaction(secrets.paystackSecKey, {
+        email: customerEmail,
+        amount: breakdown.grossChargePesewas,
+        currency: 'GHS',
+        reference,
+        channels: ['mobile_money'],
+        metadata,
+      });
+    } catch (providerErr: any) {
+      // PAY-F09: Provider transport/5xx/timeout uncertainty -> mark uncertain & keep unposted for recovery + PAY-006
+      try {
+        await reqRef.update({
+          providerStatus: 'uncertain' as PaystackProviderStatus,
+          postingStatus: 'unposted' as PaystackPostingStatus,
+          gatewayResponse: String(providerErr?.message || 'Paystack connection/timeout error during Telecel initialization'),
+          displayText: 'Payment initiation status is uncertain due to a connection error. Verify before retrying.',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch {
+        // Pre-written doc with providerStatus='initiated', postingStatus='unposted' remains durable for recovery
+      }
+      const err: any = new Error(
+        `Telecel Cash checkout initiation (${reference}) encountered a network or gateway error and is now marked uncertain. Verify its status before retrying.`,
+      );
+      err.statusCode = 502;
+      err.reference = reference;
+      throw err;
+    }
+
     if (!initRes?.status || !initRes?.data?.authorization_url) {
+      // Definitive provider rejection -> close cleanly (PAY-F07)
+      await reqRef.update({
+        providerStatus: 'failed' as PaystackProviderStatus,
+        postingStatus: 'not_applicable' as PaystackPostingStatus,
+        gatewayResponse: String(initRes?.message || 'Could not initialize Telecel Cash hosted checkout.'),
+        displayText: String(initRes?.message || 'Could not initialize Telecel Cash hosted checkout.'),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       const err: any = new Error(initRes?.message || 'Could not initialize Telecel Cash hosted checkout.');
       err.statusCode = 502;
       throw err;
@@ -942,16 +1087,47 @@ export async function initiateAccountantMoMoPayment(params: {
     displayText = 'Telecel Cash requires private voucher entry. Open the isolated Private Checkout screen for the parent or send the Payment Link.';
   } else {
     // MTN MoMo & ATMoney: direct Paystack Charge API (pay_offline handset prompt)
-    const chargeRes = await adapter.chargeMoMo(secrets.paystackSecKey, {
-      email: customerEmail,
-      amount: breakdown.grossChargePesewas,
-      currency: 'GHS',
-      reference,
-      mobile_money: { phone: normalizedPhone, provider },
-      metadata,
-    });
+    let chargeRes: any;
+    try {
+      chargeRes = await adapter.chargeMoMo(secrets.paystackSecKey, {
+        email: customerEmail,
+        amount: breakdown.grossChargePesewas,
+        currency: 'GHS',
+        reference,
+        mobile_money: { phone: normalizedPhone, provider },
+        metadata,
+      });
+    } catch (providerErr: any) {
+      // PAY-F09: Provider transport/5xx/timeout uncertainty -> mark uncertain & keep unposted for recovery + PAY-006
+      try {
+        await reqRef.update({
+          providerStatus: 'uncertain' as PaystackProviderStatus,
+          postingStatus: 'unposted' as PaystackPostingStatus,
+          gatewayResponse: String(providerErr?.message || `Paystack connection/timeout error during ${providerDisplayName(provider)} charge`),
+          displayText: 'MoMo prompt status is uncertain due to a connection error. Do not re-prompt until verified.',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch {
+        // Pre-written doc with providerStatus='initiated', postingStatus='unposted' remains durable for recovery
+      }
+      const err: any = new Error(
+        `${providerDisplayName(provider)} payment request (${reference}) encountered a network or gateway error and is now marked uncertain. Verify its outcome before sending another prompt.`,
+      );
+      err.statusCode = 502;
+      err.reference = reference;
+      throw err;
+    }
+
     const rawStatus = String(chargeRes?.data?.status || '').toLowerCase();
     if (!chargeRes?.status && rawStatus !== 'pay_offline' && rawStatus !== 'send_otp') {
+      // Definitive provider rejection -> close cleanly (PAY-F07)
+      await reqRef.update({
+        providerStatus: 'failed' as PaystackProviderStatus,
+        postingStatus: 'not_applicable' as PaystackPostingStatus,
+        gatewayResponse: String(chargeRes?.message || `Paystack rejected ${providerDisplayName(provider)} request.`),
+        displayText: String(chargeRes?.message || `Paystack rejected ${providerDisplayName(provider)} request.`),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       const err: any = new Error(chargeRes?.message || `Paystack rejected ${providerDisplayName(provider)} request.`);
       err.statusCode = 502;
       throw err;
@@ -973,36 +1149,11 @@ export async function initiateAccountantMoMoPayment(params: {
     }
   }
 
-  await db.collection('paymentRequests').doc(reference).set({
-    reference,
-    schoolId,
-    studentId,
-    studentName,
-    recordId: recordId || null,
-    provider,
-    phoneMasked: maskPhone(normalizedPhone),
-    phone: normalizedPhone,
-    feePolicy: breakdown.feePolicy,
-    principalPesewas: breakdown.principalPesewas,
-    disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
-    grossChargePesewas: breakdown.grossChargePesewas,
-    studentCreditPesewas: breakdown.studentCreditPesewas,
-    grossAmount: fromPesewas(breakdown.grossChargePesewas),
-    studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
-    currency: 'GHS',
+  await reqRef.update({
     providerStatus,
-    postingStatus: 'unposted' as PaystackPostingStatus,
-    settlementStatus: 'not_applicable' as PaystackSettlementStatus,
     displayText,
     authorizationUrl: authorizationUrl || null,
     accessCode: accessCode || null,
-    expiresAt: expiresAtIso,
-    supersedesRequestId,
-    parentConsented: true,
-    initiatedByUid: caller.uid,
-    initiatedByName: caller.name,
-    initiatedByRole: caller.role,
-    createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
 

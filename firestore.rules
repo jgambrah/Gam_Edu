@@ -1774,7 +1774,11 @@ service cloud.firestore {
         // Receipts follow their bill's school.
         allow read: if isSuperAdmin() || (isSignedIn()
           && receiptOfBillReadable(get(/databases/$(database)/documents/financialRecords/$(recordId)).data));
-        allow create: if isSuperAdmin()
+        // FIN-51: SuperAdmin must also satisfy reversalCreateConsistent when creating a reversal doc
+        // so orphan reversal documents cannot be written without the paired receipt & bill mutation.
+        allow create: if (isSuperAdmin()
+            && (request.resource.data.get('isReversal', false) != true
+                || reversalCreateConsistent(recordId, paymentId, true)))
           || (isSignedIn() && paymentCreateAllowed(recordId, paymentId, getUserRole()));
         // A receipt's amount cannot be edited afterwards (only split out by a recorded credit move), and a
         // receipt can only be marked "Reversed" together with its reversal record — so money taken can
@@ -2809,7 +2813,8 @@ service cloud.firestore {
         allow write: if isSuperAdmin()
           && !isProtectedThinkTankCollection(collectionId)
           && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId))
-          && !isCentralLibraryCollection(collectionId);
+          && !isCentralLibraryCollection(collectionId)
+          && !(collectionId == 'financialRecords' && subcollection == 'payments');
       }
     }
 

@@ -14,11 +14,11 @@ import {
 } from '@/lib/paystack-posting-service';
 
 /**
- * Signed, Expiring Transaction-Specific Payment Link Generator (PAY-005 / PAY-009 / PAY-007).
+ * Signed, Expiring Transaction-Specific Payment Link Generator (PAY-005 / PAY-009 / PAY-007 / PAY-F09).
  *
  * Generates an unauthenticated `/pay/req/[token]` URL backed by an authoritative server
- * `paymentRequests/{reference}` document + Paystack Hosted Checkout (`POST /transaction/initialize`).
- * The parent cannot tamper with school, student, merchant, or amount.
+ * `paymentRequests/{reference}` durable pre-provider write + Paystack Hosted Checkout
+ * (`POST /transaction/initialize`). The parent cannot tamper with school, student, merchant, or amount.
  */
 export async function POST(req: Request) {
   try {
@@ -54,8 +54,10 @@ export async function POST(req: Request) {
       principalPesewas,
       feePolicy: settings.paystackFeePolicy,
       configuredFeeRatePercent: settings.paystackFeeRatePercent,
+      fixedFeePesewas: settings.paystackFixedFeePesewas,
+      feeCapPesewas: settings.paystackFeeCapPesewas,
       // PAY-F02: the Director policy saves paystackAlreadyChargesCustomer; paystackCustomerBearsFee was never written by any screen.
-    paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
+      paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
     });
 
     const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.name || studentId;
@@ -63,27 +65,90 @@ export async function POST(req: Request) {
     const ttlMinutes = Math.max(15, Math.min(72 * 60, Number(body?.expiresInMinutes || 24 * 60)));
     const expiresAtIso = new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString();
 
-    const initRes = await defaultPaystackAdapter.initializeTransaction(secrets.paystackSecKey, {
-      email: student.parentEmail || student.email || `parent-${studentId.slice(0, 8)}@gamedu.app`,
-      amount: breakdown.grossChargePesewas,
-      currency: 'GHS',
+    // PAY-F09: Durably persist paymentRequests/{reference} BEFORE calling Paystack.
+    // If this local write fails, Paystack is NEVER called.
+    const reqRef = db.collection('paymentRequests').doc(reference);
+    await reqRef.set({
       reference,
-      channels: ['mobile_money', 'card'],
-      metadata: {
-        type: 'school_fee_payment',
-        schoolId,
-        studentId,
-        studentName,
-        recordId,
-        paymentRequestId: reference,
-        initiatedByUid: caller.uid,
-        initiatedByName: caller.name,
-        feePolicy: breakdown.feePolicy,
-        principalPesewas: breakdown.principalPesewas,
-      },
+      schoolId,
+      studentId,
+      studentName,
+      recordId,
+      provider: 'hosted_link',
+      sourceChannel: 'payment_link',
+      feePolicy: breakdown.feePolicy,
+      principalPesewas: breakdown.principalPesewas,
+      disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
+      estimatedProviderFeePesewas: breakdown.estimatedProviderFeePesewas,
+      grossChargePesewas: breakdown.grossChargePesewas,
+      studentCreditPesewas: breakdown.studentCreditPesewas,
+      grossAmount: fromPesewas(breakdown.grossChargePesewas),
+      studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
+      currency: 'GHS',
+      providerStatus: 'initiated',
+      postingStatus: 'unposted',
+      settlementStatus: 'not_applicable',
+      authorizationUrl: null,
+      accessCode: null,
+      expiresAt: expiresAtIso,
+      supersedesRequestId: body?.supersedesRequestId ? String(body.supersedesRequestId) : null,
+      initiatedByUid: caller.uid,
+      initiatedByName: caller.name,
+      initiatedByRole: caller.role,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
+    let initRes: any;
+    try {
+      initRes = await defaultPaystackAdapter.initializeTransaction(secrets.paystackSecKey, {
+        email: student.parentEmail || student.email || `parent-${studentId.slice(0, 8)}@gamedu.app`,
+        amount: breakdown.grossChargePesewas,
+        currency: 'GHS',
+        reference,
+        channels: ['mobile_money', 'card'],
+        metadata: {
+          type: 'school_fee_payment',
+          schoolId,
+          studentId,
+          studentName,
+          recordId,
+          paymentRequestId: reference,
+          initiatedByUid: caller.uid,
+          initiatedByName: caller.name,
+          feePolicy: breakdown.feePolicy,
+          principalPesewas: breakdown.principalPesewas,
+        },
+      });
+    } catch (providerErr: any) {
+      // PAY-F09: Provider transport/5xx/timeout error -> mark uncertain & keep unposted for recovery
+      try {
+        await reqRef.update({
+          providerStatus: 'uncertain',
+          postingStatus: 'unposted',
+          gatewayResponse: String(providerErr?.message || 'Paystack connection/timeout error during payment link initialization'),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } catch {
+        // Pre-written doc with providerStatus='initiated', postingStatus='unposted' remains durable
+      }
+      return NextResponse.json(
+        {
+          error: `Payment link initialization (${reference}) encountered a network error and is marked uncertain. Verify before retrying.`,
+          reference,
+        },
+        { status: 502 },
+      );
+    }
+
     if (!initRes?.status || !initRes?.data?.authorization_url) {
+      // Definitive provider rejection -> close cleanly (PAY-F07)
+      await reqRef.update({
+        providerStatus: 'failed',
+        postingStatus: 'not_applicable',
+        gatewayResponse: String(initRes?.message || 'Could not initialize Paystack payment link.'),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       return NextResponse.json(
         { error: initRes?.message || 'Could not initialize Paystack payment link.' },
         { status: 502 },
@@ -91,32 +156,10 @@ export async function POST(req: Request) {
     }
 
     const token = signPaymentLinkToken({ reference, schoolId, expiresAtIso });
-    await db.collection('paymentRequests').doc(reference).set({
-      reference,
-      schoolId,
-      studentId,
-      studentName,
-      recordId,
-      provider: 'hosted_link',
-      feePolicy: breakdown.feePolicy,
-      principalPesewas: breakdown.principalPesewas,
-      disclosedParentFeePesewas: breakdown.disclosedParentFeePesewas,
-      grossChargePesewas: breakdown.grossChargePesewas,
-      studentCreditPesewas: breakdown.studentCreditPesewas,
-      grossAmount: fromPesewas(breakdown.grossChargePesewas),
-      studentCreditAmount: fromPesewas(breakdown.studentCreditPesewas),
-      currency: 'GHS',
+    await reqRef.update({
       providerStatus: 'requires_private_checkout',
-      postingStatus: 'unposted',
-      settlementStatus: 'not_applicable',
       authorizationUrl: String(initRes.data.authorization_url),
       accessCode: String(initRes.data.access_code || ''),
-      expiresAt: expiresAtIso,
-      supersedesRequestId: body?.supersedesRequestId ? String(body.supersedesRequestId) : null,
-      initiatedByUid: caller.uid,
-      initiatedByName: caller.name,
-      initiatedByRole: caller.role,
-      createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
 

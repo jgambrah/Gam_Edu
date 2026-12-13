@@ -45,14 +45,12 @@ export async function GET(req: Request) {
       principalPesewas,
       feePolicy,
       configuredFeeRatePercent,
+      fixedFeePesewas: data.paystackFixedFeePesewas,
+      feeCapPesewas: data.paystackFeeCapPesewas,
       paystackAlreadyChargesCustomer,
     });
 
-    // Estimate Paystack fee for transparency even when school bears it
-    const estimatedProviderChargePesewas =
-      feePolicy === 'parent_borne'
-        ? breakdown.disclosedParentFeePesewas
-        : Math.round((principalPesewas * (Number.isFinite(configuredFeeRatePercent) ? configuredFeeRatePercent : 0)) / 100);
+    const estimatedProviderChargePesewas = breakdown.estimatedProviderFeePesewas;
 
     return NextResponse.json({
       schoolId,
@@ -74,9 +72,7 @@ export async function GET(req: Request) {
         estimatedProviderChargeGhs: fromPesewas(estimatedProviderChargePesewas),
         totalPayableByParentGhs: fromPesewas(breakdown.grossChargePesewas),
         studentAccountCreditGhs: fromPesewas(breakdown.studentCreditPesewas),
-        expectedSchoolNetSettlementGhs: fromPesewas(
-          Math.max(0, breakdown.grossChargePesewas - estimatedProviderChargePesewas),
-        ),
+        expectedSchoolNetSettlementGhs: fromPesewas(breakdown.expectedSchoolNetPesewas),
         feePolicy,
         paystackAlreadyChargesCustomer,
       },

@@ -631,6 +631,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                 <option value="accountant_momo">Accountant MoMo</option>
                 <option value="parent_portal">Parent Portal Pay Now</option>
                 <option value="payment_link">Secure Payment Link</option>
+                <option value="historical_legacy">Historical Paystack (Legacy)</option>
                 <option value="other">Other Paystack</option>
               </select>
             </div>
@@ -650,6 +651,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                 <option value="provider_reported_settled">Provider Reported</option>
                 <option value="reconciled">Reconciled</option>
                 <option value="reconciliation_exception">Variance Exception</option>
+                <option value="historical_unverified">Historical (Unverified)</option>
               </select>
             </div>
             <div className="col-span-2">
@@ -702,7 +704,14 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                           <div className="text-[10px] text-slate-500">{r.receiptNumber || 'No receipt'}</div>
                         </td>
                         <td className="p-2">
-                          <div className="font-medium">{r.channelLabel}</div>
+                          <div className="font-medium flex items-center gap-1">
+                            <span>{r.channelLabel}</span>
+                            {r.isHistoricalLegacy && (
+                              <Badge variant="outline" className="text-[9px] px-1 py-0 bg-slate-100 text-slate-700 border-slate-300">
+                                Historical
+                              </Badge>
+                            )}
+                          </div>
                           <div className="text-[10px] text-slate-500">{r.initiatedByName}</div>
                         </td>
                         <td className="p-2">
@@ -711,10 +720,18 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                         </td>
                         <td className="p-2 text-right font-semibold">{cedi(r.principalGhs)}</td>
                         <td className="p-2 text-right">{cedi(r.grossPaidGhs)}</td>
-                        <td className="p-2 text-right text-rose-700">{cedi(r.actualProcessingChargeGhs)}</td>
+                        <td className="p-2 text-right text-rose-700">
+                          {r.feeDataAvailable ? cedi(r.actualProcessingChargeGhs) : (
+                            <span className="text-[10px] italic text-slate-500">Unavailable (Historical)</span>
+                          )}
+                        </td>
                         <td className="p-2">{r.feePolicy === 'parent_borne' ? 'Parent' : 'School'}</td>
                         <td className="p-2 text-right font-bold text-emerald-700">{cedi(r.studentCreditGhs)}</td>
-                        <td className="p-2 text-right font-bold text-indigo-800">{cedi(r.expectedNetSettlementGhs)}</td>
+                        <td className="p-2 text-right font-bold text-indigo-800">
+                          {r.feeDataAvailable ? cedi(r.expectedNetSettlementGhs) : (
+                            <span className="text-[10px] italic text-slate-500 font-normal">Unverified (Historical)</span>
+                          )}
+                        </td>
                         <td className="p-2">
                           <div className="text-[10px]">
                             Provider: <strong>{r.providerStatus}</strong> · Post: <strong>{r.postingStatus}</strong>

@@ -551,4 +551,49 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
     await assertSucceeds(setDoc(ref(accDb), { motto: 'Learning' }, { merge: true }));
     await assertSucceeds(setDoc(ref(dirDb), { paystackFeePolicy: 'school_borne', motto: 'Learning 2' }, { merge: true }));
   });
+
+  it('FIN-51: super-admin cannot create an orphan reversal payment document without paired receipt & bill mutation', async () => {
+    const superDb = env.authenticatedContext('super-admin-1', { role: 'super_admin' }).firestore();
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'financialRecords', 'paid-bill-1', 'payments', 'R-SA'), {
+        id: 'R-SA', schoolId: S, studentId: 'stu-1', amount: 150, method: 'Cash', status: 'Completed',
+      });
+    });
+
+    // Orphan reversal doc without paired receipt reversal & bill reduction -> DENIED even for super_admin
+    await assertFails(
+      setDoc(doc(superDb, 'financialRecords', 'paid-bill-1', 'payments', 'R-SA-REV'), {
+        id: 'R-SA-REV',
+        schoolId: S,
+        studentId: 'stu-1',
+        amount: -150,
+        isReversal: true,
+        reversedReceiptId: 'R-SA',
+        paidAt: serverTimestamp(),
+      }),
+    );
+
+    // Paired consistent 3-doc reversal batch by super_admin -> ALLOWED
+    const b = writeBatch(superDb);
+    b.update(doc(superDb, 'financialRecords', 'paid-bill-1', 'payments', 'R-SA'), {
+      status: 'Reversed',
+      reversedAt: serverTimestamp(),
+      reversedBy: 'super-admin-1',
+    });
+    b.set(doc(superDb, 'financialRecords', 'paid-bill-1', 'payments', 'R-SA-REV'), {
+      id: 'R-SA-REV',
+      schoolId: S,
+      studentId: 'stu-1',
+      amount: -150,
+      isReversal: true,
+      reversedReceiptId: 'R-SA',
+      paidAt: serverTimestamp(),
+    });
+    b.update(doc(superDb, 'financialRecords', 'paid-bill-1'), {
+      amountPaid: 300,
+      status: 'Partially Paid',
+      lastPaymentId: 'R-SA-REV',
+    });
+    await assertSucceeds(b.commit());
+  });
 });

@@ -376,8 +376,9 @@ describe('Section 4 & PAY-009: Fee Policy Math, Privacy Masking & Signed Expirin
     expect(sb.studentCreditPesewas).toBe(50000);
 
     const pb = computePaystackChargeBreakdown({ principalPesewas: 50000, feePolicy: 'parent_borne', configuredFeeRatePercent: 1.95 });
-    expect(pb.disclosedParentFeePesewas).toBe(975);
-    expect(pb.grossChargePesewas).toBe(50975);
+    // PAY-F03 exact gross-up: 50994 - round(50994 * 1.95 / 100) = 50994 - 994 = 50000
+    expect(pb.disclosedParentFeePesewas).toBe(994);
+    expect(pb.grossChargePesewas).toBe(50994);
     expect(pb.studentCreditPesewas).toBe(50000);
 
     const noDouble = computePaystackChargeBreakdown({

@@ -186,11 +186,314 @@ describe('audit PAY-F02: the "Paystack already charges the customer" setting is 
   });
 });
 
-describe('audit PAY-F03 (OPEN DEFECT, expected failure): parent-borne gross-up so the school nets the full principal', () => {
-  it.fails('school net settlement = principal when the provider charges its rate on the amount the parent pays', () => {
+describe('audit PAY-F03: parent-borne exact integer-pesewa gross-up so school nets full principal', () => {
+  it('school net settlement = principal when the provider charges its rate on the amount the parent pays (GH₵500 @ 1.95%)', () => {
     const b = computePaystackChargeBreakdown({ principalPesewas: 50000, feePolicy: 'parent_borne', configuredFeeRatePercent: 1.95 });
     const providerFee = Math.round((b.grossChargePesewas * 1.95) / 100); // provider charges on the gross
+    expect(b.grossChargePesewas).toBe(50994); // GH₵509.94
+    expect(b.disclosedParentFeePesewas).toBe(994); // GH₵9.94
+    expect(b.estimatedProviderFeePesewas).toBe(994);
+    expect(b.expectedSchoolNetPesewas).toBe(50000);
+    expect(b.studentCreditPesewas).toBe(50000);
     expect(b.grossChargePesewas - providerFee).toBeGreaterThanOrEqual(50000);
+    // Minimality: 1 pesewa less would shortchange the school
+    expect((b.grossChargePesewas - 1) - Math.round(((b.grossChargePesewas - 1) * 1.95) / 100)).toBeLessThan(50000);
+  });
+
+  it('satisfies net >= principal and minimality across rounding boundaries, small amounts, and large amounts', () => {
+    const amounts = [100, 101, 102, 250, 999, 1000, 12345, 50000, 50001, 50050, 123456, 5_000_000];
+    for (const P of amounts) {
+      const b = computePaystackChargeBreakdown({ principalPesewas: P, feePolicy: 'parent_borne', configuredFeeRatePercent: 1.95 });
+      const feeG = Math.round((b.grossChargePesewas * 1.95) / 100);
+      expect(b.grossChargePesewas - feeG).toBeGreaterThanOrEqual(P);
+      expect(b.studentCreditPesewas).toBe(P);
+      const prevG = b.grossChargePesewas - 1;
+      expect(prevG - Math.round((prevG * 1.95) / 100)).toBeLessThan(P);
+    }
+  });
+
+  it('supports optional fixed fee and fee cap cleanly without overcharging', () => {
+    const fixedRes = computePaystackChargeBreakdown({
+      principalPesewas: 10000,
+      feePolicy: 'parent_borne',
+      configuredFeeRatePercent: 1.95,
+      fixedFeePesewas: 50,
+    });
+    const fixedProviderFee = Math.round((fixedRes.grossChargePesewas * 1.95) / 100) + 50;
+    expect(fixedRes.grossChargePesewas - fixedProviderFee).toBeGreaterThanOrEqual(10000);
+
+    const cappedRes = computePaystackChargeBreakdown({
+      principalPesewas: 500000,
+      feePolicy: 'parent_borne',
+      configuredFeeRatePercent: 1.95,
+      feeCapPesewas: 2000, // GH₵20.00 cap
+    });
+    expect(cappedRes.disclosedParentFeePesewas).toBe(2000);
+    expect(cappedRes.grossChargePesewas).toBe(502000);
+    expect(cappedRes.expectedSchoolNetPesewas).toBe(500000);
+  });
+
+  it('does not double-charge when paystackAlreadyChargesCustomer is true', () => {
+    const b = computePaystackChargeBreakdown({
+      principalPesewas: 50000,
+      feePolicy: 'parent_borne',
+      configuredFeeRatePercent: 1.95,
+      paystackAlreadyChargesCustomer: true,
+    });
+    expect(b.disclosedParentFeePesewas).toBe(0);
+    expect(b.grossChargePesewas).toBe(50000);
+    expect(b.studentCreditPesewas).toBe(50000);
+  });
+});
+
+describe('audit PAY-F09: durable pre-provider paymentRequests persistence', () => {
+  it('writes paymentRequests/{reference} BEFORE calling Paystack chargeMoMo', async () => {
+    await seedSchool();
+    let seenBeforeProvider: any = null;
+    const adapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async (_sk, body) => {
+        const snap = await db.collection('paymentRequests').doc(body.reference).get();
+        seenBeforeProvider = snap.exists ? snap.data() : null;
+        return { status: true, data: { status: 'pay_offline', display_text: 'Approve on phone' } };
+      },
+    };
+    const r = await initiateAccountantMoMoPayment({
+      db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+      amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter,
+    });
+    expect(seenBeforeProvider).not.toBeNull();
+    expect(seenBeforeProvider.providerStatus).toBe('initiated');
+    expect(seenBeforeProvider.postingStatus).toBe('unposted');
+    const after = (await db.collection('paymentRequests').doc(r.reference).get()).data()!;
+    expect(after.providerStatus).toBe('awaiting_authorisation');
+  });
+
+  it('never calls Paystack when the local Firestore pre-write fails', async () => {
+    await seedSchool();
+    let providerCalled = false;
+    const failingDb = {
+      collection: (name: string) => {
+        const col = db.collection(name);
+        if (name !== 'paymentRequests') return col;
+        return {
+          ...col,
+          where: (...a: any[]) => (col as any).where(...a),
+          doc: (id: string) => ({
+            ...col.doc(id),
+            set: async () => { throw new Error('Simulated Firestore write failure'); },
+          }),
+        };
+      },
+    };
+    const adapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async () => { providerCalled = true; return { status: true, data: { status: 'pay_offline' } }; },
+    };
+    await expect(
+      initiateAccountantMoMoPayment({
+        db: failingDb as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+        amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter,
+      }),
+    ).rejects.toThrow(/Simulated Firestore write failure/);
+    expect(providerCalled).toBe(false);
+  });
+
+  it('marks request uncertain + unposted on provider network error, blocks duplicate prompts, and recovers automatically when paid', async () => {
+    await seedSchool();
+    let capturedRef = '';
+    const failingAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async (_sk, body) => {
+        capturedRef = body.reference;
+        throw new Error('ETIMEDOUT: socket hang up');
+      },
+    };
+
+    await expect(
+      initiateAccountantMoMoPayment({
+        db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+        amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter: failingAdapter,
+      }),
+    ).rejects.toThrow(/uncertain/i);
+
+    const doc = (await db.collection('paymentRequests').doc(capturedRef).get()).data()!;
+    expect(doc.providerStatus).toBe('uncertain');
+    expect(doc.postingStatus).toBe('unposted');
+
+    // PAY-006 blocks overlapping prompt while still pending at Paystack
+    const pendingVerifyAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      verifyTransaction: async () => ({ status: true, data: { status: 'pending' } }),
+    };
+    await expect(
+      initiateAccountantMoMoPayment({
+        db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+        amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter: pendingVerifyAdapter,
+      }),
+    ).rejects.toThrow(/pending or uncertain/i);
+
+    // Recovery verifies & posts automatically once Paystack reports success
+    const paidAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      verifyTransaction: async (_sk, ref) => ({
+        status: true,
+        data: {
+          reference: ref,
+          status: 'success',
+          amount: 50000,
+          fees: 975,
+          currency: 'GHS',
+          channel: 'mobile_money',
+          paid_at: '2026-12-13T12:00:00.000Z',
+          metadata: { schoolId: SID, studentId: 'stu_1', recordId: 'bill_1' },
+        },
+      }),
+    };
+    const verified = await verifyAndPostPaystackReference({
+      db: db as any, schoolId: SID, reference: capturedRef, source: 'background_recovery', adapter: paidAdapter,
+    });
+    expect(verified.providerStatus).toBe('success');
+    expect(verified.postingStatus).toBe('posted');
+    expect((await db.collection('financialRecords').doc('bill_1').get()).data()?.amountPaid).toBe(500);
+  });
+
+  it('marks definitive provider rejection as failed + not_applicable (preserving PAY-F07)', async () => {
+    await seedSchool();
+    let capturedRef = '';
+    const rejectAdapter: PaystackApiAdapter = {
+      ...okAdapter(),
+      chargeMoMo: async (_sk, body) => {
+        capturedRef = body.reference;
+        return { status: false, message: 'Invalid phone number' };
+      },
+    };
+    await expect(
+      initiateAccountantMoMoPayment({
+        db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+        amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter: rejectAdapter,
+      }),
+    ).rejects.toThrow(/Invalid phone number/);
+    const doc = (await db.collection('paymentRequests').doc(capturedRef).get()).data()!;
+    expect(doc.providerStatus).toBe('failed');
+    expect(doc.postingStatus).toBe('not_applicable');
+  });
+});
+
+describe('audit PAY-V05: historical Paystack receipts in Director oversight', () => {
+  it('merges legacy Paystack receipts read-only, deduplicates, enforces school isolation, and never fabricates missing fees or pollutes T+1 forecast', async () => {
+    const {
+      mergeHistoricalPaystackPayments,
+      buildCollectionReportRows,
+      computeDailyCollectionSummary,
+      computeExpectedSettlementForecast,
+      exportPaystackReportCsv,
+    } = await import('../paystack-settlement-service');
+
+    const activeRequests = [
+      {
+        reference: 'GAMMOMO_NEW_1',
+        schoolId: SID,
+        studentId: 'stu_1',
+        studentName: 'Ama Mensah',
+        receiptId: 'ONLINE-GAMMOMO_NEW_1',
+        channel: 'mobile_money',
+        sourceChannel: 'accountant_momo',
+        provider: 'mtn',
+        feePolicy: 'school_borne' as const,
+        principalPesewas: 50000,
+        grossChargePesewas: 50000,
+        paystackFeePesewas: 975,
+        studentCreditPesewas: 50000,
+        expectedNetSettlementPesewas: 49025,
+        providerStatus: 'success',
+        postingStatus: 'posted',
+        settlementStatus: 'pending_settlement',
+        paidAt: '2026-12-13T10:00:00.000Z',
+      },
+    ];
+
+    const rawLegacyPayments = [
+      // Duplicate of active request (must be deduplicated!)
+      {
+        id: 'ONLINE-GAMMOMO_NEW_1',
+        recordId: 'bill_1',
+        data: {
+          id: 'ONLINE-GAMMOMO_NEW_1',
+          schoolId: SID,
+          studentId: 'stu_1',
+          amount: 500,
+          method: 'Paystack MoMo',
+          reference: 'GAMMOMO_NEW_1',
+          paidAt: '2026-12-13T10:00:00.000Z',
+        },
+      },
+      // Genuine historical Paystack receipt WITHOUT fee metadata
+      {
+        id: 'ONLINE-LEGACY_2025_001',
+        recordId: 'bill_old_1',
+        data: {
+          id: 'ONLINE-LEGACY_2025_001',
+          schoolId: SID,
+          studentId: 'stu_2',
+          studentName: 'Kofi Owusu',
+          amount: 350,
+          method: 'Paystack Online',
+          reference: 'LEGACY_2025_001',
+          paidAt: '2026-10-15T09:30:00.000Z',
+        },
+      },
+      // Manual Cash payment (must be excluded!)
+      {
+        id: 'CASH-100',
+        recordId: 'bill_cash',
+        data: { id: 'CASH-100', schoolId: SID, studentId: 'stu_3', amount: 200, method: 'Cash', paidAt: '2026-12-13T11:00:00.000Z' },
+      },
+      // Cross-school Paystack receipt (must be excluded!)
+      {
+        id: 'ONLINE-OTHER_SCH',
+        recordId: 'bill_other',
+        data: { id: 'ONLINE-OTHER_SCH', schoolId: 'other-school', studentId: 'stu_9', amount: 900, method: 'Paystack Online', paidAt: '2026-11-01T08:00:00.000Z' },
+      },
+    ];
+
+    const merged = mergeHistoricalPaystackPayments(activeRequests, rawLegacyPayments, SID);
+    expect(merged).toHaveLength(2);
+    const legacy = merged.find((r) => r.reference === 'LEGACY_2025_001')!;
+    expect(legacy.isHistoricalLegacy).toBe(true);
+    expect(legacy.feeDataAvailable).toBe(false);
+    expect(legacy.settlementStatus).toBe('historical_unverified');
+
+    const rows = buildCollectionReportRows(merged, {}, {});
+    expect(rows).toHaveLength(2);
+    const legacyRow = rows.find((r) => r.reference === 'LEGACY_2025_001')!;
+    expect(legacyRow.channelLabel).toBe('Historical Paystack (Legacy)');
+    expect(legacyRow.actualProcessingChargeDisplay).toBe('Unavailable (Historical)');
+    expect(legacyRow.expectedNetSettlementDisplay).toBe('Unverified (Historical)');
+
+    // Date filter works on historical receipts
+    const octOnly = buildCollectionReportRows(merged, { collectionDateFrom: '2026-10-01', collectionDateTo: '2026-10-31' }, {});
+    expect(octOnly).toHaveLength(1);
+    expect(octOnly[0].reference).toBe('LEGACY_2025_001');
+
+    // Summary includes historical principal without fabricating fees or inflating active expected settlement
+    const summary = computeDailyCollectionSummary(merged, []);
+    expect(summary.successfulCount).toBe(2);
+    expect(summary.historicalLegacyCount).toBe(1);
+    expect(summary.historicalLegacyPrincipalGhs).toBe(350);
+    expect(summary.historicalLegacyMissingFeeCount).toBe(1);
+    expect(summary.totalPrincipalGhs).toBe(850);
+    expect(summary.expectedNetSettlementGhs).toBe(490.25); // ONLY active request!
+
+    // T+1 forecast excludes historical receipts (zero overdue pollution!)
+    const forecast = computeExpectedSettlementForecast(merged, '2026-12-13', {});
+    expect(forecast).toHaveLength(1);
+    expect(forecast[0].references).toEqual(['GAMMOMO_NEW_1']);
+
+    // CSV explicitly marks missing historical fee/net instead of fabricating 0.00
+    const csv = exportPaystackReportCsv(rows);
+    expect(csv).toContain('Unavailable (Historical)');
+    expect(csv).toContain('Unverified (Historical)');
   });
 });
 
