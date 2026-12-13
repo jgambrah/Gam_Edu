@@ -102,6 +102,7 @@ const paymentTermFields = (bill: any) => {
     return st ? { termId: st.termId, academicYear: st.academicYear } : {};
 };
 import { ManualBillingReconciliation } from '@/components/dashboard/finance/manual-billing-reconciliation';
+import { ProspectiveParentQuoteDialog } from '@/components/dashboard/finance/ProspectiveParentQuoteDialog';
 import { TermRolloverModal } from '@/components/dashboard/term-rollover-modal';
 import { StudentSearchInput } from '@/components/student-search';
 import { sendSchoolSMSAction } from '@/app/actions/sms';
@@ -5504,21 +5505,24 @@ export default function AccountsPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="bg-slate-100/80 p-1 rounded-xl mb-4 border border-slate-200/50 flex gap-1 w-fit">
-                <TabsTrigger value="billing" className="rounded-lg font-semibold px-4">Student Billing</TabsTrigger>
-                <TabsTrigger value="approval" className="rounded-lg font-semibold px-4">
-                    Approvals / Requests 
-                    {(pendingReversals.length + (pendingWaivers?.length || 0)) > 0 && (
-                        <Badge className="ml-2 bg-red-500 text-white border-0 hover:bg-red-600">
-                            {pendingReversals.length + (pendingWaivers?.length || 0)}
-                        </Badge>
-                    )}
-                </TabsTrigger>
-                <TabsTrigger value="sponsors" className="rounded-lg font-semibold px-4">Sponsors Registry</TabsTrigger>
-                <TabsTrigger value="paystack" className="rounded-lg font-semibold px-4 text-emerald-800 data-[state=active]:bg-emerald-50">
-                    Paystack &amp; Settlements
-                </TabsTrigger>
-            </TabsList>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <TabsList className="bg-slate-100/80 p-1 rounded-xl border border-slate-200/50 flex gap-1 w-fit">
+                    <TabsTrigger value="billing" className="rounded-lg font-semibold px-4">Student Billing</TabsTrigger>
+                    <TabsTrigger value="approval" className="rounded-lg font-semibold px-4">
+                        Approvals / Requests 
+                        {(pendingReversals.length + (pendingWaivers?.length || 0)) > 0 && (
+                            <Badge className="ml-2 bg-red-500 text-white border-0 hover:bg-red-600">
+                                {pendingReversals.length + (pendingWaivers?.length || 0)}
+                            </Badge>
+                        )}
+                    </TabsTrigger>
+                    <TabsTrigger value="sponsors" className="rounded-lg font-semibold px-4">Sponsors Registry</TabsTrigger>
+                    <TabsTrigger value="paystack" className="rounded-lg font-semibold px-4 text-emerald-800 data-[state=active]:bg-emerald-50">
+                        Paystack &amp; Settlements
+                    </TabsTrigger>
+                </TabsList>
+                {schoolId && <ProspectiveParentQuoteDialog schoolId={schoolId} />}
+            </div>
             <TabsContent value="billing" className="space-y-6 pb-20">
                 {/* Director Pending Reversals Action Alert Banner */}
                 {pendingReversals.length > 0 && (

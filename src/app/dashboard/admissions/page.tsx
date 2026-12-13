@@ -66,6 +66,7 @@ import { TimelineService } from '@/lib/timeline-service';
 import { makeFriendlyPassword, isWeakDefaultPassword } from '@/lib/friendly-password';
 import { NewAccountPasswordDialog, type NewAccountCredentials } from '@/components/auth/NewAccountPasswordDialog';
 import { SectionHeroBanner } from '@/components/common/SectionHeroBanner';
+import { ProspectiveParentQuoteDialog } from '@/components/dashboard/finance/ProspectiveParentQuoteDialog';
 
 function ParentApplicationForm({ onSuccess, schoolId }: { onSuccess: () => void, schoolId: string }) {
     const { user } = useUser();
@@ -997,6 +998,13 @@ function AdminApplicationDashboard() {
                 ]}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
+                        {schoolId && (
+                            <ProspectiveParentQuoteDialog
+                                schoolId={schoolId}
+                                triggerVariant="secondary"
+                                triggerClassName="bg-white/95 hover:bg-white text-indigo-900 font-bold text-xs rounded-xl h-9 px-3.5 gap-1.5 shadow-sm"
+                            />
+                        )}
                         {/* Mobile horizontal status chips */}
                         <div className="flex sm:hidden items-center gap-1.5">
                             <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] font-bold text-amber-300">
