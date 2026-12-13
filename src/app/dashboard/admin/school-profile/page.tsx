@@ -430,11 +430,12 @@ export default function SchoolProfilePage() {
             caWeight, examWeight,
         }, { merge: true });
 
-        await setDoc(doc(firestore, 'schoolSettings', schoolId), {
-            ...brandingData,
-            caWeight,
-            examWeight,
-        }, { merge: true });
+        // PAY-F01: Paystack charge policy and the Accountant-MoMo pilot switch are written only by the server policy API
+        // (Director/Administrator, audited). The rules refuse a browser write of these fields to schoolSettings.
+        const SERVER_ONLY_POLICY_KEYS = ['paystackFeePolicy', 'paystackFeeRatePercent', 'paystackAlreadyChargesCustomer', 'paystackSettlementDelayDays', 'paystackPayoutThresholdGhs', 'paystackAutoSmsReceipt', 'enableAccountantMoMo'];
+        const settingsData: Record<string, any> = { ...brandingData, caWeight, examWeight };
+        for (const k of SERVER_ONLY_POLICY_KEYS) delete settingsData[k];
+        await setDoc(doc(firestore, 'schoolSettings', schoolId), settingsData, { merge: true });
         
         await logAuditEvent({
             firestore,
@@ -450,7 +451,7 @@ export default function SchoolProfilePage() {
             const idToken = await user.getIdToken();
             // Server-enforced Director/Administrator Paystack charge policy audit trail
             try {
-                await fetch('/api/finance/paystack/policy', {
+                const policyRes = await fetch('/api/finance/paystack/policy', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
                     body: JSON.stringify({
@@ -464,8 +465,12 @@ export default function SchoolProfilePage() {
                         enableAccountantMoMo,
                     }),
                 });
+                if (!policyRes.ok) {
+                    const pj = await policyRes.json().catch(() => ({}));
+                    toast({ variant: 'destructive', title: 'Paystack settings not saved', description: pj?.error || 'Only the Director or an authorised Administrator can change Paystack charge settings.' });
+                }
             } catch {
-                // Non-blocking if non-approver saved general branding; server enforces 403 for non-approvers
+                toast({ variant: 'destructive', title: 'Paystack settings not saved', description: 'Could not reach the server. Try again.' });
             }
             const res = await saveSchoolSecretsAction(idToken, schoolId, { waInstanceId, waToken, smsApiKey, paystackSecKey });
             if (res.ok) {

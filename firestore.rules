@@ -641,6 +641,19 @@ service cloud.firestore {
       }
     }
 
+    // PAY-F01: Paystack charge policy and the Accountant-MoMo pilot switch change only through /api/finance/paystack/policy
+    // (Director/Administrator, audit-logged). A finance user may still save the rest of the settings document.
+    function paystackPolicyFieldsUnchanged() {
+      let policyFields = [
+        'paystackFeePolicy', 'paystackFeeRatePercent', 'paystackAlreadyChargesCustomer', 'paystackCustomerBearsFee',
+        'paystackSettlementDelayDays', 'paystackPayoutThresholdGhs', 'paystackAdditionalHolidays', 'paystackAutoSmsReceipt',
+        'enableAccountantMoMo', 'paystackPolicyUpdatedAt', 'paystackPolicyUpdatedByUid', 'paystackPolicyUpdatedByName'
+      ];
+      return resource == null
+        ? !request.resource.data.keys().hasAny(policyFields)
+        : !request.resource.data.diff(resource.data).affectedKeys().hasAny(policyFields);
+    }
+
     function billingContactFieldsUnchanged() {
       let protectedFields = [
         'billingContactPhone',
@@ -668,7 +681,8 @@ service cloud.firestore {
       // batch, so every change is attributable whatever the pathway (audit AUD-FIN-07). No client role,
       // super admin included, writes them directly. Deleting the whole settings document is super admin only.
       allow create, update: if (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId))
-        && billingContactFieldsUnchanged();
+        && billingContactFieldsUnchanged()
+        && (isSuperAdmin() || paystackPolicyFieldsUnchanged());
       allow delete: if isSuperAdmin();
 
       // Workstream B (BILL-36 / BILL-41): Fee schedules are managed strictly via server-side
@@ -1568,7 +1582,8 @@ service cloud.firestore {
         // AUD-FIN-44: the app records the till owner as accountantId (cash-till/page.tsx, accounts/page.tsx).
         && td.get('accountantId', '') == request.auth.uid
         && (rc.get('tillId', '') == tid
-            || (rc.get('tillId', '') == '' && td.get('dateOpened', null) is timestamp
+            // PAY-F06: a Paystack/online receipt (it carries a provider reference and no till) was never taken on a cashier's till.
+            || (rc.get('tillId', '') == '' && rc.get('reference', '') == '' && td.get('dateOpened', null) is timestamp
                 && rc.get('paidAt', null) is timestamp && rc.get('paidAt', null) >= td.get('dateOpened', null)));
     }
     // AUD-FIN-44 & AUD-FIN-47: a cashier's own-till reversal may only reverse a receipt taken on that same open till.

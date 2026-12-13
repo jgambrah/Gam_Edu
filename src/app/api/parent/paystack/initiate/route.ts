@@ -98,7 +98,8 @@ export async function POST(req: Request) {
       principalPesewas,
       feePolicy: settings.paystackFeePolicy,
       configuredFeeRatePercent: settings.paystackFeeRatePercent,
-      paystackAlreadyChargesCustomer: settings.paystackCustomerBearsFee === true,
+      // PAY-F02: the Director policy saves paystackAlreadyChargesCustomer; paystackCustomerBearsFee was never written by any screen.
+    paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
     });
 
     const studentName = `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.name || studentId;

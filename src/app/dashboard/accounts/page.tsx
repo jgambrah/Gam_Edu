@@ -678,6 +678,8 @@ function ReversalRequestDialog({ record, activeTill, open, setOpen, onUpdate }: 
             if (p.tillId && p.tillId === activeTill.id) return true;
             // A receipt from another till is never an own-till correction (mirrors rules receiptOnTill, AUD-FIN-47).
             if (p.tillId) return false;
+            // A Paystack / online receipt carries a provider reference and was never taken at a cashier's till (PAY-F06).
+            if ((p as any).reference) return false;
 
             // Fallback: Check if payment was paid during the active till session (paidAt >= dateOpened)
             const payTime = p.paidAt?.toMillis ? p.paidAt.toMillis() : p.paidAt?.seconds ? p.paidAt.seconds * 1000 : 0;

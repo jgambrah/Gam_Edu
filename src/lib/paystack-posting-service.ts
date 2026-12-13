@@ -293,7 +293,9 @@ export async function postVerifiedPaystackPayment(params: {
   const eventRef = db.collection('paystackEvents').doc(reference);
   const onlineTillRef = db.collection('tills').doc(`online-${schoolId}`);
   const safeRef = reference.replace(/[^A-Za-z0-9_-]/g, '');
-  const receiptId = `ONLINE-${safeRef.slice(0, 12).toUpperCase()}`;
+  // PAY-F04: GAMMOMO_<ms>_<hex> references share their first 12 characters for ~11 days, so the receipt number is taken from the
+  // random tail (still deterministic per reference, so recovery and webhook re-delivery produce the same number).
+  const receiptId = `ONLINE-${safeRef.slice(-12).toUpperCase()}`;
 
   const txOutcome = await db.runTransaction(async t => {
     const [eventSnap, reqSnap] = await t.getAll(eventRef, reqRef);
@@ -891,7 +893,8 @@ export async function initiateAccountantMoMoPayment(params: {
     principalPesewas,
     feePolicy: settings.paystackFeePolicy,
     configuredFeeRatePercent: settings.paystackFeeRatePercent,
-    paystackAlreadyChargesCustomer: settings.paystackCustomerBearsFee === true,
+    // PAY-F02: the Director policy saves paystackAlreadyChargesCustomer; paystackCustomerBearsFee was never written by any screen.
+    paystackAlreadyChargesCustomer: settings.paystackAlreadyChargesCustomer === true || settings.paystackCustomerBearsFee === true,
   });
 
   const reference = `GAMMOMO_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;

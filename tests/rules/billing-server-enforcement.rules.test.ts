@@ -505,4 +505,50 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
       await assertFails(updateDoc(doc(db, 'financialRecords', 'paid-bill-1', 'payments', 'R9'), { status: 'Completed' }));
     }
   });
+
+  it('PAY-F06: a cashier cannot reverse a Paystack/online receipt as an own-till correction', async () => {
+    const accDb = as('acc-1');
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'tills', 'till-acc-open'), {
+        schoolId: S, accountantId: 'acc-1', status: 'Open', dateOpened: new Date('2026-12-13T07:00:00Z'), currentBalance: 0,
+      });
+      // Online receipt: provider reference, no till, taken after the cashier's till was opened.
+      await setDoc(doc(db, 'financialRecords', 'partial-bill-1', 'payments', 'ONLINE-GAMMOMO_1797181743248_AB12CD34'), {
+        id: 'ONLINE-743248_AB12CD', schoolId: S, studentId: 'stu-1', amount: 100, method: 'Paystack MoMo', status: 'Completed',
+        reference: 'GAMMOMO_1797181743248_AB12CD34', paidAt: new Date('2026-12-13T09:00:00Z'),
+      });
+    });
+    const pid = 'ONLINE-GAMMOMO_1797181743248_AB12CD34';
+    const b = writeBatch(accDb);
+    b.update(doc(accDb, 'financialRecords', 'partial-bill-1', 'payments', pid), { status: 'Reversed', reversedAt: serverTimestamp(), reversedBy: 'x' });
+    b.set(doc(accDb, 'financialRecords', 'partial-bill-1', 'payments', pid + '-REV'), {
+      id: pid + '-REV', schoolId: S, studentId: 'stu-1', amount: -100, isReversal: true, reversedReceiptId: pid,
+      tillId: 'till-acc-open', paidAt: serverTimestamp(),
+    });
+    b.update(doc(accDb, 'financialRecords', 'partial-bill-1'), { amountPaid: 0, status: 'Unpaid', lastPaymentId: pid + '-REV' });
+    await assertFails(b.commit());
+  });
+
+  it('PAY-F01: finance staff cannot write the Paystack charge policy or the Accountant-MoMo pilot switch directly', async () => {
+    const accDb = as('acc-1');
+    const dirDb = as('dir-1');
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'schoolSettings', S), { schoolId: S, name: 'Test School', paystackFeePolicy: 'school_borne' });
+    });
+    const ref = (db: any) => doc(db, 'schoolSettings', S);
+    for (const patch of [
+      { enableAccountantMoMo: true },
+      { paystackFeePolicy: 'parent_borne' },
+      { paystackFeeRatePercent: 0 },
+      { paystackAlreadyChargesCustomer: true },
+      { paystackSettlementDelayDays: 5 },
+    ]) {
+      await assertFails(setDoc(ref(accDb), patch, { merge: true }));
+      await assertFails(setDoc(ref(dirDb), patch, { merge: true })); // server API only (audited)
+    }
+    // Other settings stay editable, and re-saving the unchanged policy value is not a change.
+    await assertSucceeds(setDoc(ref(accDb), { motto: 'Learning' }, { merge: true }));
+    await assertSucceeds(setDoc(ref(dirDb), { paystackFeePolicy: 'school_borne', motto: 'Learning 2' }, { merge: true }));
+  });
 });

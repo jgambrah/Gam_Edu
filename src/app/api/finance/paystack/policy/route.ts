@@ -102,25 +102,27 @@ export async function POST(req: Request) {
       );
     }
 
-    const nextPolicy: PaystackFeePolicy = body?.paystackFeePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne';
-    const nextRate = Number(body?.paystackFeeRatePercent ?? 1.95);
+    const db = getAdminDb();
+    const settingsRef = db.collection('schoolSettings').doc(schoolId);
+    const existingSnap = await settingsRef.get();
+    const prev = existingSnap.exists ? (existingSnap.data() as Record<string, any>) : {};
+
+    // PAY-F05: a field left out of the request keeps its stored value (a partial save must not silently reset the policy).
+    const has = (k: string) => body?.[k] !== undefined && body?.[k] !== null;
+    const nextPolicy: PaystackFeePolicy = (has('paystackFeePolicy') ? body.paystackFeePolicy : prev.paystackFeePolicy) === 'parent_borne' ? 'parent_borne' : 'school_borne';
+    const nextRate = Number(has('paystackFeeRatePercent') ? body.paystackFeeRatePercent : (prev.paystackFeeRatePercent ?? 1.95));
     if (!Number.isFinite(nextRate) || nextRate < 0 || nextRate >= 15) {
       return NextResponse.json({ error: 'Paystack fee rate must be between 0% and 14.99%.' }, { status: 400 });
     }
-    const nextAlreadyCharges = body?.paystackAlreadyChargesCustomer === true;
-    const nextDelayDays = Math.max(1, Math.min(10, Math.round(Number(body?.paystackSettlementDelayDays ?? 1))));
-    const nextThresholdGhs = Math.max(0, Number(body?.paystackPayoutThresholdGhs ?? 0));
+    const nextAlreadyCharges = has('paystackAlreadyChargesCustomer') ? body.paystackAlreadyChargesCustomer === true : prev.paystackAlreadyChargesCustomer === true;
+    const nextDelayDays = Math.max(1, Math.min(10, Math.round(Number(has('paystackSettlementDelayDays') ? body.paystackSettlementDelayDays : (prev.paystackSettlementDelayDays ?? 1)))));
+    const nextThresholdGhs = Math.max(0, Number(has('paystackPayoutThresholdGhs') ? body.paystackPayoutThresholdGhs : (prev.paystackPayoutThresholdGhs ?? 0)));
     const nextAutoSms = typeof body?.paystackAutoSmsReceipt === 'boolean' ? body.paystackAutoSmsReceipt : undefined;
     const nextEnableAccountantMoMo =
       typeof body?.enableAccountantMoMo === 'boolean' ? body.enableAccountantMoMo : undefined;
     const nextHolidays = Array.isArray(body?.paystackAdditionalHolidays)
       ? body.paystackAdditionalHolidays.map((s: any) => String(s).trim()).filter((s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s))
       : undefined;
-
-    const db = getAdminDb();
-    const settingsRef = db.collection('schoolSettings').doc(schoolId);
-    const existingSnap = await settingsRef.get();
-    const prev = existingSnap.exists ? (existingSnap.data() as Record<string, any>) : {};
 
     const updatePayload: Record<string, any> = {
       schoolId,
@@ -154,6 +156,8 @@ export async function POST(req: Request) {
         paystackAlreadyChargesCustomer: prev.paystackAlreadyChargesCustomer === true,
         paystackSettlementDelayDays: Number(prev.paystackSettlementDelayDays ?? 1),
         paystackPayoutThresholdGhs: Number(prev.paystackPayoutThresholdGhs ?? 0),
+        paystackAutoSmsReceipt: prev.paystackAutoSmsReceipt === true,
+        enableAccountantMoMo: prev.enableAccountantMoMo === true,
       },
       next: {
         paystackFeePolicy: nextPolicy,
@@ -161,6 +165,8 @@ export async function POST(req: Request) {
         paystackAlreadyChargesCustomer: nextAlreadyCharges,
         paystackSettlementDelayDays: nextDelayDays,
         paystackPayoutThresholdGhs: nextThresholdGhs,
+        paystackAutoSmsReceipt: nextAutoSms ?? (prev.paystackAutoSmsReceipt === true),
+        enableAccountantMoMo: nextEnableAccountantMoMo ?? (prev.enableAccountantMoMo === true),
       },
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -176,6 +182,8 @@ export async function POST(req: Request) {
         paystackAlreadyChargesCustomer: nextAlreadyCharges,
         paystackSettlementDelayDays: nextDelayDays,
         paystackPayoutThresholdGhs: nextThresholdGhs,
+        paystackAutoSmsReceipt: nextAutoSms ?? (prev.paystackAutoSmsReceipt === true),
+        enableAccountantMoMo: nextEnableAccountantMoMo ?? (prev.enableAccountantMoMo === true),
       },
     });
   } catch (err: any) {
