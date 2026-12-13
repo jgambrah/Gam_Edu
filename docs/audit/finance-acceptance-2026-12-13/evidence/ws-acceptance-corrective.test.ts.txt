@@ -504,6 +504,37 @@ describe('Corrective branch (successor of a545bdb3)', () => {
     expect(all(h.db, `schoolSettings/${SID}/feeSchedules/`).filter(s => s.termId === T3.termId && s.status === 'Approved').length).toBe(0);
     const res = await scheduleRoute(req(body));
     expect(res.status).toBe(200);
-    expect(all(h.db, `schoolSettings/${SID}/feeSchedules/`).filter(s => s.termId === T3.termId && s.requiresReview === true).length).toBe(2);
+    const t3 = all(h.db, `schoolSettings/${SID}/feeSchedules/`).filter(s => s.termId === T3.termId);
+    // AUD-FIN-49: the edited version carries the exceptions; the copied Draft it replaces is Superseded.
+    expect(t3.map(s => [s.version, s.status, s.requiresReview]).sort()).toEqual([[1, 'Superseded', true], [2, 'Draft', true]]);
+    const v2 = t3.find(s => s.version === 2)!;
+    const v2id = v2.path.split('/').pop()!;
+    expect((await resolveEx(v2id, { 'Nursery 2': { action: 'remap', targetClassId: 'c_nur2', amount: 500 } })).status).toBe(200);
+    expect((await approve(v2id)).status).toBe(200);
+  });
+
+  it('FIXED AUD-FIN-49 only a Draft can be approved; repeated approval is refused without changing history; Superseded/Inactive cannot be re-opened', async () => {
+    await seedUat03(h.db);
+    h.caller = DIRECTOR;
+    await sched(h.db, 'sch_t3a').set({ schoolId: SID, feeType: 'Tuition Fee', feeSlug: 'tuition_fee', termId: T3.termId, academicYear: '2026-2027', term: 'Third Term', version: 1, status: 'Draft', defaultAmount: 450, classAmounts: { c_kg1: 500 }, approvalHistory: [] });
+    await sched(h.db, 'sch_t3b').set({ schoolId: SID, feeType: 'Tuition Fee', feeSlug: 'tuition_fee', termId: T3.termId, academicYear: '2026-2027', term: 'Third Term', version: 2, status: 'Draft', defaultAmount: 460, classAmounts: { c_kg1: 510 }, approvalHistory: [] });
+    expect((await approve('sch_t3a')).status).toBe(200);
+    const again = await approve('sch_t3a');
+    expect(again.status).toBe(409);
+    expect(((await sched(h.db, 'sch_t3a').get()).data() as any).approvalHistory.length).toBe(1);
+    expect((await approve('sch_t3b')).status).toBe(200);
+    const a: any = (await sched(h.db, 'sch_t3a').get()).data();
+    expect([a.status, a.supersededBy]).toEqual(['Superseded', 'sch_t3b']);
+    // the superseded version cannot be approved again or deactivated (history is preserved)
+    expect((await approve('sch_t3a')).status).toBe(409);
+    expect((await scheduleRoute(req({ schoolId: SID, action: 'deactivate', scheduleId: 'sch_t3a' }))).status).toBe(409);
+    expect(((await sched(h.db, 'sch_t3a').get()).data() as any).status).toBe('Superseded');
+    // the Approved version can be deactivated once; then it is history too
+    expect((await scheduleRoute(req({ schoolId: SID, action: 'deactivate', scheduleId: 'sch_t3b' }))).status).toBe(200);
+    expect((await scheduleRoute(req({ schoolId: SID, action: 'deactivate', scheduleId: 'sch_t3b' }))).status).toBe(409);
+    expect((await approve('sch_t3b')).status).toBe(409);
+    expect(((await sched(h.db, 'sch_t3b').get()).data() as any).status).toBe('Inactive');
+    // the original Second Term schedule is untouched throughout
+    expect(((await sched(h.db, 'sch_t2').get()).data() as any).status).toBe('Approved');
   });
 });

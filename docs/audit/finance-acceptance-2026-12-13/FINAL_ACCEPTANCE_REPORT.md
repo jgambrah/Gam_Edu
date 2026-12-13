@@ -3,7 +3,145 @@
 **Auditor:** Claude, Independent Auditor and Corrective Engineer. **Date:** 13 December 2026.
 **Audited candidate:** `fixed-version` @ `a545bdb33032e9bc6616fd043da8d4a199a2e4fd`.
 **Previous candidate:** `d27010f40dd5c33cab63e828b04f3a881b23afbe` (audit resumed, not restarted).
-**Corrective successor (local, not pushed):** `audit/finance-final-corrective-2026-12-13` @ `a782970e7517ef96cff6bc95be760bf96f7b31f9` (parent a545bdb3).
+**Corrective successor (first round):** `a782970e7517ef96cff6bc95be760bf96f7b31f9` (parent a545bdb3).
+**Final corrective successor (closeout):** `audit/finance-final-corrective-2026-12-13` @ `b73617bdec4b3ca3ae2ba3d4efb90ccf5f93425f` (parent a782970e; pushed under the owner's conditional authorisation).
+
+---
+
+## 0. Closeout addendum (supersedes the successor references in sections 1–21 where they differ)
+
+### 0.1 Final candidate and changed files
+`b73617bd` = a545bdb3 + a782970e + b73617bd. 7 files, +334/-60 against a545bdb3.
+
+| File | Findings |
+|---|---|
+| `firestore.rules`, `src/firestore.rules` (identical) | AUD-FIN-44, AUD-FIN-47 |
+| `tests/rules/billing-server-enforcement.rules.test.ts` | AUD-FIN-44 fixtures; AUD-FIN-47 tests |
+| `src/app/api/finance/fee-schedules/route.ts` | AUD-FIN-45, AUD-FIN-49 |
+| `src/components/dashboard/finance/FeeSchedulesCard.tsx` | AUD-FIN-45 |
+| `src/lib/bill-correction-service.ts` | AUD-FIN-46 |
+| `src/app/dashboard/accounts/page.tsx` | AUD-FIN-47 (dialog eligibility), AUD-FIN-48 |
+
+**Final rules fingerprint:** both mirrors are identical blobs, LF SHA-256 `71d5ffa4a09ec25e38c278619f573c7e47a5a9ec5989bf12fc25a609b4a40c78`. This replaces e1b88784… (a545bdb3) and b6e7df70… (a782970e).
+
+### 0.2 Closeout corrections
+- **AUD-FIN-47: receipt, bill, payment and till consistency.** The rules now enforce the following.
+  - A `-REV` record may be created only when, in the same save:
+    - its receipt is marked Reversed;
+    - its amount is exactly minus the receipt amount;
+    - the bill's `amountPaid` falls by at least that amount;
+    - the writer is Director/Admin, or the cashier on their own open till with the bill not in Pending Reversal.
+  - A receipt may become Reversed only with such a record and a bill reduction.
+  - **A Reversed receipt can never return to counting as money received.**
+  - An own-till reversal must reverse a receipt taken on that same till: its `tillId` matches, or it has none and was paid after the till opened. The dialog's eligibility test now matches this.
+
+  Unchanged:
+  - submitted-till and historical reversals still need the Director/Admin;
+  - no permission is broadened;
+  - pending, rejected and approved-but-not-completed requests still do not move balances (re-verified);
+  - no refund path is added.
+- **AUD-FIN-48: reason for an immediate reversal.**
+  - The existing dialog now requires a short reason (5+ characters) before "Execute Immediate Reversal".
+  - The reason is written to the `-REV` note, which the Director's review entry shows, and to `reversalLogs` (with `approvedByUid`).
+  - The original receipt and the `-REV` counter-entry are both kept.
+- **AUD-FIN-49: fee schedule lifecycle.**
+  - Only a Draft can be approved; only a Draft or the Approved version can be deactivated.
+  - Both actions run in a transaction that re-reads the status, so a repeated or concurrent request returns 409 without touching history.
+  - Superseded and Inactive versions cannot be re-opened.
+  - The copied Draft that an edited version replaces is marked Superseded, so it no longer blocks later approvals.
+
+### 0.3 Test results at b73617bd (counts reported separately; skipped ≠ passed)
+
+| Check | Result | Type |
+|---|---|---|
+| Lockfile sync | OK | EXEC |
+| TypeScript | 350 errors; ratchet 350 ≤ 351 (not error-free) | EXEC |
+| Full vitest | **142/142 files, 4,328 passed, 0 failed, 0 skipped**. A clean full run. The earlier a782970e full run had 2 timing failures, which passed 56/56 on rerun; that run is not described as green. | EXEC |
+| Math oracle | 0 false accepts, 0 false rejects, 0 discrepancies | EXEC |
+| My acceptance suite (corrective) | 33 passed, 4 skipped. The skipped ones are the DEFECT reproductions of a545bdb3 behaviour; they are not counted as passes. | EXEC |
+| Gemini finance suites (3 files) | all passed (with my suite: 65 passed, 4 skipped) | EXEC |
+| Preserved: AUD-FIN-39/40/41/42 tests; AUD-FIN-44/45/46 FIXED tests; UAT-04 points 1–8 | all passed | EXEC |
+| Firestore rules emulator, including new AUD-FIN-47 tests | **NOT RUN locally** (no Java). Needs the exact-candidate CI run in 0.4. | pending CI-EXEC |
+
+Reconciliation: GH₵0.00 unexplained difference in every scenario tested.
+
+The emulator fixtures now mirror the app's real records:
+- tills carry `accountantId` and `status:'Open'`;
+- receipts carry `tillId`, `amount` and `paidAt`;
+- reversals are the real three-part batch (receipt marked Reversed, `-REV` with `reversedReceiptId`, `tillId` and a reason note, bill `amountPaid`/`status`/`lastPaymentId`).
+
+### 0.4 Exact-candidate CI and Vercel
+- **CI triggers:** `foundation-verification.yml` runs only on a push to `fixed-version`, a pull request into `fixed-version`, or a manual dispatch. Pushing the audit branch therefore does not run CI on its own.
+- **How CI is obtained:** through a draft PR titled "FINANCE FINAL ACCEPTANCE — VERIFICATION ONLY — DO NOT MERGE" (owner-authorised, never merged).
+- **CI run, tested SHA and per-job results:** `PENDING: the draft PR could not be opened from this session (no GitHub sign-in in the built-in browser, no gh CLI). It needs the owner to open it or sign in; this report will be updated with the run ID, tested SHA (head or merge revision) and per-job results`.
+- **Vercel preview:** `PENDING (preview build expected on the PR or branch; never to be promoted)`.
+
+### 0.5 AUD-FIN-36 deployment investigation (read-only)
+
+| Question | Finding | Evidence |
+|---|---|---|
+| Which platform serves `gam-it-service.app`? | **Vercel.** `www` redirects (307) to the apex. | HTTP headers `Server: Vercel`, `X-Vercel-Id`, `X-Vercel-Cache` |
+| Does Vercel build `fixed-version` pushes as Production? | **Yes.** Every `fixed-version` commit gets a Production-environment deployment (e.g. a545bdb3 at 09:34:35Z, df21e301 at 06:28:56Z) besides its preview. No audit-branch commit has one; those builds were "Canceled by Ignored Build Step". | GitHub deployments API (`environment=Production`, creator `vercel[bot]`) |
+| Is the rejected a545bdb3 what schools use now? | **Not verifiable read-only.** Deployment URLs are behind Vercel deployment protection (every one returns the same sign-in page). The domain's page assets differ from that page, so no comparison was possible. A Production-environment build is not proof the domain was assigned to it; whether domains auto-assign is a Vercel project setting. | Asset fingerprinting |
+| Firebase App Hosting | Backend `studio` rolled out d27010f4 and a545bdb3 automatically (check-run success). It does **not** serve the production domain. Its own `*.hosted.app` address may still be reachable. | check-runs API |
+| Deployed Firestore rules and Cloud Functions | **Not verifiable** without the Firebase console. | — |
+| Mixed-version condition | **Likely.** If the domain serves a545bdb3 or df21e301 while production rules and functions are older, the new app's Edit Bill works (server route), but dashboards built by older functions exclude Pending Reversal balances that the Accounts ledger now includes. If a545bdb3 is live, the UAT-04 "Resolve & Approve" button can still retire a class rate that exists (AUD-FIN-45), and Administrator corrections bypass Director review (AUD-FIN-46). | Analysis |
+
+**Immediate risk and proportionate containment** (owner decisions; nothing was changed):
+1. In the Vercel dashboard (project gam-edu, Production), read the commit currently assigned to `gam-it-service.app`.
+   - If it is a545bdb3, until the corrective candidate is promoted, instruct Directors not to use **Copy fee schedules → Resolve & Approve**.
+   - Note that Administrator bill corrections are not reaching the Director's review list.
+   - No data correction is needed for the AUD-FIN-40 changes.
+2. In Vercel project settings, confirm whether production domains auto-assign on `fixed-version` pushes. If they do, the manual-promotion policy is not in force: switch to manual promotion or accept it consciously.
+3. In the Firebase console, App Hosting `studio`: disable automatic rollout for `fixed-version`, or restrict access to that backend. Record the live rules release and the functions versions.
+4. Do **not** deploy the a545bdb3 rules (AUD-FIN-44). Deploy only the final rules (`71d5ffa4…`) after CI.
+
+### 0.6 Final verdicts
+- **A. Technical acceptance:** ACCEPTED, CONDITIONAL on the exact-candidate CI run (0.4) passing, including the rules emulator. All findings AUD-FIN-39 to AUD-FIN-49 are closed or corrected; no High remains open in code.
+- **B. Operational acceptance:** NOT YET. Owner UAT (AUD-FIN-50, checklist 0.7) is not executed, and nothing unexecuted is counted as passed.
+- **C. Production readiness:** NOT READY. Owner actions are still required:
+  - AUD-FIN-36 configuration (0.5);
+  - a dedicated `BILLING_PREVIEW_SIGNING_SECRET` in every serving environment (AUD-FIN-37);
+  - `GAM_EDU_ENABLE_BULK_BILLING_POST` kept unset or false;
+  - the deployment sequence in section 20, with the final rules fingerprint `71d5ffa4…` in step 3.
+
+### 0.7 Owner UAT checklist (non-production school, synthetic pupils, final build and rules)
+1. **Mavis own-till correction:**
+   - the cashier takes GH₵200 on a GH₵500 bill;
+   - Cancel & Reverse requires a reason, then succeeds;
+   - the bill shows GH₵500 owed and the till balance falls by GH₵200;
+   - the Director sees "reversed" with the reason.
+2. **Submitted-till reversal:**
+   - after till submission the cashier can only *request* (reason required), and the bill still shows GH₵300 owed;
+   - the Director approves → GH₵500 owed, and the receipt shows [REVERSED] on the statement;
+   - a second approval attempt does nothing.
+3. **Director review visibility:**
+   - an Accountant edit, an Administrator reduction of a paid bill, and a cashier reversal each appear as pending items;
+   - opening an item does not clear it.
+4. **Copied fee schedule resolution:**
+   - copy a term where a class rate is keyed by class name;
+   - "Resolve & Approve" shows the remap plan, and the class then bills the copied rate;
+   - a deleted class with no pupils is retired.
+5. **Fee schedule approval:**
+   - approving an approved schedule again is refused;
+   - a superseded version cannot be approved or deactivated.
+6. **Professional Term Bills:** Summary and Detailed, individual and bulk print, for a pupil with arrears and a part payment. Totals match Accounts.
+7. **Students without bills:**
+   - an unbilled active pupil appears;
+   - a fully exempt pupil and a withdrawn pupil do not.
+
+### 0.8 Release and rollback sequence (final)
+Use section 20 with these changes:
+- the candidate is b73617bd (after CI, owner approval, and integration into `fixed-version` by the owner or coordinator);
+- rules SHA-256 `71d5ffa4…`;
+- functions are unchanged since d27010f4 (committed `functions/lib` equals the build).
+
+Rollback, in order:
+1. Re-promote the recorded previous Vercel deployment.
+2. Redeploy the recorded previous rules release.
+3. Redeploy the previous functions.
+
+Reversals and corrections written under the new rules remain valid records under the old code.
 
 **Evidence labels**
 - **EXEC:** I ran it locally on the stated SHA.
