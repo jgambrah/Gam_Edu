@@ -96,6 +96,70 @@ export function maskStudentNamePublic(fullName: string): string {
   return `${firstInitial}. ${last}`;
 }
 
+export const PAYSTACK_NOT_FOUND_GRACE_MS = 30 * 60 * 1000; // 30 minutes past expiresAt
+export const PAYSTACK_NOT_FOUND_FALLBACK_AGE_MS = 60 * 60 * 1000; // 60 minutes past createdAt if expiresAt missing
+
+/**
+ * Detect whether a Paystack verify response authoritatively reports that the transaction
+ * reference does not exist at Paystack (PAY-F11).
+ */
+export function isPaystackReferenceNotFound(verified: any): boolean {
+  if (!verified || typeof verified !== 'object') return false;
+  const pStatus = String(verified?.data?.status || '').trim().toLowerCase();
+  if (pStatus) return false; // Paystack returned an actual transaction status
+  if (verified.status === false) {
+    const code = String(verified?.code || verified?.data?.code || '').trim().toLowerCase();
+    const msg = String(verified?.message || verified?.data?.message || '').trim().toLowerCase();
+    if (
+      code === 'transaction_not_found' ||
+      /not\s+found|does\s+not\s+exist|invalid\s+.*reference|no\s+transaction/i.test(msg)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function parseTimestampMs(val: any): number | null {
+  if (!val) return null;
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const ms = Date.parse(val);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (val instanceof Date) {
+    const ms = val.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.toDate === 'function') return val.toDate().getTime();
+  if (typeof val?._seconds === 'number') return val._seconds * 1000;
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  return null;
+}
+
+/**
+ * Determine whether a paymentRequest is past its expiry + grace window so an authoritative
+ * Paystack "reference not found" response may safely close it as `expired` / `not_applicable`
+ * without ever closing a fresh in-flight request (PAY-F11).
+ */
+export function isPastNotFoundExpiryGrace(
+  reqDoc: Record<string, any> | null | undefined,
+  nowMs: number = Date.now(),
+  graceMs: number = PAYSTACK_NOT_FOUND_GRACE_MS,
+): boolean {
+  if (!reqDoc) return false;
+  const expiresMs = parseTimestampMs(reqDoc.expiresAt);
+  if (expiresMs !== null) {
+    return nowMs >= expiresMs + graceMs;
+  }
+  const createdMs = parseTimestampMs(reqDoc.createdAt);
+  if (createdMs !== null) {
+    return nowMs >= createdMs + Math.max(graceMs, PAYSTACK_NOT_FOUND_FALLBACK_AGE_MS);
+  }
+  return false;
+}
+
 export function providerDisplayName(code: MoMoProviderCode): string {
   if (code === 'mtn') return 'MTN MoMo';
   if (code === 'atl') return 'ATMoney';
@@ -948,10 +1012,27 @@ export async function initiateAccountantMoMoPayment(params: {
         updatedAt: FieldValue.serverTimestamp(),
       });
       supersedesRequestId = prev.reference;
+    } else if (isPaystackReferenceNotFound(verified) && isPastNotFoundExpiryGrace(prev)) {
+      // PAY-F11: Request never reached Paystack and is past expiresAt + grace window -> close safely
+      // so legitimate future Accountant MoMo prompts are not permanently blocked.
+      await d.ref.update({
+        providerStatus: 'expired',
+        postingStatus: 'not_applicable',
+        gatewayResponse: `${String(verified?.message || 'Reference not found at Paystack')} (closed past expiry grace — PAY-F11)`,
+        expiredReason: 'provider_reference_not_found_past_grace',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      supersedesRequestId = prev.reference;
     } else {
-      // Ongoing / pending / queued / unknown — DO NOT allow overlapping attempt!
+      // Ongoing / pending / queued / fresh not-found / unknown — DO NOT allow overlapping attempt!
       await d.ref.update({
         providerStatus: 'uncertain',
+        ...(isPaystackReferenceNotFound(verified)
+          ? {
+              gatewayResponse: String(verified?.message || 'Reference not yet visible at Paystack (within grace window)'),
+              notFoundVerifyCount: FieldValue.increment(1),
+            }
+          : {}),
         updatedAt: FieldValue.serverTimestamp(),
       });
       const err: any = new Error(
@@ -1223,18 +1304,32 @@ export async function verifyAndPostPaystackReference(params: {
     };
   }
 
+  const reqDoc = reqSnap.exists ? (reqSnap.data() as Record<string, any>) : null;
   let nextProviderStatus: PaystackProviderStatus = 'uncertain';
-  if (pStatus === 'failed' || pStatus === 'reversed') nextProviderStatus = 'failed';
-  else if (pStatus === 'abandoned') nextProviderStatus = 'expired';
-  else if (pStatus === 'ongoing' || pStatus === 'pending' || pStatus === 'queued') {
+  let expiredReason: string | undefined;
+  if (pStatus === 'failed' || pStatus === 'reversed') {
+    nextProviderStatus = 'failed';
+  } else if (pStatus === 'abandoned') {
+    nextProviderStatus = 'expired';
+  } else if (pStatus === 'ongoing' || pStatus === 'pending' || pStatus === 'queued') {
     nextProviderStatus = 'awaiting_authorisation';
+  } else if (isPaystackReferenceNotFound(verified) && isPastNotFoundExpiryGrace(reqDoc)) {
+    // PAY-F11: Reference never reached Paystack and is past expiresAt + grace window -> close safely
+    nextProviderStatus = 'expired';
+    expiredReason = 'provider_reference_not_found_past_grace';
   }
 
   if (reqSnap.exists) {
     await reqRef.update({
       providerStatus: nextProviderStatus,
       ...(nextProviderStatus === 'failed' || nextProviderStatus === 'expired' ? { postingStatus: 'not_applicable' } : {}),
-      gatewayResponse,
+      ...(expiredReason ? { expiredReason } : {}),
+      ...(isPaystackReferenceNotFound(verified) && nextProviderStatus === 'uncertain'
+        ? { notFoundVerifyCount: FieldValue.increment(1) }
+        : {}),
+      gatewayResponse: expiredReason
+        ? `${gatewayResponse || 'Reference not found at Paystack'} (closed past expiry grace — PAY-F11)`
+        : gatewayResponse,
       updatedAt: FieldValue.serverTimestamp(),
     });
   }

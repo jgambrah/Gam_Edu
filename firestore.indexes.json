@@ -2156,6 +2156,21 @@
   "fieldOverrides": [
     {
       "collectionGroup": "payments",
+      "fieldPath": "schoolId",
+      "ttl": false,
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "payments",
       "fieldPath": "paidAt",
       "ttl": false,
       "indexes": [

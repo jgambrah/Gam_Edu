@@ -641,11 +641,13 @@ service cloud.firestore {
       }
     }
 
-    // PAY-F01: Paystack charge policy and the Accountant-MoMo pilot switch change only through /api/finance/paystack/policy
-    // (Director/Administrator, audit-logged). A finance user may still save the rest of the settings document.
+    // PAY-F01 / PAY-F10: Paystack charge policy (including fixed fee and fee cap) and the Accountant-MoMo pilot switch
+    // change only through /api/finance/paystack/policy (Director/Administrator, audit-logged).
+    // A finance user may still save the rest of the settings document.
     function paystackPolicyFieldsUnchanged() {
       let policyFields = [
-        'paystackFeePolicy', 'paystackFeeRatePercent', 'paystackAlreadyChargesCustomer', 'paystackCustomerBearsFee',
+        'paystackFeePolicy', 'paystackFeeRatePercent', 'paystackFixedFeePesewas', 'paystackFeeCapPesewas',
+        'paystackAlreadyChargesCustomer', 'paystackCustomerBearsFee',
         'paystackSettlementDelayDays', 'paystackPayoutThresholdGhs', 'paystackAdditionalHolidays', 'paystackAutoSmsReceipt',
         'enableAccountantMoMo', 'paystackPolicyUpdatedAt', 'paystackPolicyUpdatedByUid', 'paystackPolicyUpdatedByName'
       ];

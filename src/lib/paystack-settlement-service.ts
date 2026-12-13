@@ -35,6 +35,7 @@ export type ExtendedSettlementStatus =
   | 'reconciled'
   | 'reconciliation_exception'
   | 'historical_unverified'
+  | 'historical_reversed'
   | 'exception';
 
 export interface SchoolSettlementConfig {
@@ -88,6 +89,8 @@ export interface PaystackCollectionRecord {
   isHistoricalLegacy?: boolean;
   /** PAY-V05: Explicitly false when historical payment has no recorded Paystack processing fee. */
   feeDataAvailable?: boolean;
+  /** PAY-F13: True when a historical receipt was reversed in school accounting (distinct from provider refund). */
+  isAccountingReversed?: boolean;
 }
 
 export interface PaystackSettlementBatchDoc {
@@ -327,17 +330,65 @@ export function normalizeChannelCategory(
   return 'other';
 }
 
+const MANUAL_PAYMENT_METHODS = new Set([
+  'cash',
+  'cheque',
+  'check',
+  'bank deposit',
+  'bank',
+  'manual',
+  'pos',
+  'momo manual',
+  'mobile money (manual)',
+  'cash/cheque',
+]);
+
+const EXPLICIT_PAYSTACK_METHODS = new Set([
+  'paystack',
+  'paystack momo',
+  'paystack online',
+  'paystack card',
+  'online',
+  'online payment',
+  'paystack gateway',
+]);
+
+/**
+ * PAY-F14: Reliable transaction provenance check for historical Paystack receipts.
+ * Never relies on free-text `notes` (so a manual receipt mentioning "Paystack" in its note is NEVER misclassified).
+ * Preserves genuinely identifiable legacy Paystack receipts:
+ *   1. Document ID / `id` prefixed with `ONLINE-` (legacy webhook & posting engine convention), OR
+ *   2. Explicit Paystack/Online gateway `method` (excluding manual cash/cheque/bank methods), OR
+ *   3. Gateway `reference` / `paystackReference` / `paymentRequestId` with no physical cashier `tillId`.
+ */
 function isLegacyPaystackPaymentDoc(docId: string, data: Record<string, any>): boolean {
   if (!data || data.isReversal === true || data.voided === true || data.isVoid === true) return false;
-  const idUpper = String(docId || data.id || '').toUpperCase();
+
+  const method = String(data.method || '').trim().toLowerCase();
+  if (MANUAL_PAYMENT_METHODS.has(method)) return false;
+
+  const idUpper = String(docId || data.id || '').trim().toUpperCase();
   if (idUpper.startsWith('ONLINE-')) return true;
-  const method = String(data.method || '').toLowerCase();
-  const channel = String(data.channel || '').toLowerCase();
-  const notes = String(data.notes || '').toLowerCase();
-  const ref = String(data.reference || '').trim();
-  if (method.includes('paystack') || method === 'online' || method.includes('online payment')) return true;
-  if (notes.includes('paystack')) return true;
-  if (ref && (channel === 'mobile_money' || channel === 'card' || channel === 'paystack')) return true;
+
+  if (EXPLICIT_PAYSTACK_METHODS.has(method) || method.startsWith('paystack')) return true;
+
+  const gatewayRef = String(data.reference || data.paystackReference || data.paymentRequestId || '').trim();
+  const tillId = String(data.tillId || '').trim().toLowerCase();
+  const hasPhysicalTill = Boolean(tillId) && !tillId.startsWith('online-');
+  const channel = String(data.channel || '').trim().toLowerCase();
+
+  if (gatewayRef && !hasPhysicalTill) {
+    if (
+      channel === 'mobile_money' ||
+      channel === 'card' ||
+      channel === 'paystack' ||
+      channel === 'online' ||
+      Boolean(data.paystackReference || data.paymentRequestId)
+    ) {
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -428,6 +479,9 @@ export function mergeHistoricalPaystackPayments(
           : undefined;
 
     const paidAtIso = rawTimestampToIso(data.paidAt || data.createdAt || data.timestamp);
+    // PAY-F13: Distinguish historical receipts later reversed in accounting (never misclassified as provider refund)
+    const isAccountingReversed =
+      String(data.status || '').trim().toLowerCase() === 'reversed' || Boolean(data.reversedAt);
 
     merged.push({
       reference: rawRef,
@@ -451,14 +505,15 @@ export function mergeHistoricalPaystackPayments(
       studentCreditGhs: amountGhs,
       expectedNetSettlementPesewas: expectedNetPesewas,
       providerStatus: 'success',
-      postingStatus: 'posted',
-      settlementStatus: 'historical_unverified',
+      postingStatus: isAccountingReversed ? 'reversed' : 'posted',
+      settlementStatus: isAccountingReversed ? 'historical_reversed' : 'historical_unverified',
       expectedSettlementDate: null,
       actualSettlementDate: null,
       paidAt: paidAtIso,
       createdAt: paidAtIso,
       isHistoricalLegacy: true,
       feeDataAvailable: hasFee,
+      isAccountingReversed,
     });
   }
 
@@ -513,6 +568,7 @@ export interface CollectionReportRow {
   actualSettlementDate: string | null;
   isHistoricalLegacy: boolean;
   feeDataAvailable: boolean;
+  isAccountingReversed: boolean;
 }
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -546,6 +602,7 @@ export function buildCollectionReportRows(
     const network = normalizeNetwork(rec);
     const isMoMo = isMobileMoneyRecord(rec);
     const isHistoricalLegacy = rec.isHistoricalLegacy === true;
+    const isAccountingReversed = rec.isAccountingReversed === true || rec.postingStatus === 'reversed';
     const feeDataAvailable = isHistoricalLegacy ? rec.feeDataAvailable === true : true;
     const collectionDate = extractIsoDate(rec.paidAt || rec.createdAt);
     const expectedSettlementDate = isHistoricalLegacy
@@ -555,7 +612,13 @@ export function buildCollectionReportRows(
     const actualSettlementDate = extractIsoDate(rec.actualSettlementDate);
     const settlementStatus = String(
       rec.settlementStatus ||
-        (isHistoricalLegacy ? 'historical_unverified' : rec.providerStatus === 'success' ? 'pending_settlement' : 'not_applicable'),
+        (isAccountingReversed
+          ? 'historical_reversed'
+          : isHistoricalLegacy
+            ? 'historical_unverified'
+            : rec.providerStatus === 'success'
+              ? 'pending_settlement'
+              : 'not_applicable'),
     );
 
     // Apply filters
@@ -614,6 +677,7 @@ export function buildCollectionReportRows(
       actualSettlementDate,
       isHistoricalLegacy,
       feeDataAvailable,
+      isAccountingReversed,
     });
   }
 
@@ -626,6 +690,9 @@ export interface DailyCollectionSummary {
   historicalLegacyCount: number;
   historicalLegacyPrincipalGhs: number;
   historicalLegacyMissingFeeCount: number;
+  /** PAY-F13: Reversed historical receipts tracked separately (accounting reversal, NOT provider refund). */
+  historicalReversedCount: number;
+  historicalReversedPrincipalGhs: number;
   totalPrincipalGhs: number;
   totalGrossPaidGhs: number;
   totalProcessingChargesGhs: number;
@@ -652,6 +719,8 @@ export function computeDailyCollectionSummary(
   let historicalLegacyCount = 0;
   let historicalLegacyPrincipalP = 0;
   let historicalLegacyMissingFeeCount = 0;
+  let historicalReversedCount = 0;
+  let historicalReversedPrincipalP = 0;
   let totalPrincipalP = 0;
   let totalGrossP = 0;
   let totalChargesP = 0;
@@ -665,6 +734,14 @@ export function computeDailyCollectionSummary(
   for (const rec of requests) {
     if (rec.providerStatus !== 'success') continue;
     const fin = normalizeCollectionFinancials(rec);
+
+    // PAY-F13: Historical receipts marked Reversed in school accounting are excluded from net active
+    // collections and tracked separately (distinct from Paystack provider refunds and unposted exceptions).
+    if (rec.isAccountingReversed === true || rec.postingStatus === 'reversed') {
+      historicalReversedCount += 1;
+      historicalReversedPrincipalP += fin.principalPesewas;
+      continue;
+    }
 
     if (rec.postingStatus !== 'posted') {
       unpostedExceptionCount += 1;
@@ -729,6 +806,8 @@ export function computeDailyCollectionSummary(
     historicalLegacyCount,
     historicalLegacyPrincipalGhs: fromPesewas(historicalLegacyPrincipalP),
     historicalLegacyMissingFeeCount,
+    historicalReversedCount,
+    historicalReversedPrincipalGhs: fromPesewas(historicalReversedPrincipalP),
     totalPrincipalGhs: fromPesewas(totalPrincipalP),
     totalGrossPaidGhs: fromPesewas(totalGrossP),
     totalProcessingChargesGhs: fromPesewas(totalChargesP),
@@ -921,7 +1000,11 @@ export function computeMorningSettlementSummary(
   }
 
   const unpostedSuccessfulPaymentsCount = requests.filter(
-    (r) => r.providerStatus === 'success' && r.postingStatus !== 'posted',
+    (r) =>
+      r.providerStatus === 'success' &&
+      r.postingStatus !== 'posted' &&
+      r.postingStatus !== 'reversed' &&
+      r.isAccountingReversed !== true,
   ).length;
 
   return {

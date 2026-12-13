@@ -33,6 +33,8 @@ export async function GET(req: Request) {
 
     const feePolicy: PaystackFeePolicy = data.paystackFeePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne';
     const configuredFeeRatePercent = Number(data.paystackFeeRatePercent ?? 1.95);
+    const paystackFixedFeePesewas = Math.max(0, Math.round(Number(data.paystackFixedFeePesewas ?? 0)));
+    const paystackFeeCapPesewas = Math.max(0, Math.round(Number(data.paystackFeeCapPesewas ?? 0)));
     const paystackAlreadyChargesCustomer = data.paystackAlreadyChargesCustomer === true;
     const settlementDelayWorkingDays = Math.max(1, Math.round(Number(data.paystackSettlementDelayDays ?? 1)));
     const payoutThresholdGhs = Math.max(0, Number(data.paystackPayoutThresholdGhs ?? 0));
@@ -58,6 +60,8 @@ export async function GET(req: Request) {
       policy: {
         feePolicy,
         configuredFeeRatePercent,
+        paystackFixedFeePesewas,
+        paystackFeeCapPesewas,
         paystackAlreadyChargesCustomer,
         settlementDelayWorkingDays,
         payoutThresholdGhs,
@@ -110,6 +114,19 @@ export async function POST(req: Request) {
     if (!Number.isFinite(nextRate) || nextRate < 0 || nextRate >= 15) {
       return NextResponse.json({ error: 'Paystack fee rate must be between 0% and 14.99%.' }, { status: 400 });
     }
+    // PAY-F10: Validate, clamp, preserve omitted values, and audit fixed-fee & fee-cap settings
+    const nextFixedFeePesewas = Math.round(
+      Number(has('paystackFixedFeePesewas') ? body.paystackFixedFeePesewas : (prev.paystackFixedFeePesewas ?? 0)),
+    );
+    if (!Number.isFinite(nextFixedFeePesewas) || nextFixedFeePesewas < 0 || nextFixedFeePesewas > 50_000) {
+      return NextResponse.json({ error: 'Paystack fixed fee must be between 0 and 50,000 pesewas (GH₵500.00).' }, { status: 400 });
+    }
+    const nextFeeCapPesewas = Math.round(
+      Number(has('paystackFeeCapPesewas') ? body.paystackFeeCapPesewas : (prev.paystackFeeCapPesewas ?? 0)),
+    );
+    if (!Number.isFinite(nextFeeCapPesewas) || nextFeeCapPesewas < 0 || nextFeeCapPesewas > 5_000_000) {
+      return NextResponse.json({ error: 'Paystack fee cap must be between 0 and 5,000,000 pesewas (GH₵50,000.00).' }, { status: 400 });
+    }
     const nextAlreadyCharges = has('paystackAlreadyChargesCustomer') ? body.paystackAlreadyChargesCustomer === true : prev.paystackAlreadyChargesCustomer === true;
     const nextDelayDays = Math.max(1, Math.min(10, Math.round(Number(has('paystackSettlementDelayDays') ? body.paystackSettlementDelayDays : (prev.paystackSettlementDelayDays ?? 1)))));
     const nextThresholdGhs = Math.max(0, Number(has('paystackPayoutThresholdGhs') ? body.paystackPayoutThresholdGhs : (prev.paystackPayoutThresholdGhs ?? 0)));
@@ -124,6 +141,8 @@ export async function POST(req: Request) {
       schoolId,
       paystackFeePolicy: nextPolicy,
       paystackFeeRatePercent: nextRate,
+      paystackFixedFeePesewas: nextFixedFeePesewas,
+      paystackFeeCapPesewas: nextFeeCapPesewas,
       paystackAlreadyChargesCustomer: nextAlreadyCharges,
       paystackSettlementDelayDays: nextDelayDays,
       paystackPayoutThresholdGhs: nextThresholdGhs,
@@ -149,6 +168,8 @@ export async function POST(req: Request) {
       previous: {
         paystackFeePolicy: prev.paystackFeePolicy || 'school_borne',
         paystackFeeRatePercent: Number(prev.paystackFeeRatePercent ?? 1.95),
+        paystackFixedFeePesewas: Number(prev.paystackFixedFeePesewas ?? 0),
+        paystackFeeCapPesewas: Number(prev.paystackFeeCapPesewas ?? 0),
         paystackAlreadyChargesCustomer: prev.paystackAlreadyChargesCustomer === true,
         paystackSettlementDelayDays: Number(prev.paystackSettlementDelayDays ?? 1),
         paystackPayoutThresholdGhs: Number(prev.paystackPayoutThresholdGhs ?? 0),
@@ -158,6 +179,8 @@ export async function POST(req: Request) {
       next: {
         paystackFeePolicy: nextPolicy,
         paystackFeeRatePercent: nextRate,
+        paystackFixedFeePesewas: nextFixedFeePesewas,
+        paystackFeeCapPesewas: nextFeeCapPesewas,
         paystackAlreadyChargesCustomer: nextAlreadyCharges,
         paystackSettlementDelayDays: nextDelayDays,
         paystackPayoutThresholdGhs: nextThresholdGhs,
@@ -175,6 +198,8 @@ export async function POST(req: Request) {
       policy: {
         paystackFeePolicy: nextPolicy,
         paystackFeeRatePercent: nextRate,
+        paystackFixedFeePesewas: nextFixedFeePesewas,
+        paystackFeeCapPesewas: nextFeeCapPesewas,
         paystackAlreadyChargesCustomer: nextAlreadyCharges,
         paystackSettlementDelayDays: nextDelayDays,
         paystackPayoutThresholdGhs: nextThresholdGhs,

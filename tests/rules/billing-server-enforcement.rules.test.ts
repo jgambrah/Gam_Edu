@@ -541,6 +541,8 @@ describe.skipIf(!hasEmulator)('Firestore Rules: Workstream B server-only billing
       { enableAccountantMoMo: true },
       { paystackFeePolicy: 'parent_borne' },
       { paystackFeeRatePercent: 0 },
+      { paystackFixedFeePesewas: 50 },
+      { paystackFeeCapPesewas: 2000 },
       { paystackAlreadyChargesCustomer: true },
       { paystackSettlementDelayDays: 5 },
     ]) {

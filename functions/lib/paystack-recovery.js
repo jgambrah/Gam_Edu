@@ -33,7 +33,7 @@ async function getSchoolPaystackSecret(schoolId) {
     return String(((_b = setSnap.data()) === null || _b === void 0 ? void 0 : _b.paystackSecKey) || '').trim() || null;
 }
 async function runBoundedPaystackRecoverySweep(maxItems = 25) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const cap = Math.max(1, Math.min(50, maxItems));
     // Fetch slightly more than cap so we can prioritise unposted-success items & oldest-checked items (fairness!)
     const snap = await db
@@ -206,15 +206,54 @@ async function runBoundedPaystackRecoverySweep(maxItems = 25) {
                 resolvedTerminal++;
             }
             else {
-                await docSnap.ref.update({
-                    recoveryAttempts: firestore_1.FieldValue.increment(1),
-                    lastRecoveryAt: firestore_1.FieldValue.serverTimestamp(),
-                    updatedAt: firestore_1.FieldValue.serverTimestamp(),
-                });
-                stillPending++;
+                // PAY-F11: If Paystack reports reference not found AND request is past expiresAt + 30 min grace
+                // (or createdAt + 60 min fallback), close it cleanly as expired/not_applicable so never-dispatched
+                // requests do not permanently block students or stay in the recovery sweep forever.
+                const msg = String((verified === null || verified === void 0 ? void 0 : verified.message) || ((_e = verified === null || verified === void 0 ? void 0 : verified.data) === null || _e === void 0 ? void 0 : _e.message) || '').trim().toLowerCase();
+                const code = String((verified === null || verified === void 0 ? void 0 : verified.code) || ((_f = verified === null || verified === void 0 ? void 0 : verified.data) === null || _f === void 0 ? void 0 : _f.code) || '').trim().toLowerCase();
+                const isNotFound = !pStatus &&
+                    (verified === null || verified === void 0 ? void 0 : verified.status) === false &&
+                    (code === 'transaction_not_found' ||
+                        /not\s+found|does\s+not\s+exist|invalid\s+.*reference|no\s+transaction/i.test(msg));
+                const expiresMs = typeof req.expiresAt === 'string'
+                    ? Date.parse(req.expiresAt)
+                    : typeof ((_g = req.expiresAt) === null || _g === void 0 ? void 0 : _g.toMillis) === 'function'
+                        ? req.expiresAt.toMillis()
+                        : NaN;
+                const createdMs = typeof req.createdAt === 'string'
+                    ? Date.parse(req.createdAt)
+                    : typeof ((_h = req.createdAt) === null || _h === void 0 ? void 0 : _h.toMillis) === 'function'
+                        ? req.createdAt.toMillis()
+                        : NaN;
+                const nowMs = Date.now();
+                const pastGrace = Number.isFinite(expiresMs)
+                    ? nowMs >= expiresMs + 30 * 60 * 1000
+                    : Number.isFinite(createdMs)
+                        ? nowMs >= createdMs + 60 * 60 * 1000
+                        : false;
+                if (isNotFound && pastGrace) {
+                    await docSnap.ref.update({
+                        providerStatus: 'expired',
+                        postingStatus: 'not_applicable',
+                        expiredReason: 'provider_reference_not_found_past_grace',
+                        gatewayResponse: `${String((verified === null || verified === void 0 ? void 0 : verified.message) || 'Reference not found at Paystack')} (closed past expiry grace — PAY-F11)`,
+                        recoveryAttempts: firestore_1.FieldValue.increment(1),
+                        lastRecoveryAt: firestore_1.FieldValue.serverTimestamp(),
+                        updatedAt: firestore_1.FieldValue.serverTimestamp(),
+                    });
+                    resolvedTerminal++;
+                }
+                else {
+                    await docSnap.ref.update({
+                        recoveryAttempts: firestore_1.FieldValue.increment(1),
+                        lastRecoveryAt: firestore_1.FieldValue.serverTimestamp(),
+                        updatedAt: firestore_1.FieldValue.serverTimestamp(),
+                    });
+                    stillPending++;
+                }
             }
         }
-        catch (_e) {
+        catch (_j) {
             errors++;
         }
     }

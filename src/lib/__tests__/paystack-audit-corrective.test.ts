@@ -497,6 +497,185 @@ describe('audit PAY-V05: historical Paystack receipts in Director oversight', ()
   });
 });
 
+describe('audit PAY-F11: bounded resolution of never-dispatched / reference-not-found requests', () => {
+  const notFoundAdapter = (): PaystackApiAdapter => ({
+    ...okAdapter(),
+    verifyTransaction: async () => ({ status: false, code: 'transaction_not_found', message: 'Transaction reference not found.' }),
+  });
+
+  it('keeps a FRESH not-found request uncertain and still blocks duplicate prompts (never closes on a single early not-found)', async () => {
+    await seedSchool();
+    const futureExpiry = new Date(Date.now() + 25 * 60 * 1000).toISOString();
+    await db.collection('paymentRequests').doc('GAMMOMO_FRESH_NF').set({
+      reference: 'GAMMOMO_FRESH_NF',
+      schoolId: SID,
+      studentId: 'stu_1',
+      providerStatus: 'initiated',
+      postingStatus: 'unposted',
+      expiresAt: futureExpiry,
+      createdAt: new Date().toISOString(),
+    });
+
+    await expect(
+      initiateAccountantMoMoPayment({
+        db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+        amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter: notFoundAdapter(),
+      }),
+    ).rejects.toThrow(/pending or uncertain/i);
+
+    const freshDoc = (await db.collection('paymentRequests').doc('GAMMOMO_FRESH_NF').get()).data()!;
+    expect(freshDoc.providerStatus).toBe('uncertain');
+    expect(freshDoc.postingStatus).toBe('unposted');
+  });
+
+  it('closes a 6-hour-old expired not-found request as expired/not_applicable and unblocks legitimate new Accountant MoMo initiation', async () => {
+    await seedSchool();
+    const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+    const expiredFiveHoursAgo = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString();
+    await db.collection('paymentRequests').doc('GAMMOMO_STALE_NF').set({
+      reference: 'GAMMOMO_STALE_NF',
+      schoolId: SID,
+      studentId: 'stu_1',
+      providerStatus: 'initiated',
+      postingStatus: 'unposted',
+      expiresAt: expiredFiveHoursAgo,
+      createdAt: sixHoursAgo,
+    });
+
+    const next = await initiateAccountantMoMoPayment({
+      db: db as any, caller: CALLER, schoolId: SID, studentId: 'stu_1', recordId: 'bill_1',
+      amountGhs: 500, phone: '0241234567', provider: 'mtn', parentConsented: true, adapter: notFoundAdapter(),
+    });
+    expect(next.providerStatus).toBe('awaiting_authorisation');
+    expect(next.reference).not.toBe('GAMMOMO_STALE_NF');
+
+    const staleAfter = (await db.collection('paymentRequests').doc('GAMMOMO_STALE_NF').get()).data()!;
+    expect(staleAfter.providerStatus).toBe('expired');
+    expect(staleAfter.postingStatus).toBe('not_applicable');
+    expect(staleAfter.expiredReason).toBe('provider_reference_not_found_past_grace');
+
+    const newDoc = (await db.collection('paymentRequests').doc(next.reference).get()).data()!;
+    expect(newDoc.supersedesRequestId).toBe('GAMMOMO_STALE_NF');
+  });
+
+  it('recovery verify closes expired not-found requests while still posting if Paystack reports success', async () => {
+    await seedSchool();
+    const expiredAgo = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString();
+    await db.collection('paymentRequests').doc('GAMMOMO_SWEEP_NF').set({
+      reference: 'GAMMOMO_SWEEP_NF',
+      schoolId: SID,
+      studentId: 'stu_1',
+      providerStatus: 'uncertain',
+      postingStatus: 'unposted',
+      expiresAt: expiredAgo,
+    });
+
+    const out = await verifyAndPostPaystackReference({
+      db: db as any, schoolId: SID, reference: 'GAMMOMO_SWEEP_NF', source: 'background_recovery', adapter: notFoundAdapter(),
+    });
+    expect(out.providerStatus).toBe('expired');
+    expect(out.postingStatus).toBe('not_applicable');
+  });
+});
+
+describe('audit PAY-F13 & PAY-F14: reversed historical receipts and reliable Paystack provenance', () => {
+  it('PAY-F13: excludes reversed historical receipts from net active collections and tracks them as accounting reversals (not provider refunds)', async () => {
+    const {
+      mergeHistoricalPaystackPayments,
+      buildCollectionReportRows,
+      computeDailyCollectionSummary,
+      computeExpectedSettlementForecast,
+    } = await import('../paystack-settlement-service');
+
+    const rawLegacy = [
+      {
+        id: 'ONLINE-HIST_OK',
+        recordId: 'bill_1',
+        data: { id: 'ONLINE-HIST_OK', schoolId: SID, studentId: 'stu_1', amount: 400, method: 'Paystack Online', status: 'Completed', paidAt: '2026-10-10T10:00:00.000Z' },
+      },
+      {
+        id: 'ONLINE-HIST_REV',
+        recordId: 'bill_2',
+        data: { id: 'ONLINE-HIST_REV', schoolId: SID, studentId: 'stu_2', amount: 250, method: 'Paystack Online', status: 'Reversed', reversedAt: '2026-10-11T09:00:00.000Z', paidAt: '2026-10-10T11:00:00.000Z' },
+      },
+      {
+        id: 'ONLINE-HIST_REV-REV',
+        recordId: 'bill_2',
+        data: { id: 'ONLINE-HIST_REV-REV', schoolId: SID, studentId: 'stu_2', amount: -250, isReversal: true, reversedReceiptId: 'ONLINE-HIST_REV', paidAt: '2026-10-11T09:00:00.000Z' },
+      },
+    ];
+
+    const merged = mergeHistoricalPaystackPayments([], rawLegacy, SID);
+    const summary = computeDailyCollectionSummary(merged, []);
+    expect(summary.successfulCount).toBe(1);
+    expect(summary.totalPrincipalGhs).toBe(400);
+    expect(summary.historicalLegacyCount).toBe(1);
+    expect(summary.historicalLegacyPrincipalGhs).toBe(400);
+    expect(summary.historicalReversedCount).toBe(1);
+    expect(summary.historicalReversedPrincipalGhs).toBe(250);
+    expect(summary.unpostedExceptionCount).toBe(0);
+
+    const rows = buildCollectionReportRows(merged, {}, {});
+    const revRow = rows.find((r) => r.reference === 'HIST_REV')!;
+    expect(revRow.isAccountingReversed).toBe(true);
+    expect(revRow.postingStatus).toBe('reversed');
+    expect(revRow.settlementStatus).toBe('historical_reversed');
+    expect(revRow.refundAdjustmentGhs).toBe(0); // Accounting reversal, NOT provider refund!
+
+    expect(computeExpectedSettlementForecast(merged, '2026-12-13', {})).toHaveLength(0);
+  });
+
+  it('PAY-F14: does NOT classify a manual Cash/Cheque receipt as Paystack merely because its note mentions Paystack', async () => {
+    const { mergeHistoricalPaystackPayments } = await import('../paystack-settlement-service');
+
+    const rawLegacy = [
+      {
+        id: 'RCPT-MANUAL-1',
+        recordId: 'bill_m1',
+        data: {
+          id: 'RCPT-MANUAL-1',
+          schoolId: SID,
+          studentId: 'stu_1',
+          amount: 500,
+          method: 'Cash',
+          tillId: 'till-cash-1',
+          notes: 'Parent paid cash at desk because Paystack network failed',
+          paidAt: '2026-11-05T09:00:00.000Z',
+        },
+      },
+      {
+        id: 'RCPT-MANUAL-2',
+        recordId: 'bill_m2',
+        data: {
+          id: 'RCPT-MANUAL-2',
+          schoolId: SID,
+          studentId: 'stu_2',
+          amount: 300,
+          method: 'Bank Transfer',
+          notes: 'Direct transfer, not Paystack',
+          paidAt: '2026-11-05T10:00:00.000Z',
+        },
+      },
+      {
+        id: 'ONLINE-GENUINE-1',
+        recordId: 'bill_g1',
+        data: {
+          id: 'ONLINE-GENUINE-1',
+          schoolId: SID,
+          studentId: 'stu_3',
+          amount: 450,
+          method: 'Paystack Online',
+          paidAt: '2026-11-05T11:00:00.000Z',
+        },
+      },
+    ];
+
+    const merged = mergeHistoricalPaystackPayments([], rawLegacy, SID);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].reference).toBe('GENUINE-1');
+  });
+});
+
 describe('audit PAY-F07: closed requests leave the recovery query', () => {
   it('an abandoned request becomes expired and not_applicable, so it cannot crowd out live requests', async () => {
     await db.collection('paymentRequests').doc('GAMMOMO_1797_X').set({

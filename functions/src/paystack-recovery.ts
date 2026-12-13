@@ -229,12 +229,54 @@ export async function runBoundedPaystackRecoverySweep(maxItems = 25): Promise<{
         });
         resolvedTerminal++;
       } else {
-        await docSnap.ref.update({
-          recoveryAttempts: FieldValue.increment(1),
-          lastRecoveryAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-        stillPending++;
+        // PAY-F11: If Paystack reports reference not found AND request is past expiresAt + 30 min grace
+        // (or createdAt + 60 min fallback), close it cleanly as expired/not_applicable so never-dispatched
+        // requests do not permanently block students or stay in the recovery sweep forever.
+        const msg = String(verified?.message || verified?.data?.message || '').trim().toLowerCase();
+        const code = String(verified?.code || verified?.data?.code || '').trim().toLowerCase();
+        const isNotFound =
+          !pStatus &&
+          verified?.status === false &&
+          (code === 'transaction_not_found' ||
+            /not\s+found|does\s+not\s+exist|invalid\s+.*reference|no\s+transaction/i.test(msg));
+        const expiresMs =
+          typeof req.expiresAt === 'string'
+            ? Date.parse(req.expiresAt)
+            : typeof req.expiresAt?.toMillis === 'function'
+              ? req.expiresAt.toMillis()
+              : NaN;
+        const createdMs =
+          typeof req.createdAt === 'string'
+            ? Date.parse(req.createdAt)
+            : typeof req.createdAt?.toMillis === 'function'
+              ? req.createdAt.toMillis()
+              : NaN;
+        const nowMs = Date.now();
+        const pastGrace = Number.isFinite(expiresMs)
+          ? nowMs >= expiresMs + 30 * 60 * 1000
+          : Number.isFinite(createdMs)
+            ? nowMs >= createdMs + 60 * 60 * 1000
+            : false;
+
+        if (isNotFound && pastGrace) {
+          await docSnap.ref.update({
+            providerStatus: 'expired',
+            postingStatus: 'not_applicable',
+            expiredReason: 'provider_reference_not_found_past_grace',
+            gatewayResponse: `${String(verified?.message || 'Reference not found at Paystack')} (closed past expiry grace — PAY-F11)`,
+            recoveryAttempts: FieldValue.increment(1),
+            lastRecoveryAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          resolvedTerminal++;
+        } else {
+          await docSnap.ref.update({
+            recoveryAttempts: FieldValue.increment(1),
+            lastRecoveryAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          stillPending++;
+        }
       }
     } catch {
       errors++;

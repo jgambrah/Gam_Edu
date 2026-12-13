@@ -35,14 +35,35 @@ export async function GET(req: Request) {
     const caller = await requireFinanceStaff(req, schoolId);
     const db = getAdminDb();
 
+    let historicalUnavailable = false;
+    let historicalWarning: string | null = null;
+    let historicalDiagnosticCode: string | null = null;
+
+    const legacyPaymentsPromise =
+      typeof (db as any).collectionGroup === 'function'
+        ? db
+            .collectionGroup('payments')
+            .where('schoolId', '==', schoolId)
+            .get()
+            .catch((histErr: any) => {
+              // PAY-F12: Never silently present incomplete historical collections when the query fails.
+              historicalUnavailable = true;
+              const rawCode = String(histErr?.code || histErr?.name || 'query-error').toLowerCase();
+              historicalDiagnosticCode = rawCode.replace(/[^a-z0-9_-]/g, '').slice(0, 48) || 'query-error';
+              historicalWarning =
+                rawCode.includes('failed-precondition') || String(histErr?.message || '').toLowerCase().includes('index')
+                  ? 'Historical legacy Paystack receipts could not be loaded because the required Firestore COLLECTION_GROUP index on payments.schoolId is missing or still building. Figures below reflect active paymentRequests only.'
+                  : 'Historical legacy Paystack receipts could not be loaded due to a Firestore query error. Figures below are incomplete and reflect active paymentRequests only.';
+              return { docs: [] as any[] };
+            })
+        : Promise.resolve({ docs: [] as any[] });
+
     const [settingsSnap, tillSnap, reqSnap, batchSnap, legacyPaySnap] = await Promise.all([
       db.collection('schoolSettings').doc(schoolId).get(),
       db.collection('tills').doc(`online-${schoolId}`).get(),
       db.collection('paymentRequests').where('schoolId', '==', schoolId).get(),
       db.collection('paystackSettlements').where('schoolId', '==', schoolId).get(),
-      typeof (db as any).collectionGroup === 'function'
-        ? db.collectionGroup('payments').where('schoolId', '==', schoolId).get().catch(() => ({ docs: [] as any[] }))
-        : Promise.resolve({ docs: [] as any[] }),
+      legacyPaymentsPromise,
     ]);
 
     const settings = settingsSnap.exists ? (settingsSnap.data() as Record<string, any>) : {};
@@ -151,7 +172,9 @@ export async function GET(req: Request) {
     const dailySummary = computeDailyCollectionSummary(filteredRequests, settlementBatches);
     const morningSummary = computeMorningSettlementSummary(allRecords, settlementBatches, todayIso, config);
     const forecast = computeExpectedSettlementForecast(allRecords, todayIso, config);
-    const unpostedExceptions = rows.filter((r) => r.providerStatus === 'success' && r.postingStatus !== 'posted');
+    const unpostedExceptions = rows.filter(
+      (r) => r.providerStatus === 'success' && r.postingStatus !== 'posted' && r.postingStatus !== 'reversed' && !r.isAccountingReversed,
+    );
 
     const till = tillSnap.exists ? (tillSnap.data() as Record<string, any>) : null;
 
@@ -160,6 +183,13 @@ export async function GET(req: Request) {
       canConfirmSettlements: caller.isApprover,
       canModifyPolicy: caller.isApprover,
       todayIso,
+      historicalUnavailable,
+      historicalStatus: {
+        available: !historicalUnavailable,
+        unavailable: historicalUnavailable,
+        warning: historicalWarning,
+        diagnosticCode: historicalDiagnosticCode,
+      },
       morningSummary,
       dailySummary,
       forecast,
@@ -168,12 +198,12 @@ export async function GET(req: Request) {
       settlementBatches: settlementBatches.sort((a, b) => b.settlementDate.localeCompare(a.settlementDate)),
       onlineTill: till
         ? {
-            id: `online-${schoolId}`,
-            name: till.name || 'Online Payments Till (Paystack)',
-            expectedNetSettlementTotal: Number(till.expectedNetSettlementTotal || 0),
-            confirmedSettlementTotal: Number(till.confirmedSettlementTotal || 0),
-            totalCollectedGross: Number(till.totalCollectedGross || 0),
-          }
+          id: `online-${schoolId}`,
+          name: till.name || 'Online Payments Till (Paystack)',
+          expectedNetSettlementTotal: Number(till.expectedNetSettlementTotal || 0),
+          confirmedSettlementTotal: Number(till.confirmedSettlementTotal || 0),
+          totalCollectedGross: Number(till.totalCollectedGross || 0),
+        }
         : null,
       schoolPolicyConfig: {
         paystackFeePolicy: settings.paystackFeePolicy === 'parent_borne' ? 'parent_borne' : 'school_borne',

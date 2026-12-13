@@ -58,6 +58,13 @@ const cedi = (n: number) => `GH₵${Number(n || 0).toLocaleString('en-GH', { min
 
 interface CollectionsPayload {
   todayIso: string;
+  historicalUnavailable?: boolean;
+  historicalStatus?: {
+    available: boolean;
+    unavailable: boolean;
+    warning: string | null;
+    diagnosticCode: string | null;
+  };
   morningSummary: MorningSettlementSummary;
   dailySummary: DailyCollectionSummary;
   forecast: SettlementForecastBucket[];
@@ -326,6 +333,28 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
           </Button>
         </div>
       </div>
+
+      {/* PAY-F12: Explicit Incomplete-Data Warning when Historical Query Fails */}
+      {data?.historicalUnavailable && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5"
+        >
+          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Incomplete Historical Collections Data</p>
+            <p className="mt-0.5">
+              {data.historicalStatus?.warning ||
+                'Historical legacy Paystack receipts could not be loaded. Totals shown reflect active paymentRequests only.'}
+            </p>
+            {data.historicalStatus?.diagnosticCode && (
+              <p className="text-[10px] text-amber-800/80 mt-1 font-mono">
+                Diagnostic code: {data.historicalStatus.diagnosticCode}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Section 8: Director's Morning Settlement Summary */}
       {morning && (
@@ -652,6 +681,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                 <option value="reconciled">Reconciled</option>
                 <option value="reconciliation_exception">Variance Exception</option>
                 <option value="historical_unverified">Historical (Unverified)</option>
+                <option value="historical_reversed">Historical (Reversed — Accounting)</option>
               </select>
             </div>
             <div className="col-span-2">
@@ -708,7 +738,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                             <span>{r.channelLabel}</span>
                             {r.isHistoricalLegacy && (
                               <Badge variant="outline" className="text-[9px] px-1 py-0 bg-slate-100 text-slate-700 border-slate-300">
-                                Historical
+                                {r.isAccountingReversed ? 'Historical · Reversed (Accounting)' : 'Historical'}
                               </Badge>
                             )}
                           </div>
