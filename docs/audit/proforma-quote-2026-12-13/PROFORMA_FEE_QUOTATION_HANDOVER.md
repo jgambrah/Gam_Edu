@@ -1,47 +1,77 @@
-# GAM EDU — Prospective Parent Fee Quotation (Proforma Bill): Final Developer Verification & Acceptance Handover
+# GAM EDU — Prospective Parent Fee Quotation (Proforma Bill): Final Closeout & Verification Report
 
 **Date:** 13 December 2026  
 **Prepared by:** Gemini — Primary Developer  
-**Target Branch:** `feat/prospective-parent-fee-quote`  
-**Previous Checkpoint:** `ceec3b6f840ab508f9534e6d8a09d37a566f9d60`  
+**Reviewed by:** ChatGPT (Evidence & PDF Review) & Project Owner (Operational Acceptance & Integration Authority)  
+**Target Branch:** `origin/feat/prospective-parent-fee-quote`  
+**Previous Checkpoint:** `f402f522c3211773b0e7f52ab193e0dd98430ad4`  
 **Preserved Baselines (Untouched):**  
 - `origin/fixed-version`: `a545bdb33032e9bc6616fd043da8d4a199a2e4fd`  
 - `origin/feat/paystack-momo-collections`: `5ed5ed1cdf778e59689db9c834b211d76aabd471`  
-**Audit Handover Target:** Claude — Independent Verifier  
-
-> [!IMPORTANT]
-> **Independence Notice:** This handover records developer verification evidence only and does not constitute independent acceptance. No production deployments, production data reads/writes, public fee disclosures, or unrelated branch changes were performed.
 
 ---
 
-## 1. PQ-01 through PQ-08 Verification Matrix
+## 1. Resolution of Three Targeted Closeout Verification Matters
 
-| ID | Requirement | Implementation & Executed Evidence |
+### A. JHS 1 Boarding Fee Classification & Recurring Term Subtotal (Section 3)
+- **Confirmed Discrepancy Fixed:** Previously, `Boarding Fee` (`GH₵1,200.00`) had `compulsory: false` (because Day students do not pay boarding), causing it to appear in Section C (Optional) rather than Section A (Recurring Compulsory Term Fees) for Boarding students, which understated `recurringTermSubtotal` as `GH₵700.00`.
+- **Correction:** `buildProformaFeeQuote` now automatically classifies any Approved `boarding_fee` schedule (`canonicalFeeFamilySlug === 'boarding_fee'`) as **Recurring Compulsory (Section A)** for `boardingStatus === 'Boarding'` students (and omits zero-amount boarding schedules for Day students).
+- **Exact JHS 1 Boarding Itemised Calculation:**
+  - **A. Recurring Compulsory Term Fees:**
+    - Second Term Tuition Fee (Section Rate — JHS): `GH₵620.00`
+    - ICT & Practical Laboratory Levy (Default Rate): `GH₵80.00`
+    - Boarding House & Full Board (Boarding Rate): `GH₵1,200.00`
+    - **Recurring Compulsory Term Subtotal (subsequent terms): `GH₵1,900.00`**
+  - **B. One-Time Admission Charges (Non-Recurring):**
+    - New Student Admission & Registration: `GH₵250.00`
+    - JHS Boarding House Starter Pack: `GH₵420.00`
+    - **One-Time Admission Subtotal: `GH₵670.00`**
+  - **Fixed Initial Admission Cost (A + B + C): `GH₵2,570.00`** (`GH₵1,900.00 + GH₵670.00`).
+
+### B. Upcoming Academic Period Verification — December Quote for January Enrolment (Section 4)
+- **Confirmed Edge Case Fixed:** Previously, `isScheduleEffectiveOnDate(s, issuedDateIso)` excluded schedules whose `effectiveFrom` was in the upcoming January term when quoted in December.
+- **Correction:** Replaced with `isScheduleEffectiveForTargetPeriod(s, issuedDateIso, targetTermStartIso)` so quoting on `2026-12-13` for an upcoming `Second Term, 2026-2027` schedule with `effectiveFrom: '2027-01-10'` includes the target-period Approved rates cleanly while still strictly excluding expired schedules (`effectiveTo < refDate`). Verified in `proforma-fee-quote.test.ts`.
+
+### C. Clear Presentation of Estimated Admission Expenditure (Section 5)
+- Added explicit `fixedInitialAdmissionCost`, `estimatedDailyChargesSubtotal`, `combinedEstimatedExpenditure`, `includedEstimatedDailyLabels`, and `excludedUsageOnlyLabels` across **On-Screen Preview**, **Branded A4 PDF**, **Print Preview**, and **WhatsApp Summary**:
+  - **KG 1 Example Verified:**
+    - Fixed Initial Admission Cost (Sections A + B + C): **`GH₵1,190.00`** (Tuition GH₵500 + ICT GH₵80 + Admission GH₵250 + Uniform GH₵220 + Activity Books GH₵140)
+    - Recurring Compulsory Term Fees (subsequent terms): **`GH₵580.00`**
+    - Estimated Daily Canteen / Feeding (`GH₵7.00/day × 60 school days`): **`GH₵420.00`** *(indicative — subject to actual attendance)*
+    - **Combined Estimated Expenditure (including Daily Canteen / Feeding): `GH₵1,610.00`** *(indicative only, not a guaranteed obligation)*
+    - **Excluded (Usage-Based / Additional):** `Daily School Bus` (`GH₵7.00/day`, billed on actual usage).
+
+---
+
+## 2. Final PQ-01 through PQ-08 Verification Matrix
+
+| ID | Status | Executed Evidence |
 |---|---|---|
-| **PQ-01** | Compulsory fee inclusion; no casual deselection; no unauthorised price overrides | `buildProformaFeeQuote` always includes all applicable compulsory `Approved` schedules (`selectedOptionalScheduleIds` applies strictly to `!s.compulsory`). UI locks compulsory schedules with a non-toggleable badge and provides zero price-override fields for approved schedules. (`EXEC`) |
-| **PQ-02** | Separate Recurring Compulsory (A), One-Time Admission (B), Optional Services (C), and Daily Rates (D); show Initial Admission Cost & Recurring Term Subtotal | Explicitly separates Sections A, B, C, D; displays `totalInitialAdmissionCost` (A + B + C) and `recurringTermSubtotal` separately; never misrepresents one-time admission fees as recurring term obligations. (`EXEC`) |
-| **PQ-03** | Reuse `resolveScheduledFeeAmount`; handle class, section, Day/Boarding, default rates; block pricing conflicts & inactive/retired classes | Reuses `billing-engine.ts` (`resolveScheduledFeeAmount` + `canonicalFeeFamilySlug`). Tested KG 1 class rate (GH₵500), Primary section rate (GH₵480), JHS section rate (GH₵620), Boarding category rate (GH₵1,200), `AUD-FIN-42` multi-axis conflict detection, duplicate Approved fee family detection, and Archived/Inactive class blocking. (`EXEC`) |
-| **PQ-04** | Dynamic academic year/term & effective date filtering (`effectiveFrom`/`effectiveTo`); clear missing-schedule notice | Filters strictly to `status === 'Approved'` schedules matching `(academicYear, term)` and active `effectiveFrom`/`effectiveTo` window; reports `noApprovedSchedulesForPeriod: true` without inventing any default fee. (`EXEC`) |
-| **PQ-05** | Branded A4 PDF, dedicated Accounts & Billing contact fallback, validity wording, `PROFORMA FEE QUOTATION — ADMISSION ENQUIRY` & non-obligation statement | Uses school-configured `quotationValidityDays` if present, otherwise standard approved-schedule-at-admission wording; displays dedicated billing contact with general school office fallback; supports long descriptions via `splitTextToSize` and multi-page continuation headers. (`EXEC`) |
-| **PQ-06** | Absolute non-posting invariant (zero student accounts, `financialRecords`, receivables, payments, tills, or schedule changes) | Pure read-only calculation + strictly read-only `GET /api/finance/proforma-quote` (`writeSpy` verified 0 calls across `set`, `update`, `delete`, `add`, `batch`, `runTransaction`). (`EXEC`) |
-| **PQ-07** | Single authoritative calculation drives preview, PDF, Print Preview, and WhatsApp summary with 100% monetary parity | All four outputs consume the exact same `ProformaFeeQuote` object; integer-pesewa subtotals match across preview, PDF, and WhatsApp. (`EXEC`) |
-| **PQ-08** | Server-enforced role & school isolation (not just UI button hiding) | `GET /api/finance/proforma-quote` enforces `requireFinanceStaff(req, schoolId)`: verified `401` unauthenticated, `403` Teacher/Parent, `403` cross-school staff, `200` own-school Accountant/Director/Administrator/SuperAdmin (only `Approved` schedules returned). (`EXEC`) |
+| **PQ-01** | **PASS (`EXEC`)** | Compulsory Approved schedules (including recurring boarding for Boarders) auto-included and locked; zero price overrides. |
+| **PQ-02** | **PASS (`EXEC`)** | Explicit Sections A (Recurring Compulsory), B (One-Time Admission), C (Optional), D (Daily/Usage Rates) + Fixed Initial, Recurring Compulsory, Estimated Daily, and Combined Estimated Expenditure totals. |
+| **PQ-03** | **PASS (`EXEC`)** | Reuses `resolveScheduledFeeAmount`: KG 1 class rate (GH₵500), Primary section (GH₵480), JHS section (GH₵620), Boarding category (GH₵1,200), `AUD-FIN-42` multi-axis conflict blocking, duplicate fee family blocking, and Archived/Inactive class blocking. |
+| **PQ-04** | **PASS (`EXEC`)** | Supports upcoming academic periods (Dec quote for Jan term) while rejecting expired schedules (`effectiveTo`) and reporting missing Approved schedules without inventing fees. |
+| **PQ-05** | **PASS (`EXEC`)** | Branded A4 PDF, dedicated Accounts & Billing contact fallback, validity wording, `PROFORMA FEE QUOTATION — ADMISSION ENQUIRY`, non-obligation disclaimer, text wrapping, multi-page headers. |
+| **PQ-06** | **PASS (`EXEC`)** | Zero-posting verified (`writeSpy` = 0 calls across `set`, `update`, `delete`, `add`, `batch`, `runTransaction`). |
+| **PQ-07** | **PASS (`EXEC`)** | Single `ProformaFeeQuote` object drives preview, PDF, Print Preview, and WhatsApp summary with 100% monetary parity. |
+| **PQ-08** | **PASS (`EXEC`)** | Server-side `requireFinanceStaff(req, schoolId)` enforces `401` unauthenticated, `403` Teacher/Parent, `403` cross-school staff, `200` own-school Accountant/Director/Administrator/SuperAdmin. |
 
 ---
 
-## 2. Executed Regression & Build Verification
+## 3. Executed Regression & Build Results
 
-- **Vitest (12/12 Finance + Proforma Suites):** **118/118 tests PASS** (`proforma-fee-quote.test.ts` + all 11 established finance regression suites).
-- **TypeScript Ratchet (`node scripts/audit/tsc-report.mjs --ratchet`):** **PASS `350 <= 351` (0 new diagnostics)**.
-- **Representative Generated Branded A4 PDFs (`EXEC` via actual `generateProformaQuotePdf`):**
-  - `proforma_quote_nursery_kg1.pdf` (13,975 bytes): KG 1 Day (Class Rate GH₵500 + ICT GH₵80 = GH₵580 Recurring; Admission GH₵250 + Uniform GH₵220 = GH₵470 One-Time; Books GH₵140 Optional; Daily Canteen GH₵7/day × 60 = Est. GH₵420 + Daily Bus GH₵7/day) → **Initial Admission Cost GH₵1,190.00 / Recurring Term GH₵580.00**.
-  - `proforma_quote_basic_school_bs4.pdf` (13,624 bytes): BS 4 Day (Primary Section GH₵480 + ICT GH₵80 = GH₵560 Recurring; Admission GH₵250 + Uniform GH₵240 = GH₵490 One-Time; Optional Termly Bus GH₵350 — daily bus automatically omitted to prevent double counting; Daily Canteen GH₵10/day) → **Initial Admission Cost GH₵1,400.00 / Recurring Term GH₵560.00**.
-  - `proforma_quote_jhs1_boarding.pdf` (13,082 bytes): BS 7 (JHS 1) Boarding (JHS Section GH₵620 + ICT GH₵80 = GH₵700 Recurring; Admission GH₵250 + Long-description Boarding Starter Pack GH₵420 = GH₵670 One-Time; Boarding House & Full Board GH₵1,200) → **Initial Admission Cost GH₵2,570.00 / Recurring Term GH₵700.00**.
+- **Vitest (12/12 Finance + Proforma Suites):** **118/118 tests PASS** (`EXEC`).
+- **TypeScript Ratchet (`node scripts/audit/tsc-report.mjs --ratchet`):** **PASS `350 <= 351` (0 new diagnostics)** (`EXEC`).
+- **Zero Public Disclosure / Zero Automatic Enrolment / Zero Online Payment:** Confirmed (`SRC` + `EXEC`).
 
 ---
 
-## 3. Explicit Limitations & Handover to Claude
+## 4. Outstanding Limitations & Owner UAT Checklist
 
-- **Authenticated Accounts & Admissions UI Screenshots:** **NOT RUN** on this unauthenticated local workstation (require an authenticated non-production Firebase Auth preview session; handed over for Owner / Claude UAT).
-- **CI & Vercel Status:** `gh` CLI is not installed locally; pushing this frozen successor commit to `origin/feat/prospective-parent-fee-quote` triggers fresh CI and Vercel preview builds automatically. Production promotion remains strictly manual and untouched.
-- **Deferred Scope (Preserved):** Public fee lookup remains deferred; zero school fee schedules are exposed publicly.
+- **Authenticated Browser Verification:** **NOT RUN** on this unauthenticated local workstation (requires authenticated non-production Firebase Auth preview session).
+- **CI & Vercel Status:** `gh` CLI is not installed locally; pushing the final commit to `origin/feat/prospective-parent-fee-quote` triggers fresh CI and Vercel preview builds automatically.
+- **Owner UAT Checklist:**
+  1. Sign in as **Accountant** → open **Accounts** → click **Prospective Parent Bill** → select **KG 1**, confirm GH₵500 class rate is locked as Compulsory, download PDF & copy WhatsApp summary.
+  2. Sign in as **Director** or **Administrator** → open **Admissions** → click **Prospective Parent Bill** → test **BS 7 (JHS 1) Boarding**, confirm Recurring Compulsory Term Subtotal includes Boarding (`GH₵1,900.00`).
+  3. Sign in as **Teacher** or **Parent** → confirm button is not visible and `GET /api/finance/proforma-quote` returns `403`.
+  4. Verify zero new students or `financialRecords` were created in Accounts.

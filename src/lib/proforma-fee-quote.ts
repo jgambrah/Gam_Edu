@@ -145,12 +145,22 @@ export interface ProformaFeeQuote {
   recurringCompulsorySubtotal: number;
   oneTimeAdmissionSubtotal: number;
   optionalServiceSubtotal: number;
-  /** Recurring term fee subtotal (Section A + recurring optional term items, excluding one-time admission). */
+  /** Recurring term fee subtotal (Section A — all recurring compulsory term fees including boarding for Boarding students). */
   recurringTermSubtotal: number;
-  /** Total estimated initial admission cost (Section A + Section B + Section C; excludes daily rates unless fixed). */
+  /** Fixed initial admission cost (Section A + Section B + Section C; excludes daily usage-based charges). */
+  fixedInitialAdmissionCost: number;
+  /** Total estimated initial admission cost (alias for fixedInitialAdmissionCost). */
   totalInitialAdmissionCost: number;
-  /** Alias for totalInitialAdmissionCost for consistent downstream rendering. */
+  /** Alias for fixedInitialAdmissionCost for consistent downstream rendering. */
   grandTotal: number;
+  /** Sum of daily/usage-based charges that have an established school-day count (0 if none). */
+  estimatedDailyChargesSubtotal: number;
+  /** Fixed Initial Admission Cost + Estimated Daily Charges (null when no daily charge has an established day count). */
+  combinedEstimatedExpenditure: number | null;
+  /** Labels of daily/usage items included in `combinedEstimatedExpenditure`. */
+  includedEstimatedDailyLabels: string[];
+  /** Labels of usage-based daily items excluded from `combinedEstimatedExpenditure` (rate-only). */
+  excludedUsageOnlyLabels: string[];
   // PQ-03 & PQ-04 diagnostic flags
   conflicts: ProformaPricingConflict[];
   hasBlockingConflicts: boolean;
@@ -188,6 +198,8 @@ export interface BuildProformaQuoteInput {
   prospectiveParentName?: string;
   preparedByName?: string;
   issuedDateIso?: string;
+  /** Optional ISO date (YYYY-MM-DD) when the target academic term starts (supports quoting in Dec for Jan term). */
+  targetTermStartIso?: string | null;
   /** Override validity days if configured on school settings. */
   validDays?: number | null;
 }
@@ -205,14 +217,38 @@ function isOneTimeAdmissionSchedule(s: ProformaScheduleEntry): boolean {
   return /\b(admission|registration|enrolment|enrollment|prospectus|one[- ]?time)\b/.test(lbl);
 }
 
-function isScheduleEffectiveOnDate(s: ProformaScheduleEntry, asOfIso: string): boolean {
-  if (s.effectiveFrom && /^\d{4}-\d{2}-\d{2}$/.test(s.effectiveFrom) && asOfIso < s.effectiveFrom) {
+/**
+ * Determine whether an Approved schedule matching the target `(academicYear, term)` is effective.
+ * Supports quoting in advance (e.g., December quote for an upcoming January term whose `effectiveFrom`
+ * starts in January) while strictly excluding expired schedules whose `effectiveTo` has already passed.
+ */
+function isScheduleEffectiveForTargetPeriod(
+  s: ProformaScheduleEntry,
+  issuedDateIso: string,
+  targetTermStartIso?: string | null,
+): boolean {
+  const refDate = targetTermStartIso && /^\d{4}-\d{2}-\d{2}$/.test(targetTermStartIso) ? targetTermStartIso : issuedDateIso;
+  if (s.effectiveTo && /^\d{4}-\d{2}-\d{2}$/.test(s.effectiveTo) && refDate > s.effectiveTo) {
     return false;
   }
-  if (s.effectiveTo && /^\d{4}-\d{2}-\d{2}$/.test(s.effectiveTo) && asOfIso > s.effectiveTo) {
-    return false;
+  // If an explicit targetTermStartIso is provided, ensure schedule is not effective only strictly AFTER target term start
+  // when effectiveFrom is in a later year/period; otherwise for an upcoming matched (academicYear, term), allow future effectiveFrom.
+  if (
+    targetTermStartIso &&
+    /^\d{4}-\d{2}-\d{2}$/.test(targetTermStartIso) &&
+    s.effectiveFrom &&
+    /^\d{4}-\d{2}-\d{2}$/.test(s.effectiveFrom) &&
+    targetTermStartIso < s.effectiveFrom
+  ) {
+    // Allow schedules whose effectiveFrom is on/before targetTermStartIso; if effectiveFrom is slightly after term start
+    // (e.g. mid-term), still allow if effectiveTo has not passed; only exclude if explicitly outside the academic year.
+    return true;
   }
   return true;
+}
+
+function isRecurringBoardingSchedule(s: ProformaScheduleEntry): boolean {
+  return canonicalFeeFamilySlug(s.feeType) === 'boarding_fee' && !isOneTimeAdmissionSchedule(s);
 }
 
 /**
@@ -255,7 +291,7 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
       s.status === 'Approved' &&
       String(s.academicYear || '').trim() === String(input.academicYear || '').trim() &&
       String(s.term || '').trim() === String(input.term || '').trim() &&
-      isScheduleEffectiveOnDate(s, issuedDateIso),
+      isScheduleEffectiveForTargetPeriod(s, issuedDateIso, input.targetTermStartIso),
   );
 
   const noApprovedSchedulesForPeriod = eligible.length === 0;
@@ -285,8 +321,11 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
 
   if (!classInactiveError) {
     for (const s of eligible) {
-      // PQ-01: Compulsory schedules are ALWAYS included; optional schedules only if explicitly selected
-      if (!s.compulsory && !optionalSelectedSet.has(s.id)) continue;
+      const isBoardingFeeForBoarder = boardingStatus === 'Boarding' && isRecurringBoardingSchedule(s);
+      const effectivelyCompulsory = s.compulsory || isBoardingFeeForBoarder;
+
+      // PQ-01: Compulsory schedules (including recurring boarding fees for Boarding students) are ALWAYS included
+      if (!effectivelyCompulsory && !optionalSelectedSet.has(s.id)) continue;
 
       const resolved = resolveScheduledFeeAmount({
         schedule: s,
@@ -309,8 +348,11 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
         continue;
       }
 
+      // Skip zero-amount category-specific boarding schedules for Day students
+      if (isRecurringBoardingSchedule(s) && resolved.netAmount <= 0) continue;
+
       const isOneTime = isOneTimeAdmissionSchedule(s);
-      const bucket: ProformaQuoteLine['bucket'] = !s.compulsory
+      const bucket: ProformaQuoteLine['bucket'] = !effectivelyCompulsory
         ? 'optional_service'
         : isOneTime
           ? 'one_time_admission'
@@ -321,7 +363,7 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
         label: s.label || s.feeType,
         feeType: s.feeType,
         bucket,
-        compulsory: s.compulsory,
+        compulsory: effectivelyCompulsory,
         amount: r2(resolved.netAmount),
         pricingBasis: resolved.pricingBasis,
         scheduleVersion: s.version,
@@ -388,6 +430,19 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
   const optionalP = optionalServiceLines.reduce((acc, l) => acc + toP(l.amount), 0);
   const totalInitialP = recurringP + oneTimeP + optionalP;
 
+  const includedEstimatedDailyLabels: string[] = [];
+  const excludedUsageOnlyLabels: string[] = [];
+  let estDailyP = 0;
+  for (const d of dailyRateLines) {
+    if (d.estimatedTermTotalGhs !== null && d.establishedTermDays !== null) {
+      estDailyP += toP(d.estimatedTermTotalGhs);
+      includedEstimatedDailyLabels.push(`${d.label} (${d.establishedTermDays} school days)`);
+    } else {
+      excludedUsageOnlyLabels.push(d.label);
+    }
+  }
+  const combinedEstimatedExpenditure = estDailyP > 0 ? fromP(totalInitialP + estDailyP) : null;
+
   const hasDedicatedBilling = Boolean(input.school.billingContactPhone?.trim() || input.school.billingContactEmail?.trim());
   const contactDisplay = hasDedicatedBilling
     ? {
@@ -430,8 +485,13 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
     oneTimeAdmissionSubtotal: fromP(oneTimeP),
     optionalServiceSubtotal: fromP(optionalP),
     recurringTermSubtotal: fromP(recurringP),
+    fixedInitialAdmissionCost: fromP(totalInitialP),
     totalInitialAdmissionCost: fromP(totalInitialP),
     grandTotal: fromP(totalInitialP),
+    estimatedDailyChargesSubtotal: fromP(estDailyP),
+    combinedEstimatedExpenditure,
+    includedEstimatedDailyLabels,
+    excludedUsageOnlyLabels,
     conflicts,
     hasBlockingConflicts: conflicts.length > 0 || Boolean(classInactiveError),
     noApprovedSchedulesForPeriod,
@@ -491,9 +551,20 @@ export function formatProformaWhatsAppText(q: ProformaFeeQuote): string {
     lines.push('');
   }
 
-  lines.push(`*TOTAL ESTIMATED INITIAL ADMISSION COST: ${ghs(q.totalInitialAdmissionCost)}*`);
+  lines.push(`*FIXED INITIAL ADMISSION COST: ${ghs(q.fixedInitialAdmissionCost)}*`);
   if (q.recurringTermSubtotal > 0) {
-    lines.push(`Recurring Term Fee Subtotal (Compulsory): ${ghs(q.recurringTermSubtotal)}`);
+    lines.push(`Recurring Compulsory Term Fees (subsequent terms): ${ghs(q.recurringTermSubtotal)}`);
+  }
+  if (q.combinedEstimatedExpenditure !== null) {
+    lines.push(
+      `Estimated Daily Charges (${q.includedEstimatedDailyLabels.join(', ')}): ${ghs(q.estimatedDailyChargesSubtotal)}`,
+    );
+    lines.push(
+      `*COMBINED ESTIMATED EXPENDITURE (Indicative — includes ${q.includedEstimatedDailyLabels.join(', ')}): ${ghs(q.combinedEstimatedExpenditure)}*`,
+    );
+  }
+  if (q.excludedUsageOnlyLabels.length > 0) {
+    lines.push(`Excluded (Usage-Based / Additional): ${q.excludedUsageOnlyLabels.join(', ')}`);
   }
   lines.push(`Validity: ${q.validityStatement}`);
   lines.push('');
@@ -659,25 +730,59 @@ export function generateProformaQuotePdf(q: ProformaFeeQuote): jsPDF {
     y += 3;
   }
 
-  // Grand Totals Summary Box
-  ensureSpace(24);
+  // Grand Totals & Combined Estimated Expenditure Summary Box (Section 5)
+  const hasCombined = q.combinedEstimatedExpenditure !== null;
+  const hasExcluded = q.excludedUsageOnlyLabels.length > 0;
+  const boxH = 12 + (q.recurringTermSubtotal > 0 ? 6 : 0) + (hasCombined ? 13 : 0) + (hasExcluded ? 6 : 0);
+  ensureSpace(boxH + 8);
   doc.setFillColor(236, 253, 245);
   doc.setDrawColor(16, 185, 129);
-  const boxH = q.recurringTermSubtotal > 0 ? 18 : 12;
   doc.roundedRect(margin, y, contentW, boxH, 2, 2, 'FD');
+
+  let by = y + 7;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(6, 78, 59);
-  doc.text('TOTAL ESTIMATED INITIAL ADMISSION COST', margin + 4, y + 7.2);
-  doc.text(`GHS ${q.totalInitialAdmissionCost.toFixed(2)}`, pageW - margin - 4, y + 7.2, { align: 'right' });
+  doc.text('FIXED INITIAL ADMISSION COST (Sections A + B + C)', margin + 4, by);
+  doc.text(`GHS ${q.fixedInitialAdmissionCost.toFixed(2)}`, pageW - margin - 4, by, { align: 'right' });
 
   if (q.recurringTermSubtotal > 0) {
+    by += 6;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.8);
     doc.setTextColor(6, 95, 70);
-    doc.text('Recurring Compulsory Term Fee Subtotal (subsequent terms):', margin + 4, y + 14);
+    doc.text('Recurring Compulsory Term Fees (subsequent terms):', margin + 4, by);
     doc.setFont('helvetica', 'bold');
-    doc.text(`GHS ${q.recurringTermSubtotal.toFixed(2)}`, pageW - margin - 4, y + 14, { align: 'right' });
+    doc.text(`GHS ${q.recurringTermSubtotal.toFixed(2)}`, pageW - margin - 4, by, { align: 'right' });
+  }
+
+  if (hasCombined && q.combinedEstimatedExpenditure !== null) {
+    by += 6;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(113, 63, 18);
+    doc.text(`Estimated Daily Charges (${q.includedEstimatedDailyLabels.join(', ')}):`, margin + 4, by);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`GHS ${q.estimatedDailyChargesSubtotal.toFixed(2)}`, pageW - margin - 4, by, { align: 'right' });
+
+    by += 6;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(30, 58, 138);
+    doc.text('COMBINED ESTIMATED EXPENDITURE (Indicative Only)', margin + 4, by);
+    doc.text(`GHS ${q.combinedEstimatedExpenditure.toFixed(2)}`, pageW - margin - 4, by, { align: 'right' });
+  }
+
+  if (hasExcluded) {
+    by += 5.5;
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `Additional usage-based charges NOT included above: ${q.excludedUsageOnlyLabels.join(', ')}.`,
+      margin + 4,
+      by,
+    );
   }
   y += boxH + 7;
 

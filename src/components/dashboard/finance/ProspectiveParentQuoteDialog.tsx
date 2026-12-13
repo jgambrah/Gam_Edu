@@ -578,14 +578,31 @@ export function ProspectiveParentQuoteDialog({
 
                 <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 space-y-1">
                   <div className="flex items-center justify-between text-sm font-black text-emerald-950">
-                    <span>Total Estimated Initial Admission Cost:</span>
-                    <span>{cedi(quote.totalInitialAdmissionCost)}</span>
+                    <span>Fixed Initial Admission Cost:</span>
+                    <span>{cedi(quote.fixedInitialAdmissionCost)}</span>
                   </div>
                   {quote.recurringTermSubtotal > 0 && (
                     <div className="flex items-center justify-between text-[11px] text-emerald-800">
-                      <span>Recurring Compulsory Term Fee Subtotal (subsequent terms):</span>
+                      <span>Recurring Compulsory Term Fees (subsequent terms):</span>
                       <strong>{cedi(quote.recurringTermSubtotal)}</strong>
                     </div>
+                  )}
+                  {quote.combinedEstimatedExpenditure !== null && (
+                    <>
+                      <div className="flex items-center justify-between text-[11px] text-amber-900 pt-1 border-t border-emerald-200/70">
+                        <span>Estimated Daily Charges ({quote.includedEstimatedDailyLabels.join(', ')}):</span>
+                        <strong>{cedi(quote.estimatedDailyChargesSubtotal)}</strong>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-black text-indigo-950">
+                        <span>Combined Estimated Expenditure (Indicative):</span>
+                        <span>{cedi(quote.combinedEstimatedExpenditure)}</span>
+                      </div>
+                    </>
+                  )}
+                  {quote.excludedUsageOnlyLabels.length > 0 && (
+                    <p className="text-[10px] text-slate-600 italic">
+                      Additional usage-based charges excluded from estimate: {quote.excludedUsageOnlyLabels.join(', ')}.
+                    </p>
                   )}
                 </div>
               </div>

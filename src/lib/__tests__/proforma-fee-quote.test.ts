@@ -272,8 +272,12 @@ describe('Prospective Parent Fee Quotation — PQ-01 through PQ-08 Comprehensive
     expect(q.dailyRateLines[0].estimatedTermTotalGhs).toBe(420);
     expect(q.dailyRateLines[1].estimatedTermTotalGhs).toBeNull();
 
-    // Total initial admission cost = A (580) + B (470) + C (0) = 1050 (daily rates NOT double-counted)
-    expect(q.totalInitialAdmissionCost).toBe(1050);
+    // Fixed initial admission cost = A (580) + B (470) + C (0) = 1050 (daily rates NOT double-counted)
+    expect(q.fixedInitialAdmissionCost).toBe(1050);
+    expect(q.estimatedDailyChargesSubtotal).toBe(420);
+    expect(q.combinedEstimatedExpenditure).toBe(1470);
+    expect(q.includedEstimatedDailyLabels).toEqual(['Daily Canteen (60 school days)']);
+    expect(q.excludedUsageOnlyLabels).toEqual(['Daily School Bus']);
   });
 
   it('PQ-02 Section 7: Avoids double-counting daily transport rate when fixed Termly School Bus Pass is selected', () => {
@@ -302,8 +306,8 @@ describe('Prospective Parent Fee Quotation — PQ-01 through PQ-08 Comprehensive
     expect(q.dailyRateLines.map((d) => d.serviceKey)).toEqual(['canteen']);
   });
 
-  it('PQ-03: Resolves JHS & Boarding rates, detects AUD-FIN-42 & duplicate schedule conflicts, and blocks inactive classes', () => {
-    // JHS Boarding: JHS section tuition (620) + Boarding category fee (1200)
+  it('PQ-03 & Closeout Sec 3 & 4: Auto-includes recurring Boarding fee in Section A for Boarders, supports Dec quote for Jan term, and blocks conflicts/inactive classes', () => {
+    // JHS Boarding: Tuition (JHS 620) + ICT (80) + Boarding House (1200) ALL auto-included in Recurring Compulsory (1900)
     const jhsBoard = buildProformaFeeQuote({
       school: { name: 'Sunnyside Academy' },
       academicYear: '2026-2027',
@@ -313,14 +317,35 @@ describe('Prospective Parent Fee Quotation — PQ-01 through PQ-08 Comprehensive
       section: 'JHS',
       boardingStatus: 'Boarding',
       schedules: BASE_SCHEDULES,
-      selectedOptionalScheduleIds: ['sched-boarding'],
+      extras: [{ id: 'pack', label: 'Boarding Starter Pack', amount: 420, category: 'admission' }],
       issuedDateIso: '2026-12-13',
     });
     expect(jhsBoard.hasBlockingConflicts).toBe(false);
-    expect(jhsBoard.recurringCompulsoryLines[0].amount).toBe(620);
-    expect(jhsBoard.recurringCompulsoryLines[0].pricingBasis).toContain('JHS');
-    expect(jhsBoard.optionalServiceLines[0].amount).toBe(1200);
-    expect(jhsBoard.optionalServiceLines[0].pricingBasis).toContain('Boarding');
+    expect(jhsBoard.recurringCompulsoryLines.map((l) => l.amount)).toEqual([620, 1200, 80]);
+    expect(jhsBoard.recurringTermSubtotal).toBe(1900);
+    expect(jhsBoard.oneTimeAdmissionSubtotal).toBe(670); // 250 + 420
+    expect(jhsBoard.fixedInitialAdmissionCost).toBe(2570);
+
+    // Closeout Sec 4: Quoting in December (2026-12-13) for upcoming January term (effectiveFrom: 2027-01-10)
+    const janTermQuote = buildProformaFeeQuote({
+      school: { name: 'Sunnyside Academy' },
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      classId: 'cls-kg1',
+      className: 'KG 1',
+      schedules: [
+        {
+          ...BASE_SCHEDULES[0],
+          effectiveFrom: '2027-01-10',
+          effectiveTo: '2027-04-15',
+        },
+      ],
+      issuedDateIso: '2026-12-13',
+      targetTermStartIso: '2027-01-10',
+    });
+    expect(janTermQuote.noApprovedSchedulesForPeriod).toBe(false);
+    expect(janTermQuote.recurringCompulsoryLines).toHaveLength(1);
+    expect(janTermQuote.recurringCompulsoryLines[0].amount).toBe(500);
 
     // AUD-FIN-42 multi-axis pricing conflict on a single schedule (section JHS=620 vs category Boarding=1200)
     const multiAxisConflict = buildProformaFeeQuote({
