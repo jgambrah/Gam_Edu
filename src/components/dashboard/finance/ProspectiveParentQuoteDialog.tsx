@@ -1,15 +1,16 @@
 'use client';
 
 /**
- * Prospective Parent Fee Quotation (Proforma Bill) Dialog.
+ * Prospective Parent Fee Quotation (Proforma Bill) Dialog (PQ-01 through PQ-08).
  *
- * Restricted to Accountant, Director, and Administrator roles (`canGenerateProformaQuote`).
- * Strictly non-posting: pulls Approved Fee Schedules for the selected class/term and
- * generates a branded A4 PDF or WhatsApp summary without writing to `financialRecords`.
+ * - Strictly restricted to Accountant, Director, and Administrator roles (both UI guard & server API `requireFinanceStaff`).
+ * - Strictly non-posting: loads read-only data via `GET /api/finance/proforma-quote` and writes ZERO records.
+ * - Compulsory approved fees are automatically included and cannot be deselected (PQ-01).
+ * - Separates Recurring Compulsory (A), One-Time Admission (B), Optional Services (C), and Daily Rates (D) (PQ-02).
+ * - Blocks output if unresolved pricing conflicts or inactive class errors exist (PQ-03).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
-import { useFirestore, useUser } from '@/firebase';
+import { useUser } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -18,14 +19,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Copy, Download, FileText, Loader2, Plus, Printer, Trash2 } from 'lucide-react';
-import type { FeeScheduleEntry } from '@/lib/billing-engine';
+import { AlertTriangle, Copy, Download, FileText, Loader2, Lock, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   buildProformaFeeQuote,
   canGenerateProformaQuote,
   formatProformaWhatsAppText,
   generateProformaQuotePdf,
+  type ProformaDailyRateInput,
   type ProformaExtraItem,
+  type ProformaScheduleEntry,
   type ProformaSchoolInfo,
 } from '@/lib/proforma-fee-quote';
 
@@ -33,6 +35,13 @@ const cedi = (n: number) =>
   `GH₵${Number(n || 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const TERMS = ['First Term', 'Second Term', 'Third Term'];
+
+interface ClassOption {
+  id: string;
+  name: string;
+  status?: string;
+  section?: string;
+}
 
 export function ProspectiveParentQuoteDialog({
   schoolId,
@@ -45,7 +54,6 @@ export function ProspectiveParentQuoteDialog({
 }) {
   const { role } = useRole();
   const { user } = useUser();
-  const firestore = useFirestore();
   const { toast } = useToast();
 
   const allowed = canGenerateProformaQuote(role);
@@ -54,8 +62,13 @@ export function ProspectiveParentQuoteDialog({
   const [loading, setLoading] = useState(false);
 
   const [schoolInfo, setSchoolInfo] = useState<ProformaSchoolInfo>({ name: 'School' });
-  const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
-  const [schedules, setSchedules] = useState<FeeScheduleEntry[]>([]);
+  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [schedules, setSchedules] = useState<ProformaScheduleEntry[]>([]);
+  const [dailyRatesConfig, setDailyRatesConfig] = useState<{
+    canteenDailyDefault: number;
+    transportDailyDefault: number;
+    customClassCanteenRates: Record<string, number>;
+  }>({ canteenDailyDefault: 0, transportDailyDefault: 0, customClassCanteenRates: {} });
 
   const [academicYear, setAcademicYear] = useState('2026-2027');
   const [term, setTerm] = useState('First Term');
@@ -63,56 +76,41 @@ export function ProspectiveParentQuoteDialog({
   const [boardingStatus, setBoardingStatus] = useState<'Day' | 'Boarding'>('Day');
   const [prospectiveParentName, setProspectiveParentName] = useState('');
   const [prospectiveStudentName, setProspectiveStudentName] = useState('');
-  const [validDays, setValidDays] = useState(14);
 
-  const [selectedScheduleIds, setSelectedScheduleIds] = useState<string[]>([]);
+  // PQ-01: Only genuinely OPTIONAL schedules can be toggled; compulsory ones are always included
+  const [selectedOptionalScheduleIds, setSelectedOptionalScheduleIds] = useState<string[]>([]);
   const [extras, setExtras] = useState<ProformaExtraItem[]>([]);
   const [newExtraLabel, setNewExtraLabel] = useState('');
   const [newExtraAmount, setNewExtraAmount] = useState('');
   const [newExtraCategory, setNewExtraCategory] = useState<'admission' | 'optional'>('admission');
 
   useEffect(() => {
-    if (!open || !firestore || !schoolId || !allowed) return;
+    if (!open || !user || !schoolId || !allowed) return;
     let live = true;
     setLoading(true);
     (async () => {
       try {
-        const [settingsSnap, classSnap, schedSnap] = await Promise.all([
-          getDoc(doc(firestore, 'schoolSettings', schoolId)),
-          getDocs(query(collection(firestore, 'classes'), where('schoolId', '==', schoolId))),
-          getDocs(query(collection(firestore, 'feeSchedules'), where('schoolId', '==', schoolId))),
-        ]);
+        const token = await user.getIdToken();
+        const res = await fetch(`/api/finance/proforma-quote?schoolId=${encodeURIComponent(schoolId)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error || 'Could not load approved fee schedules.');
         if (!live) return;
 
-        const st = settingsSnap.exists() ? (settingsSnap.data() as Record<string, any>) : {};
-        setSchoolInfo({
-          name: String(st.name || st.schoolName || 'School'),
-          address: st.address || '',
-          phone: st.phone || '',
-          email: st.email || '',
-          motto: st.motto || '',
-          billingContactLabel: st.billingContactLabel || st.billingContactDesignation || '',
-          billingContactPhone: st.billingContactPhone || '',
-          billingContactEmail: st.billingContactEmail || '',
-          billingOfficeHours: st.billingOfficeHours || '',
-          paymentInstructions: st.paymentInstructions || st.termBillPaymentInfo || '',
-        });
-        if (st.academicYear) setAcademicYear(String(st.academicYear));
-        if (st.term) setTerm(String(st.term));
+        setSchoolInfo(json.school || { name: 'School' });
+        if (json.academicYear) setAcademicYear(String(json.academicYear));
+        if (json.term) setTerm(String(json.term));
+        setSchedules(Array.isArray(json.schedules) ? json.schedules : []);
+        if (json.dailyRatesConfig) setDailyRatesConfig(json.dailyRatesConfig);
 
-        const clsList = classSnap.docs
-          .map((d) => ({ id: d.id, name: String((d.data() as any).name || d.id) }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-        setClasses(clsList);
-        if (clsList.length > 0 && !selectedClassId) {
-          setSelectedClassId(clsList[0].id);
+        const activeClasses: ClassOption[] = (Array.isArray(json.classes) ? json.classes : []).filter(
+          (c: ClassOption) => !['inactive', 'archived', 'retired', 'disabled'].includes(String(c.status || 'active').toLowerCase()),
+        );
+        setClasses(activeClasses);
+        if (activeClasses.length > 0 && !selectedClassId) {
+          setSelectedClassId(activeClasses[0].id);
         }
-
-        const schedList: FeeScheduleEntry[] = schedSnap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as any),
-        }));
-        setSchedules(schedList);
       } catch (e: any) {
         toast({
           variant: 'destructive',
@@ -126,7 +124,7 @@ export function ProspectiveParentQuoteDialog({
     return () => {
       live = false;
     };
-  }, [open, firestore, schoolId, allowed, toast]);
+  }, [open, user, schoolId, allowed, toast]);
 
   const approvedForTerm = useMemo(
     () =>
@@ -139,10 +137,12 @@ export function ProspectiveParentQuoteDialog({
     [schedules, academicYear, term],
   );
 
-  // Auto-select all compulsory Approved schedules whenever term/schedules change
+  const compulsoryApproved = useMemo(() => approvedForTerm.filter((s) => s.compulsory), [approvedForTerm]);
+  const optionalApproved = useMemo(() => approvedForTerm.filter((s) => !s.compulsory), [approvedForTerm]);
+
   useEffect(() => {
-    setSelectedScheduleIds(approvedForTerm.filter((s) => s.compulsory).map((s) => s.id));
-  }, [approvedForTerm]);
+    setSelectedOptionalScheduleIds([]);
+  }, [academicYear, term]);
 
   const academicYears = useMemo(() => {
     const yrs = new Set<string>([academicYear, '2025-2026', '2026-2027', '2027-2028']);
@@ -153,48 +153,75 @@ export function ProspectiveParentQuoteDialog({
   }, [schedules, academicYear]);
 
   const selectedClass = useMemo(
-    () => classes.find((c) => c.id === selectedClassId) || { id: selectedClassId, name: 'Selected Class' },
+    () => classes.find((c) => c.id === selectedClassId) || null,
     [classes, selectedClassId],
   );
 
+  const dailyRatesForClass: ProformaDailyRateInput[] = useMemo(() => {
+    const out: ProformaDailyRateInput[] = [];
+    if (!selectedClass) return out;
+    const customCanteen =
+      dailyRatesConfig.customClassCanteenRates[selectedClass.id] ??
+      dailyRatesConfig.customClassCanteenRates[selectedClass.name] ??
+      dailyRatesConfig.canteenDailyDefault;
+    if (customCanteen > 0) {
+      out.push({
+        id: 'daily-canteen',
+        label: 'Daily Canteen / Feeding',
+        serviceKey: 'canteen',
+        dailyRateGhs: customCanteen,
+      });
+    }
+    if (dailyRatesConfig.transportDailyDefault > 0) {
+      out.push({
+        id: 'daily-transport',
+        label: 'Daily School Bus / Transport',
+        serviceKey: 'transport',
+        dailyRateGhs: dailyRatesConfig.transportDailyDefault,
+      });
+    }
+    return out;
+  }, [selectedClass, dailyRatesConfig]);
+
   const quote = useMemo(() => {
-    if (!selectedClassId) return null;
+    if (!selectedClass) return null;
     return buildProformaFeeQuote({
       school: schoolInfo,
       academicYear,
       term,
       classId: selectedClass.id,
       className: selectedClass.name,
+      classStatus: selectedClass.status,
+      section: selectedClass.section,
       boardingStatus,
       schedules,
-      selectedScheduleIds,
+      selectedOptionalScheduleIds,
       extras,
+      dailyRates: dailyRatesForClass,
       prospectiveStudentName,
       prospectiveParentName,
       preparedByName: user?.displayName || user?.email || undefined,
-      validDays,
     });
   }, [
     schoolInfo,
     academicYear,
     term,
     selectedClass,
-    selectedClassId,
     boardingStatus,
     schedules,
-    selectedScheduleIds,
+    selectedOptionalScheduleIds,
     extras,
+    dailyRatesForClass,
     prospectiveStudentName,
     prospectiveParentName,
     user?.displayName,
     user?.email,
-    validDays,
   ]);
 
   if (!allowed) return null;
 
-  const toggleSchedule = (id: string) => {
-    setSelectedScheduleIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleOptionalSchedule = (id: string) => {
+    setSelectedOptionalScheduleIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const handleAddExtra = () => {
@@ -213,22 +240,24 @@ export function ProspectiveParentQuoteDialog({
     setNewExtraAmount('');
   };
 
+  const canIssue = Boolean(quote && !quote.hasBlockingConflicts && quote.totalInitialAdmissionCost > 0);
+
   const handleDownloadPdf = () => {
-    if (!quote) return;
+    if (!quote || !canIssue) return;
     const pdf = generateProformaQuotePdf(quote);
     pdf.save(`${quote.quoteReference}.pdf`);
     toast({ title: 'Proforma Fee Quote Downloaded', description: `Saved ${quote.quoteReference}.pdf (non-posting).` });
   };
 
   const handlePrintPdf = () => {
-    if (!quote) return;
+    if (!quote || !canIssue) return;
     const pdf = generateProformaQuotePdf(quote);
     const blobUrl = pdf.output('bloburl');
     window.open(blobUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyWhatsApp = async () => {
-    if (!quote) return;
+    if (!quote || !canIssue) return;
     const txt = formatProformaWhatsAppText(quote);
     try {
       await navigator.clipboard.writeText(txt);
@@ -262,7 +291,7 @@ export function ProspectiveParentQuoteDialog({
             Prospective Parent Fee Quotation (Proforma Bill)
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Generate a branded admission fee breakdown using approved school fee schedules.{' '}
+            Select target class, term, and optional admission items to print or share a branded quotation.{' '}
             <strong className="text-indigo-700">Non-posting:</strong> creates zero student accounts or ledger charges.
           </DialogDescription>
         </DialogHeader>
@@ -273,17 +302,17 @@ export function ProspectiveParentQuoteDialog({
           </div>
         ) : (
           <div className="space-y-4 text-xs">
-            {/* Step 1: Class, Term & Optional Enquiry Header */}
+            {/* Step 1 & 2: Target Class, Academic Period & Student Category */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-bold">Target Class / Grade</Label>
+                <Label className="text-xs font-bold">1. Target Class</Label>
                 <select
                   aria-label="Target Class"
                   value={selectedClassId}
                   onChange={(e) => setSelectedClassId(e.target.value)}
                   className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium"
                 >
-                  {classes.length === 0 && <option value="">No classes found</option>}
+                  {classes.length === 0 && <option value="">No active classes found</option>}
                   {classes.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -292,23 +321,20 @@ export function ProspectiveParentQuoteDialog({
                 </select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs font-bold">Academic Year</Label>
-                <select
-                  aria-label="Academic Year"
-                  value={academicYear}
-                  onChange={(e) => setAcademicYear(e.target.value)}
-                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium"
-                >
-                  {academicYears.map((yr) => (
-                    <option key={yr} value={yr}>
-                      {yr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-bold">Term &amp; Student Type</Label>
+                <Label className="text-xs font-bold">2. Academic Year &amp; Term</Label>
                 <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    aria-label="Academic Year"
+                    value={academicYear}
+                    onChange={(e) => setAcademicYear(e.target.value)}
+                    className="h-9 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium"
+                  >
+                    {academicYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
                   <select
                     aria-label="Academic Term"
                     value={term}
@@ -321,20 +347,24 @@ export function ProspectiveParentQuoteDialog({
                       </option>
                     ))}
                   </select>
-                  <select
-                    aria-label="Boarding Status"
-                    value={boardingStatus}
-                    onChange={(e) => setBoardingStatus(e.target.value === 'Boarding' ? 'Boarding' : 'Day')}
-                    className="h-9 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium"
-                  >
-                    <option value="Day">Day</option>
-                    <option value="Boarding">Boarding</option>
-                  </select>
                 </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Student Category</Label>
+                <select
+                  aria-label="Boarding Status"
+                  value={boardingStatus}
+                  onChange={(e) => setBoardingStatus(e.target.value === 'Boarding' ? 'Boarding' : 'Day')}
+                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium"
+                >
+                  <option value="Day">Day Student</option>
+                  <option value="Boarding">Boarding Student</option>
+                </select>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Step 4: Optional Prospective Parent / Child Name */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Prospective Parent Name (Optional)</Label>
                 <Input
@@ -353,64 +383,88 @@ export function ProspectiveParentQuoteDialog({
                   className="h-8 text-xs"
                 />
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Quote Validity (Days)</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={validDays}
-                  onChange={(e) => setValidDays(Math.max(1, Number(e.target.value || 14)))}
-                  className="h-8 text-xs"
-                />
-              </div>
             </div>
 
-            {/* Step 2: Approved Fee Schedules for Selected Term */}
-            <div className="rounded-xl border border-slate-200 p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900">Approved Fee Schedules ({term}, {academicYear})</span>
-                <Badge variant="outline" className="text-[10px]">
-                  {approvedForTerm.length} approved
-                </Badge>
-              </div>
-              {approvedForTerm.length === 0 ? (
-                <p className="text-slate-500 text-xs py-1">
-                  No Approved fee schedules found for {term} {academicYear}. You can still add admission/fee items below or approve schedules in Finance Settings.
+            {/* PQ-03 Blocking Conflict Banner */}
+            {quote?.hasBlockingConflicts && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-rose-900 space-y-1" data-testid="proforma-conflict-alert">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                  Action Required: Resolve Approved Fee Schedule Before Issuing Quote
                 </p>
-              ) : (
-                <div className="grid sm:grid-cols-2 gap-2">
-                  {approvedForTerm.map((s) => (
-                    <label
-                      key={s.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-2.5 py-2 cursor-pointer hover:bg-slate-50"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          checked={selectedScheduleIds.includes(s.id)}
-                          onCheckedChange={() => toggleSchedule(s.id)}
-                        />
-                        <div>
-                          <div className="font-semibold text-slate-900">{s.label || s.feeType}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {s.compulsory ? 'Compulsory' : 'Optional'} · v{s.version}
-                          </div>
-                        </div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
+                {quote.classInactiveError && <p className="text-xs">{quote.classInactiveError}</p>}
+                {quote.conflicts.map((c) => (
+                  <p key={c.scheduleId} className="text-xs">
+                    • <strong>{c.label}:</strong> {c.reason}
+                  </p>
+                ))}
+              </div>
+            )}
 
-            {/* Optional One-Off Admission / Service Items */}
+            {/* PQ-04 No Approved Schedules Banner */}
+            {quote?.noApprovedSchedulesForPeriod && !quote.hasBlockingConflicts && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 text-xs">
+                <strong>No Approved Fee Schedules</strong> exist yet for {term}, {academicYear}. Approve schedules in Finance Settings before quoting term fees (you may still enter one-time admission items below).
+              </div>
+            )}
+
+            {/* PQ-01: Compulsory (Locked) vs Optional Approved Schedules */}
+            {(compulsoryApproved.length > 0 || optionalApproved.length > 0) && (
+              <div className="rounded-xl border border-slate-200 p-3 space-y-2.5">
+                {compulsoryApproved.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5 text-emerald-700" />
+                        Compulsory Approved Fees (Automatically Included)
+                      </span>
+                      <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-200">
+                        {compulsoryApproved.length} compulsory
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {compulsoryApproved.map((s) => (
+                        <Badge key={s.id} variant="secondary" className="text-[11px] font-medium">
+                          {s.label || s.feeType} (v{s.version})
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {optionalApproved.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <span className="font-bold text-slate-900 block">3. Optional Approved Fee Schedules</span>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {optionalApproved.map((s) => (
+                        <label
+                          key={s.id}
+                          className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2 cursor-pointer hover:bg-slate-50"
+                        >
+                          <Checkbox
+                            checked={selectedOptionalScheduleIds.includes(s.id)}
+                            onCheckedChange={() => toggleOptionalSchedule(s.id)}
+                          />
+                          <div>
+                            <div className="font-semibold text-slate-900">{s.label || s.feeType}</div>
+                            <div className="text-[10px] text-slate-500">Optional · v{s.version}</div>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* One-Time Admission / Optional Items */}
             <div className="rounded-xl border border-slate-200 p-3 space-y-2">
-              <span className="font-bold text-slate-900 block">Add New Admission / Optional Items (Not Posted)</span>
+              <span className="font-bold text-slate-900 block">Add One-Time Admission or Optional Items</span>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <Input
                   value={newExtraLabel}
                   onChange={(e) => setNewExtraLabel(e.target.value)}
-                  placeholder="e.g. Admission Form, Uniform, Textbooks, Canteen"
+                  placeholder="e.g. Admission Form, Uniform Set, Textbooks"
                   className="h-8 text-xs sm:col-span-6"
                 />
                 <Input
@@ -427,7 +481,7 @@ export function ProspectiveParentQuoteDialog({
                   onChange={(e) => setNewExtraCategory(e.target.value === 'optional' ? 'optional' : 'admission')}
                   className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs sm:col-span-2"
                 >
-                  <option value="admission">Admission</option>
+                  <option value="admission">One-Time</option>
                   <option value="optional">Optional</option>
                 </select>
                 <Button type="button" size="sm" variant="outline" onClick={handleAddExtra} className="h-8 sm:col-span-1 px-2">
@@ -439,7 +493,7 @@ export function ProspectiveParentQuoteDialog({
                   {extras.map((ex) => (
                     <div key={ex.id} className="flex items-center justify-between bg-slate-50 rounded px-2.5 py-1">
                       <span>
-                        <strong>{ex.label}</strong> <span className="text-slate-500">({ex.category})</span>
+                        <strong>{ex.label}</strong> <span className="text-slate-500">({ex.category === 'admission' ? 'One-Time Admission' : 'Optional'})</span>
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold">{cedi(ex.amount)}</span>
@@ -458,16 +512,16 @@ export function ProspectiveParentQuoteDialog({
               )}
             </div>
 
-            {/* Step 3: Live Proforma Summary Preview */}
-            {quote && (
-              <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2" data-testid="proforma-quote-preview">
+            {/* Live Authoritative Proforma Preview (PQ-02 & PQ-07) */}
+            {quote && !quote.hasBlockingConflicts && (
+              <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5" data-testid="proforma-quote-preview">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-black text-indigo-950 text-sm">
                       {quote.className} ({quote.boardingStatus}) — {quote.term}, {quote.academicYear}
                     </p>
                     <p className="text-[10px] text-indigo-800">
-                      Ref: {quote.quoteReference} · Valid until {quote.validUntilIso}
+                      Ref: {quote.quoteReference} · {quote.validityStatement}
                     </p>
                   </div>
                   <Badge className="bg-indigo-100 text-indigo-900 border-indigo-300 text-[10px] font-bold">
@@ -475,36 +529,75 @@ export function ProspectiveParentQuoteDialog({
                   </Badge>
                 </div>
 
-                <div className="divide-y divide-indigo-100 bg-white rounded-lg border border-indigo-100 px-3">
-                  {[...quote.compulsoryLines, ...quote.optionalLines].length === 0 ? (
-                    <p className="py-3 text-center text-slate-500">Select at least one fee schedule or add an admission item.</p>
-                  ) : (
-                    [...quote.compulsoryLines, ...quote.optionalLines].map((l) => (
-                      <div key={l.id} className="py-1.5 flex items-center justify-between gap-2">
-                        <div>
-                          <span className="font-semibold text-slate-900">{l.label}</span>{' '}
-                          <span className="text-[10px] text-slate-500">({l.pricingBasis})</span>
-                        </div>
-                        <span className="font-bold text-slate-900">{cedi(l.amount)}</span>
+                {quote.recurringCompulsoryLines.length > 0 && (
+                  <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-indigo-900">A. Recurring Compulsory Term Fees</p>
+                    {quote.recurringCompulsoryLines.map((l) => (
+                      <div key={l.id} className="flex justify-between gap-2">
+                        <span>{l.label} <span className="text-[10px] text-slate-500">({l.pricingBasis})</span></span>
+                        <span className="font-bold">{cedi(l.amount)}</span>
                       </div>
-                    ))
-                  )}
-                </div>
+                    ))}
+                  </div>
+                )}
 
-                <div className="flex items-center justify-between pt-1 text-sm font-black text-emerald-900">
-                  <span>Total Quoted Fees:</span>
-                  <span>{cedi(quote.grandTotal)}</span>
+                {quote.oneTimeAdmissionLines.length > 0 && (
+                  <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-indigo-900">B. One-Time Admission Charges (Non-Recurring)</p>
+                    {quote.oneTimeAdmissionLines.map((l) => (
+                      <div key={l.id} className="flex justify-between gap-2">
+                        <span>{l.label}</span>
+                        <span className="font-bold">{cedi(l.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {quote.optionalServiceLines.length > 0 && (
+                  <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-indigo-900">C. Optional Services &amp; Materials</p>
+                    {quote.optionalServiceLines.map((l) => (
+                      <div key={l.id} className="flex justify-between gap-2">
+                        <span>{l.label}</span>
+                        <span className="font-bold">{cedi(l.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {quote.dailyRateLines.length > 0 && (
+                  <div className="bg-amber-50/70 rounded-lg border border-amber-200 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-amber-900">D. Daily / Usage-Based Rates (Not in Fixed Total)</p>
+                    {quote.dailyRateLines.map((d) => (
+                      <div key={d.id} className="text-[11px] text-amber-950">
+                        • <strong>{d.label}:</strong> {d.note}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 space-y-1">
+                  <div className="flex items-center justify-between text-sm font-black text-emerald-950">
+                    <span>Total Estimated Initial Admission Cost:</span>
+                    <span>{cedi(quote.totalInitialAdmissionCost)}</span>
+                  </div>
+                  {quote.recurringTermSubtotal > 0 && (
+                    <div className="flex items-center justify-between text-[11px] text-emerald-800">
+                      <span>Recurring Compulsory Term Fee Subtotal (subsequent terms):</span>
+                      <strong>{cedi(quote.recurringTermSubtotal)}</strong>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Action Buttons */}
+            {/* Step 5: Print, Download or Copy */}
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!quote || quote.grandTotal <= 0}
+                disabled={!canIssue}
                 onClick={handleCopyWhatsApp}
                 className="text-xs gap-1.5"
               >
@@ -514,7 +607,7 @@ export function ProspectiveParentQuoteDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!quote || quote.grandTotal <= 0}
+                disabled={!canIssue}
                 onClick={handlePrintPdf}
                 className="text-xs gap-1.5"
               >
@@ -523,7 +616,7 @@ export function ProspectiveParentQuoteDialog({
               <Button
                 type="button"
                 size="sm"
-                disabled={!quote || quote.grandTotal <= 0}
+                disabled={!canIssue}
                 onClick={handleDownloadPdf}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1.5"
               >
