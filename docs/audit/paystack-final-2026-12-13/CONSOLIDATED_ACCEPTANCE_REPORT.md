@@ -12,7 +12,7 @@
 | Verdict | Result |
 |---|---|
 | **A. Finance technical acceptance** (`d60438df`) | **ACCEPTED**, with one Low note (FIN-51) |
-| **B. Paystack technical acceptance** | Candidate `5ed5ed1c` / consolidated `e0219c27`: **NOT ACCEPTED** (1 High, 7 Medium defects). Corrective successor `ce8dee7c`: **CONDITIONALLY ACCEPTED**, once its own GitHub CI (rules emulator included) is green |
+| **B. Paystack technical acceptance** | Candidate `5ed5ed1c` / consolidated `e0219c27`: **NOT ACCEPTED** (1 High, 7 Medium defects). Corrective successor `ce8dee7c`: **CONDITIONALLY ACCEPTED**: its own GitHub CI, rules emulator included, is now green (PR #6); the remaining conditions are Gemini's review and the deployment items |
 | **C. Consolidated integration acceptance** | `e0219c27`: **NOT ACCEPTED** as submitted. `ce8dee7c`: **CONDITIONALLY ACCEPTED** on the same condition |
 | **D. Controlled Sunnyside live pilot** | **CONDITIONALLY ACCEPTED** on `ce8dee7c`, with the conditions in section 12 |
 | **E. General production release (all schools)** | **NOT ACCEPTED** (section 14 lists the blockers) |
@@ -39,7 +39,7 @@ I fixed these on an isolated branch (section 4). Nothing was pushed, because tha
 | Prospective Parent quote | `d80b4552ba45acfdaa4a80164547d5704d92789c` | matches; only its integration was checked |
 | Consolidated (PR #5) | `e0219c27d9c2e1243cd6e2bc97ca668b04697f7b` | matches; 14 commits ahead of, and 0 behind, `fixed-version` |
 | `fixed-version` | `a545bdb33032e9bc6616fd043da8d4a199a2e4fd` | unchanged |
-| **My corrective successor** | `ce8dee7cc86757e88d6b363e16a5d8c4ae3afb29` on `audit/consolidated-corrective-2026-12-13` | local only, 3 commits on `e0219c27` |
+| **My corrective successor** | `ce8dee7cc86757e88d6b363e16a5d8c4ae3afb29` on `audit/consolidated-corrective-2026-12-13` | pushed, draft PR #6 (verification only); 3 commits on `e0219c27` |
 
 **GitHub CI evidence (CI-EXECUTED).** All four runs were triggered by `pull_request`; each tested the pull request's merge checkout, whose content equals the branch head because the base is `fixed-version`.
 
@@ -51,6 +51,15 @@ I fixed these on an isolated branch (section 4). Nothing was pushed, because tha
 | 49133902779 | Security rules tests | `e0219c27` | success, `rules` job with emulator |
 
 No mandatory step was skipped. I cannot see per-test counts or skipped tests inside the emulator step without a GitHub sign-in, so "no skipped mandatory acceptance check" is established at step level only. The unit tests skip nothing in my own runs.
+
+**Corrective successor CI (CI-EXECUTED, draft PR #6, verification only, not merged).** Head SHA ce8dee7cc86757e88d6b363e16a5d8c4ae3afb29, event pull_request, merge checkout equals the branch head.
+
+| Run | Workflow | Result |
+|---|---|---|
+| 49143073571 | Foundation verification | success: erify (lockfile, security tests, full suite, oracle, TypeScript ratchet), ules (emulator), e2e-physics-workbench, e2e-python-sandbox |
+| 49143073479 | Security rules tests | success: unit/component tests, Firebase emulator rules tests, mirror-identity check |
+
+No step failed or was skipped at step level. The emulator suite includes my new tests (PAY-F01 settings protection, PAY-F06 online-receipt reversal, AUD-FIN-47). Vercel again shows Canceled by Ignored Build Step (no preview built, nothing deployed).
 
 ---
 
@@ -157,7 +166,7 @@ Every finding below is **mine**, independent of Gemini's reports. IDs are new. "
 | PAY-V04 authenticated browser testing | **DEVELOPER-REPORTED** for button, dialog, Director tab and toggle. I did not run a signed-in browser session (no test credentials). Completion of the whole payment lifecycle in a browser: NOT VERIFIED | — |
 | PAY-V05 historical collections | **FAILED** (not implemented, section 4) | source |
 | PAY-V06 morning forecast | **SOURCE VERIFIED**: T+N Ghana working days, weekends, a 2026 holiday list (New Year, Constitution Day, Independence Day, Eids, Easter, May Day, Founders' Day, Nkrumah Day, Farmers' Day, Christmas, Boxing Day plus the observed Monday), school-added holidays. Eid dates depend on moon sighting and the gazette: **forecast only, not a bank guarantee**. The code labels forecast, provider-reported and bank-confirmed separately | source |
-| PAY-V07 exact-candidate verification | **CI-EXECUTED** for `e0219c27` and `d60438df`; **pending** for `ce8dee7c` | section 2 |
+| PAY-V07 exact-candidate verification | **CI-EXECUTED** for `e0219c27` and `d60438df`; **CI-EXECUTED, success** for `ce8dee7c` (runs 49143073571 and 49143073479) | section 2 |
 
 **Owner invariant (credit principal, EXECUTED).**
 - Scenario A (school bears the charge): initiate 500, parent pays 500, provider fee 9.75, student credited 500, expected settlement 490.25. Verified.
@@ -180,7 +189,7 @@ ext build. The bundle fix is checked by source only: the oversight component imp
 
 ## 7. My corrective successor
 
-Branch `audit/consolidated-corrective-2026-12-13` in worktree `Gam_Edu_auditConsol`, 3 local commits on `e0219c27`; **not pushed** (needs your approval):
+Branch `audit/consolidated-corrective-2026-12-13` (pushed with the owner's approval), 3 commits on `e0219c27`:
 
 | Commit | Content |
 |---|---|
@@ -195,7 +204,7 @@ Branch `audit/consolidated-corrective-2026-12-13` in worktree `Gam_Edu_auditCons
   - Paystack and quote suites: 100% of the tests I ran passed (25 original and audit tests, plus 3 confirm-route tests).
   - PAY-F03 is recorded as an expected-failure test, not as a pass.
   - Full Vitest: result in section 8.
-  - New emulator tests (settings protection, online-receipt reversal) are **not executed locally** (no Java). They need the GitHub CI rules job (CI-EXECUTED) before acceptance.
+  - New emulator tests (settings protection, online-receipt reversal) are not executed locally (no Java); **executed in the GitHub CI rules job on this SHA, success** (CI-EXECUTED).
 
 ## 8. Financial reconciliation evidence
 - 500.00 paid, fee 9.75: credit 500.00, net 490.25; second delivery of the same event: no second credit (EXECUTED).
@@ -244,7 +253,7 @@ ext build) on ce8dee7c: **compiled successfully, 173/173 pages generated**, all 
 ## 12. Controlled Sunnyside pilot readiness (verdict D: CONDITIONALLY ACCEPTED)
 
 **Conditions, all required:**
-1. `ce8dee7c` (or Gemini's equivalent of my fixes) passes GitHub CI including the rules emulator, and Gemini reviews my fixes.
+1. `ce8dee7c` has passed GitHub CI including the rules emulator (done, PR #6); Gemini still has to review my fixes.
 2. The owner confirms the AUD-FIN-36 checklist and deploys app, rules and functions together as in section 11.
 3. A dedicated `BILLING_PREVIEW_SIGNING_SECRET` is set; bulk billing stays disabled.
 4. The school keeps the default policy **school-borne** for the first payment (parent-borne waits for PAY-F03).
@@ -270,7 +279,7 @@ ext build) on ce8dee7c: **compiled successfully, 173/173 pages generated**, all 
 - **Reconciliation after any incident:** read-only comparison of Paystack transactions (reference list) against `paymentRequests`, `paystackEvents`, receipts and the Online Till; any difference is investigated, not edited.
 
 ## 14. Outstanding owner actions
-1. Approve a push of `audit/consolidated-corrective-2026-12-13` and `audit/paystack-final-2026-12-13` (new branches; normal pushes) and a draft PR into `fixed-version` marked verification-only, to get CI for `ce8dee7c`.
+1. Done: both branches pushed and draft PR #6 opened (verification only). Keep #4, #5 and #6 unmerged until you authorise a release.
 2. AUD-FIN-36 console checks (section 11).
 3. Dedicated signing secret; bulk billing off.
 4. Authenticated UAT (AUD-FIN-50) and a Paystack test-mode run if you can supply test keys to the app yourself (PAY-V01).
