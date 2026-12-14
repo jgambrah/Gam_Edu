@@ -44,6 +44,7 @@ export async function POST(req: Request) {
 
       // Prevent duplicate playback: only ONE active primary controller per school+zone
       const batch = db.batch();
+      let staleOfflinePrimaryWarning: string | null = null;
       if (makePrimary) {
         const existingActive = await db
           .collection(BELL_DEVICES_COLLECTION)
@@ -54,6 +55,12 @@ export async function POST(req: Request) {
           const d = doc.data();
           if ((d.zone || 'Main Campus') === zone && d.isPrimary) {
             batch.update(doc.ref, { isPrimary: false });
+            const lastSeenMs = d.lastSeenAt?.toDate ? d.lastSeenAt.toDate().getTime() : 0;
+            const isOffline = !lastSeenMs || Date.now() - lastSeenMs > 5 * 60_000;
+            if (isOffline) {
+              staleOfflinePrimaryWarning =
+                `Previous primary controller "${d.deviceName}" appears offline. Until it reconnects (or its offline lease expires), it may still ring from its local cache. Please Revoke it and stop/disconnect the old PC to prevent duplicate bells.`;
+            }
           }
         });
       }
@@ -93,6 +100,7 @@ export async function POST(req: Request) {
         deviceId: deviceRef.id,
         // Shown ONCE at pairing; only SHA-256 hash is stored in Firestore
         oneTimeToken: rawToken,
+        staleOfflinePrimaryWarning,
         pairingBundle: {
           schoolId,
           deviceId: deviceRef.id,

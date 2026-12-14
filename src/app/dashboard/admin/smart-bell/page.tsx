@@ -250,8 +250,11 @@ export default function SmartSchoolBellPage() {
         serverUrl: typeof window !== 'undefined' ? window.location.origin : 'https://gam-it-service.app',
       });
       toast({
-        title: 'Controller paired',
-        description: 'Download pairing-config.json now — the device token is shown only once.',
+        title: res.staleOfflinePrimaryWarning ? 'Controller paired — Action Needed on Old PC' : 'Controller paired',
+        description:
+          res.staleOfflinePrimaryWarning ||
+          'Download pairing-config.json now — the device token is shown only once.',
+        variant: res.staleOfflinePrimaryWarning ? 'destructive' : 'default',
       });
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Pairing failed', description: err.message });

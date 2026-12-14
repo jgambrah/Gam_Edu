@@ -32,13 +32,18 @@
 5. Review any **Conflict Warnings** shown at the top, toggle the schedule to **Active**, and click **Save All Schedule Changes**.
 6. Verify your school's **Term Reopening & Closing Dates** in **School Profile** so holidays and vacations suspend bells automatically.
 
-## 4. Installing & Activating the Local Controller
+## 4. Installing & Activating the Local Controller (Guided Setup — No Coding Needed)
 
-1. Copy the `tools/smart-bell-controller` folder onto the designated school PC (e.g. `C:\SmartBell\`).
-2. Confirm Node.js is installed (`node -v` in PowerShell).
-3. Run the Windows auto-start installer so the controller starts automatically whenever the PC restarts:
+> **Unsigned Package Notice:** The GAM EDU Smart School Bell Controller pack is an unsigned script bundle (not code-signed by Microsoft). If Windows SmartScreen displays a prompt when you first run `setup.bat`, verify the file came directly from GAM EDU and choose **More info → Run anyway**.
+
+1. **Prerequisite — Node.js LTS (one-time install):** Download and install **Node.js LTS** from `https://nodejs.org` (accept default options). To verify, open Start → type `cmd` → run `node -v` (you should see `v18` or higher).
+2. Extract `GAM_EDU_SmartSchoolBell_Windows_Controller.zip` into a permanent folder on the school bell PC (e.g., `C:\SmartBell\`).
+3. Download `pairing-config.json` from GAM EDU (see Step 5 below) and copy it into `C:\SmartBell\`.
+4. Double-click **`setup.bat`**. It automatically checks Node.js, verifies `pairing-config.json`, runs a 2-second speaker test chime, registers automatic Windows startup, and launches the controller.
+5. For daily local checks, emergency **Stop Sound**, or local **Pause/Resume** (even offline), double-click **`controller-menu.bat`**.
+6. To uninstall cleanly at any time, run:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File C:\SmartBell\install-windows-startup.ps1 -ConfigPath "C:\SmartBell\pairing-config.json"
+   powershell -ExecutionPolicy Bypass -File C:\SmartBell\uninstall-windows-startup.ps1 -RemoveLocalCache
    ```
 
 ## 5. Pairing the Controller with GAM EDU
@@ -76,6 +81,10 @@ Once your schedule is saved, your controller shows **Online**, and your test sou
 - When internet returns, any schedule changes sync automatically and offline bell logs upload to GAM EDU.
 - If the PC restarts during the day, the controller **resumes all future bells** and logs any missed bells **without** replaying missed bells all at once.
 - For security, a controller taken permanently offline stops ringing after its configured offline lease (default **14 days**) until it reconnects to verify it has not been revoked.
+- **Residual Offline Limitation & Safe Controller Replacement Procedure:** A disconnected PC cannot receive a remote revocation command while offline. When replacing a disconnected controller PC:
+  1. In GAM EDU → **Controller & Pairing**, click **Revoke** on the old PC (so it stops immediately if it ever reconnects).
+  2. On the old PC (if accessible), run `uninstall-windows-startup.ps1 -RemoveLocalCache` or unplug its speaker cable so it cannot ring from its local cache during the remaining offline lease.
+  3. Pair and activate the new replacement PC.
 
 ## 10. What Happens During a Power Outage
 

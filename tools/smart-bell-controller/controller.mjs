@@ -425,7 +425,10 @@ async function runDaemon(args) {
     executedCommandIds: [],
     pendingEvents: [],
     lastOnlineSyncAt: null,
+    lastHeartbeatAt: 0,
     revoked: false,
+    leaseExpired: false,
+    localPaused: false,
     isPrimary: true,
     lastCheckIso: null,
   };
@@ -448,7 +451,10 @@ async function runDaemon(args) {
   async function syncWithCloud() {
     if (state.revoked) return;
     try {
-      const resp = await fetch(`${serverBase}/api/smart-bell/controller/sync`, {
+      const knownVersion = cached?.config?.configVersion || 0;
+      const knownCalendarDate = cached?.calendarDate || '';
+      const syncUrl = `${serverBase}/api/smart-bell/controller/sync?knownVersion=${encodeURIComponent(knownVersion)}&calendarDate=${encodeURIComponent(knownCalendarDate)}`;
+      const resp = await fetch(syncUrl, {
         headers: { Authorization: `Bearer ${pairing.token}` },
       });
       if (resp.status === 401) {
@@ -463,10 +469,20 @@ async function runDaemon(args) {
       }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const payload = await resp.json();
-      cached = { config: payload.config, calendar: payload.calendar, syncedAt: new Date().toISOString() };
-      fs.writeFileSync(cachePath, JSON.stringify(cached, null, 2));
-      state.lastOnlineSyncAt = cached.syncedAt;
+      const syncedAt = new Date().toISOString();
+      state.lastOnlineSyncAt = syncedAt;
+      state.leaseExpired = false;
       state.isPrimary = Boolean(payload.controller?.isPrimary);
+
+      if (!payload.unchanged && payload.config) {
+        cached = {
+          config: payload.config,
+          calendar: payload.calendar,
+          calendarDate: payload.calendarDate || '',
+          syncedAt,
+        };
+        fs.writeFileSync(cachePath, JSON.stringify(cached, null, 2));
+      }
       saveState();
 
       // Handle pending manual command if primary & not already executed
@@ -495,41 +511,53 @@ async function runDaemon(args) {
         }
       }
 
-      // Send heartbeat + flush pending events
-      const batch = state.pendingEvents.splice(0, 20);
-      await fetch(`${serverBase}/api/smart-bell/controller/heartbeat`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${pairing.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          osInfo: `${os.platform()} ${os.release()}`,
-          appVersion: APP_VERSION,
-          audioReady: true,
-          offlineCacheReady: true,
-          lastSyncVersion: payload.config?.configVersion || 0,
-          events: batch,
-        }),
-      }).catch(() => {
-        // Re-queue events if heartbeat fails
-        state.pendingEvents.unshift(...batch);
-      });
-      saveState();
+      // Send heartbeat ONLY when pending local events exist OR every 15 minutes (saves ~93% of heartbeat requests)
+      const nowMs = Date.now();
+      const shouldHeartbeat =
+        state.pendingEvents.length > 0 || !state.lastHeartbeatAt || nowMs - state.lastHeartbeatAt >= 15 * 60_000;
+      if (shouldHeartbeat) {
+        const batch = state.pendingEvents.splice(0, 20);
+        await fetch(`${serverBase}/api/smart-bell/controller/heartbeat`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pairing.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            osInfo: `${os.platform()} ${os.release()}`,
+            appVersion: APP_VERSION,
+            audioReady: true,
+            offlineCacheReady: true,
+            lastSyncVersion: cached?.config?.configVersion || 0,
+            events: batch,
+          }),
+        })
+          .then(() => {
+            state.lastHeartbeatAt = nowMs;
+          })
+          .catch(() => {
+            state.pendingEvents.unshift(...batch);
+          });
+        saveState();
+      }
     } catch (err) {
       console.warn(`[SmartBell] Sync offline/retry (${err.message}). Continuing with cached schedule.`);
     }
   }
 
   async function tick() {
-    if (state.revoked || !cached?.config || !state.isPrimary) return;
+    if (state.revoked || state.localPaused || !cached?.config || !state.isPrimary) return;
 
     // Enforce max offline lease so a revoked device taken permanently offline cannot run indefinitely
     const maxDays = cached.config.maxOfflineLeaseDays || 14;
     if (state.lastOnlineSyncAt) {
       const offlineDays = (Date.now() - new Date(state.lastOnlineSyncAt).getTime()) / 86_400_000;
       if (offlineDays > maxDays) {
-        console.warn(`[SmartBell] Offline lease expired (${offlineDays.toFixed(1)}d > ${maxDays}d). Connect to internet to re-verify device.`);
+        if (!state.leaseExpired) {
+          state.leaseExpired = true;
+          saveState();
+          console.warn(`[SmartBell] Offline lease expired (${offlineDays.toFixed(1)}d > ${maxDays}d). Connect to internet to re-verify device.`);
+        }
         return;
       }
     }
@@ -616,6 +644,19 @@ async function runDaemon(args) {
         res.end(JSON.stringify({ ok: true, stopped: true }));
         return;
       }
+      if (req.method === 'POST' && req.url === '/pause') {
+        state.localPaused = true;
+        saveState();
+        await adapter.stop();
+        res.end(JSON.stringify({ ok: true, localPaused: true }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/resume') {
+        state.localPaused = false;
+        saveState();
+        res.end(JSON.stringify({ ok: true, localPaused: false }));
+        return;
+      }
       res.end(
         JSON.stringify({
           ok: true,
@@ -625,6 +666,8 @@ async function runDaemon(args) {
           deviceName: pairing.deviceName,
           isPrimary: state.isPrimary,
           revoked: state.revoked,
+          leaseExpired: state.leaseExpired,
+          localPaused: state.localPaused,
           lastOnlineSyncAt: state.lastOnlineSyncAt,
           cachedConfigVersion: cached?.config?.configVersion || null,
           pendingEventsCount: state.pendingEvents.length,

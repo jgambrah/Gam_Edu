@@ -224,6 +224,7 @@ export interface AuthenticatedController {
   deviceName: string;
   isPrimary: boolean;
   pathway: BellEquipmentPathway;
+  lastSeenAtMs?: number | null;
 }
 
 /**
@@ -262,6 +263,7 @@ export async function authenticateControllerRequest(
       error: 'This controller device has been revoked by the school administrator.',
     };
   }
+  const lastSeenIso = toIso(d.lastSeenAt);
   return {
     ok: true,
     controller: {
@@ -270,6 +272,7 @@ export async function authenticateControllerRequest(
       deviceName: String(d.deviceName || 'Bell Controller'),
       isPrimary: Boolean(d.isPrimary),
       pathway: (d.pathway || 'computer-audio') as BellEquipmentPathway,
+      lastSeenAtMs: lastSeenIso ? new Date(lastSeenIso).getTime() : null,
     },
   };
 }
