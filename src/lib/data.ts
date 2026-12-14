@@ -1,5 +1,6 @@
 import type { NavItem, UserRole, ChartOfAccount, GeneralLedgerTransaction } from '@/lib/types';
 import {
+  Bell,
   LayoutDashboard,
   Users,
   UserCog,
@@ -576,6 +577,12 @@ export const navItems: NavItem[] = [
             path: '/dashboard/admin/school-profile',
             title: 'School Profile',
             icon: Building2,
+            roles: ['Director', 'Administrator'],
+        },
+        {
+            path: '/dashboard/admin/smart-bell',
+            title: 'Smart School Bell',
+            icon: Bell,
             roles: ['Director', 'Administrator'],
         },
         {
