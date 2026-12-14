@@ -114,6 +114,15 @@ export interface PaystackSettlementBatchDoc {
   notes?: string | null;
 }
 
+export type TransactionOutcomeFilter =
+  | 'all'
+  | 'successful'
+  | 'successful_posted'
+  | 'successful_unposted'
+  | 'pending'
+  | 'failed'
+  | 'expired';
+
 export interface CollectionReportFilters {
   collectionDateFrom?: string; // YYYY-MM-DD
   collectionDateTo?: string; // YYYY-MM-DD
@@ -126,7 +135,26 @@ export interface CollectionReportFilters {
   mobileMoneyOnly?: boolean;
   feePolicy?: string; // 'all' | 'school_borne' | 'parent_borne'
   settlementStatus?: string; // 'all' | ExtendedSettlementStatus
+  transactionStatus?: TransactionOutcomeFilter | string;
   initiatedBy?: string; // 'all' | uid/name substring
+}
+
+export function classifyTransactionOutcome(rec: {
+  providerStatus?: string;
+  postingStatus?: string;
+  isAccountingReversed?: boolean;
+}): 'successful_posted' | 'successful_unposted' | 'pending' | 'failed' | 'expired' {
+  const ps = String(rec.providerStatus || '').toLowerCase();
+  const post = String(rec.postingStatus || '').toLowerCase();
+  if (ps === 'success') {
+    if (post === 'posted' || post === 'reversed' || rec.isAccountingReversed === true) {
+      return 'successful_posted';
+    }
+    return 'successful_unposted';
+  }
+  if (ps === 'expired') return 'expired';
+  if (ps === 'failed' || ps === 'abandoned' || ps === 'reversed') return 'failed';
+  return 'pending';
 }
 
 /**
@@ -551,15 +579,25 @@ export interface CollectionReportRow {
   networkLabel: string;
   isMobileMoney: boolean;
   maskedPhone: string;
+  /** Requested school-fee principal (always shown for audit context, even on failed/expired attempts). */
   principalGhs: number;
+  requestedPrincipalGhs: number;
+  requestedGrossGhs: number;
+  /** Actual provider-confirmed gross paid (0 for failed/expired/pending attempts). */
   grossPaidGhs: number;
+  actualGrossPaidGhs: number | null;
+  grossPaidDisplay: string;
   actualProcessingChargeGhs: number;
   actualProcessingChargeDisplay: string;
   feePolicy: PaystackFeePolicy;
+  /** Actual posted student credit (0 for failed/expired/pending/unposted attempts). */
   studentCreditGhs: number;
+  actualStudentCreditGhs: number | null;
+  studentCreditDisplay: string;
   expectedNetSettlementGhs: number;
   expectedNetSettlementDisplay: string;
   refundAdjustmentGhs: number;
+  outcomeCategory: 'successful_posted' | 'successful_unposted' | 'pending' | 'failed' | 'expired';
   providerStatus: string;
   postingStatus: string;
   settlementStatus: string;
@@ -603,12 +641,23 @@ export function buildCollectionReportRows(
     const isMoMo = isMobileMoneyRecord(rec);
     const isHistoricalLegacy = rec.isHistoricalLegacy === true;
     const isAccountingReversed = rec.isAccountingReversed === true || rec.postingStatus === 'reversed';
-    const feeDataAvailable = isHistoricalLegacy ? rec.feeDataAvailable === true : true;
+    const outcomeCategory = classifyTransactionOutcome({
+      providerStatus: rec.providerStatus,
+      postingStatus: rec.postingStatus,
+      isAccountingReversed,
+    });
+    const isProviderSuccess = outcomeCategory === 'successful_posted' || outcomeCategory === 'successful_unposted';
+    const isPostedCredit = outcomeCategory === 'successful_posted' && !isAccountingReversed;
+    const hasExplicitProviderFee =
+      typeof rec.paystackFeePesewas === 'number' || typeof rec.paystackFeeGhs === 'number';
+    const feeDataAvailable = isHistoricalLegacy
+      ? rec.feeDataAvailable === true
+      : isProviderSuccess && hasExplicitProviderFee;
     const collectionDate = extractIsoDate(rec.paidAt || rec.createdAt);
     const expectedSettlementDate = isHistoricalLegacy
       ? null
       : rec.expectedSettlementDate ||
-      (rec.providerStatus === 'success' ? computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config) : null);
+      (isProviderSuccess ? computeExpectedSettlementDate(rec.paidAt || rec.createdAt, config) : null);
     const actualSettlementDate = extractIsoDate(rec.actualSettlementDate);
     const settlementStatus = String(
       rec.settlementStatus ||
@@ -616,12 +665,19 @@ export function buildCollectionReportRows(
         ? 'historical_reversed'
         : isHistoricalLegacy
           ? 'historical_unverified'
-          : rec.providerStatus === 'success'
+          : isProviderSuccess
             ? 'pending_settlement'
             : 'not_applicable'),
     );
 
     // Apply filters
+    const txFilter = String(filters.transactionStatus || 'all').toLowerCase();
+    if (txFilter === 'successful' && !isProviderSuccess) continue;
+    if (txFilter === 'successful_posted' && outcomeCategory !== 'successful_posted') continue;
+    if (txFilter === 'successful_unposted' && outcomeCategory !== 'successful_unposted') continue;
+    if (txFilter === 'pending' && outcomeCategory !== 'pending') continue;
+    if (txFilter === 'failed' && outcomeCategory !== 'failed') continue;
+    if (txFilter === 'expired' && outcomeCategory !== 'expired') continue;
     if (filters.collectionDateFrom && (!collectionDate || collectionDate < filters.collectionDateFrom)) continue;
     if (filters.collectionDateTo && (!collectionDate || collectionDate > filters.collectionDateTo)) continue;
     if (filters.expectedSettlementDateFrom && (!expectedSettlementDate || expectedSettlementDate < filters.expectedSettlementDateFrom)) continue;
@@ -640,6 +696,61 @@ export function buildCollectionReportRows(
       if (uid !== q && !name.includes(q)) continue;
     }
 
+    const requestedPrincipalGhs = fromPesewas(fin.principalPesewas);
+    const requestedGrossGhs = fromPesewas(fin.grossPaidPesewas);
+
+    // Verified actuals: never display requested amounts as actual gross paid, student credit, or expected settlement
+    const actualGrossPaidGhs: number | null = isProviderSuccess
+      ? fromPesewas(fin.grossPaidPesewas)
+      : outcomeCategory === 'pending'
+        ? null
+        : 0;
+    const grossPaidDisplay = isProviderSuccess
+      ? fromPesewas(fin.grossPaidPesewas).toFixed(2)
+      : outcomeCategory === 'pending'
+        ? 'Pending'
+        : '0.00';
+
+    const actualProcessingChargeGhs = isProviderSuccess && feeDataAvailable ? fromPesewas(fin.actualFeePesewas) : 0;
+    const actualProcessingChargeDisplay = !isProviderSuccess
+      ? outcomeCategory === 'pending'
+        ? 'Pending'
+        : 'Not Applicable'
+      : isHistoricalLegacy && !feeDataAvailable
+        ? 'Unavailable (Historical)'
+        : !feeDataAvailable
+          ? 'Unknown'
+          : fromPesewas(fin.actualFeePesewas).toFixed(2);
+
+    const actualStudentCreditGhs: number | null = isPostedCredit
+      ? fromPesewas(fin.studentCreditPesewas)
+      : outcomeCategory === 'pending'
+        ? null
+        : 0;
+    const studentCreditDisplay = isAccountingReversed
+      ? '0.00 (Reversed)'
+      : isPostedCredit
+        ? fromPesewas(fin.studentCreditPesewas).toFixed(2)
+        : outcomeCategory === 'successful_unposted'
+          ? '0.00 (Unposted)'
+          : outcomeCategory === 'pending'
+            ? 'Pending'
+            : '0.00';
+
+    const hasExpectedNet =
+      isProviderSuccess &&
+      !isAccountingReversed &&
+      (feeDataAvailable || typeof rec.expectedNetSettlementPesewas === 'number');
+    const expectedNetSettlementGhs = hasExpectedNet ? fromPesewas(fin.expectedNetSettlementPesewas) : 0;
+    const expectedNetSettlementDisplay =
+      !isProviderSuccess || isAccountingReversed
+        ? 'Not Applicable'
+        : isHistoricalLegacy && !feeDataAvailable
+          ? 'Unverified (Historical)'
+          : !hasExpectedNet
+            ? 'Unknown'
+            : fromPesewas(fin.expectedNetSettlementPesewas).toFixed(2);
+
     rows.push({
       reference: rec.reference,
       paidAt: rec.paidAt || rec.createdAt || null,
@@ -656,19 +767,22 @@ export function buildCollectionReportRows(
       networkLabel: NETWORK_LABELS[network] || network.toUpperCase(),
       isMobileMoney: isMoMo,
       maskedPhone: rec.parentPhoneMasked || (rec.parentPhone ? maskPhone(rec.parentPhone) : '—'),
-      principalGhs: fromPesewas(fin.principalPesewas),
-      grossPaidGhs: fromPesewas(fin.grossPaidPesewas),
-      actualProcessingChargeGhs: feeDataAvailable ? fromPesewas(fin.actualFeePesewas) : 0,
-      actualProcessingChargeDisplay: feeDataAvailable
-        ? fromPesewas(fin.actualFeePesewas).toFixed(2)
-        : 'Unavailable (Historical)',
+      principalGhs: requestedPrincipalGhs,
+      requestedPrincipalGhs,
+      requestedGrossGhs,
+      grossPaidGhs: actualGrossPaidGhs ?? 0,
+      actualGrossPaidGhs,
+      grossPaidDisplay,
+      actualProcessingChargeGhs,
+      actualProcessingChargeDisplay,
       feePolicy: fin.feePolicy,
-      studentCreditGhs: fromPesewas(fin.studentCreditPesewas),
-      expectedNetSettlementGhs: feeDataAvailable ? fromPesewas(fin.expectedNetSettlementPesewas) : 0,
-      expectedNetSettlementDisplay: feeDataAvailable
-        ? fromPesewas(fin.expectedNetSettlementPesewas).toFixed(2)
-        : 'Unverified (Historical)',
-      refundAdjustmentGhs: fromPesewas(fin.refundAdjustmentPesewas),
+      studentCreditGhs: actualStudentCreditGhs ?? 0,
+      actualStudentCreditGhs,
+      studentCreditDisplay,
+      expectedNetSettlementGhs,
+      expectedNetSettlementDisplay,
+      refundAdjustmentGhs: isProviderSuccess ? fromPesewas(fin.refundAdjustmentPesewas) : 0,
+      outcomeCategory,
       providerStatus: rec.providerStatus,
       postingStatus: rec.postingStatus,
       settlementStatus,
@@ -1075,11 +1189,12 @@ export function exportPaystackReportCsv(rows: CollectionReportRow[]): string {
     'Initiating Accountant',
     'Network / Method',
     'Parent Phone (Masked)',
-    'School Fee Principal (GHS)',
-    'Gross Paid (GHS)',
+    'Requested Principal (GHS)',
+    'Requested Gross (GHS)',
+    'Actual Gross Paid (GHS)',
     'Processing Charge (GHS)',
     'Charge Policy',
-    'Student Credit (GHS)',
+    'Actual Student Credit (GHS)',
     'Expected Net Settlement (GHS)',
     'Provider Status',
     'Posting Status',
@@ -1108,12 +1223,13 @@ export function exportPaystackReportCsv(rows: CollectionReportRow[]): string {
         r.initiatedByName,
         r.networkLabel,
         r.maskedPhone,
-        r.principalGhs.toFixed(2),
-        r.grossPaidGhs.toFixed(2),
-        r.feeDataAvailable ? r.actualProcessingChargeGhs.toFixed(2) : 'Unavailable (Historical)',
+        r.requestedPrincipalGhs.toFixed(2),
+        r.requestedGrossGhs.toFixed(2),
+        r.grossPaidDisplay,
+        r.actualProcessingChargeDisplay,
         r.feePolicy === 'parent_borne' ? 'Parent Bears Charges' : 'School Bears Charges',
-        r.studentCreditGhs.toFixed(2),
-        r.feeDataAvailable ? r.expectedNetSettlementGhs.toFixed(2) : 'Unverified (Historical)',
+        r.studentCreditDisplay,
+        r.expectedNetSettlementDisplay,
         r.providerStatus,
         r.postingStatus,
         r.settlementStatus,

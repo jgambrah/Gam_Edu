@@ -108,6 +108,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
   const [channel, setChannel] = useState('all');
   const [feePolicy, setFeePolicy] = useState('all');
   const [settlementStatus, setSettlementStatus] = useState('all');
+  const [transactionStatus, setTransactionStatus] = useState('successful');
   const [initiatedBy, setInitiatedBy] = useState('');
 
   // Controlled Manual Bank-Statement Confirmation Modal (Section 9 & 10)
@@ -140,6 +141,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
       if (channel !== 'all') qs.set('channel', channel);
       if (feePolicy !== 'all') qs.set('feePolicy', feePolicy);
       if (settlementStatus !== 'all') qs.set('settlementStatus', settlementStatus);
+      if (transactionStatus !== 'all') qs.set('transactionStatus', transactionStatus);
       if (initiatedBy.trim()) qs.set('initiatedBy', initiatedBy.trim());
 
       const res = await fetch(`/api/finance/paystack/collections?${qs.toString()}`, {
@@ -167,6 +169,7 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
     channel,
     feePolicy,
     settlementStatus,
+    transactionStatus,
     initiatedBy,
     toast,
   ]);
@@ -309,6 +312,12 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
             </strong>
             .
           </p>
+          {data?.schoolPolicyConfig?.paystackFeePolicy === 'parent_borne' &&
+            data?.schoolPolicyConfig?.paystackAlreadyChargesCustomer && (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1 mt-1.5 inline-block" data-testid="paystack-double-charge-flag-note">
+                <strong>Policy note:</strong> &ldquo;Paystack already charges customer&rdquo; is ON, so GAM EDU does not add gross-up. If Paystack is deducting processing fees from the school&apos;s settlement instead of charging the parent, turn that switch OFF in Paystack Policy Settings.
+              </p>
+            )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={loadData} disabled={loading} className="text-xs gap-1.5">
@@ -625,6 +634,31 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          {/* Quick Transaction Outcome Filter Pills (Default: Successful Collections) */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="paystack-outcome-filter-bar">
+            {[
+              { id: 'successful', label: 'Successful Collections' },
+              { id: 'all', label: 'All Attempts' },
+              { id: 'successful_posted', label: 'Successful & Posted' },
+              { id: 'successful_unposted', label: 'Successful (Unposted)' },
+              { id: 'pending', label: 'Pending' },
+              { id: 'failed', label: 'Failed' },
+              { id: 'expired', label: 'Expired' },
+            ].map((opt) => (
+              <Button
+                key={opt.id}
+                type="button"
+                size="sm"
+                variant={transactionStatus === opt.id ? 'default' : 'outline'}
+                onClick={() => setTransactionStatus(opt.id)}
+                className="h-7 text-[11px]"
+                data-testid={`paystack-filter-${opt.id}`}
+              >
+                {opt.label}
+              </Button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 text-xs">
             <div>
               <Label className="text-[10px] text-slate-500">Collection From</Label>
@@ -705,8 +739,8 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                     <th className="p-2 text-left">Ref / Receipt</th>
                     <th className="p-2 text-left">Channel / Staff</th>
                     <th className="p-2 text-left">Network / Phone</th>
-                    <th className="p-2 text-right">Principal</th>
-                    <th className="p-2 text-right">Gross Paid</th>
+                    <th className="p-2 text-right">Requested Principal</th>
+                    <th className="p-2 text-right">Actual Gross Paid</th>
                     <th className="p-2 text-right">Charge</th>
                     <th className="p-2 text-left">Policy</th>
                     <th className="p-2 text-right">Student Credit</th>
@@ -748,18 +782,52 @@ export function PaystackCollectionsOversight({ schoolId }: { schoolId: string })
                           <div>{r.networkLabel}</div>
                           <div className="text-[10px] text-slate-500">{r.maskedPhone}</div>
                         </td>
-                        <td className="p-2 text-right font-semibold">{cedi(r.principalGhs)}</td>
-                        <td className="p-2 text-right">{cedi(r.grossPaidGhs)}</td>
+                        <td className="p-2 text-right font-semibold">
+                          <div>{cedi(r.requestedPrincipalGhs ?? r.principalGhs)}</div>
+                          {Math.abs((r.requestedGrossGhs ?? r.principalGhs) - (r.requestedPrincipalGhs ?? r.principalGhs)) > 0.005 && (
+                            <div className="text-[9px] text-slate-500 font-normal">
+                              Req. Gross {cedi(r.requestedGrossGhs)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2 text-right">
+                          {r.grossPaidDisplay === 'Pending' ? (
+                            <span className="text-[10px] italic text-amber-700">Pending</span>
+                          ) : r.actualGrossPaidGhs === 0 && r.providerStatus !== 'success' ? (
+                            <span className="text-slate-400">{cedi(0)}</span>
+                          ) : (
+                            cedi(r.grossPaidGhs)
+                          )}
+                        </td>
                         <td className="p-2 text-right text-rose-700">
-                          {r.feeDataAvailable ? cedi(r.actualProcessingChargeGhs) : (
-                            <span className="text-[10px] italic text-slate-500">Unavailable (Historical)</span>
+                          {r.actualProcessingChargeDisplay === 'Not Applicable' ||
+                          r.actualProcessingChargeDisplay === 'Pending' ||
+                          r.actualProcessingChargeDisplay === 'Unknown' ||
+                          r.actualProcessingChargeDisplay === 'Unavailable (Historical)' ? (
+                            <span className="text-[10px] italic text-slate-500">{r.actualProcessingChargeDisplay}</span>
+                          ) : (
+                            cedi(r.actualProcessingChargeGhs)
                           )}
                         </td>
                         <td className="p-2">{r.feePolicy === 'parent_borne' ? 'Parent' : 'School'}</td>
-                        <td className="p-2 text-right font-bold text-emerald-700">{cedi(r.studentCreditGhs)}</td>
+                        <td className="p-2 text-right font-bold text-emerald-700">
+                          {r.studentCreditDisplay === 'Pending' ? (
+                            <span className="text-[10px] italic text-amber-700 font-normal">Pending</span>
+                          ) : r.studentCreditDisplay.includes('Unposted') || r.studentCreditDisplay.includes('Reversed') ? (
+                            <span className="text-[10px] italic text-amber-800 font-normal">{r.studentCreditDisplay}</span>
+                          ) : r.actualStudentCreditGhs === 0 && r.providerStatus !== 'success' ? (
+                            <span className="text-slate-400 font-normal">{cedi(0)}</span>
+                          ) : (
+                            cedi(r.studentCreditGhs)
+                          )}
+                        </td>
                         <td className="p-2 text-right font-bold text-indigo-800">
-                          {r.feeDataAvailable ? cedi(r.expectedNetSettlementGhs) : (
-                            <span className="text-[10px] italic text-slate-500 font-normal">Unverified (Historical)</span>
+                          {r.expectedNetSettlementDisplay === 'Not Applicable' ||
+                          r.expectedNetSettlementDisplay === 'Unknown' ||
+                          r.expectedNetSettlementDisplay === 'Unverified (Historical)' ? (
+                            <span className="text-[10px] italic text-slate-500 font-normal">{r.expectedNetSettlementDisplay}</span>
+                          ) : (
+                            cedi(r.expectedNetSettlementGhs)
                           )}
                         </td>
                         <td className="p-2">

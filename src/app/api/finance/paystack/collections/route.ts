@@ -154,6 +154,7 @@ export async function GET(req: Request) {
       mobileMoneyOnly: url.searchParams.get('mobileMoneyOnly') === 'true',
       feePolicy: url.searchParams.get('feePolicy') || 'all',
       settlementStatus: url.searchParams.get('settlementStatus') || 'all',
+      transactionStatus: url.searchParams.get('transactionStatus') || 'all',
       initiatedBy: url.searchParams.get('initiatedBy') || 'all',
     };
 
