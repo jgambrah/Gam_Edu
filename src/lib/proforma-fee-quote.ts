@@ -89,6 +89,8 @@ export interface ProformaDailyRateInput {
 export interface ProformaDailyRateLine {
   id: string;
   label: string;
+  /** Where this figure came from: school Fees Settings / daily-rate settings, or added by the accountant. */
+  source: ProformaLineSource;
   serviceKey: 'canteen' | 'transport' | 'other';
   dailyRateGhs: number;
   establishedTermDays: number | null;
@@ -96,11 +98,55 @@ export interface ProformaDailyRateLine {
   note: string;
 }
 
+export type ProformaLineSource = 'fees_settings' | 'manual';
+
+/**
+ * An item the accountant adds because it is not configured in Fees Settings.
+ *  - 'admission'  -> B. One-time admission charge
+ *  - 'optional'   -> C. Optional service / material
+ *  - 'recurring'  -> A. Recurring term fee not yet configured
+ *  - 'daily'      -> D. Daily / usage-based rate (unitAmount = rate per day, quantity = estimated school days, optional)
+ * When both `unitAmount` and `quantity` are given the line total is unit x quantity (exact, in pesewas);
+ * otherwise `amount` is used as the line total.
+ */
 export interface ProformaExtraItem {
   id: string;
   label: string;
   amount: number;
-  category: 'admission' | 'optional';
+  category: 'admission' | 'optional' | 'recurring' | 'daily';
+  quantity?: number;
+  unitAmount?: number;
+}
+
+/** One approved fee item as it applies to the selected class / student category (drives the dialog list). */
+export interface ProformaScheduleOption {
+  id: string;
+  label: string;
+  feeType: string;
+  /** Effective compulsory flag (recurring boarding fees are compulsory for Boarding students). */
+  compulsory: boolean;
+  bucket: 'recurring_compulsory' | 'one_time_admission' | 'optional_service';
+  status: 'ok' | 'not_configured' | 'conflict';
+  /** Resolved rate for the selected class / category; null when not configured or in conflict. */
+  amount: number | null;
+  pricingBasis: string;
+  reason?: string;
+  version?: number;
+  source: 'fees_settings';
+}
+
+/** A fee item that applies to this quotation but has no usable rate: never silently treated as GH₵0. */
+export interface ProformaUnconfiguredItem {
+  scheduleId: string;
+  label: string;
+  compulsory: boolean;
+  reason: string;
+}
+
+/** A manually added item that was left out because the same item is already in the quotation. */
+export interface ProformaSkippedDuplicate {
+  label: string;
+  reason: string;
 }
 
 export interface ProformaQuoteLine {
@@ -112,6 +158,10 @@ export interface ProformaQuoteLine {
   amount: number;
   pricingBasis: string;
   scheduleVersion?: number;
+  /** 'fees_settings' = authoritative configured rate; 'manual' = added by the accountant for this quotation only. */
+  source: ProformaLineSource;
+  quantity?: number;
+  unitAmount?: number;
 }
 
 export interface ProformaPricingConflict {
@@ -163,6 +213,11 @@ export interface ProformaFeeQuote {
   excludedUsageOnlyLabels: string[];
   // PQ-03 & PQ-04 diagnostic flags
   conflicts: ProformaPricingConflict[];
+  /** Every approved fee item for this period, resolved for the selected class and category (selection UI). */
+  scheduleOptions: ProformaScheduleOption[];
+  /** Applicable fee items with no configured rate (not included in totals; accountant must add manually or configure). */
+  unconfiguredItems: ProformaUnconfiguredItem[];
+  duplicateExtrasSkipped: ProformaSkippedDuplicate[];
   hasBlockingConflicts: boolean;
   noApprovedSchedulesForPeriod: boolean;
   classInactiveError: string | null;
@@ -314,6 +369,9 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
   }
 
   const optionalSelectedSet = new Set(input.selectedOptionalScheduleIds || []);
+  const scheduleOptions: ProformaScheduleOption[] = [];
+  const unconfiguredItems: ProformaUnconfiguredItem[] = [];
+  const duplicateExtrasSkipped: ProformaSkippedDuplicate[] = [];
   const recurringCompulsoryLines: ProformaQuoteLine[] = [];
   const oneTimeAdmissionLines: ProformaQuoteLine[] = [];
   const optionalServiceLines: ProformaQuoteLine[] = [];
@@ -324,9 +382,6 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
       const isBoardingFeeForBoarder = boardingStatus === 'Boarding' && isRecurringBoardingSchedule(s);
       const effectivelyCompulsory = s.compulsory || isBoardingFeeForBoarder;
 
-      // PQ-01: Compulsory schedules (including recurring boarding fees for Boarding students) are ALWAYS included
-      if (!effectivelyCompulsory && !optionalSelectedSet.has(s.id)) continue;
-
       const resolved = resolveScheduledFeeAmount({
         schedule: s,
         student: {
@@ -336,6 +391,33 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
           section: input.section,
         },
       });
+
+      // Skip zero-amount category-specific boarding schedules for Day students (not applicable, not "unconfigured")
+      if (isRecurringBoardingSchedule(s) && !resolved.needsReview && resolved.netAmount <= 0) continue;
+
+      const isOneTime = isOneTimeAdmissionSchedule(s);
+      const optionBucket: ProformaQuoteLine['bucket'] = !effectivelyCompulsory
+        ? 'optional_service'
+        : isOneTime
+          ? 'one_time_admission'
+          : 'recurring_compulsory';
+      const notConfiguredReason = `No rate is configured for ${input.className || 'this class'} (${boardingStatus}). Set it in Fees Settings, or add the item manually below.`;
+      scheduleOptions.push({
+        id: s.id,
+        label: s.label || s.feeType,
+        feeType: s.feeType,
+        compulsory: effectivelyCompulsory,
+        bucket: optionBucket,
+        status: resolved.needsReview ? 'conflict' : resolved.netAmount <= 0 ? 'not_configured' : 'ok',
+        amount: resolved.needsReview || resolved.netAmount <= 0 ? null : r2(resolved.netAmount),
+        pricingBasis: resolved.pricingBasis,
+        reason: resolved.needsReview ? resolved.reviewReason : resolved.netAmount <= 0 ? notConfiguredReason : undefined,
+        version: s.version,
+        source: 'fees_settings',
+      });
+
+      // PQ-01: Compulsory schedules (including recurring boarding fees for Boarding students) are ALWAYS included
+      if (!effectivelyCompulsory && !optionalSelectedSet.has(s.id)) continue;
 
       if (resolved.needsReview) {
         conflicts.push({
@@ -348,15 +430,18 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
         continue;
       }
 
-      // Skip zero-amount category-specific boarding schedules for Day students
-      if (isRecurringBoardingSchedule(s) && resolved.netAmount <= 0) continue;
+      // A fee item with no usable rate is NEVER quoted as GH₵0.00: it is listed as "Rate Not Configured".
+      if (resolved.netAmount <= 0) {
+        unconfiguredItems.push({
+          scheduleId: s.id,
+          label: s.label || s.feeType,
+          compulsory: effectivelyCompulsory,
+          reason: notConfiguredReason,
+        });
+        continue;
+      }
 
-      const isOneTime = isOneTimeAdmissionSchedule(s);
-      const bucket: ProformaQuoteLine['bucket'] = !effectivelyCompulsory
-        ? 'optional_service'
-        : isOneTime
-          ? 'one_time_admission'
-          : 'recurring_compulsory';
+      const bucket = optionBucket;
 
       const line: ProformaQuoteLine = {
         id: s.id,
@@ -367,6 +452,7 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
         amount: r2(resolved.netAmount),
         pricingBasis: resolved.pricingBasis,
         scheduleVersion: s.version,
+        source: 'fees_settings',
       };
 
       fixedScheduleText.add(`${s.feeType} ${s.label}`.toLowerCase());
@@ -377,29 +463,81 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
     }
   }
 
-  // Add one-time admission extras (Section B) & optional service/material extras (Section C)
+  // Manually added items (never override a configured rate; never alter Fees Settings).
+  // A duplicate of an item already in the quotation is left out and reported, not silently double counted.
+  const includedFamilies = new Set<string>();
+  const includedLabels = new Set<string>();
+  const labelKey = (v: string) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  for (const l of [...recurringCompulsoryLines, ...oneTimeAdmissionLines, ...optionalServiceLines]) {
+    includedFamilies.add(canonicalFeeFamilySlug(l.feeType));
+    includedFamilies.add(canonicalFeeFamilySlug(l.label));
+    includedLabels.add(labelKey(l.label));
+  }
+  const manualDailyInputs: ProformaDailyRateInput[] = [];
   for (const extra of input.extras || []) {
-    const amt = r2(Number(extra.amount || 0));
-    if (!extra.label?.trim() || amt <= 0) continue;
-    const isAdm = extra.category === 'admission';
+    const label = String(extra.label || '').trim();
+    if (!label) continue;
+    const qtyRaw = Number(extra.quantity);
+    const qty = Number.isFinite(qtyRaw) && qtyRaw > 0 ? Math.round(qtyRaw * 1000) / 1000 : null;
+    const unitRaw = Number(extra.unitAmount);
+    const unit = Number.isFinite(unitRaw) && unitRaw > 0 ? r2(unitRaw) : null;
+    const category = extra.category;
+
+    const dupKey = labelKey(label);
+    const fam = canonicalFeeFamilySlug(label);
+    if (includedLabels.has(dupKey) || includedFamilies.has(fam)) {
+      duplicateExtrasSkipped.push({
+        label,
+        reason: `"${label}" is already in this quotation (configured fee or another added item), so it was not added again.`,
+      });
+      continue;
+    }
+
+    if (category === 'daily') {
+      const rate = unit ?? r2(Number(extra.amount || 0));
+      if (rate <= 0) continue;
+      includedLabels.add(dupKey);
+      includedFamilies.add(fam);
+      manualDailyInputs.push({
+        id: extra.id,
+        label,
+        serviceKey: 'other',
+        dailyRateGhs: rate,
+        establishedTermDays: qty !== null ? Math.round(qty) : null,
+      });
+      continue;
+    }
+
+    const amt = unit !== null && qty !== null ? fromP(Math.round(toP(unit) * qty)) : r2(Number(extra.amount || 0));
+    if (amt <= 0) continue;
+    const bucket: ProformaQuoteLine['bucket'] =
+      category === 'admission' ? 'one_time_admission' : category === 'recurring' ? 'recurring_compulsory' : 'optional_service';
     const line: ProformaQuoteLine = {
       id: extra.id,
-      label: extra.label.trim(),
-      feeType: isAdm ? 'One-Time Admission Charge' : 'Optional Service / Material',
-      bucket: isAdm ? 'one_time_admission' : 'optional_service',
-      compulsory: false,
+      label: qty !== null && unit !== null && qty !== 1 ? `${label} (${qty} × GH₵${unit.toFixed(2)})` : label,
+      feeType:
+        category === 'admission' ? 'One-Time Admission Charge' : category === 'recurring' ? 'Recurring Term Fee (added)' : 'Optional Service / Material',
+      bucket,
+      compulsory: category === 'recurring',
       amount: amt,
-      pricingBasis: isAdm ? 'One-Time Admission' : 'Optional Item',
+      pricingBasis: category === 'admission' ? 'One-Time Admission' : category === 'recurring' ? 'Recurring Item' : 'Optional Item',
+      source: 'manual',
+      ...(qty !== null ? { quantity: qty } : {}),
+      ...(unit !== null ? { unitAmount: unit } : {}),
     };
-    fixedScheduleText.add(extra.label.toLowerCase());
-    if (isAdm) oneTimeAdmissionLines.push(line);
+    includedLabels.add(dupKey);
+    includedFamilies.add(fam);
+    fixedScheduleText.add(label.toLowerCase());
+    if (bucket === 'one_time_admission') oneTimeAdmissionLines.push(line);
+    else if (bucket === 'recurring_compulsory') recurringCompulsoryLines.push(line);
     else optionalServiceLines.push(line);
   }
 
   // PQ-02 Section D & Section 7: Daily / usage-based rates (never double-counted with fixed term charges)
   const fixedJoined = Array.from(fixedScheduleText).join(' ');
   const dailyRateLines: ProformaDailyRateLine[] = [];
-  for (const dr of input.dailyRates || []) {
+  for (const dr of [...(input.dailyRates || []), ...manualDailyInputs]) {
+    const isManualDaily = manualDailyInputs.includes(dr);
     const rate = r2(Number(dr.dailyRateGhs || 0));
     if (!dr.label?.trim() || rate <= 0) continue;
     // Avoid double counting if fixed termly canteen/transport charge is already included above
@@ -413,6 +551,7 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
     const estTotal = days !== null ? fromP(toP(rate) * days) : null;
     dailyRateLines.push({
       id: dr.id,
+      source: isManualDaily ? 'manual' : 'fees_settings',
       label: dr.label.trim(),
       serviceKey: dr.serviceKey,
       dailyRateGhs: rate,
@@ -493,6 +632,9 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
     includedEstimatedDailyLabels,
     excludedUsageOnlyLabels,
     conflicts,
+    scheduleOptions,
+    unconfiguredItems,
+    duplicateExtrasSkipped,
     hasBlockingConflicts: conflicts.length > 0 || Boolean(classInactiveError),
     noApprovedSchedulesForPeriod,
     classInactiveError,

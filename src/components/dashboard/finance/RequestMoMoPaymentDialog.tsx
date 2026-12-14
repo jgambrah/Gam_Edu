@@ -511,7 +511,7 @@ export function RequestMoMoPaymentDialog({
           <Smartphone className="h-3.5 w-3.5" /> Request MoMo Payment
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Smartphone className="h-5 w-5 text-emerald-600" /> Request MoMo Payment (Paystack)
@@ -588,6 +588,34 @@ export function RequestMoMoPaymentDialog({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* One-time operational guidance for accountants (UI only; does not alter the payment flow) */}
+              <div
+                className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs text-sky-950 space-y-1.5"
+                data-testid="momo-guidance"
+                role="note"
+              >
+                <p className="flex items-center gap-1.5 font-bold text-sky-900">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  Mobile Money Payment Guidance
+                </p>
+                <ul className="list-disc space-y-1 pl-4 leading-snug">
+                  <li>
+                    For first-time payments, it is advisable to have the parent or payer present, as Paystack may send a one-time
+                    verification code (OTP) to their mobile phone.
+                  </li>
+                  <li>If verification is required, allow the payer to enter the code privately in the Paystack verification window.</li>
+                  <li>
+                    Subsequent payments using the same Mobile Money number may proceed directly to handset approval, although Paystack
+                    may occasionally require verification again.
+                  </li>
+                  <li>
+                    <strong>Never ask for the payer&apos;s Mobile Money PIN.</strong> The payer must approve the payment privately on
+                    their own phone.
+                  </li>
+                </ul>
+                <p className="text-[11px] text-sky-800">If the parent is not with you, use Remote Payment Link below.</p>
               </div>
 
               {/* Authoritative Transaction Amount Disclosure */}

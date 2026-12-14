@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { AlertTriangle, Copy, Download, FileText, Loader2, Lock, Plus, Printer, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, Download, FileText, Info, Loader2, Lock, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   buildProformaFeeQuote,
   canGenerateProformaQuote,
@@ -27,6 +27,7 @@ import {
   generateProformaQuotePdf,
   type ProformaDailyRateInput,
   type ProformaExtraItem,
+  type ProformaScheduleOption,
   type ProformaScheduleEntry,
   type ProformaSchoolInfo,
 } from '@/lib/proforma-fee-quote';
@@ -80,9 +81,14 @@ export function ProspectiveParentQuoteDialog({
   // PQ-01: Only genuinely OPTIONAL schedules can be toggled; compulsory ones are always included
   const [selectedOptionalScheduleIds, setSelectedOptionalScheduleIds] = useState<string[]>([]);
   const [extras, setExtras] = useState<ProformaExtraItem[]>([]);
+  const [showAddOther, setShowAddOther] = useState(false);
   const [newExtraLabel, setNewExtraLabel] = useState('');
   const [newExtraAmount, setNewExtraAmount] = useState('');
-  const [newExtraCategory, setNewExtraCategory] = useState<'admission' | 'optional'>('admission');
+  const [newExtraQty, setNewExtraQty] = useState('1');
+  const [newExtraCategory, setNewExtraCategory] = useState<ProformaExtraItem['category']>('admission');
+  const [addError, setAddError] = useState<string | null>(null);
+  /** Shown after the class, student category or term changes so stale choices are reviewed, never silently kept. */
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !user || !schoolId || !allowed) return;
@@ -108,9 +114,6 @@ export function ProspectiveParentQuoteDialog({
           (c: ClassOption) => !['inactive', 'archived', 'retired', 'disabled'].includes(String(c.status || 'active').toLowerCase()),
         );
         setClasses(activeClasses);
-        if (activeClasses.length > 0 && !selectedClassId) {
-          setSelectedClassId(activeClasses[0].id);
-        }
       } catch (e: any) {
         toast({
           variant: 'destructive',
@@ -126,23 +129,27 @@ export function ProspectiveParentQuoteDialog({
     };
   }, [open, user, schoolId, allowed, toast]);
 
-  const approvedForTerm = useMemo(
-    () =>
-      schedules.filter(
-        (s) =>
-          s.status === 'Approved' &&
-          String(s.academicYear || '').trim() === academicYear.trim() &&
-          String(s.term || '').trim() === term.trim(),
-      ),
-    [schedules, academicYear, term],
-  );
-
-  const compulsoryApproved = useMemo(() => approvedForTerm.filter((s) => s.compulsory), [approvedForTerm]);
-  const optionalApproved = useMemo(() => approvedForTerm.filter((s) => !s.compulsory), [approvedForTerm]);
-
+  // Whenever the class, student category or term changes, configured fees are re-resolved from Fees Settings
+  // (the quotation below is recomputed from scratch). Optional selections that no longer apply are dropped and
+  // manually added items are kept but flagged for review.
+  const [prevSelection, setPrevSelection] = useState({ selectedClassId, boardingStatus, academicYear, term });
   useEffect(() => {
+    const changed =
+      prevSelection.selectedClassId !== selectedClassId ||
+      prevSelection.boardingStatus !== boardingStatus ||
+      prevSelection.academicYear !== academicYear ||
+      prevSelection.term !== term;
+    if (!changed) return;
+    setPrevSelection({ selectedClassId, boardingStatus, academicYear, term });
     setSelectedOptionalScheduleIds([]);
-  }, [academicYear, term]);
+    if (prevSelection.selectedClassId !== '' || extras.length > 0) {
+      setReviewNotice(
+        extras.length > 0
+          ? 'Class, category or term changed: configured fees were refreshed from Fees Settings and optional selections cleared. Please review the items you added manually, as they may no longer apply.'
+          : 'Class, category or term changed: configured fees were refreshed from Fees Settings and optional selections cleared.',
+      );
+    }
+  }, [selectedClassId, boardingStatus, academicYear, term, prevSelection, extras.length]);
 
   const academicYears = useMemo(() => {
     const yrs = new Set<string>([academicYear, '2025-2026', '2026-2027', '2027-2028']);
@@ -218,26 +225,61 @@ export function ProspectiveParentQuoteDialog({
     user?.email,
   ]);
 
+  const compulsoryOptions = quote ? quote.scheduleOptions.filter((o) => o.compulsory) : [];
+  const optionalOptions = quote ? quote.scheduleOptions.filter((o) => !o.compulsory) : [];
+
   if (!allowed) return null;
 
   const toggleOptionalSchedule = (id: string) => {
     setSelectedOptionalScheduleIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const unitNum = Number(newExtraAmount);
+  const qtyNum = Number(newExtraQty);
+  const isDailyNew = newExtraCategory === 'daily';
+  const newExtraTotal =
+    Number.isFinite(unitNum) && unitNum > 0 && Number.isFinite(qtyNum) && qtyNum > 0
+      ? Math.round(unitNum * 100 * qtyNum) / 100
+      : 0;
+
+  const startAddFor = (label: string) => {
+    setNewExtraLabel(label);
+    setNewExtraAmount('');
+    setNewExtraQty('1');
+    setNewExtraCategory('admission');
+    setAddError(null);
+    setShowAddOther(true);
+  };
+
   const handleAddExtra = () => {
-    const amt = Number(newExtraAmount);
-    if (!newExtraLabel.trim() || !Number.isFinite(amt) || amt <= 0) return;
+    setAddError(null);
+    const label = newExtraLabel.trim();
+    if (!label) return setAddError('Enter a name for the item.');
+    if (!Number.isFinite(unitNum) || unitNum <= 0) return setAddError(isDailyNew ? 'Enter the rate per day.' : 'Enter the unit amount.');
+    if (!isDailyNew && (!Number.isFinite(qtyNum) || qtyNum <= 0)) return setAddError('Quantity must be 1 or more.');
+    const key = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const inQuote = quote
+      ? [...quote.recurringCompulsoryLines, ...quote.oneTimeAdmissionLines, ...quote.optionalServiceLines, ...quote.dailyRateLines].some(
+          (l) => key(l.label) === key(label),
+        )
+      : false;
+    if (inQuote || extras.some((x) => key(x.label) === key(label))) {
+      return setAddError(`"${label}" is already in this quotation.`);
+    }
     setExtras((prev) => [
       ...prev,
       {
         id: `extra_${Date.now()}_${prev.length}`,
-        label: newExtraLabel.trim(),
-        amount: amt,
+        label,
+        amount: isDailyNew ? unitNum : newExtraTotal,
+        unitAmount: unitNum,
+        quantity: isDailyNew ? (Number.isFinite(qtyNum) && qtyNum > 0 && newExtraQty.trim() !== '' ? Math.round(qtyNum) : undefined) : qtyNum,
         category: newExtraCategory,
       },
     ]);
     setNewExtraLabel('');
     setNewExtraAmount('');
+    setNewExtraQty(isDailyNew ? '' : '1');
   };
 
   const canIssue = Boolean(quote && !quote.hasBlockingConflicts && quote.totalInitialAdmissionCost > 0);
@@ -312,7 +354,7 @@ export function ProspectiveParentQuoteDialog({
                   onChange={(e) => setSelectedClassId(e.target.value)}
                   className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium"
                 >
-                  {classes.length === 0 && <option value="">No active classes found</option>}
+                  <option value="">{classes.length === 0 ? 'No active classes found' : 'Select class…'}</option>
                   {classes.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -408,46 +450,78 @@ export function ProspectiveParentQuoteDialog({
               </div>
             )}
 
-            {/* PQ-01: Compulsory (Locked) vs Optional Approved Schedules */}
-            {(compulsoryApproved.length > 0 || optionalApproved.length > 0) && (
-              <div className="rounded-xl border border-slate-200 p-3 space-y-2.5">
-                {compulsoryApproved.length > 0 && (
+            {!selectedClass && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-indigo-900 flex items-start gap-2" data-testid="proforma-select-class-prompt">
+                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>Select the prospective class (and Day or Boarding) to load that class&apos;s fees from Fees Settings automatically.</span>
+              </div>
+            )}
+
+            {reviewNotice && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950 flex items-start justify-between gap-2" data-testid="proforma-review-notice">
+                <span className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  {reviewNotice}
+                </span>
+                <button type="button" className="text-[11px] font-bold underline shrink-0" onClick={() => setReviewNotice(null)}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {/* Fees loaded automatically from Fees Settings for the selected class (PQ-01) */}
+            {quote && quote.scheduleOptions.length > 0 && (
+              <div className="rounded-xl border border-slate-200 p-3 space-y-2.5" data-testid="proforma-fee-list">
+                {compulsoryOptions.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-900 flex items-center gap-1.5">
                         <Lock className="h-3.5 w-3.5 text-emerald-700" />
-                        Compulsory Approved Fees (Automatically Included)
+                        Fees for {quote.className} ({quote.boardingStatus}) — included automatically
                       </span>
                       <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-200">
-                        {compulsoryApproved.length} compulsory
+                        From Fees Settings
                       </Badge>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {compulsoryApproved.map((s) => (
-                        <Badge key={s.id} variant="secondary" className="text-[11px] font-medium">
-                          {s.label || s.feeType} (v{s.version})
-                        </Badge>
+                    <div className="space-y-1">
+                      {compulsoryOptions.map((o) => (
+                        <OptionRow key={o.id} option={o} onAddManually={startAddFor} />
                       ))}
                     </div>
                   </div>
                 )}
 
-                {optionalApproved.length > 0 && (
+                {optionalOptions.length > 0 && (
                   <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                    <span className="font-bold text-slate-900 block">3. Optional Approved Fee Schedules</span>
+                    <span className="font-bold text-slate-900 block">Optional fees — tick any that the parent needs</span>
                     <div className="grid sm:grid-cols-2 gap-2">
-                      {optionalApproved.map((s) => (
+                      {optionalOptions.map((o) => (
                         <label
-                          key={s.id}
-                          className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2 cursor-pointer hover:bg-slate-50"
+                          key={o.id}
+                          className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 ${o.status === 'ok' ? 'border-slate-200 cursor-pointer hover:bg-slate-50' : 'border-amber-200 bg-amber-50/60'}`}
                         >
                           <Checkbox
-                            checked={selectedOptionalScheduleIds.includes(s.id)}
-                            onCheckedChange={() => toggleOptionalSchedule(s.id)}
+                            checked={selectedOptionalScheduleIds.includes(o.id)}
+                            disabled={o.status !== 'ok'}
+                            onCheckedChange={() => toggleOptionalSchedule(o.id)}
+                            className="mt-0.5"
                           />
-                          <div>
-                            <div className="font-semibold text-slate-900">{s.label || s.feeType}</div>
-                            <div className="text-[10px] text-slate-500">Optional · v{s.version}</div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900">{o.label}</div>
+                            {o.status === 'ok' ? (
+                              <div className="text-[10px] text-slate-600">
+                                {cedi(o.amount || 0)} · {o.pricingBasis} · From Fees Settings
+                              </div>
+                            ) : (
+                              <div className="text-[10px] text-amber-900">
+                                {o.status === 'conflict' ? 'Conflicting rates — resolve in Fees Settings' : 'Rate Not Configured'}
+                                {o.status === 'not_configured' && (
+                                  <button type="button" className="ml-1 underline font-bold" onClick={() => startAddFor(o.label)}>
+                                    Add manually
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </label>
                       ))}
@@ -457,46 +531,119 @@ export function ProspectiveParentQuoteDialog({
               </div>
             )}
 
-            {/* One-Time Admission / Optional Items */}
+            {quote && quote.unconfiguredItems.length > 0 && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950 space-y-1" data-testid="proforma-unconfigured-alert">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                  Rate Not Configured — not included in the totals
+                </p>
+                {quote.unconfiguredItems.map((u) => (
+                  <p key={u.scheduleId} className="text-xs">
+                    • <strong>{u.label}</strong>: {u.reason}{' '}
+                    <button type="button" className="underline font-bold" onClick={() => startAddFor(u.label)}>
+                      Add manually
+                    </button>
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {quote && quote.duplicateExtrasSkipped.length > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-amber-950 text-xs" data-testid="proforma-duplicate-alert">
+                {quote.duplicateExtrasSkipped.map((d) => (
+                  <p key={d.label}>{d.reason}</p>
+                ))}
+              </div>
+            )}
+
+            {/* Add Other Item: anything not configured in Fees Settings */}
             <div className="rounded-xl border border-slate-200 p-3 space-y-2">
-              <span className="font-bold text-slate-900 block">Add One-Time Admission or Optional Items</span>
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <Input
-                  value={newExtraLabel}
-                  onChange={(e) => setNewExtraLabel(e.target.value)}
-                  placeholder="e.g. Admission Form, Uniform Set, Textbooks"
-                  className="h-8 text-xs sm:col-span-6"
-                />
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={newExtraAmount}
-                  onChange={(e) => setNewExtraAmount(e.target.value)}
-                  placeholder="GH₵ Amount"
-                  className="h-8 text-xs sm:col-span-3"
-                />
-                <select
-                  value={newExtraCategory}
-                  onChange={(e) => setNewExtraCategory(e.target.value === 'optional' ? 'optional' : 'admission')}
-                  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs sm:col-span-2"
-                >
-                  <option value="admission">One-Time</option>
-                  <option value="optional">Optional</option>
-                </select>
-                <Button type="button" size="sm" variant="outline" onClick={handleAddExtra} className="h-8 sm:col-span-1 px-2">
-                  <Plus className="h-3.5 w-3.5" />
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">Other items not in Fees Settings</span>
+                <Button type="button" size="sm" variant="outline" className="h-8 gap-1 text-xs" onClick={() => { setAddError(null); setShowAddOther((v) => !v); }} data-testid="proforma-add-other">
+                  <Plus className="h-3.5 w-3.5" /> Add Other Item
                 </Button>
               </div>
+              {showAddOther && (
+                <div className="space-y-2 rounded-lg bg-slate-50 p-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-5 space-y-1">
+                      <Label className="text-[11px]">Item name</Label>
+                      <Input
+                        value={newExtraLabel}
+                        onChange={(e) => setNewExtraLabel(e.target.value)}
+                        placeholder="e.g. Admission Form, Uniform Set, Textbooks"
+                        className="h-8 text-xs"
+                        aria-label="Other item name"
+                      />
+                    </div>
+                    <div className="sm:col-span-3 space-y-1">
+                      <Label className="text-[11px]">Type</Label>
+                      <select
+                        aria-label="Other item type"
+                        value={newExtraCategory}
+                        onChange={(e) => setNewExtraCategory(e.target.value as ProformaExtraItem['category'])}
+                        className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs"
+                      >
+                        <option value="admission">One-time (admission)</option>
+                        <option value="optional">Optional</option>
+                        <option value="recurring">Recurring term fee</option>
+                        <option value="daily">Daily / usage-based</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2 space-y-1">
+                      <Label className="text-[11px]">{isDailyNew ? 'Rate per day (GH₵)' : 'Unit amount (GH₵)'}</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={newExtraAmount}
+                        onChange={(e) => setNewExtraAmount(e.target.value)}
+                        className="h-8 text-xs"
+                        aria-label="Unit amount"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 space-y-1">
+                      <Label className="text-[11px]">{isDailyNew ? 'Est. school days' : 'Quantity'}</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={newExtraQty}
+                        onChange={(e) => setNewExtraQty(e.target.value)}
+                        className="h-8 text-xs"
+                        aria-label="Quantity"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-700">
+                      {isDailyNew
+                        ? 'Daily items are shown as a rate. Enter school days only if you want an estimate.'
+                        : `Line total: ${cedi(newExtraTotal)}`}
+                    </span>
+                    <Button type="button" size="sm" onClick={handleAddExtra} className="h-8 text-xs">
+                      Add to quotation
+                    </Button>
+                  </div>
+                  {addError && <p className="text-[11px] font-semibold text-rose-700" role="alert">{addError}</p>}
+                </div>
+              )}
               {extras.length > 0 && (
                 <div className="space-y-1 pt-1">
                   {extras.map((ex) => (
                     <div key={ex.id} className="flex items-center justify-between bg-slate-50 rounded px-2.5 py-1">
                       <span>
-                        <strong>{ex.label}</strong> <span className="text-slate-500">({ex.category === 'admission' ? 'One-Time Admission' : 'Optional'})</span>
+                        <strong>{ex.label}</strong>{' '}
+                        <span className="text-slate-500">
+                          ({ex.category === 'admission' ? 'One-Time' : ex.category === 'recurring' ? 'Recurring' : ex.category === 'daily' ? 'Daily rate' : 'Optional'}) · Manually Added
+                        </span>
                       </span>
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold">{cedi(ex.amount)}</span>
+                        <span className="font-semibold">
+                          {cedi(ex.category === 'daily' ? ex.unitAmount ?? ex.amount : ex.amount)}
+                          {ex.category === 'daily' ? '/day' : ''}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setExtras((prev) => prev.filter((x) => x.id !== ex.id))}
@@ -534,7 +681,7 @@ export function ProspectiveParentQuoteDialog({
                     <p className="text-[10px] font-bold uppercase text-indigo-900">A. Recurring Compulsory Term Fees</p>
                     {quote.recurringCompulsoryLines.map((l) => (
                       <div key={l.id} className="flex justify-between gap-2">
-                        <span>{l.label} <span className="text-[10px] text-slate-500">({l.pricingBasis})</span></span>
+                        <span>{l.label} <span className="text-[10px] text-slate-500">({l.pricingBasis})</span> <SourceTag source={l.source} /></span>
                         <span className="font-bold">{cedi(l.amount)}</span>
                       </div>
                     ))}
@@ -546,7 +693,7 @@ export function ProspectiveParentQuoteDialog({
                     <p className="text-[10px] font-bold uppercase text-indigo-900">B. One-Time Admission Charges (Non-Recurring)</p>
                     {quote.oneTimeAdmissionLines.map((l) => (
                       <div key={l.id} className="flex justify-between gap-2">
-                        <span>{l.label}</span>
+                        <span>{l.label} <SourceTag source={l.source} /></span>
                         <span className="font-bold">{cedi(l.amount)}</span>
                       </div>
                     ))}
@@ -558,7 +705,7 @@ export function ProspectiveParentQuoteDialog({
                     <p className="text-[10px] font-bold uppercase text-indigo-900">C. Optional Services &amp; Materials</p>
                     {quote.optionalServiceLines.map((l) => (
                       <div key={l.id} className="flex justify-between gap-2">
-                        <span>{l.label}</span>
+                        <span>{l.label} <SourceTag source={l.source} /></span>
                         <span className="font-bold">{cedi(l.amount)}</span>
                       </div>
                     ))}
@@ -570,7 +717,7 @@ export function ProspectiveParentQuoteDialog({
                     <p className="text-[10px] font-bold uppercase text-amber-900">D. Daily / Usage-Based Rates (Not in Fixed Total)</p>
                     {quote.dailyRateLines.map((d) => (
                       <div key={d.id} className="text-[11px] text-amber-950">
-                        • <strong>{d.label}:</strong> {d.note}
+                        • <strong>{d.label}:</strong> {d.note} <SourceTag source={d.source} />
                       </div>
                     ))}
                   </div>
@@ -644,5 +791,36 @@ export function ProspectiveParentQuoteDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SourceTag({ source }: { source: 'fees_settings' | 'manual' }) {
+  return source === 'manual' ? (
+    <span className="ml-1 rounded bg-slate-200 px-1 py-0.5 text-[9px] font-bold uppercase text-slate-700">Manually Added</span>
+  ) : (
+    <span className="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-bold uppercase text-emerald-800">From Fees Settings</span>
+  );
+}
+
+function OptionRow({ option, onAddManually }: { option: ProformaScheduleOption; onAddManually: (label: string) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1">
+      <span className="min-w-0">
+        <span className="font-semibold text-slate-900">{option.label}</span>
+        <span className="ml-1 text-[10px] text-slate-500">{option.status === 'ok' ? option.pricingBasis : ''}</span>
+      </span>
+      {option.status === 'ok' ? (
+        <span className="font-bold shrink-0">{cedi(option.amount || 0)}</span>
+      ) : (
+        <span className="text-[11px] font-bold text-amber-800 shrink-0">
+          {option.status === 'conflict' ? 'Conflicting rates' : 'Rate Not Configured'}
+          {option.status === 'not_configured' && (
+            <button type="button" className="ml-1 underline" onClick={() => onAddManually(option.label)}>
+              Add manually
+            </button>
+          )}
+        </span>
+      )}
+    </div>
   );
 }
