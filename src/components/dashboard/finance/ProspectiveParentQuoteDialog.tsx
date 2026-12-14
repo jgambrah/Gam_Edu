@@ -23,10 +23,13 @@ import { AlertTriangle, Copy, Download, FileText, Info, Loader2, Lock, Plus, Pri
 import {
   buildProformaFeeQuote,
   canGenerateProformaQuote,
+  deriveTargetTermStartIso,
   formatProformaWhatsAppText,
   generateProformaQuotePdf,
+  type ProformaAcademicCalendar,
   type ProformaDailyRateInput,
   type ProformaExtraItem,
+  type ProformaPeriodStatusCounts,
   type ProformaScheduleOption,
   type ProformaScheduleEntry,
   type ProformaSchoolInfo,
@@ -61,10 +64,14 @@ export function ProspectiveParentQuoteDialog({
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const [schoolInfo, setSchoolInfo] = useState<ProformaSchoolInfo>({ name: 'School' });
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [schedules, setSchedules] = useState<ProformaScheduleEntry[]>([]);
+  const [academicCalendar, setAcademicCalendar] = useState<ProformaAcademicCalendar | null>(null);
+  const [periodStatusSummary, setPeriodStatusSummary] = useState<Record<string, ProformaPeriodStatusCounts>>({});
   const [dailyRatesConfig, setDailyRatesConfig] = useState<{
     canteenDailyDefault: number;
     transportDailyDefault: number;
@@ -94,6 +101,7 @@ export function ProspectiveParentQuoteDialog({
     if (!open || !user || !schoolId || !allowed) return;
     let live = true;
     setLoading(true);
+    setLoadError(null);
     (async () => {
       try {
         const token = await user.getIdToken();
@@ -107,6 +115,10 @@ export function ProspectiveParentQuoteDialog({
         setSchoolInfo(json.school || { name: 'School' });
         if (json.academicYear) setAcademicYear(String(json.academicYear));
         if (json.term) setTerm(String(json.term));
+        setAcademicCalendar(json.academicCalendar || null);
+        setPeriodStatusSummary(
+          json.periodStatusSummary && typeof json.periodStatusSummary === 'object' ? json.periodStatusSummary : {},
+        );
         setSchedules(Array.isArray(json.schedules) ? json.schedules : []);
         if (json.dailyRatesConfig) setDailyRatesConfig(json.dailyRatesConfig);
 
@@ -115,10 +127,13 @@ export function ProspectiveParentQuoteDialog({
         );
         setClasses(activeClasses);
       } catch (e: any) {
+        if (!live) return;
+        const msg = e?.message || 'Unable to retrieve fee schedules from Fees Settings right now.';
+        setLoadError(msg);
         toast({
           variant: 'destructive',
           title: 'Could Not Load Fee Schedules',
-          description: e?.message || 'Unable to load school fee schedules.',
+          description: msg,
         });
       } finally {
         if (live) setLoading(false);
@@ -127,7 +142,7 @@ export function ProspectiveParentQuoteDialog({
     return () => {
       live = false;
     };
-  }, [open, user, schoolId, allowed, toast]);
+  }, [open, user, schoolId, allowed, toast, retryNonce]);
 
   // Whenever the class, student category or term changes, configured fees are re-resolved from Fees Settings
   // (the quotation below is recomputed from scratch). Optional selections that no longer apply are dropped and
@@ -190,8 +205,22 @@ export function ProspectiveParentQuoteDialog({
     return out;
   }, [selectedClass, dailyRatesConfig]);
 
+  const targetTermStartIso = useMemo(
+    () => deriveTargetTermStartIso(academicCalendar, academicYear, term),
+    [academicCalendar, academicYear, term],
+  );
+
+  const periodStatusCounts = useMemo(
+    () => periodStatusSummary[`${String(academicYear || '').trim()}__${String(term || '').trim()}`] || null,
+    [periodStatusSummary, academicYear, term],
+  );
+
   const quote = useMemo(() => {
-    if (!selectedClass) return null;
+    if (!selectedClass || loadError) return null;
+    const isCurrentTerm =
+      academicCalendar &&
+      String(academicCalendar.currentAcademicYear || '').trim() === String(academicYear || '').trim() &&
+      String(academicCalendar.currentTerm || '').trim() === String(term || '').trim();
     return buildProformaFeeQuote({
       school: schoolInfo,
       academicYear,
@@ -208,12 +237,16 @@ export function ProspectiveParentQuoteDialog({
       prospectiveStudentName,
       prospectiveParentName,
       preparedByName: user?.displayName || user?.email || undefined,
+      targetTermStartIso,
+      periodStatusCounts,
+      paymentDueDateIso: isCurrentTerm ? academicCalendar?.paymentDueDate || null : null,
     });
   }, [
     schoolInfo,
     academicYear,
     term,
     selectedClass,
+    loadError,
     boardingStatus,
     schedules,
     selectedOptionalScheduleIds,
@@ -223,6 +256,9 @@ export function ProspectiveParentQuoteDialog({
     prospectiveParentName,
     user?.displayName,
     user?.email,
+    targetTermStartIso,
+    periodStatusCounts,
+    academicCalendar,
   ]);
 
   const compulsoryOptions = quote ? quote.scheduleOptions.filter((o) => o.compulsory) : [];
@@ -342,6 +378,20 @@ export function ProspectiveParentQuoteDialog({
           <div className="py-12 flex items-center justify-center text-xs text-slate-500 gap-2">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading approved fee schedules…
           </div>
+        ) : loadError ? (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900 space-y-2.5 text-xs" data-testid="proforma-load-error">
+            <p className="font-bold flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+              Fee Data Could Not Be Retrieved
+            </p>
+            <p>{loadError}</p>
+            <p className="text-[11px] text-rose-800">
+              Configured term fees could not be loaded from Fees Settings. Please retry before issuing a quotation.
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={() => setRetryNonce((n) => n + 1)} className="h-8 text-xs">
+              Retry Loading Fees
+            </Button>
+          </div>
         ) : (
           <div className="space-y-4 text-xs">
             {/* Step 1 & 2: Target Class, Academic Period & Student Category */}
@@ -443,10 +493,19 @@ export function ProspectiveParentQuoteDialog({
               </div>
             )}
 
-            {/* PQ-04 No Approved Schedules Banner */}
-            {quote?.noApprovedSchedulesForPeriod && !quote.hasBlockingConflicts && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 text-xs">
-                <strong>No Approved Fee Schedules</strong> exist yet for {term}, {academicYear}. Approve schedules in Finance Settings before quoting term fees (you may still enter one-time admission items below).
+            {/* PQ-04 Specific Diagnostic Banner (never conflate empty config, pending approval, date window, or missing class rate) */}
+            {quote && quote.scheduleDiagnostic !== 'ok' && quote.scheduleDiagnostic !== 'blocking_conflicts' && quote.scheduleDiagnosticMessage && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 text-xs" data-testid="proforma-diagnostic-alert">
+                <strong>
+                  {quote.scheduleDiagnostic === 'awaiting_approval'
+                    ? 'Schedules Awaiting Approval: '
+                    : quote.scheduleDiagnostic === 'excluded_by_effective_date'
+                      ? 'Schedules Outside Effective Date Window: '
+                      : quote.scheduleDiagnostic === 'no_class_rate_configured'
+                        ? 'No Applicable Class Rate Configured: '
+                        : 'No Approved Fee Schedules: '}
+                </strong>
+                {quote.scheduleDiagnosticMessage}
               </div>
             )}
 
@@ -660,7 +719,7 @@ export function ProspectiveParentQuoteDialog({
             </div>
 
             {/* Live Authoritative Proforma Preview (PQ-02 & PQ-07) */}
-            {quote && !quote.hasBlockingConflicts && (
+            {quote && !quote.hasBlockingConflicts && (quote.totalInitialAdmissionCost > 0 || quote.dailyRateLines.length > 0) && (
               <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5" data-testid="proforma-quote-preview">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -670,11 +729,22 @@ export function ProspectiveParentQuoteDialog({
                     <p className="text-[10px] text-indigo-800">
                       Ref: {quote.quoteReference} · {quote.validityStatement}
                     </p>
+                    {quote.paymentDueDateIso && (
+                      <p className="text-[10px] text-indigo-900 font-medium" data-testid="proforma-payment-due-date">
+                        School fees payment due date: {quote.paymentDueDateIso}.
+                      </p>
+                    )}
                   </div>
                   <Badge className="bg-indigo-100 text-indigo-900 border-indigo-300 text-[10px] font-bold">
                     PROFORMA — NON-POSTING
                   </Badge>
                 </div>
+
+                {!quote.hasConfiguredTermFees && quote.totalInitialAdmissionCost > 0 && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950" data-testid="proforma-manual-only-notice">
+                    <strong>Note:</strong> Configured term fees have not been included in this quotation (manual items only).
+                  </div>
+                )}
 
                 {quote.recurringCompulsoryLines.length > 0 && (
                   <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">

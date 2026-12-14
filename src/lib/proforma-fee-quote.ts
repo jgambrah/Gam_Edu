@@ -57,8 +57,76 @@ export interface ProformaScheduleEntry extends FeeScheduleEntry {
   frequency?: 'recurring' | 'one_time';
   /** Optional ISO date (YYYY-MM-DD) when schedule becomes effective. */
   effectiveFrom?: string | null;
+  /** Alias used by Fees Settings (`schoolSettings/{schoolId}/feeSchedules`). */
+  effectiveDate?: string | null;
   /** Optional ISO date (YYYY-MM-DD) when schedule expires. */
   effectiveTo?: string | null;
+  /** Optional school-configured payment due date (informational ONLY; never filters schedule eligibility). */
+  dueDate?: string | null;
+  paymentDueDate?: string | null;
+}
+
+export interface ProformaAcademicCalendar {
+  currentAcademicYear: string;
+  currentTerm: string;
+  termStartDate: string | null;
+  termEndDate: string | null;
+  nextTermDate: string | null;
+  paymentDueDate: string | null;
+}
+
+export interface ProformaPeriodStatusCounts {
+  draft: number;
+  pending: number;
+  inactive: number;
+  superseded: number;
+}
+
+export type ProformaScheduleDiagnostic =
+  | 'ok'
+  | 'no_schedules_configured'
+  | 'awaiting_approval'
+  | 'excluded_by_effective_date'
+  | 'no_class_rate_configured'
+  | 'blocking_conflicts';
+
+const TERM_ORDER = ['First Term', 'Second Term', 'Third Term'] as const;
+
+function nextAcademicYearString(yr: string): string | null {
+  const m = String(yr || '').trim().match(/^(\d{4})\s*[-/]\s*(\d{4})$/);
+  if (!m) return null;
+  return `${Number(m[1]) + 1}-${Number(m[2]) + 1}`;
+}
+
+/**
+ * Automatically derives the target term's start date from the school's authoritative academic calendar.
+ * Never hardcodes January or assumes all schools share the same calendar.
+ */
+export function deriveTargetTermStartIso(
+  calendar: ProformaAcademicCalendar | null | undefined,
+  academicYear: string,
+  term: string,
+): string | null {
+  if (!calendar) return null;
+  const targetYr = String(academicYear || '').trim();
+  const targetTerm = String(term || '').trim();
+  const curYr = String(calendar.currentAcademicYear || '').trim();
+  const curTerm = String(calendar.currentTerm || '').trim();
+
+  if (targetYr === curYr && targetTerm === curTerm) {
+    return calendar.termStartDate && /^\d{4}-\d{2}-\d{2}$/.test(calendar.termStartDate) ? calendar.termStartDate : null;
+  }
+
+  const curIdx = TERM_ORDER.indexOf(curTerm as any);
+  const targetIdx = TERM_ORDER.indexOf(targetTerm as any);
+  if (curIdx >= 0 && targetIdx >= 0 && calendar.nextTermDate && /^\d{4}-\d{2}-\d{2}$/.test(calendar.nextTermDate)) {
+    const isNextInSameYear = targetYr === curYr && targetIdx === curIdx + 1;
+    const isNextYearFirstTerm = curIdx === 2 && targetIdx === 0 && nextAcademicYearString(curYr) === targetYr;
+    if (isNextInSameYear || isNextYearFirstTerm) {
+      return calendar.nextTermDate;
+    }
+  }
+  return null;
 }
 
 export interface ProformaSchoolInfo {
@@ -176,6 +244,8 @@ export interface ProformaFeeQuote {
   issuedDateIso: string;
   validUntilIso: string | null;
   validityStatement: string;
+  /** Optional informational school fees payment due date (never required; never affects fee retrieval). */
+  paymentDueDateIso: string | null;
   school: ProformaSchoolInfo;
   academicYear: string;
   term: string;
@@ -220,6 +290,11 @@ export interface ProformaFeeQuote {
   duplicateExtrasSkipped: ProformaSkippedDuplicate[];
   hasBlockingConflicts: boolean;
   noApprovedSchedulesForPeriod: boolean;
+  /** True when at least one authoritative Fees Settings item is included in this quotation. */
+  hasConfiguredTermFees: boolean;
+  /** Specific diagnostic state so UI messages never conflate empty config, pending approval, date window, or missing class rate. */
+  scheduleDiagnostic: ProformaScheduleDiagnostic;
+  scheduleDiagnosticMessage: string | null;
   classInactiveError: string | null;
   contactDisplay: {
     label: string;
@@ -255,6 +330,10 @@ export interface BuildProformaQuoteInput {
   issuedDateIso?: string;
   /** Optional ISO date (YYYY-MM-DD) when the target academic term starts (supports quoting in Dec for Jan term). */
   targetTermStartIso?: string | null;
+  /** Optional non-approved schedule counts for `(academicYear, term)` used strictly for accurate diagnostic messages. */
+  periodStatusCounts?: ProformaPeriodStatusCounts | null;
+  /** Optional informational payment due date (YYYY-MM-DD); never affects schedule eligibility or fee amounts. */
+  paymentDueDateIso?: string | null;
   /** Override validity days if configured on school settings. */
   validDays?: number | null;
 }
@@ -274,8 +353,9 @@ function isOneTimeAdmissionSchedule(s: ProformaScheduleEntry): boolean {
 
 /**
  * Determine whether an Approved schedule matching the target `(academicYear, term)` is effective.
- * Supports quoting in advance (e.g., December quote for an upcoming January term whose `effectiveFrom`
- * starts in January) while strictly excluding expired schedules whose `effectiveTo` has already passed.
+ * Supports quoting in advance (e.g., December quote for an upcoming January term whose `effectiveFrom` /
+ * `effectiveDate` starts in January) while strictly excluding expired schedules whose `effectiveTo` has already passed.
+ * Payment due dates are NEVER used to filter schedule eligibility.
  */
 function isScheduleEffectiveForTargetPeriod(
   s: ProformaScheduleEntry,
@@ -286,17 +366,14 @@ function isScheduleEffectiveForTargetPeriod(
   if (s.effectiveTo && /^\d{4}-\d{2}-\d{2}$/.test(s.effectiveTo) && refDate > s.effectiveTo) {
     return false;
   }
-  // If an explicit targetTermStartIso is provided, ensure schedule is not effective only strictly AFTER target term start
-  // when effectiveFrom is in a later year/period; otherwise for an upcoming matched (academicYear, term), allow future effectiveFrom.
+  const effFrom = s.effectiveFrom || s.effectiveDate || null;
   if (
     targetTermStartIso &&
     /^\d{4}-\d{2}-\d{2}$/.test(targetTermStartIso) &&
-    s.effectiveFrom &&
-    /^\d{4}-\d{2}-\d{2}$/.test(s.effectiveFrom) &&
-    targetTermStartIso < s.effectiveFrom
+    effFrom &&
+    /^\d{4}-\d{2}-\d{2}$/.test(effFrom) &&
+    targetTermStartIso < effFrom
   ) {
-    // Allow schedules whose effectiveFrom is on/before targetTermStartIso; if effectiveFrom is slightly after term start
-    // (e.g. mid-term), still allow if effectiveTo has not passed; only exclude if explicitly outside the academic year.
     return true;
   }
   return true;
@@ -341,13 +418,18 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
   }
 
   // PQ-04: Filter strictly to Approved schedules matching Academic Year, Term, and Effective Date window
-  const eligible = (input.schedules || []).filter(
+  const targetYear = String(input.academicYear || '').trim();
+  const targetTerm = String(input.term || '').trim();
+  const periodApproved = (input.schedules || []).filter(
     (s) =>
       s.status === 'Approved' &&
-      String(s.academicYear || '').trim() === String(input.academicYear || '').trim() &&
-      String(s.term || '').trim() === String(input.term || '').trim() &&
-      isScheduleEffectiveForTargetPeriod(s, issuedDateIso, input.targetTermStartIso),
+      String(s.academicYear || '').trim() === targetYear &&
+      String(s.term || '').trim() === targetTerm,
   );
+  const eligible = periodApproved.filter((s) =>
+    isScheduleEffectiveForTargetPeriod(s, issuedDateIso, input.targetTermStartIso),
+  );
+  const excludedByEffectiveDateCount = periodApproved.length - eligible.length;
 
   const noApprovedSchedulesForPeriod = eligible.length === 0;
   const conflicts: ProformaPricingConflict[] = [];
@@ -599,6 +681,46 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
   const compactDate = issuedDateIso.replace(/-/g, '');
   const classSlug = String(input.className || 'CLASS').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8);
   const quoteReference = `QUOTE-${compactDate}-${classSlug || 'GEN'}`;
+  const hasBlockingConflicts = conflicts.length > 0 || Boolean(classInactiveError);
+  const hasConfiguredTermFees = [...recurringCompulsoryLines, ...oneTimeAdmissionLines, ...optionalServiceLines].some(
+    (l) => l.source === 'fees_settings',
+  );
+
+  // Informational payment due date (optional; never required, never invented, never affects fee amounts)
+  const explicitDue = input.paymentDueDateIso && /^\d{4}-\d{2}-\d{2}$/.test(input.paymentDueDateIso) ? input.paymentDueDateIso : null;
+  const scheduleDue =
+    eligible
+      .map((s) => s.paymentDueDate || s.dueDate || null)
+      .find((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) || null;
+  const paymentDueDateIso = explicitDue || scheduleDue || null;
+
+  // Accurate diagnostic state (never conflate empty config, pending approval, date window, or missing class rate)
+  const statusCounts = input.periodStatusCounts || null;
+  const awaitingApprovalCount = Number(statusCounts?.draft || 0) + Number(statusCounts?.pending || 0);
+  const inactiveOrSupersededCount = Number(statusCounts?.inactive || 0) + Number(statusCounts?.superseded || 0);
+
+  let scheduleDiagnostic: ProformaScheduleDiagnostic = 'ok';
+  let scheduleDiagnosticMessage: string | null = null;
+  if (hasBlockingConflicts) {
+    scheduleDiagnostic = 'blocking_conflicts';
+    scheduleDiagnosticMessage =
+      classInactiveError || 'Conflicting approved fee schedules require resolution in Finance Settings before issuing this quotation.';
+  } else if (noApprovedSchedulesForPeriod && excludedByEffectiveDateCount > 0) {
+    scheduleDiagnostic = 'excluded_by_effective_date';
+    scheduleDiagnosticMessage = `Approved fee schedules exist for ${targetTerm}, ${targetYear}, but are outside their effective date window for the selected admission period. Review effective dates in Finance Settings.`;
+  } else if (noApprovedSchedulesForPeriod && awaitingApprovalCount > 0) {
+    scheduleDiagnostic = 'awaiting_approval';
+    scheduleDiagnosticMessage = `${awaitingApprovalCount} fee schedule(s) exist for ${targetTerm}, ${targetYear} but are awaiting approval in Finance Settings. Approve them before quoting configured term fees (you may still enter manual items below).`;
+  } else if (noApprovedSchedulesForPeriod) {
+    scheduleDiagnostic = 'no_schedules_configured';
+    scheduleDiagnosticMessage =
+      inactiveOrSupersededCount > 0
+        ? `No active Approved fee schedules exist for ${targetTerm}, ${targetYear} (${inactiveOrSupersededCount} inactive or superseded schedule(s) were excluded). Approve active schedules in Finance Settings before quoting term fees.`
+        : `No fee schedules are configured yet for ${targetTerm}, ${targetYear}. Configure and approve schedules in Finance Settings before quoting term fees (you may still enter manual items below).`;
+  } else if (!hasConfiguredTermFees && unconfiguredItems.length > 0) {
+    scheduleDiagnostic = 'no_class_rate_configured';
+    scheduleDiagnosticMessage = `Approved schedules exist for ${targetTerm}, ${targetYear}, but no applicable rate is configured for ${input.className} (${boardingStatus}). Configure class rates in Fees Settings or add items manually below.`;
+  }
 
   return {
     quoteReference,
@@ -606,6 +728,7 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
     issuedDateIso,
     validUntilIso,
     validityStatement,
+    paymentDueDateIso,
     school: input.school,
     academicYear: input.academicYear,
     term: input.term,
@@ -635,8 +758,11 @@ export function buildProformaFeeQuote(input: BuildProformaQuoteInput): ProformaF
     scheduleOptions,
     unconfiguredItems,
     duplicateExtrasSkipped,
-    hasBlockingConflicts: conflicts.length > 0 || Boolean(classInactiveError),
+    hasBlockingConflicts,
     noApprovedSchedulesForPeriod,
+    hasConfiguredTermFees,
+    scheduleDiagnostic,
+    scheduleDiagnosticMessage,
     classInactiveError,
     contactDisplay,
     disclaimer: PROFORMA_DISCLAIMER,
@@ -709,6 +835,9 @@ export function formatProformaWhatsAppText(q: ProformaFeeQuote): string {
     lines.push(`Excluded (Usage-Based / Additional): ${q.excludedUsageOnlyLabels.join(', ')}`);
   }
   lines.push(`Validity: ${q.validityStatement}`);
+  if (q.paymentDueDateIso) {
+    lines.push(`School fees payment due date: ${q.paymentDueDateIso}.`);
+  }
   lines.push('');
   lines.push(
     `Enquiries (${q.contactDisplay.label}): ${[q.contactDisplay.phone, q.contactDisplay.email].filter(Boolean).join(' | ') || 'Contact School Office'}`,
@@ -938,6 +1067,16 @@ export function generateProformaQuotePdf(q: ProformaFeeQuote): jsPDF {
   const valWrapped = doc.splitTextToSize(q.validityStatement, contentW - 34);
   doc.text(valWrapped, margin + 32, y);
   y += valWrapped.length * 4.2 + 3;
+
+  if (q.paymentDueDateIso) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`School fees payment due date: ${q.paymentDueDateIso}.`, margin, y);
+    y += 4.5;
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(8.8);
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.text(`Billing & Admission Enquiries (${q.contactDisplay.label}):`, margin, y);

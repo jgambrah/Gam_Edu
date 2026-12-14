@@ -135,4 +135,42 @@ describe('Prospective Parent Bill dialog', () => {
     await screen.findByTestId('proforma-fee-list');
     expect(calls.every((c) => c.method === 'GET' && c.url.includes('/api/finance/proforma-quote'))).toBe(true);
   });
+
+  it('shows a retrieval error (never "No Approved Fee Schedules") when the API fetch fails', async () => {
+    (globalThis as any).fetch = vi.fn(async () => ({
+      ok: false,
+      json: async () => ({ error: 'Temporary database timeout' }),
+    }));
+    render(<ProspectiveParentQuoteDialog schoolId="s1" />);
+    fireEvent.click(screen.getByTestId('proforma-quote-trigger'));
+    const err = await screen.findByTestId('proforma-load-error');
+    expect(err.textContent).toContain('Fee Data Could Not Be Retrieved');
+    expect(err.textContent).toContain('Temporary database timeout');
+    expect(screen.queryByText(/No Approved Fee Schedules/i)).toBeNull();
+  });
+
+  it('distinguishes schedules awaiting approval from empty configuration and flags manual-only quotations', async () => {
+    (globalThis as any).fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ...quoteData,
+        schedules: [],
+        periodStatusSummary: { '2026-2027__Second Term': { draft: 2, pending: 0, inactive: 0, superseded: 0 } },
+      }),
+    }));
+    await open();
+    fireEvent.change(screen.getByLabelText('Academic Term'), { target: { value: 'Second Term' } });
+    fireEvent.change(screen.getByLabelText('Target Class'), { target: { value: 'kg1' } });
+    const diag = await screen.findByTestId('proforma-diagnostic-alert');
+    expect(diag.textContent).toContain('Schedules Awaiting Approval');
+    expect(screen.queryByTestId('proforma-quote-preview')).toBeNull();
+
+    // Adding a manual item clearly notes that configured term fees are not included
+    fireEvent.click(screen.getByTestId('proforma-add-other'));
+    fireEvent.change(screen.getByLabelText('Other item name'), { target: { value: 'Admission Form' } });
+    fireEvent.change(screen.getByLabelText('Unit amount'), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to quotation' }));
+    const notice = await screen.findByTestId('proforma-manual-only-notice');
+    expect(notice.textContent).toMatch(/Configured term fees have not been included/i);
+  });
 });

@@ -17,8 +17,10 @@ vi.mock('jspdf', () => ({
 
 import {
   buildProformaFeeQuote,
+  deriveTargetTermStartIso,
   formatProformaWhatsAppText,
   generateProformaQuotePdf,
+  type ProformaAcademicCalendar,
   type ProformaScheduleEntry,
 } from '@/lib/proforma-fee-quote';
 
@@ -203,5 +205,198 @@ describe('daily charges and output agreement', () => {
     expect(() => q({ extras: [{ id: 'x', label: 'Bag', category: 'optional', amount: 5 }] })).not.toThrow();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+});
+
+describe('Sunnyside Academy sanitized configuration & Scenarios A-J + multi-school compatibility', () => {
+  const KG1 = 'HoPWXL6GmvsC7NeLPYQw';
+  const N1 = 'nursery-1';
+  const BS1 = 'nrSUXJy5s6TGOX51LuJ9';
+  const BS7 = 'bs-7';
+
+  const sunnysideCalendar: ProformaAcademicCalendar = {
+    currentAcademicYear: '2026-2027',
+    currentTerm: 'First Term',
+    termStartDate: '2026-09-07',
+    termEndDate: '2026-12-18',
+    nextTermDate: '2027-01-11',
+    paymentDueDate: null,
+  };
+
+  // Exact sanitized reproduction of Sunnyside's schoolSettings/{schoolId}/feeSchedules
+  const sunnysideSchedules: ProformaScheduleEntry[] = [
+    {
+      id: 't1-tuition', schoolId: 'syn-ss', feeType: 'Tuition Fee', label: 'Tuition Fees',
+      academicYear: '2026-2027', term: 'First Term', termId: '2026-2027_T1', version: 1,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 450,
+      classAmounts: { [KG1]: 500, [N1]: 500 }, status: 'Approved',
+    },
+    {
+      id: 't2-tuition', schoolId: 'syn-ss', feeType: 'Tuition Fee', label: 'Tuition Fees',
+      academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027_T2', version: 1,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 450,
+      classAmounts: { [KG1]: 500, [N1]: 500 }, status: 'Approved',
+    },
+    {
+      id: 't2-exam', schoolId: 'syn-ss', feeType: 'Examination Fees', label: 'Examination Fees',
+      academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027_T2', version: 2,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 40,
+      classAmounts: { [KG1]: 30, [N1]: 30, [BS7]: 50 }, status: 'Approved',
+    },
+    {
+      id: 't2-ict', schoolId: 'syn-ss', feeType: 'ICT Lab', label: 'ICT Lab Fees',
+      academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027_T2', version: 1,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 70,
+      classAmounts: { [KG1]: 50, [N1]: 50 }, status: 'Approved',
+    },
+    {
+      id: 't2-maint', schoolId: 'syn-ss', feeType: 'Maintenance Fees', label: 'Maintenance Fees',
+      academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027_T2', version: 1,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 50,
+      classAmounts: {}, status: 'Approved',
+    },
+    {
+      id: 't2-adm', schoolId: 'syn-ss', feeType: 'Admission Fees', label: 'Admission Fees',
+      academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027_T2', version: 1,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 50,
+      classAmounts: {}, status: 'Approved',
+    },
+    // Inactive schedules (must be excluded)
+    {
+      id: 't2-exam-old', schoolId: 'syn-ss', feeType: 'Examination fees', label: 'Old Exam',
+      academicYear: '2026-2027', term: 'Second Term', termId: '2026-2027_T2', version: 1,
+      compulsory: true, effectiveDate: '2027-01-11', defaultAmount: 40, status: 'Inactive' as any,
+    },
+  ];
+
+  it('Scenario A & B: KG 1 Day Second Term 2026-2027 quoted on 14 Dec 2026 retrieves all 5 approved schedules (GH₵680.00) + daily rates', () => {
+    const targetTermStartIso = deriveTargetTermStartIso(sunnysideCalendar, '2026-2027', 'Second Term');
+    expect(targetTermStartIso).toBe('2027-01-11');
+
+    const r = buildProformaFeeQuote({
+      school: { name: 'Sunny Side Academy' },
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      classId: KG1,
+      className: 'KG 1',
+      boardingStatus: 'Day',
+      schedules: sunnysideSchedules,
+      dailyRates: [
+        { id: 'daily-canteen', label: 'Daily Canteen / Feeding', serviceKey: 'canteen', dailyRateGhs: 7 },
+        { id: 'daily-transport', label: 'Daily School Bus / Transport', serviceKey: 'transport', dailyRateGhs: 7 },
+      ],
+      issuedDateIso: '2026-12-14',
+      targetTermStartIso,
+    });
+
+    expect(r.noApprovedSchedulesForPeriod).toBe(false);
+    expect(r.scheduleDiagnostic).toBe('ok');
+    expect(r.hasConfiguredTermFees).toBe(true);
+    expect(r.recurringCompulsoryLines.map((l) => [l.label, l.amount])).toEqual([
+      ['Tuition Fees', 500],
+      ['Examination Fees', 30],
+      ['ICT Lab Fees', 50],
+      ['Maintenance Fees', 50],
+    ]);
+    expect(r.oneTimeAdmissionLines.map((l) => [l.label, l.amount])).toEqual([['Admission Fees', 50]]);
+    expect(r.recurringCompulsorySubtotal).toBe(630);
+    expect(r.oneTimeAdmissionSubtotal).toBe(50);
+    expect(r.fixedInitialAdmissionCost).toBe(680);
+    expect(r.dailyRateLines.map((d) => [d.label, d.dailyRateGhs])).toEqual([
+      ['Daily Canteen / Feeding', 7],
+      ['Daily School Bus / Transport', 7],
+    ]);
+  });
+
+  it('Scenario C: payment due date independence — future, missing, or different due dates yield identical fee totals', () => {
+    const runWithDue = (dueDateIso: string | null) =>
+      buildProformaFeeQuote({
+        school: { name: 'Sunny Side Academy' },
+        academicYear: '2026-2027',
+        term: 'Second Term',
+        classId: KG1,
+        className: 'KG 1',
+        boardingStatus: 'Day',
+        schedules: sunnysideSchedules.map((s) => ({ ...s, dueDate: dueDateIso })),
+        issuedDateIso: '2026-12-14',
+        targetTermStartIso: '2027-01-11',
+        paymentDueDateIso: dueDateIso,
+      });
+
+    const qFuture = runWithDue('2027-02-15');
+    const qNone = runWithDue(null);
+    const qOther = runWithDue('2027-01-25');
+
+    expect(qFuture.fixedInitialAdmissionCost).toBe(680);
+    expect(qNone.fixedInitialAdmissionCost).toBe(680);
+    expect(qOther.fixedInitialAdmissionCost).toBe(680);
+    expect(qFuture.paymentDueDateIso).toBe('2027-02-15');
+    expect(qNone.paymentDueDateIso).toBeNull();
+    expect(formatProformaWhatsAppText(qFuture)).toContain('School fees payment due date: 2027-02-15.');
+    expect(formatProformaWhatsAppText(qNone)).not.toContain('School fees payment due date');
+  });
+
+  it('Scenario D: Nursery 1, KG 1, BS 1, and BS 7 each receive their exact class-specific or default rates', () => {
+    const forClass = (classId: string, className: string) =>
+      buildProformaFeeQuote({
+        school: { name: 'Sunny Side Academy' },
+        academicYear: '2026-2027',
+        term: 'Second Term',
+        classId,
+        className,
+        boardingStatus: 'Day',
+        schedules: sunnysideSchedules,
+        issuedDateIso: '2026-12-14',
+        targetTermStartIso: '2027-01-11',
+      }).fixedInitialAdmissionCost;
+
+    expect(forClass(N1, 'Nursery 1')).toBe(680);  // 500 + 30 + 50 + 50 + 50
+    expect(forClass(KG1, 'KG 1')).toBe(680);      // 500 + 30 + 50 + 50 + 50
+    expect(forClass(BS1, 'BS 1')).toBe(660);      // 450 + 40 + 70 + 50 + 50
+    expect(forClass(BS7, 'BS 7')).toBe(670);      // 450 + 50 + 70 + 50 + 50
+  });
+
+  it('Scenario F & G & diagnostics: distinguishes awaiting approval, expired effectiveTo, no schedules, and term switch', () => {
+    // Switching to First Term retrieves only First Term Tuition (GH₵500), zero Second Term leakage
+    const t1 = buildProformaFeeQuote({
+      school: { name: 'Sunny Side Academy' },
+      academicYear: '2026-2027',
+      term: 'First Term',
+      classId: KG1,
+      className: 'KG 1',
+      schedules: sunnysideSchedules,
+      issuedDateIso: '2026-12-14',
+      targetTermStartIso: deriveTargetTermStartIso(sunnysideCalendar, '2026-2027', 'First Term'),
+    });
+    expect(t1.fixedInitialAdmissionCost).toBe(500);
+    expect(t1.recurringCompulsoryLines.map((l) => l.id)).toEqual(['t1-tuition']);
+
+    // Third Term with 2 Draft schedules -> awaiting_approval
+    const t3Draft = buildProformaFeeQuote({
+      school: { name: 'Sunny Side Academy' },
+      academicYear: '2026-2027',
+      term: 'Third Term',
+      classId: KG1,
+      className: 'KG 1',
+      schedules: sunnysideSchedules,
+      periodStatusCounts: { draft: 2, pending: 0, inactive: 0, superseded: 0 },
+      issuedDateIso: '2026-12-14',
+    });
+    expect(t3Draft.scheduleDiagnostic).toBe('awaiting_approval');
+    expect(t3Draft.scheduleDiagnosticMessage).toMatch(/awaiting approval/i);
+
+    // Approved schedule whose effectiveTo already passed -> excluded_by_effective_date
+    const expired = buildProformaFeeQuote({
+      school: { name: 'Other School' },
+      academicYear: '2026-2027',
+      term: 'Second Term',
+      classId: KG1,
+      className: 'KG 1',
+      schedules: [{ ...sunnysideSchedules[1], effectiveTo: '2026-11-30' }],
+      issuedDateIso: '2026-12-14',
+      targetTermStartIso: '2027-01-11',
+    });
+    expect(expired.scheduleDiagnostic).toBe('excluded_by_effective_date');
+    expect(expired.scheduleDiagnosticMessage).toMatch(/effective date window/i);
   });
 });

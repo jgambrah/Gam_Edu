@@ -34,6 +34,52 @@ const mockDb: any = {
       set: writeSpy,
       update: writeSpy,
       delete: writeSpy,
+      collection: (subCol: string) => ({
+        get: async () => {
+          if (col === 'schoolSettings' && id === 'school-A' && subCol === 'feeSchedules') {
+            return {
+              docs: [
+                {
+                  id: 'sched-ok',
+                  data: () => ({
+                    schoolId: 'school-A',
+                    feeType: 'Tuition Fee',
+                    label: 'Second Term Tuition',
+                    academicYear: '2026-2027',
+                    term: 'Second Term',
+                    termId: '2026-2027__second_term',
+                    version: 1,
+                    status: 'Approved',
+                    compulsory: true,
+                    defaultAmount: 450,
+                    classAmounts: { 'cls-kg1': 500 },
+                  }),
+                },
+                {
+                  id: 'sched-draft',
+                  data: () => ({
+                    schoolId: 'school-A',
+                    feeType: 'PTA Levy',
+                    label: 'Draft PTA',
+                    academicYear: '2026-2027',
+                    term: 'Second Term',
+                    status: 'Draft',
+                    compulsory: true,
+                    defaultAmount: 100,
+                  }),
+                },
+              ],
+            };
+          }
+          return { docs: [] };
+        },
+        doc: (_subId: string) => ({
+          get: async () => ({ exists: false, data: () => undefined }),
+          set: writeSpy,
+          update: writeSpy,
+          delete: writeSpy,
+        }),
+      }),
     }),
     where: (_field: string, _op: string, val: string) => ({
       get: async () => {
