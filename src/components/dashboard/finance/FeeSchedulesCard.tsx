@@ -22,6 +22,15 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import type { CopyPreviewResult } from '@/lib/fee-schedule-copy';
+import {
+  ADMISSION_ITEM_CATALOGUE,
+  CHARGE_FREQUENCY_OPTIONS,
+  chargeFrequencyLabel,
+  resolveEffectiveChargeFrequency,
+  type AdmissionCatalogueItem,
+  type ChargeFrequency,
+} from '@/lib/admission-fee-config';
+import { canonicalFeeFamilySlug } from '@/lib/billing-engine';
 
 const getDefaultAcademicYear = () => {
   const y = new Date().getFullYear();
@@ -55,11 +64,17 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
   const [term, setTerm] = useState('Second Term');
   const [defaultAmount, setDefaultAmount] = useState('');
   const [compulsory, setCompulsory] = useState(true);
+  const [chargeFrequency, setChargeFrequency] = useState<ChargeFrequency>('every_term');
+  const [explicitZeroAllowed, setExplicitZeroAllowed] = useState(false);
   const [effectiveDate, setEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
   const [classAmounts, setClassAmounts] = useState<Record<string, string>>({});
   const [boardingAmount, setBoardingAmount] = useState('');
   const [dayAmount, setDayAmount] = useState('');
   const [approveImmediately, setApproveImmediately] = useState(false);
+
+  // Additive New Admission Fee Settings panel state
+  const [showAdmissionSettings, setShowAdmissionSettings] = useState(false);
+  const [reclassifyingSourceLabel, setReclassifyingSourceLabel] = useState<string | null>(null);
 
   // UAT-04: Copy Fee Schedules to Another Term state
   const [showCopyPanel, setShowCopyPanel] = useState(false);
@@ -274,6 +289,8 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
           term,
           defaultAmount: Number(defaultAmount || 0),
           compulsory,
+          chargeFrequency,
+          ...(explicitZeroAllowed ? { explicitZeroAllowed: true } : {}),
           effectiveDate,
           classAmounts: parsedClassAmounts,
           categoryAmounts,
@@ -285,6 +302,9 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
       toast({ title: 'Fee Schedule Created', description: `Saved v${data.version} (${data.status}).` });
       setLabel('');
       setDefaultAmount('');
+      setChargeFrequency('every_term');
+      setExplicitZeroAllowed(false);
+      setReclassifyingSourceLabel(null);
       setClassAmounts({});
       setBoardingAmount('');
       setDayAmount('');
@@ -371,6 +391,55 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     }
   };
 
+  /** Pre-fills the governed versioned schedule form from an existing schedule to change its frequency without duplicating it. */
+  const prefillFromExistingSchedule = (sched: any, targetFreq: ChargeFrequency) => {
+    setFeeType(String(sched.feeType || ''));
+    setLabel(String(sched.label || sched.feeType || ''));
+    if (sched.academicYear) setAcademicYear(String(sched.academicYear));
+    if (sched.term) setTerm(String(sched.term));
+    setDefaultAmount(String(sched.defaultAmount ?? ''));
+    setCompulsory(sched.compulsory !== false);
+    setChargeFrequency(targetFreq);
+    setExplicitZeroAllowed(sched.explicitZeroAllowed === true);
+    if (sched.effectiveDate) setEffectiveDate(String(sched.effectiveDate).slice(0, 10));
+    const nextCls: Record<string, string> = {};
+    if (sched.classAmounts && typeof sched.classAmounts === 'object') {
+      for (const [k, v] of Object.entries(sched.classAmounts)) {
+        nextCls[k] = String(v);
+      }
+    }
+    setClassAmounts(nextCls);
+    setBoardingAmount(sched.categoryAmounts?.Boarder != null ? String(sched.categoryAmounts.Boarder) : sched.categoryAmounts?.Boarding != null ? String(sched.categoryAmounts.Boarding) : '');
+    setDayAmount(sched.categoryAmounts?.Day != null ? String(sched.categoryAmounts.Day) : '');
+    setReclassifyingSourceLabel(
+      `Creating new version of "${sched.label || sched.feeType}" (${sched.term} ${sched.academicYear}) as ${chargeFrequencyLabel(targetFreq)} — existing rates preserved; historical v${sched.version || 1} stays intact.`,
+    );
+  };
+
+  /** Pre-fills the governed schedule form from a reusable admission catalogue item (zero default amount). */
+  const prefillFromCatalogueItem = (item: AdmissionCatalogueItem) => {
+    setFeeType(item.feeType);
+    setLabel(item.suggestedLabel);
+    setDefaultAmount('');
+    setCompulsory(item.suggestedCompulsory);
+    setChargeFrequency(item.suggestedFrequency);
+    setExplicitZeroAllowed(false);
+    setClassAmounts({});
+    setBoardingAmount('');
+    setDayAmount('');
+    setReclassifyingSourceLabel(
+      `Configuring "${item.feeType}" (${chargeFrequencyLabel(item.suggestedFrequency)}) — enter your school's applicable rates and save for approval.`,
+    );
+  };
+
+  const configuredAdmissionSlugs = useMemo(() => {
+    const slugs = new Set<string>();
+    for (const s of filteredActive) {
+      slugs.add(canonicalFeeFamilySlug(s.feeType || ''));
+    }
+    return slugs;
+  }, [filteredActive]);
+
   return (
     <Card className="border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden bg-white" data-testid="fee-schedules-card">
       <CardHeader className="bg-slate-50/70 border-b border-slate-100 pb-4">
@@ -389,6 +458,17 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setShowAdmissionSettings(v => !v)}
+              className="rounded-xl border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50 font-bold text-xs"
+              data-testid="toggle-admission-fee-settings-btn"
+            >
+              {showAdmissionSettings ? <ChevronDown className="mr-1.5 h-3.5 w-3.5" /> : <ChevronRight className="mr-1.5 h-3.5 w-3.5" />}
+              New Admission Fee Settings
+            </Button>
             <Button
               type="button"
               size="sm"
@@ -416,6 +496,146 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
       </CardHeader>
 
       <CardContent className="p-6 space-y-6">
+        {/* Additive New Admission Fee Settings Section (single authoritative fee source) */}
+        {showAdmissionSettings && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4" data-testid="new-admission-fee-settings">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-black text-emerald-950">New Admission Fee Settings</p>
+                <p className="text-xs text-emerald-900 mt-0.5">
+                  Configure fees, materials and other requirements applicable to newly admitted students. These settings automatically populate the Prospective Parent Fee Quotation according to the selected class and academic period.
+                </p>
+                <p className="text-[11px] text-slate-600 mt-1">
+                  <strong>Scope note:</strong> Charge frequency governs Prospective Parent Fee Quotations in this release. Normal student billing eligibility and calculations remain unchanged.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="bg-white text-xs font-bold border-emerald-300 text-emerald-800"
+                onClick={() => {
+                  setFeeType('');
+                  setLabel('');
+                  setDefaultAmount('');
+                  setChargeFrequency('admission_only');
+                  setCompulsory(true);
+                  setExplicitZeroAllowed(false);
+                  setClassAmounts({});
+                  setBoardingAmount('');
+                  setDayAmount('');
+                  setReclassifyingSourceLabel('Adding a custom admission item — enter the item name, applicable rates, and save for approval.');
+                }}
+                data-testid="add-custom-admission-item-btn"
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" /> Add Custom Admission Item
+              </Button>
+            </div>
+
+            {/* 1. Reuse / Classify Existing Configured Schedules (zero duplication) */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-black uppercase tracking-wider text-emerald-900">
+                1. Existing Configured Fee Items (Reuse &amp; Set Charge Frequency)
+              </p>
+              {filteredActive.length === 0 ? (
+                <p className="text-xs text-slate-600 rounded-lg border border-dashed bg-white/80 p-2.5">
+                  No active fee schedules found for the current filter. Configure one below or choose from the admission catalogue.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2" data-testid="admission-existing-items">
+                  {filteredActive.map(s => {
+                    const effFreq = resolveEffectiveChargeFrequency(s);
+                    const isAdmOnly = effFreq === 'admission_only';
+                    return (
+                      <div key={s.id} className="flex items-center justify-between gap-2 rounded-lg border border-emerald-100 bg-white px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-slate-900 truncate">{s.label || s.feeType}</span>
+                            <Badge variant="outline" className="text-[10px]">
+                              {chargeFrequencyLabel(effFreq)}
+                            </Badge>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            Default GH₵{Number(s.defaultAmount || 0).toFixed(2)} · {s.term} {s.academicYear} (v{s.version || 1})
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!isAdmOnly ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+                              onClick={() => prefillFromExistingSchedule(s, 'admission_only')}
+                              data-testid={`classify-admission-only-${s.id}`}
+                            >
+                              Set Admission Only
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-[11px] text-slate-600"
+                              onClick={() => prefillFromExistingSchedule(s, 'every_term')}
+                            >
+                              Change Frequency
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Reusable 16-Item Admission Catalogue (inactive by default, zero default amounts) */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-black uppercase tracking-wider text-emerald-900">
+                2. Reusable Admission Item Catalogue (Inactive Until Configured)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" data-testid="admission-catalogue-grid">
+                {ADMISSION_ITEM_CATALOGUE.map(item => {
+                  const alreadyConfigured = configuredAdmissionSlugs.has(canonicalFeeFamilySlug(item.feeType));
+                  return (
+                    <div
+                      key={item.key}
+                      className={`rounded-lg border p-2.5 text-xs flex flex-col justify-between gap-2 ${
+                        alreadyConfigured ? 'border-emerald-200 bg-emerald-50/70' : 'border-slate-200 bg-white'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold text-slate-900">{item.feeType}</span>
+                          {alreadyConfigured ? (
+                            <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[9px]">Configured</Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-[9px]">Inactive</Badge>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-0.5">{item.description}</p>
+                      </div>
+                      {!alreadyConfigured && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 w-full text-[11px] font-semibold"
+                          onClick={() => prefillFromCatalogueItem(item)}
+                          data-testid={`configure-catalogue-${item.key}`}
+                        >
+                          <Plus className="mr-1 h-3 w-3" /> Configure
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* UAT-04: Copy Fee Schedules to Another Term Panel */}
         {showCopyPanel && (
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3" data-testid="copy-schedules-panel">
@@ -535,7 +755,14 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
         )}
         {/* Create New Schedule Form */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
-          <p className="text-xs font-black uppercase tracking-wider text-slate-600">New Fee Schedule / Version</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-black uppercase tracking-wider text-slate-600">New Fee Schedule / Version</p>
+            {reclassifyingSourceLabel && (
+              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1" data-testid="reclassify-banner">
+                {reclassifyingSourceLabel}
+              </span>
+            )}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="space-y-1">
               <Label className="text-xs font-bold">Fee Type</Label>
@@ -564,6 +791,22 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
             <div className="space-y-1">
               <Label className="text-xs font-bold">Effective Date</Label>
               <Input type="date" value={effectiveDate} onChange={e => setEffectiveDate(e.target.value)} className="rounded-xl bg-white" />
+            </div>
+            <div className="space-y-1 md:col-span-3">
+              <Label className="text-xs font-bold">Charge Frequency (Prospective Quotation Classification)</Label>
+              <select
+                aria-label="Charge Frequency"
+                value={chargeFrequency}
+                onChange={e => setChargeFrequency(e.target.value as ChargeFrequency)}
+                className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
+                data-testid="schedule-charge-frequency"
+              >
+                {CHARGE_FREQUENCY_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label} — {opt.description}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -601,9 +844,12 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-5">
+            <div className="flex flex-wrap items-center gap-5">
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <Switch checked={compulsory} onCheckedChange={setCompulsory} /> Compulsory fee
+              </label>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                <Switch checked={explicitZeroAllowed} onCheckedChange={setExplicitZeroAllowed} /> Allow explicit GH₵0.00 rate
               </label>
               {isApprover && (
                 <label className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
@@ -692,6 +938,9 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
                       <Badge variant="outline" className="text-[10px] font-mono">v{s.version || 1}</Badge>
                       <Badge className={isApproved ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' : 'bg-amber-100 text-amber-800 hover:bg-amber-100'}>
                         {s.status}
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px] border-indigo-200 text-indigo-800 bg-indigo-50/50">
+                        {chargeFrequencyLabel(resolveEffectiveChargeFrequency(s))}
                       </Badge>
                       {(s as any).requiresReview && (
                         <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 text-[10px]" data-testid="schedule-review-required-badge">

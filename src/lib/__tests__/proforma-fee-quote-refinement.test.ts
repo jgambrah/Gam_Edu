@@ -193,7 +193,7 @@ describe('daily charges and output agreement', () => {
     expect(wa).toContain(cedi(r.fixedInitialAdmissionCost));
     expect(pdf).toContain(r.fixedInitialAdmissionCost.toFixed(2));
     expect(wa).toContain(cedi(r.combinedEstimatedExpenditure!));
-    expect(pdf).toContain(r.combinedEstimatedExpenditure!.toFixed(2));
+    expect(pdf).toContain(r.combinedEstimatedExpenditure!.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const sumP = [...r.recurringCompulsoryLines, ...r.oneTimeAdmissionLines, ...r.optionalServiceLines].reduce((a, l) => a + Math.round(l.amount * 100), 0);
     expect(sumP).toBe(Math.round(r.fixedInitialAdmissionCost * 100));
     // the unconfigured Library item must not appear (it is not part of any total)

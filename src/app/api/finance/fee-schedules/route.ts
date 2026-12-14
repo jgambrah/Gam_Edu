@@ -5,6 +5,7 @@ import { AuthError } from '@/lib/admin-guard';
 import { requireFinanceStaff } from '@/lib/finance-guard';
 import { makeTermStamp } from '@/lib/term';
 import { normalizeFeeSlug } from '@/lib/billing-engine';
+import { normalizeChargeFrequency } from '@/lib/admission-fee-config';
 import { previewCopyFeeSchedules, executeCopyFeeSchedules } from '@/lib/fee-schedule-copy';
 
 /**
@@ -466,6 +467,13 @@ export async function POST(req: Request) {
     }
     const status = requestedApprove ? 'Approved' : 'Draft';
 
+    const chargeFrequency = normalizeChargeFrequency(body?.chargeFrequency);
+    const displayOrderRaw = Number(body?.displayOrder);
+    const displayOrder = Number.isFinite(displayOrderRaw) ? Math.round(displayOrderRaw) : undefined;
+    const defaultQtyRaw = Number(body?.defaultQuantity);
+    const defaultQuantity = Number.isFinite(defaultQtyRaw) && defaultQtyRaw > 0 ? Math.round(defaultQtyRaw * 1000) / 1000 : undefined;
+    const explicitZeroAllowed = body?.explicitZeroAllowed === true;
+
     const ref = col.doc();
     const nowIso = new Date().toISOString();
     const docData = {
@@ -478,6 +486,10 @@ export async function POST(req: Request) {
       termId: stamp.termId,
       version,
       status,
+      ...(chargeFrequency ? { chargeFrequency } : {}),
+      ...(displayOrder !== undefined ? { displayOrder } : {}),
+      ...(defaultQuantity !== undefined ? { defaultQuantity } : {}),
+      ...(explicitZeroAllowed ? { explicitZeroAllowed: true } : {}),
       ...(priorUnresolvedReview && !requestedApprove
         ? {
           requiresReview: true,

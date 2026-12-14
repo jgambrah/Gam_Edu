@@ -26,6 +26,8 @@ import {
   deriveTargetTermStartIso,
   formatProformaWhatsAppText,
   generateProformaQuotePdf,
+  PROFORMA_SUBTITLE,
+  PROFORMA_TITLE,
   type ProformaAcademicCalendar,
   type ProformaDailyRateInput,
   type ProformaExtraItem,
@@ -34,6 +36,7 @@ import {
   type ProformaScheduleEntry,
   type ProformaSchoolInfo,
 } from '@/lib/proforma-fee-quote';
+import { logoAsDataUrl } from './TermBillDialog';
 
 const cedi = (n: number) =>
   `GH₵${Number(n || 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -112,7 +115,15 @@ export function ProspectiveParentQuoteDialog({
         if (!res.ok) throw new Error(json?.error || 'Could not load approved fee schedules.');
         if (!live) return;
 
-        setSchoolInfo(json.school || { name: 'School' });
+        const loadedSchool: ProformaSchoolInfo = json.school || { name: 'School' };
+        setSchoolInfo(loadedSchool);
+        if (loadedSchool.logoUrl) {
+          logoAsDataUrl(loadedSchool.logoUrl)
+            .then((dataUrl) => {
+              if (live && dataUrl) setSchoolInfo((prev) => ({ ...prev, logoDataUrl: dataUrl }));
+            })
+            .catch(() => undefined);
+        }
         if (json.academicYear) setAcademicYear(String(json.academicYear));
         if (json.term) setTerm(String(json.term));
         setAcademicCalendar(json.academicCalendar || null);
@@ -719,27 +730,39 @@ export function ProspectiveParentQuoteDialog({
             </div>
 
             {/* Live Authoritative Proforma Preview (PQ-02 & PQ-07) */}
-            {quote && !quote.hasBlockingConflicts && (quote.totalInitialAdmissionCost > 0 || quote.dailyRateLines.length > 0) && (
-              <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5" data-testid="proforma-quote-preview">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-black text-indigo-950 text-sm">
-                      {quote.className} ({quote.boardingStatus}) — {quote.term}, {quote.academicYear}
-                    </p>
-                    <p className="text-[10px] text-indigo-800">
-                      Ref: {quote.quoteReference} · {quote.validityStatement}
-                    </p>
-                    {quote.paymentDueDateIso && (
-                      <p className="text-[10px] text-indigo-900 font-medium" data-testid="proforma-payment-due-date">
-                        School fees payment due date: {quote.paymentDueDateIso}.
-                      </p>
+            {quote && !quote.hasBlockingConflicts && (quote.totalInitialAdmissionCost > 0 || quote.dailyRateLines.length > 0) && (() => {
+              const secLetters = ['A', 'B', 'C', 'D', 'E'];
+              let sIdx = 0;
+              const nextSec = () => secLetters[sIdx++] || String(sIdx);
+              const brandBg = schoolInfo.primaryColor && /^#[0-9a-fA-F]{6}$/.test(schoolInfo.primaryColor) ? schoolInfo.primaryColor : '#1e293b';
+              return (
+              <div className="rounded-xl border-2 border-indigo-200 bg-white overflow-hidden space-y-2.5" data-testid="proforma-quote-preview">
+                <div className="p-3.5 text-white flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: brandBg }}>
+                  <div className="flex items-center gap-2.5">
+                    {schoolInfo.logoDataUrl && (
+                      <img src={schoolInfo.logoDataUrl} alt={schoolInfo.name} className="h-10 w-10 rounded-lg bg-white p-1 object-contain shrink-0" />
                     )}
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider opacity-90">{schoolInfo.name}</p>
+                      <p className="font-black text-sm leading-tight">
+                        {PROFORMA_TITLE} — {quote.className} ({quote.boardingStatus})
+                      </p>
+                      <p className="text-[10px] opacity-90">
+                        {PROFORMA_SUBTITLE} · {quote.term}, {quote.academicYear} · Ref: {quote.quoteReference}
+                      </p>
+                      {quote.paymentDueDateIso && (
+                        <p className="text-[10px] font-semibold opacity-95" data-testid="proforma-payment-due-date">
+                          School fees payment due date: {quote.paymentDueDateIso}.
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <Badge className="bg-indigo-100 text-indigo-900 border-indigo-300 text-[10px] font-bold">
-                    PROFORMA — NON-POSTING
+                  <Badge className="bg-white/20 text-white border-white/30 text-[10px] font-bold">
+                    NON-POSTING QUOTATION
                   </Badge>
                 </div>
 
+                <div className="px-3.5 pb-3.5 space-y-2.5">
                 {!quote.hasConfiguredTermFees && quote.totalInitialAdmissionCost > 0 && (
                   <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950" data-testid="proforma-manual-only-notice">
                     <strong>Note:</strong> Configured term fees have not been included in this quotation (manual items only).
@@ -747,8 +770,8 @@ export function ProspectiveParentQuoteDialog({
                 )}
 
                 {quote.recurringCompulsoryLines.length > 0 && (
-                  <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">
-                    <p className="text-[10px] font-bold uppercase text-indigo-900">A. Recurring Compulsory Term Fees</p>
+                  <div className="bg-slate-50 rounded-lg border border-slate-200 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-slate-900">{nextSec()}. Recurring Term Fees</p>
                     {quote.recurringCompulsoryLines.map((l) => (
                       <div key={l.id} className="flex justify-between gap-2">
                         <span>{l.label} <span className="text-[10px] text-slate-500">({l.pricingBasis})</span> <SourceTag source={l.source} /></span>
@@ -759,8 +782,8 @@ export function ProspectiveParentQuoteDialog({
                 )}
 
                 {quote.oneTimeAdmissionLines.length > 0 && (
-                  <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">
-                    <p className="text-[10px] font-bold uppercase text-indigo-900">B. One-Time Admission Charges (Non-Recurring)</p>
+                  <div className="bg-slate-50 rounded-lg border border-slate-200 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-slate-900">{nextSec()}. One-Time Admission Charges</p>
                     {quote.oneTimeAdmissionLines.map((l) => (
                       <div key={l.id} className="flex justify-between gap-2">
                         <span>{l.label} <SourceTag source={l.source} /></span>
@@ -770,9 +793,21 @@ export function ProspectiveParentQuoteDialog({
                   </div>
                 )}
 
+                {quote.annualSpecialLines.length > 0 && (
+                  <div className="bg-slate-50 rounded-lg border border-slate-200 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-slate-900">{nextSec()}. Annual / Special Charges</p>
+                    {quote.annualSpecialLines.map((l) => (
+                      <div key={l.id} className="flex justify-between gap-2">
+                        <span>{l.label} <SourceTag source={l.source} /></span>
+                        <span className="font-bold">{cedi(l.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {quote.optionalServiceLines.length > 0 && (
-                  <div className="bg-white rounded-lg border border-indigo-100 p-2.5 space-y-1">
-                    <p className="text-[10px] font-bold uppercase text-indigo-900">C. Optional Services &amp; Materials</p>
+                  <div className="bg-slate-50 rounded-lg border border-slate-200 p-2.5 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-slate-900">{nextSec()}. Optional Materials &amp; Services</p>
                     {quote.optionalServiceLines.map((l) => (
                       <div key={l.id} className="flex justify-between gap-2">
                         <span>{l.label} <SourceTag source={l.source} /></span>
@@ -784,7 +819,7 @@ export function ProspectiveParentQuoteDialog({
 
                 {quote.dailyRateLines.length > 0 && (
                   <div className="bg-amber-50/70 rounded-lg border border-amber-200 p-2.5 space-y-1">
-                    <p className="text-[10px] font-bold uppercase text-amber-900">D. Daily / Usage-Based Rates (Not in Fixed Total)</p>
+                    <p className="text-[10px] font-bold uppercase text-amber-900">{nextSec()}. Daily / Usage-Based Charges (Not in Fixed Total)</p>
                     {quote.dailyRateLines.map((d) => (
                       <div key={d.id} className="text-[11px] text-amber-950">
                         • <strong>{d.label}:</strong> {d.note} <SourceTag source={d.source} />
@@ -795,13 +830,19 @@ export function ProspectiveParentQuoteDialog({
 
                 <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 space-y-1">
                   <div className="flex items-center justify-between text-sm font-black text-emerald-950">
-                    <span>Fixed Initial Admission Cost:</span>
+                    <span>Total Fixed Initial Admission Cost:</span>
                     <span>{cedi(quote.fixedInitialAdmissionCost)}</span>
                   </div>
                   {quote.recurringTermSubtotal > 0 && (
                     <div className="flex items-center justify-between text-[11px] text-emerald-800">
-                      <span>Recurring Compulsory Term Fees (subsequent terms):</span>
+                      <span>Indicative Recurring Term Fees (at current approved rates):</span>
                       <strong>{cedi(quote.recurringTermSubtotal)}</strong>
+                    </div>
+                  )}
+                  {quote.annualSpecialSubtotal > 0 && (
+                    <div className="flex items-center justify-between text-[11px] text-slate-700">
+                      <span>Annual / Special Charges:</span>
+                      <strong>{cedi(quote.annualSpecialSubtotal)}</strong>
                     </div>
                   )}
                   {quote.combinedEstimatedExpenditure !== null && (
@@ -818,12 +859,14 @@ export function ProspectiveParentQuoteDialog({
                   )}
                   {quote.excludedUsageOnlyLabels.length > 0 && (
                     <p className="text-[10px] text-slate-600 italic">
-                      Additional usage-based charges excluded from estimate: {quote.excludedUsageOnlyLabels.join(', ')}.
+                      Usage-based charges excluded from fixed total: {quote.excludedUsageOnlyLabels.join(', ')}.
                     </p>
                   )}
                 </div>
+                </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Step 5: Print, Download or Copy */}
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t">
