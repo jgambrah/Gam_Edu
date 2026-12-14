@@ -10,7 +10,7 @@
  *    "Show Schedule History (N)" drawer (read-only historical audit inspection; zero deletion).
  *  - Provides Academic Year, Term, and Status filters.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { CheckCircle2, ChevronDown, ChevronRight, Copy, FileClock, History, Layers, Loader2, Plus, ShieldCheck, XCircle } from 'lucide-react';
 import { useFirestore, useUser } from '@/firebase';
@@ -75,6 +75,13 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
   // Additive New Admission Fee Settings panel state
   const [showAdmissionSettings, setShowAdmissionSettings] = useState(false);
   const [reclassifyingSourceLabel, setReclassifyingSourceLabel] = useState<string | null>(null);
+  const scheduleFormRef = useRef<HTMLDivElement | null>(null);
+
+  const focusScheduleForm = () => {
+    setTimeout(() => {
+      scheduleFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
 
   // UAT-04: Copy Fee Schedules to Another Term state
   const [showCopyPanel, setShowCopyPanel] = useState(false);
@@ -414,6 +421,11 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     setReclassifyingSourceLabel(
       `Creating new version of "${sched.label || sched.feeType}" (${sched.term} ${sched.academicYear}) as ${chargeFrequencyLabel(targetFreq)} — existing rates preserved; historical v${sched.version || 1} stays intact.`,
     );
+    toast({
+      title: `Loaded "${sched.label || sched.feeType}" as ${chargeFrequencyLabel(targetFreq)}`,
+      description: 'Review the pre-filled schedule below and click "Save Schedule" to apply.',
+    });
+    focusScheduleForm();
   };
 
   /** Pre-fills the governed schedule form from a reusable admission catalogue item (zero default amount). */
@@ -430,6 +442,11 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
     setReclassifyingSourceLabel(
       `Configuring "${item.feeType}" (${chargeFrequencyLabel(item.suggestedFrequency)}) — enter your school's applicable rates and save for approval.`,
     );
+    toast({
+      title: `Configuring "${item.feeType}"`,
+      description: 'Enter your school’s applicable rates in the form below and click "Save Schedule".',
+    });
+    focusScheduleForm();
   };
 
   const configuredAdmissionSlugs = useMemo(() => {
@@ -525,6 +542,11 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
                   setBoardingAmount('');
                   setDayAmount('');
                   setReclassifyingSourceLabel('Adding a custom admission item — enter the item name, applicable rates, and save for approval.');
+                  toast({
+                    title: 'New Custom Admission Item',
+                    description: 'Enter the item name and rates in the form below, then click "Save Schedule".',
+                  });
+                  focusScheduleForm();
                 }}
                 data-testid="add-custom-admission-item-btn"
               >
@@ -754,7 +776,14 @@ export function FeeSchedulesCard({ schoolId, role }: { schoolId: string; role?: 
           </div>
         )}
         {/* Create New Schedule Form */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
+        <div
+          ref={scheduleFormRef}
+          className={`rounded-xl border p-4 space-y-4 transition-all ${
+            reclassifyingSourceLabel
+              ? 'border-emerald-400 bg-emerald-50/40 ring-2 ring-emerald-300/70'
+              : 'border-slate-200 bg-slate-50/60'
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-black uppercase tracking-wider text-slate-600">New Fee Schedule / Version</p>
             {reclassifyingSourceLabel && (
