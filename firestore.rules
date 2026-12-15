@@ -299,8 +299,17 @@ service cloud.firestore {
     }
 
     // Academic marks: academic staff / admins in their own school only. Quiz marks are graded and written by the server.
+    // ACAD-08: Authoritative Firestore rules boundary validation rejecting negative scores, non-positive maxScore, and invalid status values.
+    function isValidAssessmentPayload() {
+      let data = request.resource.data;
+      let statusOk = !('status' in data) || data.status == null || data.status in ['recorded', 'missing', 'absent', 'exempt', 'deferred', 'not_conducted'];
+      let maxOk = !('maxScore' in data) || data.maxScore == null || (data.maxScore is number && data.maxScore > 0);
+      let scoreOk = !('score' in data) || data.score == null || (data.score is number && data.score >= 0);
+      return statusOk && maxOk && scoreOk;
+    }
+
     function canCreateAssessment() {
-      return isSuperAdmin() || (isAcademicStaff() && getUserSchoolId() != '' && newDocInMySchool());
+      return isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && getUserSchoolId() != '' && newDocInMySchool()));
     }
 
     function isFinanceStaff() { 
@@ -871,7 +880,41 @@ service cloud.firestore {
     match /academic_report_snapshots/{snapshotId} {
       allow get: if ownSchoolSnapshot(snapshotId);
       allow list: if false;
-      allow create, update, delete: if isSuperAdmin() || (isAdmin() && ownSchoolSnapshot(snapshotId));
+      allow create: if isSuperAdmin() || (isAdmin() && ownSchoolSnapshot(snapshotId));
+      // H8 (ACAD-03): Archived closed-term snapshots are immutable from clients so live weight changes can never overwrite them.
+      allow update, delete: if isSuperAdmin()
+        || (isAdmin() && ownSchoolSnapshot(snapshotId) && resource.data.get('isArchived', false) != true);
+    }
+
+    // ACAD-03 (H2/H3/H4): Versioned Historical Academic Period Configurations & Immutable Revisions.
+    match /academicPeriodConfigs/{configId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && (resource == null || inMySchool()));
+      allow list: if isSuperAdmin() || inMySchool();
+      allow create: if isSuperAdmin()
+        || (isSchoolRoleManager()
+            && getUserSchoolId() != ''
+            && request.resource.data.schoolId == getUserSchoolId()
+            && request.resource.data.state in ['draft', 'approved_active', 'historical_locked']);
+      // H3/H4: Locked period configs cannot be mutated in place by school clients; corrections create a new revision.
+      allow update: if isSuperAdmin()
+        || (isSchoolRoleManager()
+            && getUserSchoolId() != ''
+            && docInMySchool()
+            && resource.data.get('state', 'draft') != 'historical_locked'
+            && request.resource.data.state in ['draft', 'approved_active', 'historical_locked']);
+      allow delete: if false;
+
+      match /revisions/{revId} {
+        allow get: if isSuperAdmin() || (isSignedIn() && (resource == null || inMySchool()));
+        allow list: if isSuperAdmin() || inMySchool();
+        allow create: if isSuperAdmin()
+          || (isSchoolRoleManager()
+              && getUserSchoolId() != ''
+              && request.resource.data.schoolId == getUserSchoolId()
+              && request.resource.data.state in ['draft', 'approved_active', 'historical_locked']);
+        // H2/H4: Configuration revisions are strictly immutable once created.
+        allow update, delete: if false;
+      }
     }
 
     match /attendance_report_snapshots/{snapshotId} {
@@ -973,7 +1016,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && (resource == null || canReadAssessmentDoc());
         allow list: if canReadAssessmentDoc();
         allow create: if canCreateAssessment();
-        allow update: if (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
+        allow update: if isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
         allow delete: if (isSuperAdmin() || (isAcademicStaff() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -981,7 +1024,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && (resource == null || canReadAssessmentDoc());
         allow list: if canReadAssessmentDoc();
         allow create: if canCreateAssessment();
-        allow update: if (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
+        allow update: if isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
         allow delete: if (isSuperAdmin() || (isAcademicStaff() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -989,7 +1032,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && (resource == null || canReadAssessmentDoc());
         allow list: if canReadAssessmentDoc();
         allow create: if canCreateAssessment();
-        allow update: if (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
+        allow update: if isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
         allow delete: if (isSuperAdmin() || (isAcademicStaff() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -1309,6 +1352,18 @@ service cloud.firestore {
       allow create: if isSuperAdmin() || (isSignedIn() && canCreateReportCard());
       allow update: if isSuperAdmin() || (isSignedIn() && canUpdateReportCard());
       allow delete: if (isSuperAdmin() || (isAdmin() && existingDocInMySchool())) && notArchivedOrAdmin();
+
+      // ACAD-09: Immutable published report card revision history subcollection.
+      match /revisions/{revId} {
+        allow get, list: if isSuperAdmin() || (isAdmin() && inMySchool());
+        allow create: if isSuperAdmin()
+          || (isAdmin()
+              && getUserSchoolId() != ''
+              && request.resource.data.schoolId == getUserSchoolId()
+              && request.resource.data.correctionReason is string
+              && request.resource.data.correctionReason.size() > 0);
+        allow update, delete: if false;
+      }
     }
 
     match /term_report_cards/{reportId} {
@@ -1331,6 +1386,14 @@ service cloud.firestore {
         ))
       ));
       allow write: if false; // server-only (academic-rollover / lockTermReportCards)
+    }
+
+    // ACAD-13: Confidential immutable archive of frozen term_report_cards preserved before term unlock.
+    // Accessible only to platform SuperAdmin or the school's authorised role managers (Director/Owner/Administrator).
+    // Strictly server-only writes (Admin SDK); never exposed to teachers, parents, students, or other schools.
+    match /term_report_cards_archive/{archiveId} {
+      allow get, list: if isSuperAdmin() || (isSchoolRoleManager() && inMySchool());
+      allow write: if false;
     }
 
     match /report_card_remarks/{id} {
@@ -2891,13 +2954,18 @@ service cloud.firestore {
       return collectionId in ['library_meta', 'story_catalogue', 'story_library_admin', 'library_seed_jobs'];
     }
 
+    function isImmutableAcademicCollection(collectionId) {
+      return collectionId in ['term_report_cards_archive', 'academicPeriodConfigs'];
+    }
+
     match /{collectionId}/{documentId} {
       allow read: if isSuperAdmin()
         && !isProtectedThinkTankCollection(collectionId)
         && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId));
       allow write: if isSuperAdmin()
         && !isProtectedThinkTankCollection(collectionId)
-        && !isCentralLibraryCollection(collectionId);
+        && !isCentralLibraryCollection(collectionId)
+        && !isImmutableAcademicCollection(collectionId);
 
       match /{subcollection}/{subDocId}/{rest=**} {
         allow read: if isSuperAdmin()
@@ -2907,7 +2975,9 @@ service cloud.firestore {
           && !isProtectedThinkTankCollection(collectionId)
           && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId))
           && !isCentralLibraryCollection(collectionId)
-          && !(collectionId == 'financialRecords' && subcollection == 'payments');
+          && !(collectionId == 'financialRecords' && subcollection == 'payments')
+          && !(collectionId == 'academicPeriodConfigs' && subcollection == 'revisions')
+          && !(collectionId == 'report-cards' && subcollection == 'revisions');
       }
     }
 

@@ -7,6 +7,7 @@ import { useRole } from '@/context/role-context';
 import { collection, query, where, writeBatch, doc, serverTimestamp, updateDoc, setDoc, getDocs } from 'firebase/firestore';
 import { useOnceQuery, invalidateOnceCache } from '@/lib/firestore-once';
 import { buildTermId } from '@/lib/term';
+import { validateAssessmentInput } from '@/lib/assessment-validation';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -1267,36 +1268,38 @@ export default function GradebookPage() {
     const handleSaveMatrix = async () => {
         if (!firestore || !user || !schoolId || !classId || !subjectId) return;
 
-        // Validation for any entries exceeding max score
+        // ACAD-08: Shared authoritative validation contract across all matrix slots (respecting school allowBonusMarks policy).
+        const allowBonusMarks = Boolean((schoolSettings as any)?.allowBonusMarks);
         for (const s of students || []) {
             const row = matrixScores[s.uid];
             if (!row) continue;
             const studentName = `${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Student';
-
-            // Check tests
-            for (const tc of testColumns) {
-                const testScore = row.tests?.[tc.id];
-                if (testScore !== '' && typeof testScore === 'number' && testScore > matrixMaxScores.classTest) {
-                    toast({ variant: 'destructive', title: `${tc.name} Score Exceeds Max`, description: `${studentName}'s score (${testScore}) exceeds max (${matrixMaxScores.classTest}).` });
+            const checkItems: Array<{ label: string; score: number | ''; max: number; type: string }> = [
+                ...testColumns.map(tc => ({ label: tc.name, score: row.tests?.[tc.id] ?? '', max: matrixMaxScores.classTest, type: 'Class Exercise (CA)' })),
+                { label: 'Homework', score: row.homework, max: matrixMaxScores.homework, type: 'Homework (CA)' },
+                { label: 'Project', score: row.project, max: matrixMaxScores.project, type: 'Project (CA)' },
+                { label: 'Mid-Term', score: row.midTerm, max: matrixMaxScores.midTerm, type: 'Mid-Term (CA)' },
+                { label: 'Exam', score: row.exam, max: matrixMaxScores.exam, type: 'End of Term Exam (Exam)' },
+            ];
+            for (const item of checkItems) {
+                if (item.score === '' || item.score === undefined || item.score === null) continue;
+                const chk = validateAssessmentInput({
+                    schoolId,
+                    studentId: s.uid,
+                    classId,
+                    subjectId,
+                    academicYear,
+                    term,
+                    assessmentType: item.type,
+                    assessmentName: item.label,
+                    score: item.score,
+                    maxScore: item.max,
+                    status: 'recorded',
+                }, { expectedSchoolId: schoolId, allowBonusMarks });
+                if (!chk.valid) {
+                    toast({ variant: 'destructive', title: `Invalid ${item.label} Score`, description: `${studentName}: ${chk.errors[0]}` });
                     return;
                 }
-            }
-
-            if (row.homework !== '' && typeof row.homework === 'number' && row.homework > matrixMaxScores.homework) {
-                toast({ variant: 'destructive', title: "Homework Score Exceeds Max", description: `${studentName}'s score (${row.homework}) exceeds max (${matrixMaxScores.homework}).` });
-                return;
-            }
-            if (row.project !== '' && typeof row.project === 'number' && row.project > matrixMaxScores.project) {
-                toast({ variant: 'destructive', title: "Project Score Exceeds Max", description: `${studentName}'s score (${row.project}) exceeds max (${matrixMaxScores.project}).` });
-                return;
-            }
-            if (row.midTerm !== '' && typeof row.midTerm === 'number' && row.midTerm > matrixMaxScores.midTerm) {
-                toast({ variant: 'destructive', title: "Mid-Term Score Exceeds Max", description: `${studentName}'s score (${row.midTerm}) exceeds max (${matrixMaxScores.midTerm}).` });
-                return;
-            }
-            if (row.exam !== '' && typeof row.exam === 'number' && row.exam > matrixMaxScores.exam) {
-                toast({ variant: 'destructive', title: "Exam Score Exceeds Max", description: `${studentName}'s score (${row.exam}) exceeds max (${matrixMaxScores.exam}).` });
-                return;
             }
         }
 
@@ -1530,23 +1533,33 @@ export default function GradebookPage() {
         }
 
         const parsedMaxScore = Number(maxScore);
-        if (isNaN(parsedMaxScore) || parsedMaxScore <= 0) {
+        const allowBonusMarks = Boolean((schoolSettings as any)?.allowBonusMarks);
+        if (!Number.isFinite(parsedMaxScore) || parsedMaxScore <= 0) {
             toast({ variant: 'destructive', title: "Invalid Max Score", description: "Please enter a valid Maximum Score greater than 0." });
             return;
         }
 
-        const invalidEntry = Object.entries(singleScores).find(([_, score]) => score !== '' && score !== null && !isNaN(Number(score)) && (Number(score) > parsedMaxScore || Number(score) < 0));
-        if (invalidEntry) {
-            const invalidStudent = students?.find(s => s.uid === invalidEntry[0]);
-            const studentName = invalidStudent ? `${invalidStudent.firstName} ${invalidStudent.lastName}`.trim() : 'A student';
-            toast({
-                variant: 'destructive',
-                title: "Invalid Score",
-                description: Number(invalidEntry[1]) < 0
-                    ? `${studentName}'s score cannot be negative.`
-                    : `${studentName}'s score (${invalidEntry[1]}) exceeds the Maximum Score (${parsedMaxScore}).`
-            });
-            return;
+        for (const [sid, rawVal] of Object.entries(singleScores)) {
+            if (rawVal === '' || rawVal === null || rawVal === undefined) continue;
+            const chk = validateAssessmentInput({
+                schoolId,
+                studentId: sid,
+                classId,
+                subjectId,
+                academicYear,
+                term,
+                assessmentType,
+                assessmentName: assessmentName || assessmentType,
+                score: rawVal,
+                maxScore: parsedMaxScore,
+                status: 'recorded',
+            }, { expectedSchoolId: schoolId, allowBonusMarks });
+            if (!chk.valid) {
+                const invalidStudent = students?.find(s => s.uid === sid);
+                const studentName = invalidStudent ? `${invalidStudent.firstName} ${invalidStudent.lastName}`.trim() : 'A student';
+                toast({ variant: 'destructive', title: "Invalid Score", description: `${studentName}: ${chk.errors[0]}` });
+                return;
+            }
         }
 
         setIsSaving(true);
@@ -1685,29 +1698,36 @@ export default function GradebookPage() {
     const handleSaveMidTermMatrix = async () => {
         if (!firestore || !user || !schoolId || !classId || !subjectId) return;
 
+        const allowBonusMarks = Boolean((schoolSettings as any)?.allowBonusMarks);
         for (const s of students || []) {
             const row = midTermScores[s.uid];
             if (!row) continue;
             const studentName = `${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Student';
-
-            for (const tc of midTermTestColumns) {
-                const testScore = row.tests?.[tc.id];
-                if (testScore !== '' && typeof testScore === 'number' && testScore > midTermMaxScores.classTest) {
-                    toast({ variant: 'destructive', title: `${tc.name} Score Exceeds Max`, description: `${studentName}'s score (${testScore}) exceeds max (${midTermMaxScores.classTest}).` });
+            const checkItems: Array<{ label: string; score: number | ''; max: number; type: string }> = [
+                ...midTermTestColumns.map(tc => ({ label: tc.name, score: row.tests?.[tc.id] ?? '', max: midTermMaxScores.classTest, type: 'Mid-Term Class Exercise' })),
+                { label: 'Homework', score: row.homework, max: midTermMaxScores.homework, type: 'Mid-Term Homework' },
+                { label: 'Project', score: row.project, max: midTermMaxScores.project, type: 'Mid-Term Project' },
+                { label: 'Mid-Term Exam', score: row.exam, max: midTermMaxScores.exam, type: 'Mid-Term Exam' },
+            ];
+            for (const item of checkItems) {
+                if (item.score === '' || item.score === undefined || item.score === null) continue;
+                const chk = validateAssessmentInput({
+                    schoolId,
+                    studentId: s.uid,
+                    classId,
+                    subjectId,
+                    academicYear,
+                    term,
+                    assessmentType: item.type,
+                    assessmentName: item.label,
+                    score: item.score,
+                    maxScore: item.max,
+                    status: 'recorded',
+                }, { expectedSchoolId: schoolId, allowBonusMarks });
+                if (!chk.valid) {
+                    toast({ variant: 'destructive', title: `Invalid ${item.label} Score`, description: `${studentName}: ${chk.errors[0]}` });
                     return;
                 }
-            }
-            if (row.homework !== '' && typeof row.homework === 'number' && row.homework > midTermMaxScores.homework) {
-                toast({ variant: 'destructive', title: "Homework Score Exceeds Max", description: `${studentName}'s score (${row.homework}) exceeds max (${midTermMaxScores.homework}).` });
-                return;
-            }
-            if (row.project !== '' && typeof row.project === 'number' && row.project > midTermMaxScores.project) {
-                toast({ variant: 'destructive', title: "Project Score Exceeds Max", description: `${studentName}'s score (${row.project}) exceeds max (${midTermMaxScores.project}).` });
-                return;
-            }
-            if (row.exam !== '' && typeof row.exam === 'number' && row.exam > midTermMaxScores.exam) {
-                toast({ variant: 'destructive', title: "Mid-Term Exam Score Exceeds Max", description: `${studentName}'s score (${row.exam}) exceeds max (${midTermMaxScores.exam}).` });
-                return;
             }
         }
 
@@ -2016,25 +2036,33 @@ export default function GradebookPage() {
         }
 
         const parsedMaxScore = Number(mockMaxScore);
-        if (isNaN(parsedMaxScore) || parsedMaxScore <= 0) {
+        const allowBonusMarks = Boolean((schoolSettings as any)?.allowBonusMarks);
+        if (!Number.isFinite(parsedMaxScore) || parsedMaxScore <= 0) {
             toast({ variant: 'destructive', title: "Invalid Max Score", description: "Please enter a valid Maximum Score greater than 0." });
             return;
         }
 
-        const invalidEntry = Object.entries(mockScores).find(([_, score]) =>
-            score !== '' && score !== null && !isNaN(Number(score)) && (Number(score) > parsedMaxScore || Number(score) < 0)
-        );
-        if (invalidEntry) {
-            const invalidStudent = students?.find((s: any) => s.uid === invalidEntry[0]);
-            const studentName = invalidStudent ? `${invalidStudent.firstName} ${invalidStudent.lastName}`.trim() : 'A student';
-            toast({
-                variant: 'destructive',
-                title: "Invalid Score",
-                description: Number(invalidEntry[1]) < 0
-                    ? `${studentName}'s score cannot be negative.`
-                    : `${studentName}'s score (${invalidEntry[1]}) exceeds the Maximum Score (${parsedMaxScore}).`
-            });
-            return;
+        for (const [sid, rawVal] of Object.entries(mockScores)) {
+            if (rawVal === '' || rawVal === null || rawVal === undefined) continue;
+            const chk = validateAssessmentInput({
+                schoolId,
+                studentId: sid,
+                classId,
+                subjectId,
+                academicYear,
+                term,
+                assessmentType: 'Mock Exam (100%)',
+                assessmentName: activeMockOption.label,
+                score: rawVal,
+                maxScore: parsedMaxScore,
+                status: 'recorded',
+            }, { expectedSchoolId: schoolId, allowBonusMarks });
+            if (!chk.valid) {
+                const invalidStudent = students?.find((s: any) => s.uid === sid);
+                const studentName = invalidStudent ? `${invalidStudent.firstName} ${invalidStudent.lastName}`.trim() : 'A student';
+                toast({ variant: 'destructive', title: "Invalid Score", description: `${studentName}: ${chk.errors[0]}` });
+                return;
+            }
         }
 
         setIsSaving(true);

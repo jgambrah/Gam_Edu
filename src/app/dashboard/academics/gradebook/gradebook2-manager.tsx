@@ -32,6 +32,13 @@ import { StudentDisplay } from '@/components/student-display';
 import { searchStudent } from '@/lib/student-utils';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { getGradeFromScale } from '@/lib/utils';
+import { computeUnifiedSubjectScore } from '@/lib/academic-series';
+
+/**
+ * @deprecated Legacy Gradebook v2 manager retained only for historical reference.
+ * All subject scoring has been reconciled onto `computeUnifiedSubjectScore()` (ACAD-05).
+ * Active gradebook workflows use `src/app/dashboard/academics/gradebook/page.tsx`.
+ */
 
 
 // Professional Ordinal Formatter
@@ -108,28 +115,16 @@ function StudentGradesDetail({
     examWeight: number;
     gradingScale?: any[];
 }) {
-    // 1. GLOBAL STATS (The Fix: Calculate Weighted Averages for the whole class)
+    // 1. GLOBAL STATS (Reconciled onto canonical computeUnifiedSubjectScore - ACAD-05)
     const globalSubjectStats = useMemo(() => {
-        const grouping: Record<string, Record<string, { ca: number, caMax: number, exam: number, examMax: number }>> = {};
+        const grouping: Record<string, Record<string, Assessment[]>> = {};
 
         allAssessments.forEach((a: Assessment) => {
              const subId = a.subjectId || 'unknown';
              const uId = a.studentId;
-             
              if (!grouping[subId]) grouping[subId] = {};
-             if (!grouping[subId][uId]) grouping[subId][uId] = { ca: 0, caMax: 0, exam: 0, examMax: 0 };
-
-             const type = (a.assessmentType || '').toLowerCase();
-             const isMidSem = type.includes('mid');
-             const isExam = !isMidSem && (type.includes('exam') || type.includes('term'));
-
-             if (isExam) {
-                 grouping[subId][uId].exam += (a.score || 0);
-                 grouping[subId][uId].examMax += (a.maxScore || 0);
-             } else {
-                 grouping[subId][uId].ca += (a.score || 0);
-                 grouping[subId][uId].caMax += (a.maxScore || 0);
-             }
+             if (!grouping[subId][uId]) grouping[subId][uId] = [];
+             grouping[subId][uId].push(a);
         });
 
         const stats: Record<string, { average: number, studentScores: Record<string, number> }> = {};
@@ -140,11 +135,15 @@ function StudentGradesDetail({
             let count = 0;
             const scoresMap: Record<string, number> = {};
 
-            Object.entries(studentsInSub).forEach(([uid, data]) => {
-                const caPct = data.caMax > 0 ? (data.ca / data.caMax) * caWeight : 0;
-                const examPct = data.examMax > 0 ? (data.exam / data.examMax) * examWeight : 0;
-                const final = caPct + examPct;
-                
+            Object.entries(studentsInSub).forEach(([uid, items]) => {
+                const scored = computeUnifiedSubjectScore({
+                    series: 'end_of_term',
+                    studentItems: items,
+                    classSubjectItems: items,
+                    caWeight,
+                    examWeight,
+                });
+                const final = scored?.total ?? 0;
                 scoresMap[uid] = final;
                 sumPercentages += final;
                 count++;
@@ -159,7 +158,7 @@ function StudentGradesDetail({
         return stats;
     }, [allAssessments, caWeight, examWeight]);
 
-    // 2. STUDENT SPECIFIC DATA (Display Logic) - FIXED TO ITERATE OVER SUBJECTS
+    // 2. STUDENT SPECIFIC DATA (Display Logic - Reconciled onto computeUnifiedSubjectScore - ACAD-05)
     const reportData = useMemo(() => {
         if (!allSubjects || allSubjects.length === 0) return [];
         
@@ -168,25 +167,16 @@ function StudentGradesDetail({
             const subName = subject.name;
 
             const studentAssessments = allAssessments.filter(a => a.studentId === student.uid && a.subjectId === subId);
-
-            let caObtained = 0, caMax = 0, examObtained = 0, examMax = 0;
-
-            studentAssessments.forEach(a => {
-                const type = (a.assessmentType || '').toLowerCase();
-                const isMidSem = type.includes('mid');
-                const isExam = !isMidSem && (type.includes('exam') || type.includes('term'));
-                if (isExam) {
-                    examObtained += (a.score || 0);
-                    examMax += (a.maxScore || 0);
-                } else {
-                    caObtained += (a.score || 0);
-                    caMax += (a.maxScore || 0);
-                }
+            const scored = computeUnifiedSubjectScore({
+                series: 'end_of_term',
+                studentItems: studentAssessments,
+                classSubjectItems: studentAssessments,
+                caWeight,
+                examWeight,
             });
-
-            const caWeighted = caMax > 0 ? (caObtained / caMax) * caWeight : 0;
-            const examWeighted = examMax > 0 ? (examObtained / examMax) * examWeight : 0;
-            const totalPercent = caWeighted + examWeighted;
+            const caWeighted = scored?.ca ?? 0;
+            const examWeighted = scored?.exam ?? 0;
+            const totalPercent = scored?.total ?? 0;
 
             const subStats = globalSubjectStats[subId];
             let classAvg = subStats ? subStats.average : 0;

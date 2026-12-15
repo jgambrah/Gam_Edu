@@ -26,6 +26,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 import { doc, updateDoc, setDoc, collection, serverTimestamp, getDoc } from 'firebase/firestore';
 import { buildTermId } from '@/lib/term';
+import { validateAssessmentInput } from '@/lib/assessment-validation';
 import { Assignment, gradeSubmissionSchema, StudentSubmission } from '@/lib/types';
 import { Loader2, FileUp } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -89,6 +90,25 @@ export function GradeSubmissionDialog({
           console.error("Error fetching schoolSettings:", err);
         }
         const termId = buildTermId(academicYear, term);
+        const asgSchoolId = (assignment as any).schoolId;
+        const chk = validateAssessmentInput({
+          schoolId: asgSchoolId,
+          studentId: submission.studentId,
+          classId: assignment.classId,
+          subjectId: assignment.subjectId,
+          academicYear: academicYear || 'Current',
+          term: term || 'Current',
+          assessmentType: assignment.assessmentType || 'Homework (CA)',
+          assessmentName: assignment.title || 'Assignment',
+          score: scoreVal,
+          maxScore: 100,
+          status: 'recorded',
+        }, { expectedSchoolId: asgSchoolId });
+        if (!chk.valid || chk.normalizedScore === null || chk.normalizedMaxScore === null) {
+          toast({ variant: 'destructive', title: 'Invalid Gradebook Score', description: chk.errors.join(' ') });
+          setIsSubmitting(false);
+          return;
+        }
         // One gradebook mark per pupil per assignment (re-grading updates it instead of adding another).
         const assessmentRef = doc(firestore, 'assessments', `asg-${assignment.id}-${submission.studentId}`);
         postedToGradebook = true;
@@ -98,13 +118,14 @@ export function GradeSubmissionDialog({
           studentName: submission.studentName,
           classId: assignment.classId,
           subjectId: assignment.subjectId,
-          schoolId: (assignment as any).schoolId,
+          schoolId: asgSchoolId,
           teacherId: assignment.teacherId || '',
           term: term,
           academicYear: academicYear,
           assessmentType: assignment.assessmentType || 'Homework (CA)',
-          score: scoreVal,
-          maxScore: 100, // default max score basis
+          score: chk.normalizedScore,
+          maxScore: chk.normalizedMaxScore,
+          status: 'recorded',
           teacherRemark: values.teacherFeedback || "",
           createdAt: serverTimestamp(),
           assessmentDate: serverTimestamp(),

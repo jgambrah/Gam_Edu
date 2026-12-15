@@ -1,12 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
     buildAcademicPeriodConfigDocId,
+    buildAcademicPeriodConfigRevisionId,
+    buildCanonicalAcademicPeriodId,
+    buildLockedPeriodConfigRevision,
     buildLockedPeriodConfigSnapshot,
+    canTransitionConfigState,
     computeGradingSystemHash,
     computeIdListSignature,
+    extractConsensusEmbeddedProvenance,
+    isVerifiedHistoricalSnapshot,
     resolveAcademicPeriodConfig,
     type AcademicPeriodConfigDoc,
 } from '@/lib/academic-period-config';
+import { buildMasterSheetCsv } from '@/lib/academic-csv-export';
+import { requestTermUnlock, listPreservedTermReportCardArchives } from '../../functions/src/term-management';
 import {
     compareAcademicStanding,
     isStudentResultMateriallyIncomplete,
@@ -368,7 +376,21 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
                 ['s3', 1, false, '1'],
                 ['s1', 2, false, '2'],
                 ['s2', 2, false, '2'],
-                ['s4', 4, true, '4 (Provisional)'],
+                ['s4', '-', true, 'Provisional #1 (Incomplete)'],
+            ]);
+        });
+
+        it('ACAD-15: materially incomplete student with 99% in 1 subject NEVER displaces complete students', () => {
+            const standings = [
+                { studentId: 'complete-A', totalMarks: 400, average: 80, totalTestedSubjects: 5, expectedClassSubjectsCount: 5 },
+                { studentId: 'complete-B', totalMarks: 350, average: 70, totalTestedSubjects: 5, expectedClassSubjectsCount: 5 },
+                { studentId: 'incomplete-C', totalMarks: 99, average: 99, totalTestedSubjects: 1, expectedClassSubjectsCount: 5 },
+            ];
+            const ranked = rankAcademicStandings(standings, 'average');
+            expect(ranked.map(r => [r.item.studentId, r.officialRank, r.isProvisionalRank, r.rankLabel])).toEqual([
+                ['complete-A', 1, false, '1'],
+                ['complete-B', 2, false, '2'],
+                ['incomplete-C', null, true, 'Provisional #1 (Incomplete)'],
             ]);
         });
 
@@ -377,6 +399,258 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
             const b = { studentId: 'b', totalMarks: 400, average: 100, totalTestedSubjects: 4 };
             expect(compareAcademicStanding(a, b, 'total_marks')).toBe(0);
             expect(compareAcademicStanding(a, b, 'average')).toBeGreaterThan(0); // b (100%) ahead of a (80%)
+        });
+    });
+
+    describe('Checkpoint 3 — H1-H10, ACAD-08 Statuses, ACAD-10 R3, ACAD-13 Lifecycle, ACAD-14 CSV', () => {
+        it('H1/H2/H3/H7/H8: canonical period IDs, immutable revisions, state transitions, conflict detection, and verified snapshots', () => {
+            expect(buildCanonicalAcademicPeriodId('2026/27', 'Term 1')).toBe('2026-2027_T1');
+            expect(buildCanonicalAcademicPeriodId('2026/2027', '1st Term')).toBe('2026-2027_T1');
+            expect(buildCanonicalAcademicPeriodId('2026-2027', 'First Term')).toBe('2026-2027_T1');
+            expect(buildAcademicPeriodConfigRevisionId(3)).toBe('rev_0003');
+
+            expect(canTransitionConfigState({ from: 'draft', to: 'approved_active', actorRole: 'Director' }).allowed).toBe(true);
+            expect(canTransitionConfigState({ from: 'approved_active', to: 'historical_locked', actorRole: 'Director' }).allowed).toBe(true);
+            expect(canTransitionConfigState({ from: 'draft', to: 'approved_active', actorRole: 'Teacher' }).allowed).toBe(false);
+            expect(canTransitionConfigState({ from: 'historical_locked', to: 'draft', actorRole: 'Director' }).allowed).toBe(false);
+            expect(canTransitionConfigState({ from: 'historical_locked', to: 'approved_active', actorRole: 'Administrator' }).allowed).toBe(false);
+
+            const rev = buildLockedPeriodConfigRevision({
+                schoolId: 'sch-1',
+                academicYear: '2026-2027',
+                term: 'First Term',
+                previousConfigVersion: 1,
+                schoolSettings: {
+                    caWeight: 40,
+                    examWeight: 60,
+                    gradingSystem: [{ minScore: 80, maxScore: 100, grade: 'A', remark: 'Excellent' }],
+                },
+                actorId: 'dir-1',
+            });
+            expect(rev.revisionId).toBe('rev_0002');
+            expect(rev.state).toBe('historical_locked');
+
+            // H7: conflicting embedded provenance across cards
+            const conflict = extractConsensusEmbeddedProvenance([
+                { caWeight: 50, examWeight: 50 },
+                { caWeight: 30, examWeight: 70 },
+            ]);
+            expect(conflict?.hasConflict).toBe(true);
+            const resolvedConflict = resolveAcademicPeriodConfig({
+                schoolId: 'sch-1',
+                academicYear: '2025-2026',
+                term: 'First Term',
+                series: 'end_of_term',
+                embeddedReportProvenance: conflict,
+                isCurrentSession: false,
+            });
+            expect(resolvedConflict.resolutionOutcome).toBe('conflicting_embedded_provenance');
+            expect(resolvedConflict.historicalWarning).toBeTruthy();
+
+            // H8: distinguish verified historical snapshot from unverified legacy v4 snapshot
+            expect(isVerifiedHistoricalSnapshot({ isArchived: true, calcVersion: 4 })).toBe(false);
+            expect(isVerifiedHistoricalSnapshot({ isArchived: true, calcVersion: 4, caWeight: 50, examWeight: 50 })).toBe(false);
+            expect(isVerifiedHistoricalSnapshot({ isArchived: true, calcVersion: 4, caWeight: 50, examWeight: 50, configRevisionId: 'rev_0002' })).toBe(true);
+            expect(isVerifiedHistoricalSnapshot({ isArchived: true, calcVersion: 4, caWeight: 50, examWeight: 50, configResolvedFrom: 'period_config' })).toBe(true);
+        });
+
+        it('ACAD-08: handles absent (3 policies), exempt, deferred, not_conducted, bonus marks, and breakdown', () => {
+            const baseTest = { studentId: 's1', assessmentType: 'Class Test', assessmentName: 'Test 1', score: 15, maxScore: 20, status: 'recorded' as const };
+            const absentExam = { studentId: 's1', assessmentType: 'End of Term Exam', assessmentName: 'Exam', score: null, maxScore: 100, status: 'absent' as const };
+
+            const rZero = computeUnifiedSubjectScore({
+                series: 'end_of_term',
+                studentItems: [baseTest, absentExam],
+                classSubjectItems: [baseTest, absentExam],
+                caWeight: 30,
+                examWeight: 70,
+                absencePolicy: 'zero',
+            });
+            expect(rZero!.exam).toBe(0);
+            expect(rZero!.componentStatuses?.exam).toBe('absent');
+
+            const rDeferred = computeUnifiedSubjectScore({
+                series: 'end_of_term',
+                studentItems: [baseTest, absentExam],
+                classSubjectItems: [baseTest, absentExam],
+                caWeight: 30,
+                examWeight: 70,
+                absencePolicy: 'deferred',
+            });
+            expect(rDeferred!.isSubjectDeferred).toBe(true);
+            expect(rDeferred!.isIncomplete).toBe(true);
+
+            const rExempt = computeUnifiedSubjectScore({
+                series: 'end_of_term',
+                studentItems: [{ ...baseTest, score: null, status: 'exempt' }, { ...absentExam, status: 'exempt' }],
+                classSubjectItems: [baseTest],
+                caWeight: 30,
+                examWeight: 70,
+            });
+            expect(rExempt!.isSubjectExempt).toBe(true);
+
+            const rBonus = computeUnifiedSubjectScore({
+                series: 'end_of_term',
+                studentItems: [{ ...baseTest, score: 22, maxScore: 20 }],
+                classSubjectItems: [baseTest],
+                caWeight: 30,
+                examWeight: 70,
+                allowBonusMarks: true,
+            });
+            expect(rBonus!.ca).toBe(30);
+            expect(rBonus!.dataQualityFlags).toContain('score_exceeds_max');
+            expect(rBonus!.breakdown?.caWeight).toBe(30);
+        });
+
+        it('ACAD-10 / R3: invalidates active snapshot on configRevisionId, rankingPolicy, absencePolicy, aggregationPolicy, and rosterBasis changes', () => {
+            const snap = {
+                classId: 'c1',
+                reportSeries: 'end_of_term',
+                calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
+                builtAt: 5000,
+                markVersion: 1,
+                caWeight: 30,
+                examWeight: 70,
+                configRevisionId: 'rev_1',
+                rankingPolicy: 'average' as const,
+                absencePolicy: 'zero',
+                aggregationPolicy: 'legacy_hybrid',
+                rosterBasis: 'active_and_assessed',
+                isArchived: false,
+            };
+            const check = (extra: any) => isAcademicSnapshotUsable({
+                snapshot: snap,
+                targetSeries: 'end_of_term',
+                targetClassId: 'c1',
+                targetWeights: { caWeight: 30, examWeight: 70 },
+                lastMarkWriteAtMs: 1000,
+                ...extra,
+            });
+            expect(check({ targetConfigRevisionId: 'rev_1', targetRankingPolicy: 'average', targetAbsencePolicy: 'zero', targetAggregationPolicy: 'legacy_hybrid', targetRosterBasis: 'active_and_assessed' })).toBe(true);
+            expect(check({ targetConfigRevisionId: 'rev_2' })).toBe(false);
+            expect(check({ targetRankingPolicy: 'total_marks' })).toBe(false);
+            expect(check({ targetAbsencePolicy: 'deferred' })).toBe(false);
+            expect(check({ targetAggregationPolicy: 'sum_all' })).toBe(false);
+            expect(check({ targetRosterBasis: 'enrolled_snapshot' })).toBe(false);
+        });
+
+        it('ACAD-13: term unlock preserves frozen cards, aborts cleanly on archive failure, supports idempotency, and allows authorised retrieval', async () => {
+            const makeDb = (failArchiveWrite = false) => {
+                const store = new Map<string, Record<string, any>>([
+                    ['term_report_cards/trc_1', { schoolId: 'sch-1', studentId: 'st1', termId: '2026-2027_T1', isLocked: true, overallTotal: 420 }],
+                    ['academic_report_snapshots/snap_1', { schoolId: 'sch-1', termId: '2026-2027_T1' }],
+                    ['academic_report_snapshots/snap_other', { schoolId: 'sch-1', termId: '2025-2026_T3' }],
+                ]);
+                const mkRef = (path: string): any => ({
+                    path,
+                    id: path.split('/').pop(),
+                    collection: (name: string) => mkCol(`${path}/${name}`),
+                });
+                const mkCol = (colPath: string, filters: Array<[string, any]> = []): any => ({
+                    doc: (id: string) => mkRef(`${colPath}/${id}`),
+                    add: async (d: any) => { store.set(`${colPath}/auto_${store.size}`, d); },
+                    where: (f: string, _op: string, v: any) => mkCol(colPath, [...filters, [f, v]]),
+                    get: async () => {
+                        const docs = [...store.entries()]
+                            .filter(([p]) => p.startsWith(colPath + '/') && !p.slice(colPath.length + 1).includes('/'))
+                            .filter(([, d]) => filters.every(([f, v]) => d[f] === v))
+                            .map(([p, d]) => ({ id: p.split('/').pop()!, ref: mkRef(p), data: () => d }));
+                        return { docs, forEach: (cb: any) => docs.forEach(cb), empty: docs.length === 0, size: docs.length };
+                    },
+                });
+                const db: any = {
+                    collection: (name: string) => mkCol(name),
+                    batch: () => {
+                        const ops: Array<{ path: string; fn: () => void }> = [];
+                        return {
+                            set: (ref: any, d: any, o?: any) => ops.push({ path: ref.path, fn: () => store.set(ref.path, o?.merge ? { ...(store.get(ref.path) || {}), ...d } : d) }),
+                            update: (ref: any, d: any) => ops.push({ path: ref.path, fn: () => store.set(ref.path, { ...(store.get(ref.path) || {}), ...d }) }),
+                            delete: (ref: any) => ops.push({ path: ref.path, fn: () => { store.delete(ref.path); } }),
+                            commit: async () => {
+                                if (failArchiveWrite && ops.some(op => op.path.startsWith('term_report_cards_archive/'))) {
+                                    throw new Error('Simulated archive write failure');
+                                }
+                                ops.forEach(op => op.fn());
+                            },
+                        };
+                    },
+                };
+                return { db, store };
+            };
+
+            // 1. Failed archive write aborts unlock cleanly without mutating schoolSettings
+            const failing = makeDb(true);
+            await expect(requestTermUnlock({
+                schoolId: 'sch-1',
+                termId: '2026-2027_T1',
+                reason: 'Fix math mark',
+                requestedBy: 'dir-1',
+                idempotencyKey: 'unlock-req-1',
+                db: failing.db,
+            })).rejects.toThrow('Simulated archive write failure');
+            expect(failing.store.has('schoolSettings/sch-1')).toBe(false);
+
+            // 2. Successful unlock + idempotent retry produces exactly 1 archive copy
+            const ok = makeDb(false);
+            await requestTermUnlock({
+                schoolId: 'sch-1',
+                termId: '2026-2027_T1',
+                reason: 'Fix math mark',
+                requestedBy: 'dir-1',
+                idempotencyKey: 'unlock-req-1',
+                db: ok.db,
+            });
+            await requestTermUnlock({
+                schoolId: 'sch-1',
+                termId: '2026-2027_T1',
+                reason: 'Fix math mark',
+                requestedBy: 'dir-1',
+                idempotencyKey: 'unlock-req-1',
+                db: ok.db,
+            });
+            const archives = await listPreservedTermReportCardArchives({ schoolId: 'sch-1', termId: '2026-2027_T1', db: ok.db });
+            expect(archives.length).toBe(1);
+            expect(ok.store.has('academic_report_snapshots/snap_1')).toBe(false);
+            expect(ok.store.has('academic_report_snapshots/snap_other')).toBe(true);
+        });
+
+        it('ACAD-14: CSV export preserves genuine recorded 0 as "0", missing as "", and emits historical/unverified headers', () => {
+            const csvVerified = buildMasterSheetCsv({
+                isSingleExamSeries: false,
+                isMockSeries: false,
+                isBeceClass: false,
+                caWeight: 50,
+                examWeight: 50,
+                isCurrentSession: false,
+                historicalWeightsMissing: false,
+                activeSubjects: [{ id: 'math', name: 'Mathematics' }],
+                rankedStudents: [{
+                    rank: 1,
+                    studentName: 'Ama Mensah',
+                    totalMarks: 50,
+                    average: 50,
+                    subjectSubScores: {
+                        math: { classEx: 0, hasClassEx: true, hw: null, hasHw: false, midSem: 0, hasMidSem: true, proj: null, hasProj: false, ca: 0, hasCa: true, exam: 50, hasExam: true, total: 50 },
+                    },
+                }],
+            });
+            expect(csvVerified).toContain('"C.A. (50%)"');
+            expect(csvVerified).toContain('"Exams (50%)"');
+            expect(csvVerified).toContain('1,Ama Mensah,0,,0,,0,50,50,50,50%');
+
+            const csvUnverified = buildMasterSheetCsv({
+                isSingleExamSeries: false,
+                isMockSeries: false,
+                isBeceClass: false,
+                caWeight: 30,
+                examWeight: 70,
+                isCurrentSession: false,
+                historicalWeightsMissing: true,
+                activeSubjects: [{ id: 'math', name: 'Mathematics' }],
+                rankedStudents: [],
+            });
+            expect(csvUnverified).toContain('"C.A. (Unverified)"');
+            expect(csvUnverified).toContain('"Exams (Unverified)"');
         });
     });
 });

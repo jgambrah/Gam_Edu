@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { validateAssessmentInput } from '@/lib/assessment-validation';
 
 // --- SCHEMA ---
 const assessmentSchema = z.object({
@@ -77,7 +78,10 @@ export function AssessmentFeedbackForm({ classId, classes, academicYear, term, o
   const currentMax = form.watch('maxScore');
 
   const handleScoreChange = (studentId: string, value: string) => {
-    if (value !== '' && Number(value) > currentMax) return; 
+    if (value !== '') {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < 0 || n > currentMax) return;
+    }
     setScores(prev => ({ ...prev, [studentId]: value }));
   };
 
@@ -93,22 +97,54 @@ export function AssessmentFeedbackForm({ classId, classes, academicYear, term, o
       return;
     }
 
+    // ACAD-08: Enforce shared authoritative validation contract before writing any assessment.
+    const validationFailures: string[] = [];
+    const validatedEntries: Array<{ studentId: string; score: number; maxScore: number }> = [];
+    for (const [studentId, scoreVal] of validScores) {
+      const chk = validateAssessmentInput({
+        schoolId,
+        studentId,
+        classId,
+        subjectId: values.subjectId,
+        academicYear,
+        term,
+        assessmentType: values.assessmentType,
+        assessmentName: values.assessmentName,
+        score: scoreVal,
+        maxScore: values.maxScore,
+        status: 'recorded',
+      }, { expectedSchoolId: schoolId });
+      if (!chk.valid || chk.normalizedScore === null || chk.normalizedMaxScore === null) {
+        validationFailures.push(`${studentId}: ${chk.errors.join(' ')}`);
+      } else {
+        validatedEntries.push({ studentId, score: chk.normalizedScore, maxScore: chk.normalizedMaxScore });
+      }
+    }
+    if (validationFailures.length > 0) {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid Assessment Score',
+        description: validationFailures[0],
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const batch = writeBatch(firestore);
       const subjectName = subjects?.find(s => s.id === values.subjectId)?.name || 'Unknown Subject';
 
-      validScores.forEach(([studentId, scoreVal]) => {
+      validatedEntries.forEach(({ studentId, score, maxScore }) => {
         const ref = doc(collection(firestore, 'assessments'));
-        const score = parseFloat(scoreVal);
-        
         batch.set(ref, {
           ...values,
+          maxScore,
           academicYear,
-          term,        
+          term,
           studentId,
           score,
-          subjectName, 
+          status: 'recorded',
+          subjectName,
           teacherId: user.uid,
           classId: classId,
           createdAt: serverTimestamp(),

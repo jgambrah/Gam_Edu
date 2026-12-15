@@ -82,3 +82,16 @@ Await ChatGPT review of Step 5G Final Closure (Authoring Kit v2.9) and owner man
   - `ACAD-13`: Fixed `functions/src/term-management.ts` (`requestTermUnlock`) to scope disposable snapshot invalidation strictly to the unlocked `termId` and preserve official frozen `term_report_cards` via `term_report_cards_archive` + in-place unlock metadata instead of deleting them.
   - Integrated Claude's 21,253-case oracle (`audit-academic-oracle-p2.test.ts`), converting C10/C11 defect reproductions to passing acceptance tests, and added `src/lib/academic-phase2-integrity.test.ts` (15 tests).
 - **Next:** Checkpoint 3 — Integration & Experience (`ACAD-05`, `ACAD-07`, UX calculation breakdown & warnings, cross-module export parity, rules/security & performance benchmarks) and Checkpoint 4 (`ACAD-12` CI gate).
+
+
+## 2026-12-15 — Academic Integrity Phase 2: Checkpoint 3 Integration & Governance
+- **Branch:** `feat/academic-integrity-phase-2` (built on verified Checkpoint 2 candidate `da553de3ae9169dffde0741a9b81419a7784233e`).
+- **Incorporated Claude CP1 Review (`a64e1e85`):** Addressed all `H1`–`H10`, `C1`–`C5`, and `R1`–`R4` conditions across code, Firestore rules, and updated specifications (`HISTORICAL_CONFIGURATION_SPEC.md`, `ACADEMIC_CALCULATION_CONTRACT.md`, `PHASE_2_ARCHITECTURE_INVENTORY_AND_ROADMAP.md`).
+- **Defect Register (`ACAD-01`–`ACAD-15`):** Reconciled `docs/CONSOLIDATED_DEFECT_REGISTER.csv`, adding `ACAD-14` (CSV genuine-zero & historical headers) and `ACAD-15` (incomplete-result ranking non-displacement); retained `FIXED_PENDING_AUDIT` (no premature `CLOSED`).
+- **End-to-End Integration:**
+  - `ACAD-03`: Canonical period IDs, immutable `academicPeriodConfigs/{id}/revisions/rev_{v}` persisted on term close (`executeAcademicClose`), consensus embedded provenance conflict detection, verified historical snapshot guard, and UI warning banners in Master Score Sheet.
+  - `ACAD-08`: Wired `validateAssessmentInput()` across all 6 assessment-writing paths (Manual Gradebook Entry, Assessment Feedback Form, Assignment Grader, Server Quiz Submit, Offline Sync Quarantine, Admin Migration) + Firestore rules `isValidAssessmentPayload()`, plus end-to-end `recorded`/`missing`/`absent`/`exempt`/`deferred`/`not_conducted`, bonus marks, and `dataQualityFlags`.
+  - `ACAD-11` & `ACAD-15`: Integrated shared `rankAcademicStandings()` with non-displacement completeness gate into Report Card Manager (single & batch) and Master Score Sheet.
+  - `ACAD-09` & `ACAD-13`: Transactional published report card revisions (`report-cards/{id}/revisions/{revId}`) with full reproducible figures; hardened `requestTermUnlock()` with pre-commit archiving to `term_report_cards_archive`, abort-on-failure, idempotency, and authorised archive retrieval.
+  - `ACAD-05`, `ACAD-07`, `ACAD-10`, `ACAD-14`: Reconciled legacy `gradebook2-manager.tsx` & `HTMLReportCard.tsx`; tenant-scoped `subject-relinker.tsx`; extended snapshot dependencies (`R3`); extracted genuine-zero preserving `buildMasterSheetCsv()`.
+- **Next:** Checkpoint 4 — Permanent CI Academic Integrity Gate (`ACAD-12`), bounded read-only school impact & recovery assessment, and final independent acceptance.

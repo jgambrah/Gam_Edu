@@ -6,7 +6,7 @@ import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { logAuditEvent } from '@/lib/audit';
 import { stripUndefinedDeep } from '@/lib/firestore-sanitize';
-import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId, runTransaction } from 'firebase/firestore';
 import { useOnceQuery, readOnceCached, peekOnceCache } from '@/lib/firestore-once';
 import { attendanceReportFields, schoolDayChecker, summariseAttendance } from '@/lib/attendance-summary';
 import { schoolTodayDateStr } from '@/lib/attendance-date';
@@ -42,6 +42,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import ReportCardTemplate from './components/ReportCardTemplate';
 import { ACADEMIC_SNAPSHOT_CALC_VERSION } from '@/lib/academic-source-selection';
 import { buildPublishedReportCardRevision } from '@/lib/report-card-revision';
+import { rankAcademicStandings } from '@/lib/academic-ranking';
+import type { AcademicRankingPolicy } from '@/lib/academic-period-config';
 import { notifyParents } from '@/app/actions/notifications';
 import { generateReportCommentAction } from '@/app/actions/report-ai';
 import { isTermMatch, isYearMatch, academicYearVariants, termVariants } from '@/lib/academic-match';
@@ -995,22 +997,37 @@ export default function ReportCardManager() {
                 }
             });
 
-            const isStrictlyBetterRank = (otherKey: string, meKey: string) => {
-                if (usesBeceGrading) {
-                    const oAgg = studentBeceMap[otherKey];
-                    const mAgg = studentBeceMap[meKey];
-                    if (oAgg?.isCompleteSix && !mAgg?.isCompleteSix) return true;
-                    if (!oAgg?.isCompleteSix && mAgg?.isCompleteSix) return false;
-                    if (oAgg?.isCompleteSix && mAgg?.isCompleteSix && oAgg.aggregate !== null && mAgg.aggregate !== null) {
-                        if (oAgg.aggregate !== mAgg.aggregate) return oAgg.aggregate < mAgg.aggregate;
-                    }
-                }
-                return (studentTotals[otherKey] || 0) > (studentTotals[meKey] || 0);
-            };
-
-            const classPosition = formatOrdinal(
-                Object.keys(studentTotals).filter(k => k !== selectedStudentId && isStrictlyBetterRank(k, selectedStudentId)).length + 1
-            );
+            // ACAD-11 & ACAD-15: Use shared rankAcademicStandings() so Report Card Manager and Master Score Sheet
+            // apply identical ranking policies, competition ties, and incomplete-result non-displacement.
+            const effectiveRankingPolicy: AcademicRankingPolicy = usesBeceGrading
+                ? 'bece_aggregate'
+                : ((schoolProfile?.rankingPolicy as AcademicRankingPolicy) || 'average');
+            const activeClassSubjectCount = Object.values(subjectStats).filter((st: any) => st.totalScores.length > 0).length;
+            const standingInputs = Object.keys(studentTotals).map(k => {
+                const tested = subjects?.filter((sub: any) => {
+                    const s = computeSubjectScore(subjectAllMap[sub.id].filter(a => a.studentId === k), currentCaWeight, currentExamWeight, reportSeries, subjectAllMap[sub.id]);
+                    return Boolean(s);
+                }).length || 0;
+                const tot = studentTotals[k] || 0;
+                return {
+                    studentId: k,
+                    totalMarks: tot,
+                    average: tested > 0 ? tot / tested : 0,
+                    totalTestedSubjects: tested,
+                    expectedClassSubjectsCount: activeClassSubjectCount,
+                    beceAggregate: studentBeceMap[k]?.aggregate ?? null,
+                    beceIsCompleteSix: studentBeceMap[k]?.isCompleteSix ?? false,
+                };
+            });
+            const rankedCohort = rankAcademicStandings(standingInputs, effectiveRankingPolicy, {
+                completenessThresholdRatio: typeof schoolProfile?.completenessThresholdRatio === 'number' ? schoolProfile.completenessThresholdRatio : 1,
+            });
+            const myRanked = rankedCohort.find(r => r.item.studentId === selectedStudentId);
+            const classPosition = myRanked
+                ? (myRanked.isProvisionalRank
+                    ? myRanked.rankLabel
+                    : (typeof myRanked.rank === 'number' ? formatOrdinal(myRanked.rank) : '-'))
+                : '-';
             const targetStudent = activeStudents.find((s: any) => s.uid === selectedStudentId || s.id === selectedStudentId || s.studentId === selectedStudentId);
 
             const reportRows: any[] = [];
@@ -1288,18 +1305,32 @@ export default function ReportCardManager() {
                 }
             });
 
-            const isStrictlyBetterBatchRank = (otherKey: string, meKey: string) => {
-                if (usesBeceGrading) {
-                    const oAgg = studentBeceMap[otherKey];
-                    const mAgg = studentBeceMap[meKey];
-                    if (oAgg?.isCompleteSix && !mAgg?.isCompleteSix) return true;
-                    if (!oAgg?.isCompleteSix && mAgg?.isCompleteSix) return false;
-                    if (oAgg?.isCompleteSix && mAgg?.isCompleteSix && oAgg.aggregate !== null && mAgg.aggregate !== null) {
-                        if (oAgg.aggregate !== mAgg.aggregate) return oAgg.aggregate < mAgg.aggregate;
-                    }
-                }
-                return (studentTotals[otherKey] || 0) > (studentTotals[meKey] || 0);
-            };
+            // ACAD-11 & ACAD-15: Shared ranking engine for batch compilation (matches single compile & Master Sheet).
+            const batchRankingPolicy: AcademicRankingPolicy = usesBeceGrading
+                ? 'bece_aggregate'
+                : ((schoolProfile?.rankingPolicy as AcademicRankingPolicy) || 'average');
+            const batchActiveSubjectCount = Object.values(subjectStats).filter((st: any) => st.totalScores.length > 0).length;
+            const batchStandingInputs = Object.keys(studentTotals).map(k => {
+                const tested = subjects?.filter((sub: any) => {
+                    const s = computeSubjectScore(subjectAllMap[sub.id].filter(a => a.studentId === k), currentCaWeight, currentExamWeight, reportSeries, subjectAllMap[sub.id]);
+                    return Boolean(s);
+                }).length || 0;
+                const tot = studentTotals[k] || 0;
+                return {
+                    studentId: k,
+                    totalMarks: tot,
+                    average: tested > 0 ? tot / tested : 0,
+                    totalTestedSubjects: tested,
+                    expectedClassSubjectsCount: batchActiveSubjectCount,
+                    beceAggregate: studentBeceMap[k]?.aggregate ?? null,
+                    beceIsCompleteSix: studentBeceMap[k]?.isCompleteSix ?? false,
+                };
+            });
+            const batchRankedMap = new Map(
+                rankAcademicStandings(batchStandingInputs, batchRankingPolicy, {
+                    completenessThresholdRatio: typeof schoolProfile?.completenessThresholdRatio === 'number' ? schoolProfile.completenessThresholdRatio : 1,
+                }).map(r => [r.item.studentId, r])
+            );
 
             const cohortRoll = rankPool.length;
             const localUpdates: Array<{ id: string; data: any }> = [];
@@ -1346,9 +1377,12 @@ export default function ReportCardManager() {
 
                 if (reportRows.length === 0) return;
 
-                const classPosition = formatOrdinal(
-                    Object.keys(studentTotals).filter(k => k !== stuId && isStrictlyBetterBatchRank(k, stuId)).length + 1
-                );
+                const batchRanked = batchRankedMap.get(stuId);
+                const classPosition = batchRanked
+                    ? (batchRanked.isProvisionalRank
+                        ? batchRanked.rankLabel
+                        : (typeof batchRanked.rank === 'number' ? formatOrdinal(batchRanked.rank) : '-'))
+                    : '-';
                 const overallAverage = Math.round(myGrandTotal / subjectsTaken);
                 const beceAgg = usesBeceGrading
                 ? computeBeceAggregate(beceInputs, schoolProfile?.gradingSystem)
@@ -1497,31 +1531,8 @@ export default function ReportCardManager() {
             let auditAction = 'SAVE_REPORT_CARD_DRAFT';
             let auditDetails = `Saved draft report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''}`;
 
-            if (alreadyPublished) {
-                const existingSnap = await getDoc(doc(firestore!, 'report-cards', cardId));
-                const existingCard = existingSnap.exists() ? existingSnap.data() : processedReport;
-                const rev = buildPublishedReportCardRevision({
-                    existingCard,
-                    updatedCard: processedReport,
-                    correctionReason: revisionReason,
-                    revisedBy: user?.uid || 'unknown',
-                    revisedByName: actorName,
-                    configVersion: schoolProfile?.academicConfigVersion ?? null,
-                });
-                revisionMeta = {
-                    revisionNumber: rev.revisionNumber,
-                    revisionHistory: rev.revisionHistory,
-                    lastRevisionReason: rev.lastRevisionReason,
-                    lastRevisedBy: rev.lastRevisedBy,
-                    lastRevisedAt: rev.lastRevisedAt,
-                };
-                auditAction = rev.auditAction;
-                auditDetails = rev.auditDetails;
-            }
-
-            const finalData = {
+            const finalDataBase = {
                 ...processedReport,
-                ...revisionMeta,
                 _unsavedCompile: false,
                 id: cardId,
                 student: compactStudentForCard(processedReport.student || targetStudent, classId),
@@ -1555,18 +1566,58 @@ export default function ReportCardManager() {
                 headmasterSigBase64,
                 _unsavedCompile,
                 _col,
-                ...rawDbData
-            } = finalData as any;
+                ...rawDbDataBase
+            } = finalDataBase as any;
             // Non-admin teachers must never write or mutate headmaster* / digitalFingerprint fields (locked in firestore.rules)
             if (!isAdminOrDirector) {
-                delete rawDbData.headmasterSignatureUrl;
-                delete rawDbData.headmasterName;
-                delete rawDbData.headmasterComment;
-                delete rawDbData.headmasterSignedAt;
-                delete rawDbData.digitalFingerprint;
+                delete rawDbDataBase.headmasterSignatureUrl;
+                delete rawDbDataBase.headmasterName;
+                delete rawDbDataBase.headmasterComment;
+                delete rawDbDataBase.headmasterSignedAt;
+                delete rawDbDataBase.digitalFingerprint;
             }
-            // Firestore rejects undefined anywhere in the document (nested student/subject fields can be undefined).
-            await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
+
+            let rawDbData: any = rawDbDataBase;
+            if (alreadyPublished) {
+                // ACAD-09: Transactional read-modify-write + immutable subcollection revision record
+                // prevents lost updates under concurrent amendments.
+                const cardRef = doc(firestore!, 'report-cards', cardId);
+                await runTransaction(firestore!, async (tx) => {
+                    const liveSnap = await tx.get(cardRef);
+                    const existingCard = liveSnap.exists() ? liveSnap.data() : processedReport;
+                    const rev = buildPublishedReportCardRevision({
+                        existingCard,
+                        updatedCard: finalDataBase,
+                        correctionReason: revisionReason,
+                        revisedBy: user?.uid || 'unknown',
+                        revisedByName: actorName,
+                        configVersion: schoolProfile?.academicConfigVersion ?? null,
+                    });
+                    revisionMeta = {
+                        revisionNumber: rev.revisionNumber,
+                        revisionHistory: rev.revisionHistory,
+                        lastRevisionReason: rev.lastRevisionReason,
+                        lastRevisedBy: rev.lastRevisedBy,
+                        lastRevisedAt: rev.lastRevisedAt,
+                    };
+                    auditAction = rev.auditAction;
+                    auditDetails = rev.auditDetails;
+                    rawDbData = { ...rawDbDataBase, ...revisionMeta };
+                    const revDocRef = doc(firestore!, 'report-cards', cardId, 'revisions', rev.revisionId);
+                    tx.set(revDocRef, stripUndefinedDeep({
+                        ...rev.revisionEntry,
+                        schoolId,
+                        reportCardId: cardId,
+                        studentId: selectedStudentId,
+                        immutable: true,
+                    }));
+                    tx.set(cardRef, stripUndefinedDeep(rawDbData), { merge: true });
+                });
+            } else {
+                // Firestore rejects undefined anywhere in the document (nested student/subject fields can be undefined).
+                await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
+            }
+            const finalData = { ...finalDataBase, ...revisionMeta };
             upsertLocalReportCards([{ id: cardId, data: { ...rawDbData, updatedAt: new Date() } }]);
             setProcessedReport(finalData);
             toast({ title: alreadyPublished ? "Published Report Amended" : "Draft Report Saved" });
@@ -1617,31 +1668,8 @@ export default function ReportCardManager() {
             let auditAction = 'PUBLISH_REPORT_CARD';
             let auditDetails = `Published ${activeSeriesOption.shortLabel} report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''} (${term}, ${academicYear})`;
 
-            if (alreadyPublished) {
-                const existingSnap = await getDoc(doc(firestore!, 'report-cards', cardId));
-                const existingCard = existingSnap.exists() ? existingSnap.data() : processedReport;
-                const rev = buildPublishedReportCardRevision({
-                    existingCard,
-                    updatedCard: processedReport,
-                    correctionReason: revisionReason,
-                    revisedBy: user?.uid || 'unknown',
-                    revisedByName: actorName,
-                    configVersion: schoolProfile?.academicConfigVersion ?? null,
-                });
-                revisionMeta = {
-                    revisionNumber: rev.revisionNumber,
-                    revisionHistory: rev.revisionHistory,
-                    lastRevisionReason: rev.lastRevisionReason,
-                    lastRevisedBy: rev.lastRevisedBy,
-                    lastRevisedAt: rev.lastRevisedAt,
-                };
-                auditAction = rev.auditAction;
-                auditDetails = rev.auditDetails;
-            }
-
-            const finalData = {
+            const finalDataBase = {
                 ...processedReport,
-                ...revisionMeta,
                 _unsavedCompile: false,
                 id: cardId,
                 student: compactStudentForCard(processedReport.student || targetStudent, classId),
@@ -1671,8 +1699,46 @@ export default function ReportCardManager() {
                 digitalFingerprint: `AUTH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
             };
 
-            const { logoBase64, teacherSigBase64, headmasterSigBase64, _unsavedCompile, _col, ...dbFriendlyData } = finalData as any;
-            await setDoc(doc(firestore!, 'report-cards', finalData.id), stripUndefinedDeep(dbFriendlyData), { merge: true });
+            const { logoBase64, teacherSigBase64, headmasterSigBase64, _unsavedCompile, _col, ...dbFriendlyBase } = finalDataBase as any;
+            let dbFriendlyData: any = dbFriendlyBase;
+            if (alreadyPublished) {
+                // ACAD-09: Transactional Update & Re-Sign + immutable revision subdocument
+                const cardRef = doc(firestore!, 'report-cards', cardId);
+                await runTransaction(firestore!, async (tx) => {
+                    const liveSnap = await tx.get(cardRef);
+                    const existingCard = liveSnap.exists() ? liveSnap.data() : processedReport;
+                    const rev = buildPublishedReportCardRevision({
+                        existingCard,
+                        updatedCard: finalDataBase,
+                        correctionReason: revisionReason,
+                        revisedBy: user?.uid || 'unknown',
+                        revisedByName: actorName,
+                        configVersion: schoolProfile?.academicConfigVersion ?? null,
+                    });
+                    revisionMeta = {
+                        revisionNumber: rev.revisionNumber,
+                        revisionHistory: rev.revisionHistory,
+                        lastRevisionReason: rev.lastRevisionReason,
+                        lastRevisedBy: rev.lastRevisedBy,
+                        lastRevisedAt: rev.lastRevisedAt,
+                    };
+                    auditAction = rev.auditAction;
+                    auditDetails = rev.auditDetails;
+                    dbFriendlyData = { ...dbFriendlyBase, ...revisionMeta };
+                    const revDocRef = doc(firestore!, 'report-cards', cardId, 'revisions', rev.revisionId);
+                    tx.set(revDocRef, stripUndefinedDeep({
+                        ...rev.revisionEntry,
+                        schoolId,
+                        reportCardId: cardId,
+                        studentId: selectedStudentId,
+                        immutable: true,
+                    }));
+                    tx.set(cardRef, stripUndefinedDeep(dbFriendlyData), { merge: true });
+                });
+            } else {
+                await setDoc(doc(firestore!, 'report-cards', finalDataBase.id), stripUndefinedDeep(dbFriendlyData), { merge: true });
+            }
+            const finalData = { ...finalDataBase, ...revisionMeta };
             upsertLocalReportCards([{ id: finalData.id, data: { ...dbFriendlyData, status: 'Published', publishedAt: new Date(), updatedAt: new Date() } }]);
             setProcessedReport(finalData);
             toast({ title: alreadyPublished ? `${activeSeriesOption.shortLabel} Report Amended & Re-Signed!` : `${activeSeriesOption.shortLabel} Report Published! 🎓`, description: "Parents and students can now view the official transcript." });

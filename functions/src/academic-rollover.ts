@@ -223,10 +223,20 @@ async function commitChunks(db: Db, ops: Array<(b: FirebaseFirestore.WriteBatch)
 export async function executeAcademicClose(
   schoolId: string,
   termId: string,
-  performedBy = 'Admin'
-): Promise<{ success: true; termId: string; archived: Record<string, number>; attendanceSummaries: number; frozenReportCards: number }> {
-  const db = getAdminDb();
-  const { term, startDate, endDate, canClose, reason } = await resolveTerm(db, schoolId, termId);
+  performedBy = 'Admin',
+  options?: { db?: FirebaseFirestore.Firestore }
+): Promise<{
+  success: true;
+  termId: string;
+  archived: Record<string, number>;
+  attendanceSummaries: number;
+  frozenReportCards: number;
+  periodConfigId: string;
+  periodConfigRevisionId: string;
+  periodConfigVersion: number;
+}> {
+  const db = options?.db || getAdminDb();
+  const { term, startDate, endDate, canClose, reason, profile } = await resolveTerm(db, schoolId, termId);
   if (!canClose) throw new Error(reason || 'This term cannot be closed yet.');
 
   const lockRef = db.collection('schoolSettings').doc(schoolId).collection('terms').doc(termId);
@@ -242,6 +252,80 @@ export async function executeAcademicClose(
   try {
     const { byCol } = await collectRecords(db, schoolId, term, startDate, endDate);
     const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
+
+    // 0. ACAD-03 (H2): Persist immutable locked historical configuration revision for this closed period.
+    const periodConfigId = `${schoolId}__${term.termId}`;
+    const periodConfigRef = db.collection('academicPeriodConfigs').doc(periodConfigId);
+    const [existingCfgSnap, classesSnap] = await Promise.all([
+      periodConfigRef.get().catch(() => null),
+      db.collection('classes').where('schoolId', '==', schoolId).get().catch(() => null),
+    ]);
+    const prevVersion = Number((existingCfgSnap?.exists ? (existingCfgSnap.data() as any)?.configVersion : 0) || 0);
+    const nextConfigVersion = prevVersion + 1;
+    const periodConfigRevisionId = `rev_${String(nextConfigVersion).padStart(4, '0')}`;
+    const nowIso = new Date().toISOString();
+
+    const defaultCa = typeof profile?.caWeight === 'number' && Number.isFinite(profile.caWeight) ? profile.caWeight : 30;
+    const defaultExam = typeof profile?.examWeight === 'number' && Number.isFinite(profile.examWeight) ? profile.examWeight : (100 - defaultCa);
+    const classOverrides: Record<string, any> = {};
+    (classesSnap?.docs || []).forEach(cd => {
+      const c: any = cd.data() || {};
+      if ((typeof c.caWeight === 'number' && Number.isFinite(c.caWeight)) || (typeof c.examWeight === 'number' && Number.isFinite(c.examWeight))) {
+        const cw = typeof c.caWeight === 'number' && Number.isFinite(c.caWeight) ? c.caWeight : (100 - Number(c.examWeight));
+        const ew = typeof c.examWeight === 'number' && Number.isFinite(c.examWeight) ? c.examWeight : (100 - cw);
+        classOverrides[cd.id] = {
+          caWeight: cw,
+          examWeight: ew,
+          ...(typeof c.midTermCaWeight === 'number' ? { midTermCaWeight: c.midTermCaWeight } : {}),
+          ...(typeof c.midTermExamWeight === 'number' ? { midTermExamWeight: c.midTermExamWeight } : {}),
+        };
+      }
+    });
+
+    const lockedConfigPayload: Record<string, any> = {
+      id: periodConfigId,
+      schoolId,
+      academicYear: term.academicYear,
+      term: term.term,
+      termId: term.termId,
+      configVersion: nextConfigVersion,
+      latestRevisionId: periodConfigRevisionId,
+      state: 'historical_locked',
+      roundingPolicy: 'half_up_component',
+      rankingPolicy: profile?.rankingPolicy || 'average',
+      tieMethod: 'standard_competition',
+      aggregationPolicy: profile?.aggregationPolicy || 'legacy_hybrid',
+      absencePolicy: profile?.absencePolicy || 'zero',
+      completenessThresholdRatio: typeof profile?.completenessThresholdRatio === 'number' ? profile.completenessThresholdRatio : 1,
+      allowBonusMarks: Boolean(profile?.allowBonusMarks),
+      rosterBasis: 'period_snapshot',
+      defaultWeights: {
+        caWeight: defaultCa,
+        examWeight: defaultExam,
+        ...(typeof profile?.midTermCaWeight === 'number' ? { midTermCaWeight: profile.midTermCaWeight } : {}),
+        ...(typeof profile?.midTermExamWeight === 'number' ? { midTermExamWeight: profile.midTermExamWeight } : {}),
+      },
+      ...(Object.keys(classOverrides).length > 0 ? { classOverrides } : {}),
+      gradingSystem: Array.isArray(profile?.gradingSystem) && profile.gradingSystem.length > 0 ? profile.gradingSystem : [],
+      changeReason: prevVersion > 0 ? 'Term re-closed after correction window; new immutable configuration revision locked.' : 'Term closed; academic configuration locked.',
+      approvedBy: performedBy,
+      approvedAt: nowIso,
+      lockedAt: nowIso,
+      lockedBy: performedBy,
+      updatedAt: nowIso,
+      updatedBy: performedBy,
+    };
+
+    const revisionRef = periodConfigRef.collection('revisions').doc(periodConfigRevisionId);
+    ops.push(b => b.set(revisionRef, {
+      ...lockedConfigPayload,
+      revisionId: periodConfigRevisionId,
+      parentConfigId: periodConfigId,
+      immutable: true,
+      createdAt: nowIso,
+      createdBy: performedBy,
+    }));
+    ops.push(b => b.set(periodConfigRef, lockedConfigPayload, { merge: true }));
 
     // 1. Attendance summaries (individual per-student docs only; class-day aggregate docs carry studentsMap).
     const stats: Record<string, { present: number; absent: number; late: number; excused: number; total: number; name: string; classId: string }> = {};
@@ -287,17 +371,28 @@ export async function executeAcademicClose(
         sourceReportCardId: d.id,
         schoolId,
         ...term,
+        configDocId: r.configDocId || periodConfigId,
+        configRevisionId: r.configRevisionId || periodConfigRevisionId,
+        configVersion: r.configVersion ?? nextConfigVersion,
         isLocked: true,
         isArchived: true,
+        unlockedForCorrection: false,
         lockedAt: FieldValue.serverTimestamp(),
         lockedBy: performedBy,
       }));
     });
 
-    // Clear cached academic_report_snapshots for this school so post-close broadsheets rebuild fresh with archived status.
+    // Clear ONLY cached academic_report_snapshots belonging to THIS closing termId
+    // (never delete snapshots belonging to other closed historical terms!).
+    const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
     const snapDocs = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get().catch(() => null);
     snapDocs?.docs.forEach(sd => {
-      ops.push(b => b.delete(sd.ref));
+      const sData: any = sd.data() || {};
+      const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      const idLower = sd.id.toLowerCase();
+      if (sData.termId === termId || (normTermKey && (docYearTerm === normTermKey || idLower.includes(normTermKey)))) {
+        ops.push(b => b.delete(sd.ref));
+      }
     });
 
     // 3. Archive the term's raw records (stamp termId so later look-ups are exact).
@@ -321,14 +416,25 @@ export async function executeAcademicClose(
     await lockRef.set({
       academicClosedAt: FieldValue.serverTimestamp(), academicClosedBy: performedBy, academicCloseLeaseUntil: null,
       startDate: startDate || null, endDate: endDate || null,
+      periodConfigId, periodConfigRevisionId, periodConfigVersion: nextConfigVersion,
     }, { merge: true });
     await db.collection('schoolSettings').doc(schoolId).set({ academicClosedTermIds: FieldValue.arrayUnion(termId) }, { merge: true });
     await db.collection('auditLogs').add({
       action: 'TERM_ACADEMIC_CLOSE', schoolId, termId, archived, attendanceSummaries: Object.keys(stats).length,
-      frozenReportCards: frozen, performedBy, createdAt: FieldValue.serverTimestamp(),
+      frozenReportCards: frozen, periodConfigId, periodConfigRevisionId, periodConfigVersion: nextConfigVersion,
+      performedBy, createdAt: FieldValue.serverTimestamp(),
     });
 
-    return { success: true, termId, archived, attendanceSummaries: Object.keys(stats).length, frozenReportCards: frozen };
+    return {
+      success: true,
+      termId,
+      archived,
+      attendanceSummaries: Object.keys(stats).length,
+      frozenReportCards: frozen,
+      periodConfigId,
+      periodConfigRevisionId,
+      periodConfigVersion: nextConfigVersion,
+    };
   } catch (e) {
     await lockRef.set({ academicCloseLeaseUntil: null }, { merge: true }).catch(() => undefined);
     throw e;

@@ -15,12 +15,21 @@ export interface RankableStudentStanding {
 
 export interface RankedStudentResult<T extends RankableStudentStanding> {
     item: T;
-    /** Numeric competition rank (1, 2, 2, 4) or '-' when untested. */
+    /** Numeric official competition rank (1, 2, 2, 4) for complete students, or '-' when untested/incomplete. */
     rank: number | '-';
-    /** True when the student has materially incomplete non-exempt subjects (rank is provisional). */
+    /** Official final rank (number for eligible complete students; null for untested or materially incomplete students). */
+    officialRank: number | null;
+    /** Optional provisional ordinal position among incomplete/all students (never displaces complete students). */
+    provisionalRank: number | null;
+    /** True when the student has materially incomplete non-exempt subjects (rank is provisional and never official). */
     isProvisionalRank: boolean;
-    /** Human-readable rank label (e.g. "1", "2", "3 (Provisional)", "-"). */
+    /** Human-readable rank label (e.g. "1", "2", "Provisional", "-"). */
     rankLabel: string;
+}
+
+export interface RankingOptions {
+    /** Minimum fraction of required non-exempt subjects (default 1.0 = all required subjects; e.g. 0.5 for >= half). */
+    completenessThresholdRatio?: number;
 }
 
 /**
@@ -29,12 +38,17 @@ export interface RankedStudentResult<T extends RankableStudentStanding> {
  * exempt students are NEVER mislabelled as incomplete.
  */
 export function isStudentResultMateriallyIncomplete(
-    student: Pick<RankableStudentStanding, 'totalTestedSubjects' | 'exemptSubjectsCount' | 'expectedClassSubjectsCount'>
+    student: Pick<RankableStudentStanding, 'totalTestedSubjects' | 'exemptSubjectsCount' | 'expectedClassSubjectsCount'>,
+    options?: RankingOptions
 ): boolean {
     const expected = student.expectedClassSubjectsCount ?? 0;
     if (expected <= 0) return false;
     const exempt = Math.max(0, student.exemptSubjectsCount ?? 0);
-    const required = Math.max(1, expected - exempt);
+    const ratio = typeof options?.completenessThresholdRatio === 'number' && options.completenessThresholdRatio > 0 && options.completenessThresholdRatio <= 1
+        ? options.completenessThresholdRatio
+        : 1;
+    const baseRequired = Math.max(1, expected - exempt);
+    const required = Math.max(1, Math.ceil(baseRequired * ratio));
     return student.totalTestedSubjects > 0 && student.totalTestedSubjects < required;
 }
 
@@ -90,40 +104,82 @@ export function compareAcademicStanding(
 
 /**
  * Ranks students using standard competition ranking (1, 2, 2, 4) under the specified policy.
- * Materially incomplete students (excluding legitimate subject exemptions) are flagged with
- * `isProvisionalRank: true` and labelled `"N (Provisional)"` so they never receive an
- * unqualified official final class position.
+ *
+ * ACAD-15 (Non-Displacement Completeness Gate):
+ * - Complete students (not materially incomplete after accounting for legitimate subject exemptions)
+ *   are ranked FIRST among themselves using standard competition ranking (1, 1, 3) so a materially
+ *   incomplete student (e.g. 99% from 1 of 5 subjects) can NEVER displace a complete student from
+ *   their official final class position.
+ * - Materially incomplete students are placed AFTER complete students with `isProvisionalRank: true`,
+ *   `officialRank: null`, `rank: '-'`, a separate `provisionalRank` among incomplete students, and
+ *   `rankLabel: 'Provisional (Incomplete)'`.
  */
 export function rankAcademicStandings<T extends RankableStudentStanding>(
     students: T[],
-    policy: AcademicRankingPolicy = 'average'
+    policy: AcademicRankingPolicy = 'average',
+    options?: RankingOptions
 ): Array<RankedStudentResult<T>> {
     if (!students || students.length === 0) return [];
-    const sorted = [...students].sort((a, b) => compareAcademicStanding(a, b, policy));
 
-    let currentRank = 1;
-    return sorted.map((item, idx) => {
-        if ((item.totalTestedSubjects || 0) === 0) {
-            return {
-                item,
-                rank: '-',
-                isProvisionalRank: false,
-                rankLabel: '-',
-            };
+    const complete: T[] = [];
+    const incomplete: T[] = [];
+    const untested: T[] = [];
+
+    for (const s of students) {
+        if ((s.totalTestedSubjects || 0) === 0) {
+            untested.push(s);
+        } else if (isStudentResultMateriallyIncomplete(s, options)) {
+            incomplete.push(s);
+        } else {
+            complete.push(s);
         }
-        if (
-            idx > 0 &&
-            (sorted[idx - 1].totalTestedSubjects || 0) > 0 &&
-            compareAcademicStanding(sorted[idx - 1], item, policy) < 0
-        ) {
-            currentRank = idx + 1;
+    }
+
+    const sortedComplete = [...complete].sort((a, b) => compareAcademicStanding(a, b, policy));
+    const sortedIncomplete = [...incomplete].sort((a, b) => compareAcademicStanding(a, b, policy));
+
+    const results: Array<RankedStudentResult<T>> = [];
+
+    let officialRank = 1;
+    sortedComplete.forEach((item, idx) => {
+        if (idx > 0 && compareAcademicStanding(sortedComplete[idx - 1], item, policy) < 0) {
+            officialRank = idx + 1;
         }
-        const provisional = isStudentResultMateriallyIncomplete(item);
-        return {
+        results.push({
             item,
-            rank: currentRank,
-            isProvisionalRank: provisional,
-            rankLabel: provisional ? `${currentRank} (Provisional)` : String(currentRank),
-        };
+            rank: officialRank,
+            officialRank,
+            provisionalRank: null,
+            isProvisionalRank: false,
+            rankLabel: String(officialRank),
+        });
     });
+
+    let provRank = 1;
+    sortedIncomplete.forEach((item, idx) => {
+        if (idx > 0 && compareAcademicStanding(sortedIncomplete[idx - 1], item, policy) < 0) {
+            provRank = idx + 1;
+        }
+        results.push({
+            item,
+            rank: '-',
+            officialRank: null,
+            provisionalRank: provRank,
+            isProvisionalRank: true,
+            rankLabel: `Provisional #${provRank} (Incomplete)`,
+        });
+    });
+
+    untested.forEach((item) => {
+        results.push({
+            item,
+            rank: '-',
+            officialRank: null,
+            provisionalRank: null,
+            isProvisionalRank: false,
+            rankLabel: '-',
+        });
+    });
+
+    return results;
 }

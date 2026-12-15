@@ -177,11 +177,17 @@ import {
     selectClassRawAssessmentPool,
 } from '@/lib/academic-source-selection';
 import {
+    buildAcademicPeriodConfigDocId,
     computeGradingSystemHash,
     computeIdListSignature,
+    extractConsensusEmbeddedProvenance,
+    isVerifiedHistoricalSnapshot,
+    resolveAcademicPeriodConfig,
+    type AcademicPeriodConfigDoc,
     type AcademicRankingPolicy,
 } from '@/lib/academic-period-config';
-import { compareAcademicStanding } from '@/lib/academic-ranking';
+import { compareAcademicStanding, rankAcademicStandings } from '@/lib/academic-ranking';
+import { buildMasterSheetCsv } from '@/lib/academic-csv-export';
 
 interface AcademicReportSnapshotDoc {
     id: string;
@@ -189,6 +195,11 @@ interface AcademicReportSnapshotDoc {
     builtAt?: number;
     markVersion?: number;
     configVersion?: number | null;
+    configRevisionId?: string | null;
+    rankingPolicy?: AcademicRankingPolicy | null;
+    absencePolicy?: string | null;
+    aggregationPolicy?: string | null;
+    rosterBasis?: string | null;
     gradingSystemHash?: string;
     rosterSignature?: string;
     subjectSignature?: string;
@@ -501,15 +512,77 @@ export default function AcademicReportsPage() {
         }
     }, [schoolProfile]);
 
-    // Unified CA / Exam weighting across Gradebook, Report Cards, Master List, and Ward Grades (defaults to 30% CA / 70% Exam)
-    const { caWeight: currentCaWeight, examWeight: currentExamWeight } = useMemo(
-        () => resolveSeriesWeights({
+    // Check if the currently selected academic year and term matches the school's active/current session
+    const isCurrentSession = useMemo(() => {
+        const activeYear = schoolProfile?.academicYear || schoolProfile?.activeAcademicYear;
+        const activeTerm = schoolProfile?.term || schoolProfile?.activeTerm || schoolProfile?.currentTermId;
+        if (!activeYear || !selectedYear) return false;
+        const matchYear = isYearMatch(selectedYear, activeYear);
+        const matchTerm = !activeTerm || !selectedTerm || isTermMatch(selectedTerm, activeTerm);
+        return Boolean(matchYear && matchTerm);
+    }, [schoolProfile, selectedYear, selectedTerm]);
+
+    // Historical Period Configuration Lookup (ACAD-03 / H1-H10)
+    const periodConfigDocId = useMemo(
+        () => (schoolId && selectedYear && selectedTerm ? buildAcademicPeriodConfigDocId(schoolId, selectedYear, selectedTerm) : null),
+        [schoolId, selectedYear, selectedTerm]
+    );
+    const { data: periodConfigRows } = useOnceQuery<AcademicPeriodConfigDoc>(
+        (firestore && periodConfigDocId && !isRoleLoading && canAccess) ? `ml:periodConfig:${periodConfigDocId}` : null,
+        async () => {
+            const snap = await getDoc(doc(firestore!, 'academicPeriodConfigs', periodConfigDocId!));
+            return snap.exists() ? [{ ...(snap.data() as any), id: snap.id } as AcademicPeriodConfigDoc] : [];
+        },
+        { ttlMs: MASTER_LIST_TTL_MS }
+    );
+    const periodConfigDoc = periodConfigRows?.[0] || null;
+
+    // Extract consensus embedded provenance from historical report cards (H7: detects conflicts)
+    const historicalEmbeddedProvenance = useMemo(() => {
+        if (isCurrentSession) return null;
+        const cards = [
+            ...(rawTermReportCards || []),
+            ...(rawReportCards || []),
+            ...(rawReportCardsAlt || []),
+        ].filter((rc: any) => {
+            if (!rc) return false;
+            const rcTerm = rc.term || rc.termId;
+            if (selectedTerm && rcTerm && !isTermMatch(rcTerm, selectedTerm)) return false;
+            if (selectedClassId && selectedClassId !== 'all' && rc.classId && rc.classId !== selectedClassId) return false;
+            return true;
+        });
+        return extractConsensusEmbeddedProvenance(cards);
+    }, [isCurrentSession, rawTermReportCards, rawReportCards, rawReportCardsAlt, selectedTerm, selectedClassId]);
+
+    const resolvedPeriodConfig = useMemo(
+        () => resolveAcademicPeriodConfig({
+            schoolId: schoolId || '',
+            academicYear: selectedYear || '',
+            term: selectedTerm || '',
+            series: selectedSeries,
+            periodConfig: periodConfigDoc,
+            embeddedReportProvenance: historicalEmbeddedProvenance,
+            currentSchoolSettings: schoolProfile,
+            classDoc: selectedClass,
+            isCurrentSession,
+        }),
+        [schoolId, selectedYear, selectedTerm, selectedSeries, periodConfigDoc, historicalEmbeddedProvenance, schoolProfile, selectedClass, isCurrentSession]
+    );
+
+    const effectiveGradingSystem = resolvedPeriodConfig.gradingSystem ?? schoolProfile?.gradingSystem ?? null;
+
+    // Unified CA / Exam weighting across Gradebook, Report Cards, Master List, and Ward Grades.
+    // For historical end-of-term periods with locked/embedded config, honour the resolved historical weights!
+    const { caWeight: currentCaWeight, examWeight: currentExamWeight } = useMemo(() => {
+        if (!isCurrentSession && selectedSeries === 'end_of_term' && (resolvedPeriodConfig.resolvedFrom === 'period_config' || resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance')) {
+            return { caWeight: resolvedPeriodConfig.caWeight, examWeight: resolvedPeriodConfig.examWeight };
+        }
+        return resolveSeriesWeights({
             series: selectedSeries,
             classDoc: selectedClass,
             schoolSettings: schoolProfile,
-        }),
-        [selectedSeries, selectedClass, schoolProfile]
-    );
+        });
+    }, [isCurrentSession, selectedSeries, resolvedPeriodConfig, selectedClass, schoolProfile]);
     const CA_WEIGHT = currentCaWeight;
     const EXAM_WEIGHT = currentExamWeight;
 
@@ -966,6 +1039,15 @@ export default function AcademicReportsPage() {
 
     const isTermArchived = activeSnapshot ? activeSnapshot.isArchived : rawIsTermArchived;
 
+    const effectiveRankingPolicy: AcademicRankingPolicy = useMemo(() => {
+        if (isMockSeries && isBeceClass) return 'bece_aggregate';
+        const configured = (resolvedPeriodConfig.rankingPolicy || schoolProfile?.rankingPolicy) as AcademicRankingPolicy | undefined;
+        if (configured === 'average' || configured === 'total_marks' || configured === 'total_then_average') {
+            return configured;
+        }
+        return 'total_then_average';
+    }, [isMockSeries, isBeceClass, resolvedPeriodConfig.rankingPolicy, schoolProfile?.rankingPolicy]);
+
     
     // Safety timer: prevent indefinite spinner freeze if network latency spikes
     const isAnyCollectionLoading =
@@ -1076,7 +1158,9 @@ export default function AcademicReportsPage() {
                 latestClassAvgMetaRef.current = { lastMarkWriteAtMs, markVersion: currentMarkVersion };
 
                 const data = snapArr[0];
+                const snapshotHistoricalOk = isCurrentSession || isVerifiedHistoricalSnapshot(data);
                 if (
+                    snapshotHistoricalOk &&
                     isAcademicSnapshotUsable({
                         snapshot: data,
                         targetSeries,
@@ -1085,8 +1169,13 @@ export default function AcademicReportsPage() {
                         lastMarkWriteAtMs,
                         currentMarkVersion,
                         hasMarkVersionOnClassAvg: classAvgData?.markVersion !== undefined,
-                        targetConfigVersion: schoolProfile?.academicConfigVersion ?? null,
-                        targetGradingSystemHash: computeGradingSystemHash(schoolProfile?.gradingSystem),
+                        targetConfigVersion: resolvedPeriodConfig.configVersion ?? schoolProfile?.academicConfigVersion ?? null,
+                        targetConfigRevisionId: resolvedPeriodConfig.configRevisionId ?? null,
+                        targetGradingSystemHash: computeGradingSystemHash(effectiveGradingSystem),
+                        targetRankingPolicy: effectiveRankingPolicy,
+                        targetAbsencePolicy: resolvedPeriodConfig.absencePolicy,
+                        targetAggregationPolicy: resolvedPeriodConfig.aggregationPolicy,
+                        targetRosterBasis: resolvedPeriodConfig.rosterBasis,
                     })
                 ) {
                     setActiveSnapshot(data);
@@ -1224,16 +1313,6 @@ export default function AcademicReportsPage() {
         return 'classEx';
     };
 
-    // Check if the currently selected academic year and term matches the school's active/current session
-    const isCurrentSession = useMemo(() => {
-        const activeYear = schoolProfile?.academicYear || schoolProfile?.activeAcademicYear;
-        const activeTerm = schoolProfile?.term || schoolProfile?.activeTerm || schoolProfile?.currentTermId;
-        if (!activeYear || !selectedYear) return false;
-        const matchYear = isYearMatch(selectedYear, activeYear);
-        const matchTerm = !activeTerm || !selectedTerm || isTermMatch(selectedTerm, activeTerm);
-        return Boolean(matchYear && matchTerm);
-    }, [schoolProfile, selectedYear, selectedTerm]);
-
     // Effective students for the selected class/session & report series:
     const effectiveStudents = useMemo(() => {
         const studentMap = new Map<string, any>();
@@ -1345,21 +1424,58 @@ export default function AcademicReportsPage() {
                 const gradeInfo = getSeriesGradeFromScore(finalTotal, {
                     isMock: isMockSeries,
                     className: selectedClass?.name,
-                    schoolGradingSystem: schoolProfile?.gradingSystem || null,
+                    schoolGradingSystem: effectiveGradingSystem,
                 });
+
+                // Compute explicit sub-slot values from raw assessments while preserving genuine 0 (ACAD-14)
+                let classExSum = 0, classExCount = 0;
+                let hwSum = 0, hwCount = 0;
+                let midSemSum = 0, midSemCount = 0;
+                let projSum = 0, projCount = 0;
+                myItems.forEach((item: any) => {
+                    if (item?._isReportCardSummary) return;
+                    const rawScoreVal = Number(item?.score);
+                    if (!Number.isFinite(rawScoreVal) || rawScoreVal < 0) return;
+                    const tStr = `${item?.assessmentType || ''} ${item?.assessmentName || ''}`.toLowerCase();
+                    const cat = tStr.includes('mid')
+                        ? 'midSem'
+                        : (tStr.includes('exam') || tStr.includes('terminal') || tStr.includes('end of term') || tStr.includes('final'))
+                            ? 'exam'
+                            : (tStr.includes('homework') || tStr.includes('h/w') || tStr.includes('assignment') || tStr.includes('hw'))
+                                ? 'hw'
+                                : (tStr.includes('project') || tStr.includes('proj') || tStr.includes('practical'))
+                                    ? 'proj'
+                                    : 'classEx';
+                    if (cat === 'classEx') { classExSum += rawScoreVal; classExCount++; }
+                    else if (cat === 'hw') { hwSum += rawScoreVal; hwCount++; }
+                    else if (cat === 'midSem') { midSemSum += rawScoreVal; midSemCount++; }
+                    else if (cat === 'proj') { projSum += rawScoreVal; projCount++; }
+                });
+                const hasClassEx = classExCount > 0;
+                const hasHw = hwCount > 0;
+                const hasMidSem = midSemCount > 0 || (isMidTermSeries && (rawObtained !== null && rawObtained !== undefined));
+                const hasProj = projCount > 0;
 
                 scoresMap[subject.id] = finalTotal;
                 subScoresMap[subject.id] = {
-                    classEx: 0,
-                    hw: 0,
-                    midSem: isMidTermSeries ? (rawObtained ?? finalTotal) : 0,
-                    proj: 0,
+                    classEx: hasClassEx ? Math.round(classExSum / classExCount) : null,
+                    hasClassEx,
+                    hw: hasHw ? Math.round(hwSum / hwCount) : null,
+                    hasHw,
+                    midSem: midSemCount > 0 ? Math.round(midSemSum / midSemCount) : (isMidTermSeries ? (rawObtained ?? finalTotal) : null),
+                    hasMidSem,
+                    proj: hasProj ? Math.round(projSum / projCount) : null,
+                    hasProj,
                     ca: finalCA,
                     exam: finalExam,
                     hasCa: resolved.hasCa,
                     hasExam: resolved.hasExam,
                     sourceUsed: resolved.sourceUsed,
                     hasConflict: resolved.hasConflict,
+                    dataQualityFlags: resolved.dataQualityFlags,
+                    isIncomplete: resolved.isIncomplete,
+                    isSubjectExempt: resolved.isSubjectExempt,
+                    breakdown: resolved.breakdown,
                     rawScore: rawObtained,
                     rawMax,
                     isSingleExamOnly: subIsSingleExam,
@@ -1663,15 +1779,6 @@ export default function AcademicReportsPage() {
 
     const selectedSubject = distinctSubjectsList.find(s => s.id === selectedSubjectId) || subjects?.find(s => s.id === selectedSubjectId);
 
-    const effectiveRankingPolicy: AcademicRankingPolicy = useMemo(() => {
-        if (isMockSeries && isBeceClass) return 'bece_aggregate';
-        const configured = schoolProfile?.rankingPolicy as AcademicRankingPolicy | undefined;
-        if (configured === 'average' || configured === 'total_marks' || configured === 'total_then_average') {
-            return configured;
-        }
-        return 'total_then_average';
-    }, [isMockSeries, isBeceClass, schoolProfile?.rankingPolicy]);
-
     const compareStudentStanding = useCallback((a: any, b: any) => {
         const scoresA = (a.subjectScores || {}) as Record<string, number>;
         const scoresB = (b.subjectScores || {}) as Record<string, number>;
@@ -1749,38 +1856,32 @@ export default function AcademicReportsPage() {
 
     const activeSubjects = activeSnapshot ? activeSnapshot.activeSubjects : rawActiveSubjects;
 
-    // Rank students (by BECE Best-6 Aggregate first on JHS Mocks, else totalMarks + average tiebreaker)
+    // Rank students via shared rankAcademicStandings (ACAD-11 & ACAD-15 non-displacement completeness gate)
     const rawRankedStudents = useMemo(() => {
         if (!academicData?.studentAverages) return [];
-        
-        const list = academicData.studentAverages.map(s => {
+
+        const prepared = academicData.studentAverages.map(s => {
             const scores = (s.subjectScores || {}) as Record<string, number>;
+            const subScores = (s.subjectSubScores || {}) as Record<string, any>;
             const totalMarks = Object.values(scores).reduce((sum: number, val: number) => sum + (Number(val) || 0), 0);
+            const exemptSubjectsCount = Object.values(subScores).filter((ss: any) => ss?.isSubjectExempt === true).length;
             return {
                 ...s,
-                totalMarks: Math.round(Number(totalMarks))
+                totalMarks: Math.round(Number(totalMarks)),
+                exemptSubjectsCount,
+                expectedClassSubjectsCount: rawActiveSubjects.length,
             };
         });
 
-        list.sort(compareStudentStanding);
-
-        let currentRank = 1;
-        return list.map((item, idx) => {
-            if (item.totalTestedSubjects === 0) {
-                return {
-                    ...item,
-                    rank: '-'
-                };
-            }
-            if (idx > 0 && list[idx - 1].totalTestedSubjects > 0 && compareStudentStanding(list[idx - 1], item) < 0) {
-                currentRank = idx + 1;
-            }
-            return {
-                ...item,
-                rank: currentRank
-            };
+        const ranked = rankAcademicStandings(prepared, effectiveRankingPolicy, {
+            completenessThresholdRatio: resolvedPeriodConfig.completenessThresholdRatio,
         });
-    }, [academicData, compareStudentStanding]);
+
+        return ranked.map(item => ({
+            ...item,
+            rank: item.isProvisionalRank ? item.rankLabel : item.rank,
+        }));
+    }, [academicData, effectiveRankingPolicy, rawActiveSubjects.length, resolvedPeriodConfig.completenessThresholdRatio]);
 
     const rankedStudents = activeSnapshot ? activeSnapshot.rankedStudents : rawRankedStudents;
 
@@ -1829,8 +1930,13 @@ export default function AcademicReportsPage() {
                 calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 builtAt: builtAtMs,
                 markVersion,
-                configVersion: schoolProfile?.academicConfigVersion ?? null,
-                gradingSystemHash: computeGradingSystemHash(schoolProfile?.gradingSystem),
+                configVersion: resolvedPeriodConfig.configVersion ?? schoolProfile?.academicConfigVersion ?? null,
+                configRevisionId: resolvedPeriodConfig.configRevisionId ?? null,
+                rankingPolicy: effectiveRankingPolicy,
+                absencePolicy: resolvedPeriodConfig.absencePolicy,
+                aggregationPolicy: resolvedPeriodConfig.aggregationPolicy,
+                rosterBasis: resolvedPeriodConfig.rosterBasis,
+                gradingSystemHash: computeGradingSystemHash(effectiveGradingSystem),
                 rosterSignature: computeIdListSignature(effectiveStudents.map(s => getStudentId(s))),
                 subjectSignature: computeIdListSignature(rawActiveSubjects.map(s => s.id)),
                 caWeight: currentCaWeight,
@@ -1891,86 +1997,19 @@ export default function AcademicReportsPage() {
     const handleDownloadCSV = () => {
         if (!rankedStudents || rankedStudents.length === 0 || !activeSubjects) return;
 
-        let csvContent = "";
+        const weightsVerified = isCurrentSession || !resolvedPeriodConfig.historicalWeightsMissing;
 
-        if (isSingleExamSeries) {
-            // Clean 100% Mock / Mid-Term Broadsheet CSV
-            const headerRow = ["Position", "Student Name"];
-            activeSubjects.forEach(sub => {
-                headerRow.push(`"${sub.name} (%)"`, `"${sub.name} Grade"`);
-            });
-            headerRow.push("Subjects Tested", "Total Marks", "Average (%)");
-            if (isMockSeries && isBeceClass) {
-                headerRow.push("BECE Aggregate (Best 6)");
-            }
-            csvContent += headerRow.join(",") + "\n";
-
-            rankedStudents.forEach(s => {
-                const rowData = [s.rank.toString(), `"${s.studentName}"`];
-                activeSubjects.forEach(sub => {
-                    const subScore = s.subjectSubScores?.[sub.id];
-                    const score = s.subjectScores?.[sub.id];
-                    if (score !== undefined) {
-                        rowData.push(score.toString(), subScore?.grade ? `"${subScore.grade}"` : "");
-                    } else {
-                        rowData.push("", "");
-                    }
-                });
-                rowData.push(
-                    String(s.totalTestedSubjects ?? 0),
-                    s.totalMarks.toString(),
-                    `${s.average}%`
-                );
-                if (isMockSeries && isBeceClass) {
-                    rowData.push(s.beceAggregate !== null && s.beceAggregate !== undefined ? String(s.beceAggregate) : "");
-                }
-                csvContent += rowData.join(",") + "\n";
-            });
-        } else {
-            // Row 1 Header
-            const row1 = ["Position", "Student Name"];
-            activeSubjects.forEach(sub => {
-                row1.push(`"${sub.name}"`, "", "", "", "", "", "");
-            });
-            row1.push("Total Marks", "Average (%)");
-            csvContent += row1.join(",") + "\n";
-
-            // Row 2 Header
-            const row2 = ["", ""];
-            activeSubjects.forEach(sub => {
-                row2.push("\"Class Ex\"", "\"H/W\"", "\"Mid Sem\"", "\"Proj\"", `\"C.A. (${currentCaWeight}%)\"`, `\"Exams (${currentExamWeight}%)\"`, "\"Total\"");
-            });
-            row2.push("", "");
-            csvContent += row2.join(",") + "\n";
-
-            // Student Data Rows
-            rankedStudents.forEach(s => {
-                const rowData = [s.rank.toString(), `"${s.studentName}"`];
-                activeSubjects.forEach(sub => {
-                    const subScore = s.subjectSubScores?.[sub.id];
-                    if (subScore) {
-                        const caVal = subScore.ca !== undefined ? subScore.ca : null;
-                        const examVal = subScore.exam !== undefined ? subScore.exam : null;
-                        const totalVal = subScore.total !== undefined ? subScore.total : null;
-                        const hasCaVal = caVal !== null && (subScore.hasCa !== false || caVal > 0);
-                        const hasExamVal = examVal !== null && (subScore.hasExam !== false || examVal > 0);
-                        rowData.push(
-                            subScore.classEx > 0 ? subScore.classEx.toString() : "",
-                            subScore.hw > 0 ? subScore.hw.toString() : "",
-                            subScore.midSem > 0 ? subScore.midSem.toString() : "",
-                            subScore.proj > 0 ? subScore.proj.toString() : "",
-                            hasCaVal ? caVal.toString() : "",
-                            hasExamVal ? examVal.toString() : "",
-                            totalVal !== null ? totalVal.toString() : ""
-                        );
-                    } else {
-                        rowData.push("", "", "", "", "", "", "");
-                    }
-                });
-                rowData.push(s.totalMarks.toString(), `${s.average}%`);
-                csvContent += rowData.join(",") + "\n";
-            });
-        }
+        const csvContent = buildMasterSheetCsv({
+            isSingleExamSeries,
+            isMockSeries,
+            isBeceClass,
+            caWeight: currentCaWeight,
+            examWeight: currentExamWeight,
+            isCurrentSession,
+            historicalWeightsMissing: !weightsVerified,
+            activeSubjects,
+            rankedStudents,
+        });
 
         // Trigger file download
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -2218,6 +2257,44 @@ export default function AcademicReportsPage() {
                         />
                     </div>
                 )
+            )}
+
+            {/* HISTORICAL CONFIGURATION & PROVENANCE BANNER (ACAD-03 / H3 / H7) */}
+            {!isCurrentSession && (
+                <div className={cn(
+                    "print:hidden rounded-xl border p-4 flex items-start gap-3 shadow-sm",
+                    resolvedPeriodConfig.historicalWarning
+                        ? "bg-amber-50 border-amber-300 text-amber-950"
+                        : "bg-indigo-50/70 border-indigo-200 text-indigo-950"
+                )}>
+                    {resolvedPeriodConfig.historicalWarning ? (
+                        <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                    ) : (
+                        <Archive className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-1 text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold">
+                                Historical Period ({selectedTerm} — {selectedYear})
+                            </span>
+                            <Badge variant="outline" className="text-xs font-semibold bg-white">
+                                {resolvedPeriodConfig.resolvedFrom === 'period_config'
+                                    ? 'Official Locked Config'
+                                    : resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance'
+                                        ? 'Embedded Report Provenance'
+                                        : 'Recalculated Preview (Unverified Config)'}
+                            </Badge>
+                            <Badge variant="outline" className="text-xs bg-white">
+                                Weights: {currentCaWeight}% CA / {currentExamWeight}% Exam
+                            </Badge>
+                        </div>
+                        {resolvedPeriodConfig.historicalWarning && (
+                            <p className="text-xs leading-relaxed text-amber-900">
+                                {resolvedPeriodConfig.historicalWarning}
+                            </p>
+                        )}
+                    </div>
+                </div>
             )}
 
             {/* FILTERS PANEL */}
@@ -2926,16 +3003,16 @@ export default function AcademicReportsPage() {
                                                     return (
                                                         <Fragment key={sub.id}>
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
-                                                                {subScore !== undefined && subScore.classEx > 0 ? subScore.classEx : '—'}
+                                                                {subScore !== undefined && (subScore.hasClassEx === true || (subScore.hasClassEx === undefined && subScore.classEx > 0)) ? subScore.classEx : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
-                                                                {subScore !== undefined && subScore.hw > 0 ? subScore.hw : '—'}
+                                                                {subScore !== undefined && (subScore.hasHw === true || (subScore.hasHw === undefined && subScore.hw > 0)) ? subScore.hw : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
-                                                                {subScore !== undefined && subScore.midSem > 0 ? subScore.midSem : '—'}
+                                                                {subScore !== undefined && (subScore.hasMidSem === true || (subScore.hasMidSem === undefined && subScore.midSem > 0)) ? subScore.midSem : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
-                                                                {subScore !== undefined && subScore.proj > 0 ? subScore.proj : '—'}
+                                                                {subScore !== undefined && (subScore.hasProj === true || (subScore.hasProj === undefined && subScore.proj > 0)) ? subScore.proj : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs font-black border-r border-slate-200 px-1 bg-slate-50 text-slate-900">
                                                                 {showCa ? caVal : '—'}
@@ -2943,10 +3020,20 @@ export default function AcademicReportsPage() {
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
                                                                 {showExam ? examVal : '—'}
                                                             </TableCell>
-                                                            <TableCell className="text-center text-xs font-black border-r border-slate-200 px-1 bg-slate-100/60 text-slate-900">
+                                                            <TableCell
+                                                                className="text-center text-xs font-black border-r border-slate-200 px-1 bg-slate-100/60 text-slate-900"
+                                                                title={
+                                                                    subScore?.breakdown
+                                                                        ? `CA: ${subScore.breakdown.caWeighted ?? '—'}/${subScore.breakdown.caWeight}% | Exam: ${subScore.breakdown.examWeighted ?? '—'}/${subScore.breakdown.examWeight}% | Source: ${subScore.sourceUsed || 'raw'}${subScore.dataQualityFlags?.length ? ` | Flags: ${subScore.dataQualityFlags.join(', ')}` : ''}`
+                                                                        : undefined
+                                                                }
+                                                            >
                                                                 {totalVal !== null ? (
                                                                     <span className={totalVal < 50 ? 'text-red-600' : 'text-slate-950'}>
                                                                         {totalVal}
+                                                                        {subScore?.dataQualityFlags?.length > 0 && (
+                                                                            <span className="ml-0.5 text-amber-600" aria-label="Data quality warning">*</span>
+                                                                        )}
                                                                     </span>
                                                                 ) : '—'}
                                                             </TableCell>

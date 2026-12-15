@@ -6,6 +6,7 @@ import { collection, writeBatch, doc, Timestamp, getDocs, query, where } from 'f
 import { chargeSavedRegister } from '@/lib/register-charging';
 import { schoolDayFromDateStr } from '@/lib/attendance-date';
 import { useToast } from '@/hooks/use-toast';
+import { validateAssessmentInput } from '@/lib/assessment-validation';
 
 export interface OfflineAttendanceBatch {
   id: string;
@@ -46,6 +47,7 @@ export type OfflineQueueItem = OfflineAttendanceBatch | OfflineGradeBatch;
 const ATTENDANCE_QUEUE_KEY = 'gam_offline_attendance_queue_v1';
 const ATTENDANCE_REJECTED_KEY = 'gam_offline_attendance_rejected_v1';
 const GRADES_QUEUE_KEY = 'gam_offline_grades_queue_v1';
+const GRADES_REJECTED_KEY = 'gam_offline_grades_rejected_v1';
 
 export function useOfflineSync() {
   const firestore = useFirestore();
@@ -204,30 +206,69 @@ export function useOfflineSync() {
         localStorage.setItem(ATTENDANCE_QUEUE_KEY, JSON.stringify(remainingAttendance));
       }
 
-      // 2. Sync Grade Batches
+      // 2. Sync Grade Batches (ACAD-08: enforce shared validateAssessmentInput contract)
       if (gradesQueue.length > 0) {
         const remainingGrades: OfflineGradeBatch[] = [];
 
         for (const batchItem of gradesQueue) {
           try {
             const batch = writeBatch(firestore);
+            let validInBatch = 0;
+            const rejectedInBatch: Array<{ studentId: string; errors: string[] }> = [];
 
             for (const g of batchItem.grades) {
+              const chk = validateAssessmentInput({
+                schoolId: batchItem.schoolId,
+                studentId: g.studentId,
+                classId: batchItem.classId,
+                subjectId: batchItem.subjectId,
+                academicYear: (batchItem as any).academicYear || 'Current',
+                term: (batchItem as any).term || 'Current',
+                assessmentType: (batchItem as any).assessmentType || 'Class Exercise (CA)',
+                assessmentName: batchItem.assessmentName,
+                score: g.score,
+                maxScore: batchItem.maxScore,
+                status: (g as any).status || 'recorded',
+              }, { expectedSchoolId: batchItem.schoolId });
+
+              if (!chk.valid) {
+                rejectedInBatch.push({ studentId: g.studentId, errors: chk.errors });
+                continue;
+              }
+
               const newRef = doc(collection(firestore, 'grades'));
               batch.set(newRef, {
                 schoolId: batchItem.schoolId,
                 classId: batchItem.classId,
                 subjectId: batchItem.subjectId,
                 assessmentName: batchItem.assessmentName,
-                maxScore: batchItem.maxScore,
+                maxScore: chk.normalizedMaxScore,
                 studentId: g.studentId,
-                score: g.score,
+                score: chk.normalizedScore,
+                status: chk.normalizedStatus,
                 remarks: g.remarks || '',
                 syncedFromOffline: true,
                 createdAt: Timestamp.now()
               });
+              validInBatch++;
             }
-            await batch.commit();
+
+            if (rejectedInBatch.length > 0) {
+              try {
+                const prevRejected = JSON.parse(localStorage.getItem(GRADES_REJECTED_KEY) || '[]');
+                prevRejected.push({ ...batchItem, rejectedAt: Date.now(), rejectedInBatch });
+                localStorage.setItem(GRADES_REJECTED_KEY, JSON.stringify(prevRejected));
+              } catch {}
+              toast({
+                variant: 'destructive',
+                title: 'Invalid Offline Grades Quarantined',
+                description: `${rejectedInBatch.length} invalid offline grade entry(s) failed validation and were not uploaded.`,
+              });
+            }
+
+            if (validInBatch > 0) {
+              await batch.commit();
+            }
           } catch (err) {
             console.error('Failed to sync grade batch:', batchItem, err);
             remainingGrades.push(batchItem);
