@@ -176,12 +176,22 @@ import {
     scoreSubjectFromCandidateRecords,
     selectClassRawAssessmentPool,
 } from '@/lib/academic-source-selection';
+import {
+    computeGradingSystemHash,
+    computeIdListSignature,
+    type AcademicRankingPolicy,
+} from '@/lib/academic-period-config';
+import { compareAcademicStanding } from '@/lib/academic-ranking';
 
 interface AcademicReportSnapshotDoc {
     id: string;
     calcVersion?: number;
     builtAt?: number;
     markVersion?: number;
+    configVersion?: number | null;
+    gradingSystemHash?: string;
+    rosterSignature?: string;
+    subjectSignature?: string;
     caWeight?: number;
     examWeight?: number;
     schoolId: string;
@@ -1075,6 +1085,8 @@ export default function AcademicReportsPage() {
                         lastMarkWriteAtMs,
                         currentMarkVersion,
                         hasMarkVersionOnClassAvg: classAvgData?.markVersion !== undefined,
+                        targetConfigVersion: schoolProfile?.academicConfigVersion ?? null,
+                        targetGradingSystemHash: computeGradingSystemHash(schoolProfile?.gradingSystem),
                     })
                 ) {
                     setActiveSnapshot(data);
@@ -1554,9 +1566,17 @@ export default function AcademicReportsPage() {
                     examRawStr = isMockSeries ? `${recordedScore}/100` : '—';
                 }
 
-                const letterBucket = getGradeForScore(finalScore, true);
-                if (letterBucket !== 'N/A') {
-                    gradeDistribution[letterBucket]++;
+                const seriesGradeForBucket = getSeriesGradeFromScore(finalScore, {
+                    isMock: isMockSeries,
+                    className: selectedClass?.name,
+                    schoolGradingSystem: schoolProfile?.gradingSystem || null,
+                });
+                const bucketChar = String(seriesGradeForBucket.grade || '').trim().toUpperCase().charAt(0);
+                if (bucketChar === 'A' || bucketChar === 'B' || bucketChar === 'C' || bucketChar === 'D' || bucketChar === 'E' || bucketChar === 'F') {
+                    gradeDistribution[bucketChar]++;
+                } else {
+                    const fallbackBucket = getGradeForScore(finalScore, true);
+                    if (fallbackBucket !== 'N/A') gradeDistribution[fallbackBucket]++;
                 }
             }
 
@@ -1575,7 +1595,7 @@ export default function AcademicReportsPage() {
                 score: hasMark ? finalScore : 0,
                 grade: !hasMark
                     ? 'N/A'
-                    : (seriesGrade?.isBeceGrade ? `Grade ${seriesGrade.grade}` : getGradeForScore(finalScore, true)),
+                    : (seriesGrade?.isBeceGrade ? `Grade ${seriesGrade.grade}` : (seriesGrade?.grade || getGradeForScore(finalScore, true))),
                 weightedCA: finalCA ?? 0,
                 weightedExam: finalExam ?? 0,
                 caRaw: subIsSingleExam ? '—' : caRawStr,
@@ -1643,19 +1663,16 @@ export default function AcademicReportsPage() {
 
     const selectedSubject = distinctSubjectsList.find(s => s.id === selectedSubjectId) || subjects?.find(s => s.id === selectedSubjectId);
 
-    const compareStudentStanding = useCallback((a: any, b: any) => {
-        if ((a.totalTestedSubjects || 0) === 0 && (b.totalTestedSubjects || 0) === 0) return 0;
-        if ((a.totalTestedSubjects || 0) === 0) return 1;
-        if ((b.totalTestedSubjects || 0) === 0) return -1;
-
-        if (isMockSeries && isBeceClass) {
-            if (a.beceIsCompleteSix && !b.beceIsCompleteSix) return -1;
-            if (!a.beceIsCompleteSix && b.beceIsCompleteSix) return 1;
-            if (a.beceIsCompleteSix && b.beceIsCompleteSix && a.beceAggregate !== null && b.beceAggregate !== null && a.beceAggregate !== undefined && b.beceAggregate !== undefined) {
-                if (a.beceAggregate !== b.beceAggregate) return a.beceAggregate - b.beceAggregate;
-            }
+    const effectiveRankingPolicy: AcademicRankingPolicy = useMemo(() => {
+        if (isMockSeries && isBeceClass) return 'bece_aggregate';
+        const configured = schoolProfile?.rankingPolicy as AcademicRankingPolicy | undefined;
+        if (configured === 'average' || configured === 'total_marks' || configured === 'total_then_average') {
+            return configured;
         }
+        return 'total_then_average';
+    }, [isMockSeries, isBeceClass, schoolProfile?.rankingPolicy]);
 
+    const compareStudentStanding = useCallback((a: any, b: any) => {
         const scoresA = (a.subjectScores || {}) as Record<string, number>;
         const scoresB = (b.subjectScores || {}) as Record<string, number>;
         const totalA = typeof a.totalMarks === 'number'
@@ -1664,9 +1681,27 @@ export default function AcademicReportsPage() {
         const totalB = typeof b.totalMarks === 'number'
             ? b.totalMarks
             : Object.values(scoresB).reduce((sum: number, val: number) => sum + (Number(val) || 0), 0);
-        if (totalB !== totalA) return totalB - totalA;
-        return (b.average || 0) - (a.average || 0);
-    }, [isMockSeries, isBeceClass]);
+
+        return compareAcademicStanding(
+            {
+                studentId: a.studentId || '',
+                totalMarks: totalA,
+                average: a.average || 0,
+                totalTestedSubjects: a.totalTestedSubjects || 0,
+                beceAggregate: a.beceAggregate ?? null,
+                beceIsCompleteSix: a.beceIsCompleteSix === true,
+            },
+            {
+                studentId: b.studentId || '',
+                totalMarks: totalB,
+                average: b.average || 0,
+                totalTestedSubjects: b.totalTestedSubjects || 0,
+                beceAggregate: b.beceAggregate ?? null,
+                beceIsCompleteSix: b.beceIsCompleteSix === true,
+            },
+            effectiveRankingPolicy
+        );
+    }, [effectiveRankingPolicy]);
 
     // Leaderboard search filter
     const filteredLeaderboard = useMemo(() => {
@@ -1794,6 +1829,10 @@ export default function AcademicReportsPage() {
                 calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 builtAt: builtAtMs,
                 markVersion,
+                configVersion: schoolProfile?.academicConfigVersion ?? null,
+                gradingSystemHash: computeGradingSystemHash(schoolProfile?.gradingSystem),
+                rosterSignature: computeIdListSignature(effectiveStudents.map(s => getStudentId(s))),
+                subjectSignature: computeIdListSignature(rawActiveSubjects.map(s => s.id)),
                 caWeight: currentCaWeight,
                 examWeight: currentExamWeight,
                 schoolId,

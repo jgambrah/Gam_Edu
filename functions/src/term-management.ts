@@ -146,23 +146,67 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
   // Commit the primary metadata & audit update in one small atomic write
   await batch.commit();
 
-  // Clear ALL cached academic_report_snapshots and frozen term_report_cards for this term in chunked batches (no 200-doc cap)
+  // ACAD-13: Distinguish disposable calculated caches from official frozen report cards.
+  // 1) Invalidate ONLY disposable `academic_report_snapshots` belonging to the unlocked `termId`
+  //    (never delete snapshots belonging to other historical terms!).
+  // 2) NEVER delete official `term_report_cards`! Archive an immutable snapshot copy into
+  //    `term_report_cards_archive` and mark the card in-place as unlocked for traceable revision.
   try {
-    const [staleSnaps, frozenCards] = await Promise.all([
+    const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const [allSchoolSnaps, frozenCards] = await Promise.all([
       db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get().catch(() => null),
       db.collection('term_report_cards').where('schoolId', '==', schoolId).where('termId', '==', termId).get().catch(() => null),
     ]);
-    const refsToDelete: FirebaseFirestore.DocumentReference[] = [
-      ...(staleSnaps?.docs.map(d => d.ref) || []),
-      ...(frozenCards?.docs.map(d => d.ref) || []),
-    ];
-    for (let i = 0; i < refsToDelete.length; i += 400) {
+
+    const matchingSnapRefs: FirebaseFirestore.DocumentReference[] = [];
+    if (allSchoolSnaps) {
+      for (const snapDoc of allSchoolSnaps.docs) {
+        const sData = snapDoc.data() || {};
+        const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const idLower = snapDoc.id.toLowerCase();
+        if (
+          sData.termId === termId ||
+          (normTermKey && (docYearTerm === normTermKey || idLower.includes(normTermKey)))
+        ) {
+          matchingSnapRefs.push(snapDoc.ref);
+        }
+      }
+    }
+
+    for (let i = 0; i < matchingSnapRefs.length; i += 400) {
       const delBatch = db.batch();
-      refsToDelete.slice(i, i + 400).forEach(r => delBatch.delete(r));
+      matchingSnapRefs.slice(i, i + 400).forEach(r => delBatch.delete(r));
       await delBatch.commit();
     }
+
+    // Preserve official frozen report cards: archive immutable copy + flag in-place (zero deletion)
+    const frozenDocs = frozenCards?.docs || [];
+    for (let i = 0; i < frozenDocs.length; i += 200) {
+      const preserveBatch = db.batch();
+      for (const cardDoc of frozenDocs.slice(i, i + 200)) {
+        const archiveId = `${cardDoc.id}__unlock_${nowMs}`;
+        const archiveRef = db.collection('term_report_cards_archive').doc(archiveId);
+        preserveBatch.set(archiveRef, {
+          ...cardDoc.data(),
+          originalCardId: cardDoc.id,
+          archivedReason: reason,
+          archivedBy: requestedBy,
+          unlockAuditLogId: auditLogId,
+          archivedAt: FieldValue.serverTimestamp(),
+        });
+        preserveBatch.set(cardDoc.ref, {
+          unlockedForCorrection: true,
+          lastUnlockAuditLogId: auditLogId,
+          lastUnlockReason: reason,
+          lastUnlockedBy: requestedBy,
+          preservedArchiveId: archiveId,
+          unlockedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+      await preserveBatch.commit();
+    }
   } catch (cleanupErr) {
-    console.warn('[unlockTerm] Snapshot/frozen card cleanup warning:', cleanupErr);
+    console.warn('[unlockTerm] Snapshot invalidation / frozen card preservation warning:', cleanupErr);
   }
 
   let rawRecordsUpdated = 0;

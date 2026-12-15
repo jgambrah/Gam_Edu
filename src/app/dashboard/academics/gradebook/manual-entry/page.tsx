@@ -50,6 +50,7 @@ import {
     isStandaloneMidTermAssessment,
     resolveMidTermSlot,
     resolveSeriesWeights,
+    roundHalfUpScore,
     getSeriesGradeFromScore,
     type AcademicSeriesId,
     type AcademicSeriesOption,
@@ -1187,13 +1188,13 @@ export default function GradebookPage() {
 
                     let totalPct = 0;
                     if (caWeight <= 0) {
-                        totalPct = matrixMaxScores.exam > 0 && row.exam !== '' ? Math.min(100, Math.round((ex / matrixMaxScores.exam) * 100)) : 0;
+                        totalPct = matrixMaxScores.exam > 0 && row.exam !== '' ? Math.min(100, roundHalfUpScore((ex / matrixMaxScores.exam) * 100)) : 0;
                     } else {
                         const caMax = matrixActiveCaInfo.activeCaMax;
                         const caRaw = ct + hw + pr + mt;
                         const caWeighted = caMax > 0 ? Math.min((caRaw / caMax) * caWeight, caWeight) : 0;
                         const examWeighted = matrixMaxScores.exam > 0 && row.exam !== '' ? Math.min((ex / matrixMaxScores.exam) * examWeight, examWeight) : 0;
-                        totalPct = Math.min(100, Math.round(caWeighted) + Math.round(examWeighted));
+                        totalPct = Math.min(100, roundHalfUpScore(caWeighted) + roundHalfUpScore(examWeighted));
                     }
                     
                     const { autoRemark } = getGradeFromScale(totalPct, gradingScale);
@@ -2240,7 +2241,7 @@ export default function GradebookPage() {
                     const caMax = matrixActiveCaInfo.activeCaMax;
                     const caWeighted = caWeight > 0 && caMax > 0 ? Math.min(((ct + hw + pr + mt) / caMax) * caWeight, caWeight) : 0;
                     const exWeighted = matrixMaxScores.exam > 0 && row?.exam !== '' ? Math.min((ex / matrixMaxScores.exam) * (caWeight <= 0 ? 100 : examWeight), caWeight <= 0 ? 100 : examWeight) : 0;
-                    const totalPct = Math.min(100, Math.round(caWeighted) + Math.round(exWeighted));
+                    const totalPct = Math.min(100, roundHalfUpScore(caWeighted) + roundHalfUpScore(exWeighted));
                     return {
                         studentName: `${s.firstName} ${s.lastName}`,
                         score: totalPct
@@ -2866,7 +2867,7 @@ export default function GradebookPage() {
 
                                                 // Total Terminal Percent (round CA and Exam identically to Report Cards & Master List)
                                                 const totalPercent = hasAnyScore
-                                                    ? Math.min(100, Math.round(caWeighted) + Math.round(examWeighted))
+                                                    ? Math.min(100, roundHalfUpScore(caWeighted) + roundHalfUpScore(examWeighted))
                                                     : 0;
                                                 const { grade, autoRemark } = getGradeFromScale(totalPercent, gradingScale);
 
@@ -3325,7 +3326,7 @@ export default function GradebookPage() {
                                                         ? Math.min((ex / midTermMaxScores.exam) * (pureExamAuto ? 100 : midTermExamWeight), pureExamAuto ? 100 : midTermExamWeight)
                                                         : 0;
                                                     const totalPercent = hasAnyScore
-                                                        ? Math.min(100, Math.round(caWeighted) + Math.round(examWeighted))
+                                                        ? Math.min(100, roundHalfUpScore(caWeighted) + roundHalfUpScore(examWeighted))
                                                         : 0;
                                                     const { grade, autoRemark } = getGradeFromScale(totalPercent, gradingScale);
 

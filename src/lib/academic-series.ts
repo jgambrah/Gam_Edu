@@ -1,4 +1,5 @@
 import { DEFAULT_GRADING_SYSTEM, getGradeFromScale, type GradeBracket } from '@/lib/utils';
+import { isRawAssessmentRecordValid } from '@/lib/assessment-validation';
 
 export type AcademicSeriesId = 'end_of_term' | 'mid_term' | `mock_${string}`;
 
@@ -396,6 +397,10 @@ export interface UnifiedSubjectScoreResult {
     rawMax?: number;
     hasCa?: boolean;
     hasExam?: boolean;
+    /** Count of invalid legacy records (e.g. negative score or maxScore <= 0) defensively excluded from scoring. */
+    invalidRecordCount?: number;
+    /** True when one or more invalid legacy records were flagged for review. */
+    hasInvalidRecords?: boolean;
 }
 
 export interface SubjectCaProfile {
@@ -445,9 +450,18 @@ export function computeMidTermSubjectScore(params: {
         const n = Number(v);
         return isFinite(n) ? n : d;
     };
-    const rawStudentItems = (params.studentItems || []).filter(a => !isSummaryOrPreAggregatedRecord(a));
+    const nonSummaryStudent = (params.studentItems || []).filter(a => !isSummaryOrPreAggregatedRecord(a));
+    let invalidRecordCount = 0;
+    const rawStudentItems = nonSummaryStudent.filter(a => {
+        const chk = isRawAssessmentRecordValid(a);
+        if (!chk.valid) {
+            if (!chk.reason?.startsWith('Non-scored status')) invalidRecordCount++;
+            return false;
+        }
+        return true;
+    });
     const rawClassItems = params.classSubjectItems
-        ? params.classSubjectItems.filter(a => !isSummaryOrPreAggregatedRecord(a))
+        ? params.classSubjectItems.filter(a => !isSummaryOrPreAggregatedRecord(a) && isRawAssessmentRecordValid(a).valid)
         : undefined;
     const prof = extractCaProfileMetrics(params.classCaProfile);
     const effectivePool = prof?.hasDedicatedMidTerm
@@ -539,17 +553,18 @@ export function computeMidTermSubjectScore(params: {
     const exMax = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
     const rawExam = exMax > 0 ? Math.min((exObt / exMax) * params.examWeight, params.examWeight) : 0;
 
-    const ca = roundHalfUpScore(rawCA);
-    const exam = roundHalfUpScore(rawExam);
+    const ca = Math.max(0, roundHalfUpScore(rawCA));
+    const exam = Math.max(0, roundHalfUpScore(rawExam));
     const hasCa = myTests.length > 0 || myHws.length > 0 || myProjs.length > 0;
     const hasExam = myExams.length > 0;
     return {
         ca,
         exam,
-        total: Math.min(100, ca + exam),
+        total: Math.min(100, Math.max(0, ca + exam)),
         isSingleExamOnly: false,
         hasCa,
         hasExam,
+        ...(invalidRecordCount > 0 ? { invalidRecordCount, hasInvalidRecords: true } : {}),
     };
 }
 
@@ -573,14 +588,21 @@ export function computeUnifiedSubjectScore(params: {
 
     // 1. Mock Exam series (100% single paper)
     if (series.startsWith('mock_')) {
-        const mockItems = (params.studentItems || []).filter(
-            a => !isSummaryOrPreAggregatedRecord(a) && resolveMockSeriesFromAssessment(a)?.id === series
-        );
+        let mockInvalid = 0;
+        const mockItems = (params.studentItems || []).filter(a => {
+            if (isSummaryOrPreAggregatedRecord(a) || resolveMockSeriesFromAssessment(a)?.id !== series) return false;
+            const chk = isRawAssessmentRecordValid(a);
+            if (!chk.valid) {
+                if (!chk.reason?.startsWith('Non-scored status')) mockInvalid++;
+                return false;
+            }
+            return true;
+        });
         if (mockItems.length === 0) return null;
         const obtained = mockItems.reduce((sum, a) => sum + num(a.score, 0), 0);
         const max = mockItems.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
         if (max <= 0) return null;
-        const pct = Math.min(100, roundHalfUpScore((obtained / max) * 100));
+        const pct = Math.min(100, Math.max(0, roundHalfUpScore((obtained / max) * 100)));
         const cleanObt = Math.round(obtained * 10) / 10;
         const cleanMax = Math.round(max * 10) / 10;
         return {
@@ -593,6 +615,7 @@ export function computeUnifiedSubjectScore(params: {
             rawDisplay: `${cleanObt}/${cleanMax}`,
             hasCa: false,
             hasExam: true,
+            ...(mockInvalid > 0 ? { invalidRecordCount: mockInvalid, hasInvalidRecords: true } : {}),
         };
     }
 
@@ -611,8 +634,17 @@ export function computeUnifiedSubjectScore(params: {
     const rawPool = params.classSubjectItems && params.classSubjectItems.length > 0
         ? params.classSubjectItems
         : params.studentItems;
-    const pool = (rawPool || []).filter(a => resolveEndOfTermSlot(a) !== null);
-    const myItems = (params.studentItems || []).filter(a => resolveEndOfTermSlot(a) !== null);
+    const pool = (rawPool || []).filter(a => resolveEndOfTermSlot(a) !== null && isRawAssessmentRecordValid(a).valid);
+    let invalidRecordCount = 0;
+    const myItems = (params.studentItems || []).filter(a => {
+        if (resolveEndOfTermSlot(a) === null) return false;
+        const chk = isRawAssessmentRecordValid(a);
+        if (!chk.valid) {
+            if (!chk.reason?.startsWith('Non-scored status')) invalidRecordCount++;
+            return false;
+        }
+        return true;
+    });
     if (myItems.length === 0) return null;
 
     const distinctClassTests = new Map<string, number>();
@@ -701,18 +733,19 @@ export function computeUnifiedSubjectScore(params: {
     const exMax = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
     const rawExam = exMax > 0 ? Math.min((exObt / exMax) * params.examWeight, params.examWeight) : 0;
 
-    const ca = roundHalfUpScore(rawCA);
-    const exam = roundHalfUpScore(rawExam);
+    const ca = Math.max(0, roundHalfUpScore(rawCA));
+    const exam = Math.max(0, roundHalfUpScore(rawExam));
     const hasCa = myTests.length > 0 || myHws.length > 0 || myProjs.length > 0 || myMids.length > 0;
     const hasExam = myExams.length > 0;
 
     return {
         ca,
         exam,
-        total: Math.min(100, ca + exam),
+        total: Math.min(100, Math.max(0, ca + exam)),
         isSingleExamOnly: false,
         hasCa,
         hasExam,
+        ...(invalidRecordCount > 0 ? { invalidRecordCount, hasInvalidRecords: true } : {}),
     };
 }
 

@@ -40,6 +40,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ReportCardTemplate from './components/ReportCardTemplate';
+import { ACADEMIC_SNAPSHOT_CALC_VERSION } from '@/lib/academic-source-selection';
+import { buildPublishedReportCardRevision } from '@/lib/report-card-revision';
 import { notifyParents } from '@/app/actions/notifications';
 import { generateReportCommentAction } from '@/app/actions/report-ai';
 import { isTermMatch, isYearMatch, academicYearVariants, termVariants } from '@/lib/academic-match';
@@ -1469,14 +1471,57 @@ export default function ReportCardManager() {
             });
             return;
         }
+        let revisionReason = '';
+        if (alreadyPublished) {
+            const prompted = typeof window !== 'undefined'
+                ? window.prompt('Enter the official reason for amending this Published report card (required for audit history):', '')
+                : '';
+            revisionReason = String(prompted || '').trim();
+            if (!revisionReason) {
+                toast({
+                    variant: 'destructive',
+                    title: "Correction Reason Required",
+                    description: "A reason is required before modifying an already Published report card.",
+                });
+                return;
+            }
+        }
         setIsSaving(true);
         try {
             const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
             const cardId = processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries);
+            const actorName = profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Administrator');
+
+            let revisionMeta: Record<string, any> = {};
+            let auditAction = 'SAVE_REPORT_CARD_DRAFT';
+            let auditDetails = `Saved draft report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''}`;
+
+            if (alreadyPublished) {
+                const existingSnap = await getDoc(doc(firestore!, 'report-cards', cardId));
+                const existingCard = existingSnap.exists() ? existingSnap.data() : processedReport;
+                const rev = buildPublishedReportCardRevision({
+                    existingCard,
+                    updatedCard: processedReport,
+                    correctionReason: revisionReason,
+                    revisedBy: user?.uid || 'unknown',
+                    revisedByName: actorName,
+                    configVersion: schoolProfile?.academicConfigVersion ?? null,
+                });
+                revisionMeta = {
+                    revisionNumber: rev.revisionNumber,
+                    revisionHistory: rev.revisionHistory,
+                    lastRevisionReason: rev.lastRevisionReason,
+                    lastRevisedBy: rev.lastRevisedBy,
+                    lastRevisedAt: rev.lastRevisedAt,
+                };
+                auditAction = rev.auditAction;
+                auditDetails = rev.auditDetails;
+            }
 
             const finalData = {
                 ...processedReport,
+                ...revisionMeta,
                 _unsavedCompile: false,
                 id: cardId,
                 student: compactStudentForCard(processedReport.student || targetStudent, classId),
@@ -1490,6 +1535,7 @@ export default function ReportCardManager() {
                 cohortTotal: cohortRoll > 0 ? cohortRoll : (processedReport.totalStudents || 0),
                 // Never silently downgrade a Published card back to Draft!
                 status: alreadyPublished ? 'Published' : 'Draft', 
+                calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 classTeacherComment, 
                 headmasterComment,
                 ...(!isSingleExamSeries && (isTermMatch(term, 'Third Term') || isTermMatch(term, '3') || promotionDecision) ? {
@@ -1523,14 +1569,14 @@ export default function ReportCardManager() {
             await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
             upsertLocalReportCards([{ id: cardId, data: { ...rawDbData, updatedAt: new Date() } }]);
             setProcessedReport(finalData);
-            toast({ title: alreadyPublished ? "Published Report Updated" : "Draft Report Saved" });
+            toast({ title: alreadyPublished ? "Published Report Amended" : "Draft Report Saved" });
 
             await logAuditEvent({
                 firestore: firestore!,
                 schoolId,
-                userName: profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Anonymous'),
-                action: 'SAVE_REPORT_CARD_DRAFT',
-                details: `Saved draft report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''}`
+                userName: actorName,
+                action: auditAction,
+                details: auditDetails
             });
         } catch (e: any) {
             console.error(e);
@@ -1542,17 +1588,62 @@ export default function ReportCardManager() {
 
     const handlePublish = async () => {
         if (!processedReport || !schoolId || isPublishing) return;
+        const alreadyPublished = processedReport.status === 'Published';
+        let revisionReason = '';
+        if (alreadyPublished) {
+            const prompted = typeof window !== 'undefined'
+                ? window.prompt('Enter the official reason for updating and re-signing this Published report card (required for audit history):', '')
+                : '';
+            revisionReason = String(prompted || '').trim();
+            if (!revisionReason) {
+                toast({
+                    variant: 'destructive',
+                    title: "Correction Reason Required",
+                    description: "A reason is required before re-signing an already Published report card.",
+                });
+                return;
+            }
+        }
         setIsPublishing(true);
         try {
             const schoolDoc = await getDoc(doc(firestore!, 'schools', schoolId));
             const schoolData = schoolDoc.data();
             const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
+            const cardId = processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries);
+            const actorName = profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Administrator');
+
+            let revisionMeta: Record<string, any> = {};
+            let auditAction = 'PUBLISH_REPORT_CARD';
+            let auditDetails = `Published ${activeSeriesOption.shortLabel} report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''} (${term}, ${academicYear})`;
+
+            if (alreadyPublished) {
+                const existingSnap = await getDoc(doc(firestore!, 'report-cards', cardId));
+                const existingCard = existingSnap.exists() ? existingSnap.data() : processedReport;
+                const rev = buildPublishedReportCardRevision({
+                    existingCard,
+                    updatedCard: processedReport,
+                    correctionReason: revisionReason,
+                    revisedBy: user?.uid || 'unknown',
+                    revisedByName: actorName,
+                    configVersion: schoolProfile?.academicConfigVersion ?? null,
+                });
+                revisionMeta = {
+                    revisionNumber: rev.revisionNumber,
+                    revisionHistory: rev.revisionHistory,
+                    lastRevisionReason: rev.lastRevisionReason,
+                    lastRevisedBy: rev.lastRevisedBy,
+                    lastRevisedAt: rev.lastRevisedAt,
+                };
+                auditAction = rev.auditAction;
+                auditDetails = rev.auditDetails;
+            }
 
             const finalData = {
                 ...processedReport,
+                ...revisionMeta,
                 _unsavedCompile: false,
-                id: processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries),
+                id: cardId,
                 student: compactStudentForCard(processedReport.student || targetStudent, classId),
                 schoolId, 
                 classId,
@@ -1563,6 +1654,7 @@ export default function ReportCardManager() {
                 totalClassStudents: cohortRoll > 0 ? cohortRoll : (processedReport.totalStudents || 0),
                 cohortTotal: cohortRoll > 0 ? cohortRoll : (processedReport.totalStudents || 0),
                 status: 'Published', 
+                calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 publishedAt: serverTimestamp(),
                 classTeacherComment, 
                 headmasterComment,
@@ -1583,14 +1675,14 @@ export default function ReportCardManager() {
             await setDoc(doc(firestore!, 'report-cards', finalData.id), stripUndefinedDeep(dbFriendlyData), { merge: true });
             upsertLocalReportCards([{ id: finalData.id, data: { ...dbFriendlyData, status: 'Published', publishedAt: new Date(), updatedAt: new Date() } }]);
             setProcessedReport(finalData);
-            toast({ title: `${activeSeriesOption.shortLabel} Report Published! 🎓`, description: "Parents and students can now view the official transcript." });
+            toast({ title: alreadyPublished ? `${activeSeriesOption.shortLabel} Report Amended & Re-Signed!` : `${activeSeriesOption.shortLabel} Report Published! 🎓`, description: "Parents and students can now view the official transcript." });
             
             await logAuditEvent({
                 firestore: firestore!,
                 schoolId,
-                userName: profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Anonymous'),
-                action: 'PUBLISH_REPORT_CARD',
-                details: `Published ${activeSeriesOption.shortLabel} report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''} (${term}, ${academicYear})`
+                userName: actorName,
+                action: auditAction,
+                details: auditDetails
             });
 
             await notifyParents([selectedStudentId!], `${activeSeriesOption.shortLabel} Report Ready 🎓`, `${activeSeriesOption.shortLabel} report card for ${processedReport.student?.firstName} has been released.`, "/dashboard/my-reports");

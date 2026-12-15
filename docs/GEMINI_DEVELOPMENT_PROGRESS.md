@@ -70,3 +70,15 @@ Await ChatGPT review of Step 5G Final Closure (Authoring Kit v2.9) and owner man
   - Registered `ACAD-03`–`ACAD-10` in `docs/CONSOLIDATED_DEFECT_REGISTER.csv`.
   - Baseline academic regression & exact-rational oracle verified green (`44/44` tests across `academic-source-selection.test.ts` and `audit-academic-report-integrity.test.ts`).
 - **Next:** Checkpoint 2 — Core Integrity (`ACAD-03`, `ACAD-04`, `ACAD-06`, `ACAD-08`, `ACAD-09`, `ACAD-10`).
+- **Checkpoint 2 — Core Academic Integrity (Complete, 2026-12-15):**
+  - Reconciled canonical defect register (`ACAD-01`–`ACAD-13`) with Claude CP0 (`0a8a0050`) cross-references.
+  - `ACAD-03`: Implemented `src/lib/academic-period-config.ts` (versioned `academicPeriodConfigs`, 4 states, class/subject overrides, embedded provenance, non-fabrication warning) and preserved archived v4 snapshots in `isAcademicSnapshotUsable()`.
+  - `ACAD-04`: Replaced all inline `Math.round()` weighted score calculations in `manual-entry/page.tsx` with `roundHalfUpScore()`.
+  - `ACAD-06`: Replaced hardcoded `getGradeForScore()` in Subject Zoom (`reports/academics/page.tsx`) with `getSeriesGradeFromScore()` respecting `schoolProfile.gradingSystem`.
+  - `ACAD-08`: Implemented `src/lib/assessment-validation.ts` (`validateAssessmentInput`, `isRawAssessmentRecordValid`), enforced defensive engine exclusion + `hasInvalidRecords` flagging in `academic-series.ts`, and wired validator into `admin/migration/page.tsx`.
+  - `ACAD-09`: Implemented `src/lib/report-card-revision.ts` and wired mandatory correction reason, `revisionHistory`, and `AMEND_PUBLISHED_REPORT_CARD` audit logging into `report-card-manager.tsx`.
+  - `ACAD-10`: Extended `isAcademicSnapshotUsable()` and snapshot writes with `configVersion`, `gradingSystemHash`, `rosterSignature`, and `subjectSignature`.
+  - `ACAD-11`: Implemented shared `src/lib/academic-ranking.ts` (`compareAcademicStanding`, `rankAcademicStandings`, competition ranking `1,2,2,4`, provisional incomplete labelling respecting exemptions) and wired into `reports/academics/page.tsx`.
+  - `ACAD-13`: Fixed `functions/src/term-management.ts` (`requestTermUnlock`) to scope disposable snapshot invalidation strictly to the unlocked `termId` and preserve official frozen `term_report_cards` via `term_report_cards_archive` + in-place unlock metadata instead of deleting them.
+  - Integrated Claude's 21,253-case oracle (`audit-academic-oracle-p2.test.ts`), converting C10/C11 defect reproductions to passing acceptance tests, and added `src/lib/academic-phase2-integrity.test.ts` (15 tests).
+- **Next:** Checkpoint 3 — Integration & Experience (`ACAD-05`, `ACAD-07`, UX calculation breakdown & warnings, cross-module export parity, rules/security & performance benchmarks) and Checkpoint 4 (`ACAD-12` CI gate).
