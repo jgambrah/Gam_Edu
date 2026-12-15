@@ -315,6 +315,16 @@ export function resolveSeriesWeights(params: {
     );
 }
 
+/**
+ * Rounds a weighted score half-up exactly as on paper, immune to binary floating-point error.
+ * Plain Math.round() gives 28 for 57/100 x 50% (computed as 28.499999999999996) and 14 for 29/100 x 50%;
+ * normalising to 12 significant digits first restores the exact .5 so both round up (29 and 15).
+ */
+export function roundHalfUpScore(x: number): number {
+    if (!Number.isFinite(x)) return 0;
+    return Math.round(Number(x.toPrecision(12)));
+}
+
 const SUMMARY_SOURCE_LABELS = new Set(['report-cards', 'reportCards', 'term_report_cards']);
 const SUMMARY_ASSESSMENT_TYPES = new Set([
     'terminal report summary',
@@ -492,7 +502,7 @@ export function computeMidTermSubjectScore(params: {
         const obtained = myExams.reduce((sum, a) => sum + num(a.score, 0), 0);
         const max = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
         if (max <= 0) return null;
-        const pct = Math.min(100, Math.round((obtained / max) * 100));
+        const pct = Math.min(100, roundHalfUpScore((obtained / max) * 100));
         const cleanObt = Math.round(obtained * 10) / 10;
         const cleanMax = Math.round(max * 10) / 10;
         return {
@@ -529,8 +539,8 @@ export function computeMidTermSubjectScore(params: {
     const exMax = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
     const rawExam = exMax > 0 ? Math.min((exObt / exMax) * params.examWeight, params.examWeight) : 0;
 
-    const ca = Math.round(rawCA);
-    const exam = Math.round(rawExam);
+    const ca = roundHalfUpScore(rawCA);
+    const exam = roundHalfUpScore(rawExam);
     const hasCa = myTests.length > 0 || myHws.length > 0 || myProjs.length > 0;
     const hasExam = myExams.length > 0;
     return {
@@ -570,7 +580,7 @@ export function computeUnifiedSubjectScore(params: {
         const obtained = mockItems.reduce((sum, a) => sum + num(a.score, 0), 0);
         const max = mockItems.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
         if (max <= 0) return null;
-        const pct = Math.min(100, Math.round((obtained / max) * 100));
+        const pct = Math.min(100, roundHalfUpScore((obtained / max) * 100));
         const cleanObt = Math.round(obtained * 10) / 10;
         const cleanMax = Math.round(max * 10) / 10;
         return {
@@ -653,7 +663,7 @@ export function computeUnifiedSubjectScore(params: {
         const obtained = myExams.reduce((sum, a) => sum + num(a.score, 0), 0);
         const max = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
         if (max <= 0) return null;
-        const pct = Math.min(100, Math.round((obtained / max) * 100));
+        const pct = Math.min(100, roundHalfUpScore((obtained / max) * 100));
         const cleanObt = Math.round(obtained * 10) / 10;
         const cleanMax = Math.round(max * 10) / 10;
         return {
@@ -691,8 +701,8 @@ export function computeUnifiedSubjectScore(params: {
     const exMax = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
     const rawExam = exMax > 0 ? Math.min((exObt / exMax) * params.examWeight, params.examWeight) : 0;
 
-    const ca = Math.round(rawCA);
-    const exam = Math.round(rawExam);
+    const ca = roundHalfUpScore(rawCA);
+    const exam = roundHalfUpScore(rawExam);
     const hasCa = myTests.length > 0 || myHws.length > 0 || myProjs.length > 0 || myMids.length > 0;
     const hasExam = myExams.length > 0;
 
