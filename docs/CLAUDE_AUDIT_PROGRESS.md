@@ -127,3 +127,15 @@ Student Enrichment Phase II not started.
   - ACAD-08: published-card changes untraced.
   - None is High or Critical.
 - ACAD-01 and ACAD-02 remain closed.
+
+## Academic Calculation Integrity Phase 2: checkpoint 1 review (2026-12-15, branch `audit/academic-integrity-phase-2`)
+
+- **Reviewed:** Gemini `be449b99` (specification only, 5 documentation files, baseline `3cefe0cb` verified). Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_CHECKPOINT1_REVIEW.md`.
+- **Canonical mapping applied** (audit refs: 04 to 05, 05 to 08, 06 to 11, 07 to 12, 08 to 09; ACAD-03 unchanged and High).
+- **New:**
+  - ACAD-13 (High): term unlock deletes frozen official report cards. Confirmed against `requestTermUnlock` with an in-memory fake database.
+  - ACAD-14 (Low): CSV exports a recorded zero component as blank.
+  - ACAD-15 (Medium): average ranking has no completeness gate.
+- **Verified Gemini's ACAD-04, 06 and 07** against the code.
+- **Specification feedback:** 10 historical-configuration points (H1 to H10), 5 contract points (C1 to C5), 4 roadmap points (R1 to R4).
+- **Tests:** `audit-academic-p2-cp1.test.ts` (31 tests) holds the unlock, snapshot, ranking and missing-versus-zero groups. The valid-input oracle is unchanged at 21,253 comparisons. Acceptance is reported per group, not as one aggregate.
