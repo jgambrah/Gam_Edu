@@ -99,7 +99,7 @@ export async function POST(req: Request) {
             },
           ]
         : []),
-    ].slice(-20);
+    ]; // Audit TOBS-33: every earlier acknowledgement is kept (no truncation).
     const acknowledgementStatus = staffComments
       ? 'acknowledged_with_comments'
       : 'acknowledged_without_comments';

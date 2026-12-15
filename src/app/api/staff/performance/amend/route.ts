@@ -163,7 +163,15 @@ export async function POST(req: Request) {
         },
       };
 
-      const existingAmendments = Array.isArray(review.amendments) ? review.amendments.slice(-19) : [];
+      // Audit TOBS-33: the full amendment history is kept (earlier snapshots were dropped after 20 amendments).
+      const existingAmendments = Array.isArray(review.amendments) ? review.amendments : [];
+      if (existingAmendments.length >= 200) {
+        return {
+          ok: false as const,
+          status: 409,
+          error: 'This appraisal has reached the amendment limit. Record a new appraisal instead.',
+        };
+      }
       const updatedFields = {
         appraisalVersion: nextVersion,
         rating: nextRating,

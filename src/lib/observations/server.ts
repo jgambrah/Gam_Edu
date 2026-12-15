@@ -377,15 +377,88 @@ export function sanitizeActionItems(raw: unknown): ImprovementActionItem[] {
       if (str(a.completionEvidence, 500)) item.completionEvidence = str(a.completionEvidence, 500);
       if (str(a.followUpDate, 10)) item.followUpDate = str(a.followUpDate, 10);
       if (str(a.followUpOutcome, 800)) item.followUpOutcome = str(a.followUpOutcome, 800);
-      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.teacherUpdatedAt, 40))) item.teacherUpdatedAt = str(a.teacherUpdatedAt, 40);
-      if (str(a.teacherProgressNote, 500)) item.teacherProgressNote = str(a.teacherProgressNote, 500);
-      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.teacherProgressUpdatedAt, 40))) item.teacherProgressUpdatedAt = str(a.teacherProgressUpdatedAt, 40);
-      if (str(a.teacherProgressUpdatedBy, 120)) item.teacherProgressUpdatedBy = str(a.teacherProgressUpdatedBy, 120);
+      // Audit TOBS-32: contributor identities and timestamps are never accepted from the client. The server sets
+      // them (mergeManagementActionItems / applyTeacherActionProgress); only the management note text is read here.
       if (str(a.managementProgressNote, 500)) item.managementProgressNote = str(a.managementProgressNote, 500);
-      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.managementProgressUpdatedAt, 40))) item.managementProgressUpdatedAt = str(a.managementProgressUpdatedAt, 40);
-      if (str(a.managementProgressUpdatedBy, 120)) item.managementProgressUpdatedBy = str(a.managementProgressUpdatedBy, 120);
       return item;
     });
+}
+
+const TEACHER_OWNED_ACTION_FIELDS = [
+  'completionEvidence',
+  'teacherProgressNote',
+  'teacherProgressUpdatedAt',
+  'teacherProgressUpdatedBy',
+  'teacherUpdatedAt',
+] as const;
+const MANAGEMENT_NOTE_FIELDS = ['managementProgressNote', 'managementProgressUpdatedAt', 'managementProgressUpdatedBy'] as const;
+
+/**
+ * TOBS-29 (audit TOBS-32): merges a management `update_actions` list with the stored action items.
+ * The observed teacher's own progress (completionEvidence / teacherProgress* / teacherUpdatedAt) is taken
+ * ONLY from the stored record, so management can neither overwrite nor forge it. Management's own note is
+ * stored separately and stamped with the manager's name and the server time when it changes.
+ * `incoming` must already be sanitised. For older clients, a changed completionEvidence is read as the
+ * management note (never written over the teacher's text).
+ */
+export function mergeManagementActionItems(
+  incoming: ImprovementActionItem[],
+  stored: ImprovementActionItem[],
+  nowIso: string,
+  managerName: string
+): ImprovementActionItem[] {
+  const prevById = new Map(stored.map((a) => [a.id, a]));
+  return incoming.map((s) => {
+    const prev = prevById.get(s.id);
+    const out: any = { ...s };
+    for (const k of [...TEACHER_OWNED_ACTION_FIELDS, ...MANAGEMENT_NOTE_FIELDS]) delete out[k];
+    if (prev) {
+      for (const k of TEACHER_OWNED_ACTION_FIELDS) {
+        if (prev[k] !== undefined && prev[k] !== '') out[k] = prev[k];
+      }
+    }
+    const prevMgmt = prev?.managementProgressNote || '';
+    let incomingMgmt = s.managementProgressNote;
+    if (incomingMgmt === undefined && s.completionEvidence && s.completionEvidence !== (prev?.completionEvidence || '')) {
+      incomingMgmt = s.completionEvidence;
+    }
+    if (incomingMgmt !== undefined && incomingMgmt !== prevMgmt) {
+      if (incomingMgmt) out.managementProgressNote = incomingMgmt;
+      out.managementProgressUpdatedAt = nowIso;
+      out.managementProgressUpdatedBy = managerName;
+    } else if (prev) {
+      for (const k of MANAGEMENT_NOTE_FIELDS) {
+        if (prev[k] !== undefined && prev[k] !== '') out[k] = prev[k];
+      }
+    }
+    return out as ImprovementActionItem;
+  });
+}
+
+/**
+ * TOBS-29 (audit TOBS-32): applies the observed teacher's own progress to one stored action item.
+ * The teacher's text replaces only the teacher's text; management notes are untouched, and nothing
+ * management wrote is ever relabelled as the teacher's. Returns the same object when nothing changed.
+ */
+export function applyTeacherActionProgress(
+  item: ImprovementActionItem,
+  upd: { status?: unknown; completionEvidence?: unknown },
+  nowIso: string,
+  teacherName: string
+): ImprovementActionItem {
+  const status = ACTION_STATUSES.has(upd.status as string) ? (upd.status as ImprovementActionItem['status']) : item.status;
+  const prevText = item.teacherProgressNote ?? item.completionEvidence ?? '';
+  const nextText = typeof upd.completionEvidence === 'string' ? upd.completionEvidence.trim().slice(0, 500) : prevText;
+  const textChanged = nextText !== prevText;
+  if (!textChanged && status === item.status) return item;
+  const out: any = { ...item, status, teacherUpdatedAt: nowIso };
+  if (textChanged) {
+    out.completionEvidence = nextText;
+    out.teacherProgressNote = nextText;
+    out.teacherProgressUpdatedAt = nowIso;
+    out.teacherProgressUpdatedBy = teacherName;
+  }
+  return out as ImprovementActionItem;
 }
 
 const OBJECTIVES_ACHIEVED = new Set(['fully', 'partially', 'not_yet', 'not_applicable']);

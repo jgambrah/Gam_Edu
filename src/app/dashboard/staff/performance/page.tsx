@@ -36,6 +36,7 @@ import type { AppraisalObservationEvidenceSummary } from '@/lib/observations/sco
 import { buildAppraisalReportHtml, type AppraisalObservationEvidenceRef } from '@/lib/observations/report-html';
 import { Input } from '@/components/ui/input';
 import Link from 'next/link';
+import { AppraisalAmendPanel, AppraisalAmendmentHistory } from './appraisal-amend';
 
 const toDateSafe = (d: any): Date => {
     if (!d) return new Date();
@@ -911,7 +912,11 @@ export default function PerformanceReviewsPage() {
                     <Accordion type="single" collapsible className="w-full space-y-3.5">
                       {sortedReviews.map(review => {
                         const reviewD = toDateSafe(review.reviewDate);
-                        const isAck = Boolean(review.acknowledged);
+                        // Audit TOBS-33: an acknowledgement covers one appraisal version. After an amendment the
+                        // employee is asked to acknowledge the new version (the server keeps the earlier one in history).
+                        const reviewVersion = Number((review as any).appraisalVersion || 1);
+                        const needsReAck = Boolean(review.acknowledged) && Number((review as any).acknowledgedVersion || 1) !== reviewVersion;
+                        const isAck = Boolean(review.acknowledged) && !needsReAck;
                         const isOwner = user?.uid === review.staffId;
                         
                         return (
@@ -930,6 +935,11 @@ export default function PerformanceReviewsPage() {
                                       <p className="font-extrabold text-slate-800 text-xs">Evaluation Sheet: {format(reviewD, 'PPP')}</p>
                                       <p className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">Reviewer: {review.reviewerName}</p>
                                   </div>
+                                  {needsReAck && (
+                                     <Badge className="bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 font-extrabold text-[8px] uppercase tracking-wide rounded-md py-0.5 px-2">
+                                        Amended to v{reviewVersion}: re-acknowledgement requested
+                                     </Badge>
+                                  )}
                                   {isAck && (
                                      <Badge className="bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-extrabold text-[8px] uppercase tracking-wide rounded-md py-0.5 px-2">
                                         {review.acknowledgementStatus === 'acknowledged_with_comments' ? 'Acknowledged + Comments' : 'Receipt Acknowledged'}
@@ -978,6 +988,7 @@ export default function PerformanceReviewsPage() {
                                             <p className="text-xs text-slate-700 font-semibold mt-1.5 leading-relaxed">&ldquo;{review.staffComments}&rdquo;</p>
                                          </div>
                                       )}
+                                      <AppraisalAmendmentHistory review={review as any} />
                                   </div>
                                </div>
                                
@@ -1005,6 +1016,9 @@ export default function PerformanceReviewsPage() {
                                     >
                                       <Printer className="h-3.5 w-3.5 mr-1.5" /> Print Appraisal
                                     </Button>
+                                    {isAdmin && !isOwner && user && (
+                                      <AppraisalAmendPanel key={`${review.id}-v${reviewVersion}`} review={review as any} getToken={() => user.getIdToken()} />
+                                    )}
                                     {isOwner ? (
                                       <Button 
                                         onClick={() => handleAcknowledge(review.id)}
@@ -1019,11 +1033,17 @@ export default function PerformanceReviewsPage() {
                                           {ackSubmittingId === review.id ? <Loader2 className="h-4 w-4 animate-spin"/> : isAck ? <Check className="h-4 w-4 text-emerald-600"/> : <CheckCircle2 className="h-4 w-4 text-slate-400"/>} 
                                           {isAck
                                             ? `Receipt Acknowledged${review.acknowledgedAtIso ? ` (${format(new Date(review.acknowledgedAtIso), 'dd MMM yyyy')})` : ''}`
-                                            : 'Acknowledge Receipt'}
+                                            : needsReAck
+                                              ? `Acknowledge Amended Version (v${reviewVersion})`
+                                              : 'Acknowledge Receipt'}
                                       </Button>
                                     ) : (
                                       <span className="text-[11px] font-semibold text-slate-500">
-                                        {isAck ? `Acknowledged by staff${review.acknowledgedAtIso ? ` on ${format(new Date(review.acknowledgedAtIso), 'dd MMM yyyy')}` : ''}` : 'Awaiting staff acknowledgement'}
+                                        {isAck
+                                          ? `Acknowledged by staff${review.acknowledgedAtIso ? ` on ${format(new Date(review.acknowledgedAtIso), 'dd MMM yyyy')}` : ''}`
+                                          : needsReAck
+                                            ? `Awaiting staff acknowledgement of amended version v${reviewVersion}`
+                                            : 'Awaiting staff acknowledgement'}
                                       </span>
                                     )}
                                   </div>

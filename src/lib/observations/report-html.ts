@@ -99,10 +99,11 @@ export function buildObservationReportHtml(
         teacherNote && (a.teacherProgressUpdatedBy || a.teacherProgressUpdatedAt || a.teacherUpdatedAt)
           ? `<div class="sub">${e(a.teacherProgressUpdatedBy || obs.teacherName)}${a.teacherProgressUpdatedAt || a.teacherUpdatedAt ? ` · ${e(fmtDate(a.teacherProgressUpdatedAt || a.teacherUpdatedAt))}` : ''}</div>`
           : '';
+      // Audit TOBS-32: older records may hold progress text without a recorded author; it stays visible.
       const teacherCell = teacherNote
         ? `${e(teacherNote)}${teacherMeta}`
-        : !a.managementProgressNote && a.completionEvidence
-          ? e(a.completionEvidence)
+        : a.completionEvidence
+          ? `${e(a.completionEvidence)}<div class="sub">Author not recorded</div>`
           : '—';
 
       const mgmtParts: string[] = [];
@@ -243,6 +244,9 @@ export interface AppraisalReportInput {
   acknowledgedAtIso?: string;
   staffComments?: string;
   observationEvidenceRefs?: AppraisalObservationEvidenceRef[];
+  acknowledgedVersion?: number;
+  acknowledgementHistory?: Array<{ acknowledgedAtIso?: string | null; acknowledgedVersion?: number; acknowledgementStatus?: string | null; staffComments?: string }>;
+  amendments?: Array<{ version?: number; amendedAt?: string; amendedByName?: string; reason?: string; previousSnapshot?: { rating?: number } }>;
 }
 
 export function buildAppraisalReportHtml(
@@ -255,6 +259,21 @@ export function buildAppraisalReportHtml(
     .map(
       (ref) =>
         `<tr><td>${e(ref.observationDate)}</td><td>v${e(ref.version)}</td><td>${e(ref.rubricVersion)}</td><td>${ref.weightedScoreDisplay !== null && ref.weightedScoreDisplay !== undefined ? `${e(ref.weightedScoreDisplay)}%` : 'N/A'}</td></tr>`
+    )
+    .join('');
+  // Audit TOBS-33: a corrected appraisal prints its correction history and every earlier acknowledgement.
+  const version = Number(review.appraisalVersion || 1);
+  const ackCurrent = Boolean(review.acknowledged) && Number(review.acknowledgedVersion || 1) === version;
+  const appraisalAmendments = (review.amendments || [])
+    .map(
+      (a) =>
+        `<li><strong>v${e(a.version)}</strong> (${e(fmtDate(a.amendedAt))}) by ${e(a.amendedByName || '—')}${a.previousSnapshot?.rating !== undefined ? ` · previous rating ${e(a.previousSnapshot.rating)}` : ''} — ${e(a.reason || '')}</li>`
+    )
+    .join('');
+  const appraisalPriorAcks = (review.acknowledgementHistory || [])
+    .map(
+      (h) =>
+        `<li><strong>v${e(h.acknowledgedVersion ?? '?')}</strong> (${e(fmtDate(h.acknowledgedAtIso || undefined) || 'date recorded')})${h.staffComments ? ` — ${e(h.staffComments)}` : ''}</li>`
     )
     .join('');
 
@@ -304,10 +323,12 @@ export function buildAppraisalReportHtml(
         <div class="box"><h3>Areas for Improvement</h3><p>${e(review.improvementAreas || '—')}</p></div>
         <div class="box"><h3>Development Goals</h3><p>${e(review.goals || '—')}</p></div>
         <div class="box"><h3>Staff Acknowledgement &amp; Response</h3>
-          <p><strong>Status:</strong> ${review.acknowledged ? (review.acknowledgementStatus === 'acknowledged_with_comments' ? 'Acknowledged with comments' : 'Acknowledged (receipt confirmed)') : 'Pending staff acknowledgement'}</p>
+          <p><strong>Status:</strong> ${ackCurrent ? (review.acknowledgementStatus === 'acknowledged_with_comments' ? 'Acknowledged with comments' : 'Acknowledged (receipt confirmed)') : review.acknowledged ? `Amended to v${e(version)} after acknowledgement of v${e(review.acknowledgedVersion || 1)}; re-acknowledgement requested` : 'Pending staff acknowledgement'}</p>
           ${review.acknowledgedAtIso ? `<p><strong>Acknowledged At:</strong> ${e(fmtDate(review.acknowledgedAtIso))}</p>` : ''}
           ${review.staffComments ? `<p><strong>Staff Comments:</strong> ${e(review.staffComments)}</p>` : ''}
+          ${appraisalPriorAcks ? `<p><strong>Prior Acknowledgements:</strong></p><ul>${appraisalPriorAcks}</ul>` : ''}
         </div>
+        ${appraisalAmendments ? `<div class="box"><h3>Audit-Logged Appraisal Amendments</h3><ul>${appraisalAmendments}</ul></div>` : ''}
         <div class="foot">CONFIDENTIAL PERSONNEL RECORD — For authorised school management and the appraised staff member only. Acknowledgement confirms receipt and review, not necessarily agreement with every finding.</div>
       </body></html>`;
 }

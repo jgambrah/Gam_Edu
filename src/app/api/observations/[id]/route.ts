@@ -11,6 +11,8 @@ import {
   readBoundedJson,
   RELEASED_OBSERVATION_STATUSES,
   sanitizeActionItems,
+  mergeManagementActionItems,
+  applyTeacherActionProgress,
   sanitizeDeliveryEvidence,
 } from '@/lib/observations/server';
 import { computeObservationScore, sanitizeDomainRatings } from '@/lib/observations/scoring';
@@ -239,28 +241,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       }
       updatedActions = updatedActions.map((item) => {
         const upd = progressMap.get(item.id);
-        if (!upd) return item;
-        const validStatus =
-          upd.status === 'open' || upd.status === 'in_progress' || upd.status === 'completed'
-            ? upd.status
-            : item.status;
-        const nextTeacherText =
-          typeof upd.completionEvidence === 'string'
-            ? upd.completionEvidence.trim().slice(0, 500)
-            : item.teacherProgressNote || item.completionEvidence || '';
-        return {
-          ...item,
-          status: validStatus,
-          ...(nextTeacherText
-            ? {
-                completionEvidence: nextTeacherText,
-                teacherProgressNote: nextTeacherText,
-                teacherProgressUpdatedAt: nowIso,
-                teacherProgressUpdatedBy: caller.name,
-                teacherUpdatedAt: nowIso,
-              }
-            : {}),
-        };
+        return upd ? applyTeacherActionProgress(item, upd, nowIso, caller.name) : item;
       });
     }
 
@@ -368,43 +349,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     // TOBS-29: Management updates NEVER silently overwrite a teacher's original progress statement.
     // Preserve existing teacherProgressNote/teacherProgressUpdatedAt/teacherProgressUpdatedBy and record
     // management's own progress text separately with contributor identity and timestamp.
-    const existingById = new Map((obs.actionItems || []).map((a) => [a.id, a]));
     const nextActions = Array.isArray(body.actionItems)
-      ? sanitizeActionItems(body.actionItems).map((sanitized) => {
-          const prev = existingById.get(sanitized.id);
-          const preservedTeacherNote =
-            prev?.teacherProgressNote ||
-            (prev?.teacherUpdatedAt ? prev.completionEvidence : '') ||
-            '';
-          const mgmtIncomingNote =
-            sanitized.managementProgressNote ||
-            (sanitized.completionEvidence && sanitized.completionEvidence !== preservedTeacherNote
-              ? sanitized.completionEvidence
-              : '');
-          const mgmtChanged =
-            Boolean(mgmtIncomingNote) && mgmtIncomingNote !== (prev?.managementProgressNote || '');
-          const out = { ...sanitized };
-          if (preservedTeacherNote) {
-            out.teacherProgressNote = preservedTeacherNote;
-            if (prev?.teacherProgressUpdatedAt || prev?.teacherUpdatedAt) {
-              out.teacherProgressUpdatedAt = prev.teacherProgressUpdatedAt || prev.teacherUpdatedAt;
-            }
-            if (prev?.teacherProgressUpdatedBy) {
-              out.teacherProgressUpdatedBy = prev.teacherProgressUpdatedBy;
-            }
-            if (prev?.teacherUpdatedAt) out.teacherUpdatedAt = prev.teacherUpdatedAt;
-          }
-          if (mgmtChanged) {
-            out.managementProgressNote = mgmtIncomingNote;
-            out.managementProgressUpdatedAt = nowIso;
-            out.managementProgressUpdatedBy = caller.name;
-          } else if (prev?.managementProgressNote) {
-            out.managementProgressNote = prev.managementProgressNote;
-            if (prev.managementProgressUpdatedAt) out.managementProgressUpdatedAt = prev.managementProgressUpdatedAt;
-            if (prev.managementProgressUpdatedBy) out.managementProgressUpdatedBy = prev.managementProgressUpdatedBy;
-          }
-          return out;
-        })
+      ? mergeManagementActionItems(sanitizeActionItems(body.actionItems), obs.actionItems || [], nowIso, caller.name)
       : obs.actionItems || [];
     const nextFollowUpRequired =
       typeof body.followUpRequired === 'boolean' ? body.followUpRequired : obs.followUpRequired;
@@ -576,25 +522,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     const actionItems = (obs.actionItems || []).map((item) => {
       const upd = progressMap.get(item.id);
       if (!upd) return item;
-      const status =
-        upd.status === 'open' || upd.status === 'in_progress' || upd.status === 'completed' ? upd.status : item.status;
-      const completionEvidence =
-        typeof upd.completionEvidence === 'string' ? upd.completionEvidence.trim().slice(0, 500) : item.completionEvidence || '';
-      if (status === item.status && completionEvidence === (item.teacherProgressNote || item.completionEvidence || '')) return item;
-      changed++;
-      return {
-        ...item,
-        status,
-        ...(completionEvidence
-          ? {
-              completionEvidence,
-              teacherProgressNote: completionEvidence,
-              teacherProgressUpdatedAt: nowIso,
-              teacherProgressUpdatedBy: caller.name,
-            }
-          : {}),
-        teacherUpdatedAt: nowIso,
-      };
+      const next = applyTeacherActionProgress(item, upd, nowIso, caller.name);
+      if (next !== item) changed++;
+      return next;
     });
     if (changed === 0) {
       return NextResponse.json({ ok: true, observation: obs, unchanged: true });

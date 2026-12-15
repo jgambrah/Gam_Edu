@@ -1429,14 +1429,20 @@ export default function ClassroomObservationsPage() {
                             </SelectContent>
                           </Select>
                         </div>
+                        {/* TOBS-29 (audit TOBS-32): the teacher's own statement is shown read-only; management writes its own note. */}
+                        <div className="text-[11px] rounded-md border bg-white px-2 py-1.5">
+                          <span className="font-semibold">Teacher&apos;s progress:</span>{' '}
+                          {item.teacherProgressNote || item.completionEvidence || <span className="text-muted-foreground">None recorded yet</span>}
+                          <span className="text-muted-foreground">{item.teacherProgressUpdatedBy ? ` — ${item.teacherProgressUpdatedBy}` : ''}{(item.teacherProgressUpdatedAt || item.teacherUpdatedAt) ? ` · ${new Date((item.teacherProgressUpdatedAt || item.teacherUpdatedAt)).toLocaleDateString()}` : ''}</span>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <Input
-                            aria-label={`Completion evidence for ${item.area}`}
-                            placeholder="Completion evidence..."
-                            value={item.completionEvidence || ''}
+                            aria-label={`Management progress note for ${item.area}`}
+                            placeholder="Management progress note..."
+                            value={item.managementProgressNote || ''}
                             onChange={(e) => {
                               const next = [...mgmtActionDrafts];
-                              next[idx] = { ...item, completionEvidence: e.target.value };
+                              next[idx] = { ...item, managementProgressNote: e.target.value };
                               setMgmtActionDrafts(next);
                             }}
                             className="h-8 text-xs bg-white"
@@ -1525,6 +1531,12 @@ export default function ClassroomObservationsPage() {
                                 }
                                 className="h-8 text-xs"
                               />
+                              {a.managementProgressNote && (
+                                <div className="sm:col-span-3 text-[11px] text-muted-foreground">
+                                  <span className="font-semibold">Management note:</span> {a.managementProgressNote}
+                                  {a.managementProgressUpdatedBy ? ` — ${a.managementProgressUpdatedBy}` : ''}{a.managementProgressUpdatedAt ? ` · ${new Date(a.managementProgressUpdatedAt).toLocaleDateString()}` : ''}
+                                </div>
+                              )}
                             </div>
                           );
                         })}
