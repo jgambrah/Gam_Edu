@@ -37,15 +37,17 @@ import { useCurrentSchool } from '@/hooks/use-current-school';
 import { checkAndSpendCredits } from '@/app/actions/credits';
 
 type ClassData = { id: string; name: string };
+type SubjectData = { id: string; name: string };
 
 type LessonPlanFormProps = {
   setOpen: (open: boolean) => void;
   classes: ClassData[];
+  subjects?: SubjectData[];
   planId?: string;
   initialData?: LessonPlan;
 };
 
-export function LessonPlanForm({ setOpen, classes, planId, initialData }: LessonPlanFormProps) {
+export function LessonPlanForm({ setOpen, classes, subjects = [], planId, initialData }: LessonPlanFormProps) {
   const firestore = useFirestore();
   const { user } = useUser();
   const { toast } = useToast();
@@ -72,6 +74,12 @@ export function LessonPlanForm({ setOpen, classes, planId, initialData }: Lesson
       activities: initialData?.activities || '',
       materials: initialData?.materials || '',
       notes: initialData?.notes || '',
+      subjectId: initialData?.subjectId || '',
+      subjectName: initialData?.subjectName || '',
+      academicYear: initialData?.academicYear || '',
+      term: initialData?.term || '',
+      curriculumStandard: initialData?.curriculumStandard || '',
+      assessmentStrategy: initialData?.assessmentStrategy || '',
     },
   });
 
@@ -122,30 +130,67 @@ export function LessonPlanForm({ setOpen, classes, planId, initialData }: Lesson
     
     setIsSubmitting(true);
     try {
+      const selectedSubject = subjects.find((s) => s.id === values.subjectId);
+      const enrichedValues = {
+        ...values,
+        subjectName: selectedSubject?.name || values.subjectName || '',
+      };
       if (planId) {
-        // Edit Mode
+        // Edit Mode — if editing an already approved plan, archive prior approved version & require re-review
         const docRef = doc(firestore, 'lesson-plans', planId);
+        const wasApproved = initialData?.reviewStatus === 'approved';
+        const curVersion = Number(initialData?.planVersion || 1);
+        const nextHistory = wasApproved
+          ? [
+              ...(Array.isArray(initialData?.revisionHistory) ? initialData!.revisionHistory!.slice(-14) : []),
+              {
+                version: curVersion,
+                savedAt: new Date().toISOString(),
+                reviewStatus: 'approved' as const,
+                topic: initialData?.topic || '',
+                objectives: initialData?.objectives || '',
+                activities: initialData?.activities || '',
+                materials: initialData?.materials || '',
+                assessmentStrategy: initialData?.assessmentStrategy,
+                curriculumStandard: initialData?.curriculumStandard,
+                reviewerFeedback: initialData?.reviewerFeedback,
+                reviewerName: initialData?.reviewerName,
+                reviewedAt: initialData?.reviewedAt,
+              },
+            ]
+          : initialData?.revisionHistory || [];
         await updateDoc(docRef, {
-          ...values,
+          ...enrichedValues,
           date: values.date,
+          ...(wasApproved
+            ? {
+                reviewStatus: 'draft',
+                planVersion: curVersion + 1,
+                revisionHistory: nextHistory,
+              }
+            : {}),
           updatedAt: new Date(),
         });
         toast({
           title: 'Lesson Plan Updated',
-          description: `Your plan for "${values.topic}" has been updated.`,
+          description: wasApproved
+            ? `Approved v${curVersion} archived. Please resubmit v${curVersion + 1} for review.`
+            : `Your plan for "${values.topic}" has been updated.`,
         });
       } else {
         // Create Mode
         await addDoc(collection(firestore, 'lesson-plans'), {
-          ...values,
+          ...enrichedValues,
           teacherId: user.uid,
           schoolId: schoolId,
+          reviewStatus: 'draft',
+          planVersion: 1,
           createdAt: new Date(),
           date: values.date,
         });
         toast({
           title: 'Lesson Plan Saved',
-          description: `Your plan for "${values.topic}" has been saved.`,
+          description: `Your draft plan for "${values.topic}" has been saved.`,
         });
       }
       form.reset();
@@ -307,6 +352,95 @@ export function LessonPlanForm({ setOpen, classes, planId, initialData }: Lesson
                 </FormItem>
               )}
             />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <FormField
+                control={form.control}
+                name="subjectId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-slate-700 font-semibold dark:text-slate-300">Subject (Optional)</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value || ''}>
+                      <FormControl>
+                        <SelectTrigger className="border-slate-200 rounded-lg">
+                          <SelectValue placeholder="Select subject" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {subjects.map((sub) => (
+                          <SelectItem key={sub.id} value={sub.id}>{sub.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="academicYear"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-slate-700 font-semibold dark:text-slate-300">Academic Year</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., 2026-2027" {...field} value={field.value || ''} className="border-slate-200 rounded-lg" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="term"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-slate-700 font-semibold dark:text-slate-300">Term</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value || ''}>
+                      <FormControl>
+                        <SelectTrigger className="border-slate-200 rounded-lg">
+                          <SelectValue placeholder="Select term" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="First Term">First Term</SelectItem>
+                        <SelectItem value="Second Term">Second Term</SelectItem>
+                        <SelectItem value="Third Term">Third Term</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FormField
+                control={form.control}
+                name="curriculumStandard"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-slate-700 font-semibold dark:text-slate-300">Curriculum Standard / Indicator (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., B7.1.2.1.1 — Demonstrate..." {...field} value={field.value || ''} className="border-slate-200 rounded-lg" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="assessmentStrategy"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-slate-700 font-semibold dark:text-slate-300">Assessment Strategy (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., Exit ticket, oral questioning, classwork" {...field} value={field.value || ''} className="border-slate-200 rounded-lg" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
             <FormField
               control={form.control}

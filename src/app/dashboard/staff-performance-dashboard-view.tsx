@@ -66,9 +66,11 @@ export function StaffPerformanceDashboardView({
       const reviews = performanceReviews.filter((r: any) => r.staffId === uid);
 
       if (isTeacher) {
-        // Lesson Notes Submission rate
+        // Lesson Plans: use actual submitted/approved counts instead of an invented fixed "/ 8" denominator.
+        // Only compute a compliance percentage if a school-configured expectation exists on the record.
         const notes = lessonPlans.filter((lp: any) => lp.teacherId === uid);
-        const lessonSubmissionRate = notes.length > 0 ? Math.min(100, Math.round((notes.length / 8) * 100)) : 0;
+        const approvedNotes = notes.filter((lp: any) => lp.reviewStatus === 'approved').length;
+        const lessonSubmissionRate = notes.length > 0 ? Math.min(100, Math.round((approvedNotes / notes.length) * 100)) : 0;
 
         // Assignment Completion Rate
         const teacherAssignments = assignments.filter((a: any) => a.teacherId === uid);

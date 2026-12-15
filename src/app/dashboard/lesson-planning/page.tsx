@@ -23,6 +23,8 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import ReactMarkdown from 'react-markdown';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
@@ -59,6 +61,9 @@ export default function LessonPlanningPage() {
 
   const [editingPlan, setEditingPlan] = useState<LessonPlan & { teacherName?: string } | undefined>(undefined);
   const [duplicatingPlan, setDuplicatingPlan] = useState<LessonPlan | undefined>(undefined);
+  const [reviewerFeedbackDraft, setReviewerFeedbackDraft] = useState('');
+  const [reflectionDraft, setReflectionDraft] = useState('');
+  const [workflowBusy, setWorkflowBusy] = useState(false);
 
   const canAccess = role === 'Teacher' || role === 'Administrator' || role === 'Director';
   const isAdminOrDirector = role === 'Administrator' || role === 'Director';
@@ -88,6 +93,12 @@ export default function LessonPlanningPage() {
     [firestore, schoolId, isAdminOrDirector]
   );
   const { data: staff, isLoading: isLoadingStaff } = useCollection<StaffData>(staffQuery);
+
+  const subjectsQuery = useMemoFirebase(
+    () => (firestore && schoolId ? query(collection(firestore, 'subjects'), where('schoolId', '==', schoolId)) : null),
+    [firestore, schoolId]
+  );
+  const { data: subjects } = useCollection<{ id: string; name: string }>(subjectsQuery);
 
   const schoolRef = useMemoFirebase(
     () => (firestore && schoolId ? doc(firestore, 'schools', schoolId) : null),
@@ -216,6 +227,36 @@ export default function LessonPlanningPage() {
       toast({ variant: 'destructive', title: "Process Error", description: err.message || "Could not generate enhancements." });
     } finally {
       setIsEnhancingAI(false);
+    }
+  };
+
+  // Lesson Plan Review & Reflection Workflow Action
+  const handlePlanWorkflow = async (
+    planId: string,
+    action: 'submit' | 'resubmit' | 'approve' | 'request_revision' | 'reflect',
+    extra: Record<string, any> = {}
+  ) => {
+    if (!user) return;
+    setWorkflowBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/lesson-plans/review', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ planId, action, ...extra }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || 'Workflow action failed.');
+      toast({ title: 'Lesson Plan Updated', description: `Action "${action.replace('_', ' ')}" saved.` });
+      setReviewerFeedbackDraft('');
+      forceRefetchPlans();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Action Failed', description: err.message });
+    } finally {
+      setWorkflowBusy(false);
     }
   };
 
@@ -632,6 +673,106 @@ export default function LessonPlanningPage() {
                         </div>
                       </div>
 
+                      {/* Review Status, Approval & Post-Lesson Reflection Panel */}
+                      <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold uppercase text-slate-500">Review Status:</span>
+                            <Badge variant={activePlan.reviewStatus === 'approved' ? 'default' : activePlan.reviewStatus === 'revision_required' ? 'destructive' : 'secondary'}>
+                              {activePlan.reviewStatus
+                                ? activePlan.reviewStatus.replace('_', ' ').toUpperCase()
+                                : 'LEGACY / NOT YET REVIEWED'}
+                            </Badge>
+                            {activePlan.planVersion ? <Badge variant="outline">v{activePlan.planVersion}</Badge> : null}
+                            {activePlan.subjectName ? <Badge variant="outline">{activePlan.subjectName}</Badge> : null}
+                            {activePlan.term ? <Badge variant="outline">{activePlan.academicYear ? `${activePlan.academicYear} · ` : ''}{activePlan.term}</Badge> : null}
+                          </div>
+                          {activePlan.teacherId === user?.uid && (
+                            <div className="flex gap-2">
+                              {(!activePlan.reviewStatus || activePlan.reviewStatus === 'draft') && (
+                                <Button size="sm" disabled={workflowBusy} onClick={() => handlePlanWorkflow(activePlan.id, 'submit')}>
+                                  Submit for Review
+                                </Button>
+                              )}
+                              {activePlan.reviewStatus === 'revision_required' && (
+                                <Button size="sm" disabled={workflowBusy} onClick={() => handlePlanWorkflow(activePlan.id, 'resubmit')}>
+                                  Resubmit Revision
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {(activePlan.curriculumStandard || activePlan.assessmentStrategy) && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1 border-t">
+                            {activePlan.curriculumStandard && <div><strong>Curriculum Standard:</strong> {activePlan.curriculumStandard}</div>}
+                            {activePlan.assessmentStrategy && <div><strong>Assessment Strategy:</strong> {activePlan.assessmentStrategy}</div>}
+                          </div>
+                        )}
+
+                        {activePlan.reviewerFeedback && (
+                          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <strong>Reviewer Feedback ({activePlan.reviewerName || 'Supervisor'}):</strong> {activePlan.reviewerFeedback}
+                          </div>
+                        )}
+
+                        {isAdminOrDirector && (
+                          <div className="pt-2 border-t space-y-2">
+                            <Textarea
+                              placeholder="Reviewer feedback (required when requesting revision; optional when approving)..."
+                              value={reviewerFeedbackDraft}
+                              onChange={(e) => setReviewerFeedbackDraft(e.target.value)}
+                              className="text-xs min-h-[60px] bg-white"
+                            />
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                size="sm"
+                                className="bg-emerald-600 hover:bg-emerald-700"
+                                disabled={workflowBusy}
+                                onClick={() => handlePlanWorkflow(activePlan.id, 'approve', { reviewerFeedback: reviewerFeedbackDraft })}
+                              >
+                                Approve Plan
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={workflowBusy}
+                                onClick={() => handlePlanWorkflow(activePlan.id, 'request_revision', { reviewerFeedback: reviewerFeedbackDraft })}
+                              >
+                                Request Revision
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+
+                        {activePlan.teacherId === user?.uid && (
+                          <div className="pt-2 border-t space-y-2">
+                            <div className="text-xs font-semibold text-slate-600">Post-Lesson Reflection (Optional)</div>
+                            <Textarea
+                              placeholder="What went well? What would you adjust next time?"
+                              value={reflectionDraft || activePlan.postLessonReflection || ''}
+                              onChange={(e) => setReflectionDraft(e.target.value)}
+                              className="text-xs min-h-[56px] bg-white"
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={workflowBusy}
+                              onClick={() => handlePlanWorkflow(activePlan.id, 'reflect', { postLessonReflection: reflectionDraft || activePlan.postLessonReflection || '' })}
+                            >
+                              Save Post-Lesson Reflection
+                            </Button>
+                          </div>
+                        )}
+
+                        {Array.isArray(activePlan.revisionHistory) && activePlan.revisionHistory.length > 0 && (
+                          <div className="pt-2 border-t text-xs text-slate-600">
+                            <strong>Revision History ({activePlan.revisionHistory.length} prior version(s)):</strong>{' '}
+                            {activePlan.revisionHistory.map((h) => `v${h.version} (${h.reviewStatus})`).join(' → ')}
+                          </div>
+                        )}
+                      </div>
+
                       {/* Notes */}
                       {activePlan.notes && (
                         <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 shadow-sm rounded-xl p-4">
@@ -744,7 +885,8 @@ export default function LessonPlanningPage() {
                 setDuplicatingPlan(undefined);
               }
             }} 
-            classes={classes || []} 
+            classes={classes || []}
+            subjects={subjects || []}
             initialData={duplicatingPlan}
           />
         </DialogContent>
@@ -765,7 +907,8 @@ export default function LessonPlanningPage() {
           {editingPlan && (
             <LessonPlanForm 
               setOpen={setIsEditOpen} 
-              classes={classes || []} 
+              classes={classes || []}
+              subjects={subjects || []}
               planId={editingPlan.id}
               initialData={editingPlan}
             />

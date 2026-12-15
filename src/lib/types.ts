@@ -315,12 +315,53 @@ export const lessonPlanSchema = z.object({
   activities: z.string().min(1, "Activities are required"),
   materials: z.string().min(1, "Materials are required"),
   notes: z.string().optional(),
+  subjectId: z.string().optional(),
+  subjectName: z.string().optional(),
+  academicYear: z.string().optional(),
+  term: z.string().optional(),
+  curriculumStandard: z.string().optional(),
+  assessmentStrategy: z.string().optional(),
 });
+
+export type LessonPlanReviewStatus =
+  | 'draft'
+  | 'submitted'
+  | 'approved'
+  | 'revision_required'
+  | 'resubmitted';
+
+export interface LessonPlanRevisionSnapshot {
+  version: number;
+  savedAt: string;
+  reviewStatus: LessonPlanReviewStatus | 'legacy';
+  topic: string;
+  objectives: string;
+  activities: string;
+  materials: string;
+  assessmentStrategy?: string;
+  curriculumStandard?: string;
+  reviewerFeedback?: string;
+  reviewerName?: string;
+  reviewedAt?: string;
+}
 
 export type LessonPlan = z.infer<typeof lessonPlanSchema> & {
     id: string;
     teacherId: string;
+    schoolId?: string;
     createdAt: any;
+    updatedAt?: any;
+    aiReview?: string;
+    reviewStatus?: LessonPlanReviewStatus;
+    reviewerFeedback?: string;
+    reviewerId?: string;
+    reviewerName?: string;
+    submittedAt?: string;
+    reviewedAt?: string;
+    planVersion?: number;
+    revisionHistory?: LessonPlanRevisionSnapshot[];
+    postLessonReflection?: string;
+    postLessonReflectionAt?: string;
 };
 
 // Library Schemas
