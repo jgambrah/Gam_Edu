@@ -6,6 +6,9 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { sanitizeErrorMessage } from '@/lib/error-handler';
 import { savePendingCredential } from '@/lib/pending-credentials';
 import { makeFriendlyPassword, isWeakDefaultPassword } from '@/lib/friendly-password';
+import { evaluateCredentialAdministrationPermission, PLATFORM_SUPER_ADMIN_UIDS } from '@/lib/role-security';
+
+const RESETTABLE_COLLECTIONS = new Set(['staff', 'students', 'parents']);
 
 // Initialize Admin App
 function getAdminApp() {
@@ -45,28 +48,40 @@ export async function adminResetUserPassword(
       throw new Error("Authentication token required.");
     }
 
+    // Only the profile collections an account can have; never an arbitrary collection name from the client.
+    if (!RESETTABLE_COLLECTIONS.has(collectionName)) {
+      throw new Error("Unsupported account type.");
+    }
+
     const decodedToken = await auth.verifyIdToken(idToken);
     const callerUid = decodedToken.uid;
-    const isSuperAdmin = callerUid === "L4oE5XWweKRYrhtIXn6hB8IDHBC2" || callerUid === "gZxe3nMbGcQhNgEzkwEZwDBnkFR2";
+    const isSuperAdmin = PLATFORM_SUPER_ADMIN_UIDS.has(callerUid) || decodedToken.role === 'super_admin';
 
-    if (!isSuperAdmin) {
-      const callerUserSnap = await db.collection('users').doc(callerUid).get();
-      if (!callerUserSnap.exists) {
-        throw new Error("Unauthorized caller profile context.");
-      }
-      const callerData = callerUserSnap.data();
-      const callerSchoolId = callerData?.schoolId || "";
-      const callerRole = callerData?.role || "";
-
-      if (!['Director', 'Administrator', 'Admin'].includes(callerRole)) {
-        throw new Error("Unauthorized role privileges.");
-      }
-
-      // Verify the target user belongs to the same school
-      const targetUserDoc = await db.collection('users').doc(uid).get();
-      if (!targetUserDoc.exists || targetUserDoc.data()?.schoolId !== callerSchoolId) {
-        throw new Error("Unauthorized: Cannot reset password for users outside your school.");
-      }
+    // Audit TOBS-30: a reset hands the caller the target's new password, so it follows the
+    // least-privilege role policy (a delegated Administrator cannot take over a Director's account).
+    const [callerUserSnap, callerStaffSnap, targetUserDoc, targetStaffDoc] = await Promise.all([
+      db.collection('users').doc(callerUid).get(),
+      db.collection('staff').doc(callerUid).get(),
+      db.collection('users').doc(uid).get(),
+      db.collection('staff').doc(uid).get(),
+    ]);
+    if (!isSuperAdmin && !callerUserSnap.exists && !callerStaffSnap.exists) {
+      throw new Error("Unauthorized caller profile context.");
+    }
+    const callerData: any = { ...(callerUserSnap.data() || {}), ...(callerStaffSnap.data() || {}) };
+    const targetUserData: any = targetUserDoc.data() || {};
+    const targetStaffData: any = targetStaffDoc.data() || {};
+    const policy = evaluateCredentialAdministrationPermission({
+      callerUid,
+      callerRole: String(callerData.role || ''),
+      callerSchoolId: String(callerData.schoolId || ''),
+      isSuperAdmin,
+      targetUid: uid,
+      targetCurrentRole: String(targetStaffData.role || targetUserData.role || ''),
+      targetSchoolId: String(targetUserData.schoolId || targetStaffData.schoolId || ''),
+    });
+    if (!policy.allowed) {
+      throw new Error(policy.error);
     }
 
     // No more shared defaults such as "password123": a personal temporary password is used instead (returned).

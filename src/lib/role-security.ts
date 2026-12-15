@@ -92,6 +92,11 @@ export function evaluateRoleAssignmentPermission(input: RoleChangePolicyInput): 
     return { allowed: true };
   }
 
+  // Audit TOBS-30: platform administrator accounts are never managed from a school.
+  if (!input.isCreation && PLATFORM_SUPER_ADMIN_UIDS.has(input.targetUid)) {
+    return { allowed: false, status: 403, error: 'Protected platform administrator accounts cannot be changed here.' };
+  }
+
   // Strictly enforce school tenant boundary.
   if (!input.callerSchoolId || !input.targetSchoolId || input.callerSchoolId !== input.targetSchoolId) {
     return {
@@ -178,6 +183,46 @@ export function evaluateStaffDeactivationPermission(input: DeactivationPolicyInp
       allowed: false,
       status: 403,
       error: 'Operational Administrators cannot deactivate a Director, Owner, or fellow Administrator.',
+    };
+  }
+  return { allowed: true };
+}
+
+export interface CredentialAdministrationInput {
+  callerUid: string;
+  callerRole: string;
+  callerSchoolId: string;
+  isSuperAdmin: boolean;
+  targetUid: string;
+  targetCurrentRole: string;
+  targetSchoolId: string;
+}
+
+/**
+ * Audit TOBS-30: who may reset another account's password or view its pending temporary password.
+ * Either action hands the caller the ability to sign in as the target, so it follows the same
+ * least-privilege policy as deactivation: same school, Director/Owner or delegated Administrator,
+ * and a delegated Administrator never for a Director, Owner or fellow Administrator account.
+ * Platform administrator accounts are never handled from a school.
+ */
+export function evaluateCredentialAdministrationPermission(input: CredentialAdministrationInput): RolePolicyDecision {
+  if (input.isSuperAdmin) return { allowed: true };
+  if (PLATFORM_SUPER_ADMIN_UIDS.has(input.targetUid)) {
+    return { allowed: false, status: 403, error: 'Protected platform administrator accounts cannot be handled here.' };
+  }
+  if (!input.callerSchoolId || !input.targetSchoolId || input.callerSchoolId !== input.targetSchoolId) {
+    return { allowed: false, status: 403, error: 'You can only manage login details for your own school.' };
+  }
+  const callerIsOwner = isSchoolOwnerRole(input.callerRole);
+  const callerIsDelegatedAdmin = isDelegatedAdminRole(input.callerRole);
+  if (!callerIsOwner && !callerIsDelegatedAdmin) {
+    return { allowed: false, status: 403, error: 'Only a School Director/Owner or delegated Administrator can manage login details.' };
+  }
+  if (callerIsDelegatedAdmin && input.callerUid !== input.targetUid && isPrivilegedGovernanceRole(input.targetCurrentRole)) {
+    return {
+      allowed: false,
+      status: 403,
+      error: 'Operational Administrators cannot manage the login details of a Director, Owner, or fellow Administrator.',
     };
   }
   return { allowed: true };

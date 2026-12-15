@@ -210,6 +210,13 @@ export default function StaffManagementPage() {
     const publicBio     = fd.get('publicBio')     as string;
     const qualifications = fd.get('qualifications') as string;
     const interests     = fd.get('interests')     as string;
+    const roleChangeReason = ((fd.get('roleChangeReason') as string) || '').trim();
+
+    // Audit TOBS-30: a role change is recorded with the officer's own reason, not a generated one.
+    if (editRole !== editingStaff.role && !roleChangeReason) {
+      toast({ variant: 'destructive', title: 'Reason required', description: 'Enter the reason for this role change before saving.' });
+      return;
+    }
 
     try {
       const staffRef = doc(firestore, 'staff', editingStaff.id);
@@ -250,7 +257,7 @@ export default function StaffManagementPage() {
           body: JSON.stringify({
             targetUid,
             newRole: editRole,
-            reason: `Role updated via Staff Management from ${editingStaff.role} to ${editRole}`,
+            reason: roleChangeReason,
           }),
         });
         const roleData = await roleResp.json().catch(() => ({}));
@@ -568,6 +575,13 @@ export default function StaffManagementPage() {
                       <SelectContent>{STAFF_ROLES.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
+                  {editRole !== editingStaff.role && (
+                    <div className="space-y-2">
+                      <Label htmlFor="roleChangeReason">Reason for role change <span className="text-red-600">*</span></Label>
+                      <Input id="roleChangeReason" name="roleChangeReason" required maxLength={400} placeholder="e.g. Appointed Head of Science from 1 January" />
+                      <p className="text-[11px] text-slate-400 font-normal">Recorded in the audit log with your name, the previous role and the new role.</p>
+                    </div>
+                  )}
                 </TabsContent>
 
                 {/* ── public profile tab ── */}
