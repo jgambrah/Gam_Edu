@@ -32,6 +32,8 @@ import { Slider } from "@/components/ui/slider";
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { generateStaffAppraisalAction } from '@/app/actions/insights-ai';
+import type { AppraisalObservationEvidenceSummary } from '@/lib/observations/scoring';
+import Link from 'next/link';
 
 const toDateSafe = (d: any): Date => {
     if (!d) return new Date();
@@ -315,6 +317,7 @@ export default function PerformanceReviewsPage() {
   const [isFormOpen, setFormOpen] = useState(false);
   const [ackCommentDrafts, setAckCommentDrafts] = useState<Record<string, string>>({});
   const [ackSubmittingId, setAckSubmittingId] = useState<string | null>(null);
+  const [obsEvidence, setObsEvidence] = useState<AppraisalObservationEvidenceSummary | null>(null);
 
   const { toast } = useToast();
 
@@ -351,6 +354,33 @@ export default function PerformanceReviewsPage() {
           setSelectedStaffId(reviewableStaff[0].uid);
       }
   }, [isAdmin, reviewableStaff, selectedStaffId]);
+
+  // Load read-only Classroom Observation Evidence for the selected teacher (if eligible)
+  useEffect(() => {
+      let cancelled = false;
+      async function loadObsEvidence() {
+          if (!user || !selectedStaffId) {
+              setObsEvidence(null);
+              return;
+          }
+          try {
+              const token = await user.getIdToken();
+              const resp = await fetch(`/api/observations/appraisal-evidence?teacherId=${encodeURIComponent(selectedStaffId)}`, {
+                  headers: { Authorization: `Bearer ${token}` },
+              });
+              if (!resp.ok) {
+                  if (!cancelled) setObsEvidence(null);
+                  return;
+              }
+              const data = await resp.json();
+              if (!cancelled) setObsEvidence(data.summary || null);
+          } catch {
+              if (!cancelled) setObsEvidence(null);
+          }
+      }
+      loadObsEvidence();
+      return () => { cancelled = true; };
+  }, [user, selectedStaffId]);
 
   // 4. FETCH REVIEWS (Filtered by School & Staff)
   const reviewsQuery = useMemoFirebase(() => {
@@ -704,6 +734,55 @@ export default function PerformanceReviewsPage() {
                         </div>
                      </div>
                  </div>
+              )}
+
+              {/* Read-Only Classroom Observation Evidence Summary */}
+              {selectedStaffId && obsEvidence && (
+                <Card className="rounded-3xl border border-indigo-200/80 shadow-md overflow-hidden bg-white">
+                  <CardHeader className="bg-indigo-50/40 border-b p-5 flex flex-row items-center justify-between gap-4">
+                    <div>
+                      <CardTitle className="text-slate-900 font-black tracking-tight text-base flex items-center gap-2">
+                        <ShieldCheck className="h-5 w-5 text-indigo-600" /> Classroom Observation Evidence (Read-Only)
+                      </CardTitle>
+                      <CardDescription className="text-xs mt-0.5">
+                        Released formal observations supporting professional appraisal judgement. Walkthroughs are excluded; appraisal scores are never overwritten automatically.
+                      </CardDescription>
+                    </div>
+                    <Link href="/dashboard/academics/observations">
+                      <Button variant="outline" size="sm" className="text-xs rounded-xl">Open Observations</Button>
+                    </Link>
+                  </CardHeader>
+                  <CardContent className="p-5 space-y-3 text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-slate-50 border"><div className="text-[10px] uppercase font-bold text-slate-400">Eligible Formal Obs.</div><div className="text-xl font-black text-indigo-700">{obsEvidence.eligibleCount}</div></div>
+                      <div className="p-3 rounded-xl bg-slate-50 border"><div className="text-[10px] uppercase font-bold text-slate-400">Avg Weighted Score</div><div className="text-xl font-black text-emerald-700">{obsEvidence.averageScorePercent !== null ? `${obsEvidence.averageScorePercent}%` : obsEvidence.mixedRubricWarning ? 'Mixed Rubrics' : 'N/A'}</div></div>
+                      <div className="p-3 rounded-xl bg-slate-50 border"><div className="text-[10px] uppercase font-bold text-slate-400">Walkthroughs Excluded</div><div className="text-xl font-black text-slate-600">{obsEvidence.walkthroughExcludedCount}</div></div>
+                      <div className="p-3 rounded-xl bg-slate-50 border"><div className="text-[10px] uppercase font-bold text-slate-400">Rubric Version(s)</div><div className="text-xs font-bold text-slate-700 mt-1 truncate">{obsEvidence.rubricVersionsPresent.join(', ') || 'None'}</div></div>
+                    </div>
+                    {obsEvidence.mixedRubricWarning && (
+                      <div className="p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900">
+                        <strong>Note:</strong> Observations used different rubric versions ({obsEvidence.rubricVersionsPresent.join(', ')}). A combined average is suppressed to avoid misleading direct comparisons.
+                      </div>
+                    )}
+                    {obsEvidence.observations.length > 0 ? (
+                      <div className="space-y-2">
+                        {obsEvidence.observations.map((o) => (
+                          <div key={o.observationId} className="p-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <strong>{o.date}</strong> · {o.className}{o.subjectName ? ` (${o.subjectName})` : ''} · {o.lessonTopic}{' '}
+                              <Badge variant="outline" className="ml-1 text-[10px]">{o.observationType}</Badge>
+                            </div>
+                            <div className="font-mono font-bold text-indigo-700">
+                              {o.weightedScoreDisplay !== null ? `${o.weightedScoreDisplay}%` : 'Insufficient'} ({o.assessedCoveragePercent}% cov.)
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-400 italic">No released appraisal-eligible observations recorded for this teacher yet.</p>
+                    )}
+                  </CardContent>
+                </Card>
               )}
 
               {/* Feedback History Review Accordion Cards */}

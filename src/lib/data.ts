@@ -256,6 +256,12 @@ export const navItems: NavItem[] = [
             roles: ['Director', 'Administrator', 'Teacher'],
         },
         {
+            path: '/dashboard/academics/observations',
+            title: 'Classroom Observations',
+            icon: ClipboardCheck,
+            roles: ['Director', 'Administrator', 'Teacher'],
+        },
+        {
             path: '/dashboard/academics/learning-materials',
             title: 'Learning Materials',
             icon: FolderKanban,
