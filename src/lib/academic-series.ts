@@ -315,11 +315,54 @@ export function resolveSeriesWeights(params: {
     );
 }
 
+const SUMMARY_SOURCE_LABELS = new Set(['report-cards', 'reportCards', 'term_report_cards']);
+const SUMMARY_ASSESSMENT_TYPES = new Set([
+    'terminal report summary',
+    'report card summary',
+    'subject summary',
+]);
+
 /**
- * Classifies an End-of-Term assessment record into its SBA / Exam slot, or null if it belongs to Mock or dedicated Mid-Term.
+ * Defensive guard identifying saved Report Card summary rows and pre-aggregated subject records
+ * so they can NEVER enter the raw assessment scoring engine (`resolveEndOfTermSlot` /
+ * `computeMidTermSubjectScore` / `computeUnifiedSubjectScore`) as fake tests or exams.
+ */
+export function isSummaryOrPreAggregatedRecord(a: any): boolean {
+    if (!a || typeof a !== 'object') return false;
+    if (a._isReportCardSummary === true) return true;
+    if (a._recordKind === 'report_card_summary' || a._recordKind === 'pre_aggregated_subject') {
+        return true;
+    }
+    if (typeof a._source === 'string' && SUMMARY_SOURCE_LABELS.has(a._source)) {
+        return true;
+    }
+    const typeNorm = String(a.assessmentType || '').trim().toLowerCase();
+    if (typeNorm && SUMMARY_ASSESSMENT_TYPES.has(typeNorm)) {
+        return true;
+    }
+    const hasRawScore = a.score !== undefined && a.score !== null && a.score !== '';
+    const hasPreAggFields =
+        a.totalScore !== undefined ||
+        a.finalScore !== undefined ||
+        a.total !== undefined ||
+        a.caScore !== undefined ||
+        a.ca !== undefined ||
+        a.classScore !== undefined ||
+        a.examScore !== undefined ||
+        a.exam !== undefined ||
+        a.terminalExam !== undefined;
+    if (!hasRawScore && hasPreAggFields) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Classifies an End-of-Term assessment record into its SBA / Exam slot, or null if it belongs to Mock,
+ * dedicated Mid-Term, or a saved summary / pre-aggregated record.
  */
 export function resolveEndOfTermSlot(a: any): 'exam' | 'mid' | 'project' | 'hw' | 'test' | null {
-    if (!a || isMockAssessment(a) || isMidTermReportScopeAssessment(a)) return null;
+    if (!a || isSummaryOrPreAggregatedRecord(a) || isMockAssessment(a) || isMidTermReportScopeAssessment(a)) return null;
     if (isMidTermAssessment(a)) return 'mid';
     const typeLower = String(a.assessmentType || '').toLowerCase();
     const nameLower = String(a.assessmentName || '').toLowerCase();
@@ -392,15 +435,19 @@ export function computeMidTermSubjectScore(params: {
         const n = Number(v);
         return isFinite(n) ? n : d;
     };
+    const rawStudentItems = (params.studentItems || []).filter(a => !isSummaryOrPreAggregatedRecord(a));
+    const rawClassItems = params.classSubjectItems
+        ? params.classSubjectItems.filter(a => !isSummaryOrPreAggregatedRecord(a))
+        : undefined;
     const prof = extractCaProfileMetrics(params.classCaProfile);
     const effectivePool = prof?.hasDedicatedMidTerm
-        ? [...(params.classSubjectItems || []), { reportScope: 'mid_term', midTermSlot: 'exam', score: 0, maxScore: prof.examMax || 100 }]
-        : params.classSubjectItems;
+        ? [...(rawClassItems || []), { reportScope: 'mid_term', midTermSlot: 'exam', score: 0, maxScore: prof.examMax || 100 }]
+        : rawClassItems;
     const allSubItems = selectMidTermRecordsForSubject(
-        effectivePool && effectivePool.length > 0 ? effectivePool : params.studentItems,
+        effectivePool && effectivePool.length > 0 ? effectivePool : rawStudentItems,
         effectivePool
     );
-    const myItems = selectMidTermRecordsForSubject(params.studentItems, effectivePool);
+    const myItems = selectMidTermRecordsForSubject(rawStudentItems, effectivePool);
     if (!myItems || myItems.length === 0) return null;
 
     // Inspect distinct active CA columns across the class in this subject so unused columns never penalize students
@@ -516,7 +563,9 @@ export function computeUnifiedSubjectScore(params: {
 
     // 1. Mock Exam series (100% single paper)
     if (series.startsWith('mock_')) {
-        const mockItems = (params.studentItems || []).filter(a => resolveMockSeriesFromAssessment(a)?.id === series);
+        const mockItems = (params.studentItems || []).filter(
+            a => !isSummaryOrPreAggregatedRecord(a) && resolveMockSeriesFromAssessment(a)?.id === series
+        );
         if (mockItems.length === 0) return null;
         const obtained = mockItems.reduce((sum, a) => sum + num(a.score, 0), 0);
         const max = mockItems.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
