@@ -96,3 +96,17 @@ Fixed in `audit/teacher-observation-closeout-21202af0`, which includes A.
 - Successor CI, owner UAT and rules deployment outstanding.
 
 Student Enrichment Phase II not started.
+
+## Urgent academic reporting correction: Gemini `d9a6b6b5` (2026-12-15, branch `audit/academic-report-integrity-d9a6b6b5`)
+
+- **Integration:** merged without conflict onto `fixed-version` `9844b42b` (merge commit `5e596174`). Gemini's branch is untouched.
+- **ACAD-01 (accepted):** Gemini's fix stops saved Report Card rows from being scored as fake 'Test 1' marks out of 100.
+  - Reproduced on the baseline engine: Basic 4A RME should be 46/32/78. After the student's own card was saved it showed 62; after only a classmate's card was saved, 51.
+  - Fixed: with the change, 46/32/78 (grade B) holds whichever cards are saved.
+- **ACAD-02 (CLAUDE_FIX):** floating-point rounding made exact .5 results round down (for example, an exam of 57/100 at 50% gave 28 instead of 29).
+  - Fixed with exact half-up rounding in the shared scorer.
+  - Checked against an exact-rational oracle over 2,592 combinations.
+- **Snapshots:** `academic_report_snapshots` documents are disposable caches.
+  - Cloud Functions clear them at rollover and in term management.
+  - Official records (`report-cards`, `term_report_cards`) and Gradebook marks are never written by the page.
+  - Version 4 rejects v1–v3 caches, active or archived, and they rebuild on the next view by an administrator.
