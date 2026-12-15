@@ -57,3 +57,16 @@ Await ChatGPT review of Step 5G Final Closure (Authoring Kit v2.9) and owner man
 - `pseudocode-runner.ts`: ARRAY declarations capped at 100,000 cells.
 - `/api/narrated-lessons/ask`: server-side authorisation and Firestore-backed shared daily cap.
 - `scripts/math-oracle/run-independent-oracle.ts`: honest executed/distinct counts; non-zero exit on any discrepancy; `--no-write`.
+
+---
+
+## Phase 2 — Comprehensive Gradebook & Academic Reporting Integrity Programme
+- **Branch:** `feat/academic-integrity-phase-2`
+- **Baseline:** `origin/fixed-version` (`3cefe0cb164c835cb305496efbc90a54966e3cb8`, incorporating ACAD-01 `d9a6b6b5` and ACAD-02 `b078e211`)
+- **Checkpoint 1 — Academic Foundation (Complete, 2026-12-15):**
+  - Architecture & data-flow inventory + 4-checkpoint roadmap: `docs/academics/PHASE_2_ARCHITECTURE_INVENTORY_AND_ROADMAP.md`
+  - Authoritative Academic Calculation Contract + 12 CI invariants: `docs/academics/ACADEMIC_CALCULATION_CONTRACT.md`
+  - Historical Academic Configuration Specification (`ACAD-03`): `docs/academics/HISTORICAL_CONFIGURATION_SPEC.md`
+  - Registered `ACAD-03`–`ACAD-10` in `docs/CONSOLIDATED_DEFECT_REGISTER.csv`.
+  - Baseline academic regression & exact-rational oracle verified green (`44/44` tests across `academic-source-selection.test.ts` and `audit-academic-report-integrity.test.ts`).
+- **Next:** Checkpoint 2 — Core Integrity (`ACAD-03`, `ACAD-04`, `ACAD-06`, `ACAD-08`, `ACAD-09`, `ACAD-10`).
