@@ -69,39 +69,49 @@ export async function deactivateStaffAccount(uid: string, idToken?: string, reas
       throw new Error(policy.error);
     }
 
-    if (targetSchool) {
-      const schoolStaffSnap = await db.collection('staff').where('schoolId', '==', targetSchool).get();
-      const schoolStaffList = schoolStaffSnap.docs.map((d) => ({
-        uid: d.id,
-        role: String(d.data()?.role || ''),
-        isActive: d.data()?.isActive !== false,
-      }));
-      if (wouldLeaveSchoolWithoutOwner(schoolStaffList, uid, targetCurrentRole, null)) {
-        throw new Error('Cannot deactivate the last active Director/Owner of the school. Assign another Director/Owner first.');
-      }
-    }
-
-    // 1. Sign-in disabled and existing sessions ended (ignore if the auth account no longer exists).
-    try {
-      await auth.updateUser(uid, { disabled: true });
-      await auth.revokeRefreshTokens(uid);
-    } catch (e: any) {
-      if (e?.code !== 'auth/user-not-found') throw e;
-    }
-
-    // 2 + 3. Access records + audit log.
+    // Audit TOBS-31: the last-Director check and the access-record writes run in ONE transaction that
+    // re-reads the target and the school's staff list, so two concurrent removals (or a removal racing a
+    // role change through /api/staff/role) cannot both pass the check and leave the school without a
+    // Director/Owner. Sign-in is disabled only after the records have been committed.
     const cleanReason = (reason || 'Staff deactivation via School Administration').trim().slice(0, 400);
-    const batch = db.batch();
-    batch.set(db.collection('users').doc(uid), {
-      role: 'Former Staff',
-      formerRole: targetCurrentRole || null,
-      formerSchoolId: targetSchool || null,
-      schoolId: FieldValue.delete(),
-      deactivatedAt: FieldValue.serverTimestamp(),
-      deactivatedBy: caller.uid,
-    }, { merge: true });
-    if (targetStaff.exists) batch.delete(db.collection('staff').doc(uid));
-    batch.set(db.collection('auditLogs').doc(), {
+    const staffRef = db.collection('staff').doc(uid);
+    const userRef = db.collection('users').doc(uid);
+    const outcome = await db.runTransaction(async (tx: any) => {
+      const [txStaff, txUser, txCallerUser, txCallerStaff] = await Promise.all([
+        tx.get(staffRef),
+        tx.get(userRef),
+        tx.get(db.collection('users').doc(caller.uid)),
+        tx.get(db.collection('staff').doc(caller.uid)),
+      ]);
+      const txTarget: any = txStaff.exists ? txStaff.data() : (txUser.data() || {});
+      const txRole = String(txTarget?.role || txUser.data()?.role || '');
+      const txSchool = String(txTarget?.schoolId || '');
+      const txCaller: any = { ...(txCallerUser.data() || {}), ...(txCallerStaff.data() || {}) };
+      if (txRole !== targetCurrentRole || txSchool !== targetSchool
+        || String(txCaller.role || '') !== callerRole || String(txCaller.schoolId || '') !== callerSchool) {
+        return { ok: false as const, error: 'This staff record changed while it was being removed. Reload and try again.' };
+      }
+      if (targetSchool) {
+        const schoolStaffSnap = await tx.get(db.collection('staff').where('schoolId', '==', targetSchool));
+        const schoolStaffList = schoolStaffSnap.docs.map((d: any) => ({
+          uid: d.id,
+          role: String(d.data()?.role || ''),
+          isActive: d.data()?.isActive !== false,
+        }));
+        if (wouldLeaveSchoolWithoutOwner(schoolStaffList, uid, targetCurrentRole, null)) {
+          return { ok: false as const, error: 'Cannot deactivate the last active Director/Owner of the school. Assign another Director/Owner first.' };
+        }
+      }
+      tx.set(userRef, {
+        role: 'Former Staff',
+        formerRole: targetCurrentRole || null,
+        formerSchoolId: targetSchool || null,
+        schoolId: FieldValue.delete(),
+        deactivatedAt: FieldValue.serverTimestamp(),
+        deactivatedBy: caller.uid,
+      }, { merge: true });
+      if (txStaff.exists) tx.delete(staffRef);
+      tx.set(db.collection('auditLogs').doc(), {
       schoolId: targetSchool,
       userId: caller.uid,
       userName: callerName,
@@ -114,8 +124,20 @@ export async function deactivateStaffAccount(uid: string, idToken?: string, reas
       reason: cleanReason,
       details: `Deactivated ${targetName} (${uid}, previous role: ${targetCurrentRole}). Reason: ${cleanReason}`,
       timestamp: FieldValue.serverTimestamp(),
+      });
+      return { ok: true as const };
     });
-    await batch.commit();
+    if (!outcome.ok) throw new Error(outcome.error);
+
+    // Sign-in disabled and existing sessions ended (ignore if the auth account no longer exists).
+    try {
+      await auth.updateUser(uid, { disabled: true });
+      await auth.revokeRefreshTokens(uid);
+    } catch (e: any) {
+      if (e?.code !== 'auth/user-not-found') {
+        throw new Error('The staff record was removed, but the sign-in account could not be disabled. Please retry or contact support.');
+      }
+    }
 
     return { success: true };
   } catch (error: any) {

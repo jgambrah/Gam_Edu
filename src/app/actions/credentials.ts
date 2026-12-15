@@ -5,9 +5,7 @@
  */
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { clearPendingCredential } from '@/lib/pending-credentials';
-
-const ADMIN_ROLES = ['Director', 'Administrator', 'Admin', 'director', 'administrator', 'admin'];
-const PLATFORM_ADMINS = new Set(['L4oE5XWweKRYrhtIXn6hB8IDHBC2', 'gZxe3nMbGcQhNgEzkwEZwDBnkFR2']);
+import { evaluateCredentialAdministrationPermission, PLATFORM_SUPER_ADMIN_UIDS } from '@/lib/role-security';
 
 export type PendingCredentialView = { password: string; email: string; name: string; setAt: string | null };
 
@@ -18,21 +16,29 @@ export async function getPendingCredential(uid: string, idToken?: string): Promi
         const auth = getAdminAuth();
         const db = getAdminDb();
         const caller = await auth.verifyIdToken(idToken);
-        const [callerUser, callerStaff, pendingSnap, targetUser] = await Promise.all([
+        const [callerUser, callerStaff, pendingSnap, targetUser, targetStaff] = await Promise.all([
             db.collection('users').doc(caller.uid).get(),
             db.collection('staff').doc(caller.uid).get(),
             db.collection('pendingCredentials').doc(uid).get(),
             db.collection('users').doc(uid).get(),
+            db.collection('staff').doc(uid).get(),
         ]);
         const callerData: any = { ...(callerUser.data() || {}), ...(callerStaff.data() || {}) };
-        const isPlatformAdmin = PLATFORM_ADMINS.has(caller.uid);
-        if (!isPlatformAdmin && !ADMIN_ROLES.includes(String(callerData.role || ''))) {
-            throw new Error('Only a Director or Administrator can view login details.');
-        }
+        const isPlatformAdmin = PLATFORM_SUPER_ADMIN_UIDS.has(caller.uid) || caller.role === 'super_admin';
         const pending: any = pendingSnap.exists ? pendingSnap.data() : null;
-        const targetSchool = String(pending?.schoolId || targetUser.data()?.schoolId || '');
-        if (!isPlatformAdmin && (!callerData.schoolId || targetSchool !== String(callerData.schoolId))) {
-            throw new Error('You can only view login details for your own school.');
+        // Audit TOBS-30: viewing a temporary password lets the caller sign in as the target, so the
+        // least-privilege role policy applies (no delegated Administrator access to a Director's login).
+        const policy = evaluateCredentialAdministrationPermission({
+            callerUid: caller.uid,
+            callerRole: String(callerData.role || ''),
+            callerSchoolId: String(callerData.schoolId || ''),
+            isSuperAdmin: isPlatformAdmin,
+            targetUid: uid,
+            targetCurrentRole: String(targetStaff.data()?.role || targetUser.data()?.role || pending?.role || ''),
+            targetSchoolId: String(targetUser.data()?.schoolId || targetStaff.data()?.schoolId || pending?.schoolId || ''),
+        });
+        if (!policy.allowed) {
+            throw new Error(policy.error);
         }
         if (!pending) return { success: true, credential: null };
         const ms = pending.setAt?.toMillis?.() ?? null;
