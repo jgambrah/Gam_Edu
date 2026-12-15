@@ -41,6 +41,53 @@ export function validateObservationRubric(rubric: ObservationRubric): { valid: b
   return { valid: errors.length === 0, errors };
 }
 
+const PERMITTED_NUMERIC_RATINGS = new Set([1, 2, 3, 4, 5]);
+
+/**
+ * Consistent half-up rounding to one decimal place (audit OBS-AUD-06). Plain Math.round(x * 10) / 10 rounds an exact
+ * value such as 63.75 (coverage 51/80) down to 63.7, because binary floating point holds it as 63.74999…; the
+ * 12-significant-digit normalisation removes that representation noise before rounding.
+ */
+export function roundHalfUp1(x: number): number {
+  return Math.round(Number((x * 10).toPrecision(12))) / 10;
+}
+
+/**
+ * Server-side normalisation of client-supplied domain ratings (audit OBS-AUD-05).
+ *  - Keeps only domains that exist in the rubric snapshot (unknown domain ids are dropped).
+ *  - One entry per domain (the first submitted entry wins; duplicates cannot double-count in appraisal averages).
+ *  - A rating must be exactly one of the permitted values: integer 1..5, 'not_observed', 'not_applicable', or null
+ *    (unanswered). Anything else (3.5, "4", 0, 6, NaN, objects) is stored as unanswered, never coerced to a score.
+ *  - Evidence and exclusion reasons are bounded strings.
+ */
+export function sanitizeDomainRatings(rubric: ObservationRubric, raw: unknown): DomainRatingEntry[] {
+  const allowed = new Set((rubric?.domains || []).map((d) => d.id));
+  const out: DomainRatingEntry[] = [];
+  const seen = new Set<string>();
+  if (!Array.isArray(raw)) return out;
+  for (const item of raw.slice(0, 100)) {
+    if (!item || typeof item !== 'object') continue;
+    const domainId = typeof (item as any).domainId === 'string' ? (item as any).domainId : '';
+    if (!allowed.has(domainId) || seen.has(domainId)) continue;
+    seen.add(domainId);
+    const r = (item as any).rating;
+    const rating: DomainRatingEntry['rating'] =
+      (typeof r === 'number' && PERMITTED_NUMERIC_RATINGS.has(r)) || r === 'not_observed' || r === 'not_applicable'
+        ? r
+        : null;
+    const entry: DomainRatingEntry = {
+      domainId,
+      rating,
+      evidence: typeof (item as any).evidence === 'string' ? (item as any).evidence.trim().slice(0, 1500) : '',
+    };
+    if (typeof (item as any).exclusionReason === 'string' && (item as any).exclusionReason.trim()) {
+      entry.exclusionReason = (item as any).exclusionReason.trim().slice(0, 400);
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
 /**
  * Pure, server-validated weighted observation scoring engine.
  *
@@ -94,7 +141,7 @@ export function computeObservationScore(
       continue;
     }
 
-    if (typeof val === 'number' && val >= 1 && val <= 5) {
+    if (typeof val === 'number' && PERMITTED_NUMERIC_RATINGS.has(val)) {
       ratedDomainCount++;
       eligibleRatedWeight += w;
       weightedFractionSum += w * (val / 5);
@@ -105,7 +152,7 @@ export function computeObservationScore(
 
   const assessedCoveragePercent =
     applicableWeight > 0 ? (eligibleRatedWeight / applicableWeight) * 100 : 0;
-  const roundedCoverage = Math.round(assessedCoveragePercent * 10) / 10;
+  const roundedCoverage = roundHalfUp1(assessedCoveragePercent);
 
   const minCoverage = typeof rubric.minCoveragePercent === 'number' ? rubric.minCoveragePercent : 60;
 
@@ -131,7 +178,7 @@ export function computeObservationScore(
       : null;
 
   const weightedScoreDisplay =
-    weightedScoreRaw !== null ? Math.round(weightedScoreRaw * 10) / 10 : null;
+    weightedScoreRaw !== null ? roundHalfUp1(weightedScoreRaw) : null;
 
   return {
     eligibleRatedWeight,
@@ -204,22 +251,23 @@ export function summarizeObservationEvidenceForAppraisal(
     eligible.push(obs);
   }
 
-  const rubricVersionsPresent = Array.from(new Set(eligible.map((o) => o.rubricVersion || 'unknown')));
+  // Rubric identity is the rubric id AND its version: two different custom rubrics can both be "school-custom/1"
+  // (audit OBS-AUD-07), and averaging them would compare materially different instruments.
+  const rubricKeyOf = (o: ClassroomObservation) => `${o.rubricId || 'unknown'}@${o.rubricVersion || 'unknown'}`;
+  const rubricVersionsPresent = Array.from(new Set(eligible.map(rubricKeyOf)));
   const mixedRubricWarning = rubricVersionsPresent.length > 1;
 
   const scored = eligible.filter((o) => typeof o.scoring?.weightedScoreRaw === 'number');
   const averageScorePercent =
     !mixedRubricWarning && scored.length > 0
-      ? Math.round(
-          (scored.reduce((acc, o) => acc + (o.scoring.weightedScoreRaw as number), 0) / scored.length) * 10
-        ) / 10
+      ? roundHalfUp1(scored.reduce((acc, o) => acc + (o.scoring.weightedScoreRaw as number), 0) / scored.length)
       : null;
 
   const domainAccum = new Map<string, { name: string; sum: number; count: number }>();
   for (const obs of eligible) {
     const nameById = new Map((obs.rubricSnapshot?.domains || []).map((d) => [d.id, d.name]));
-    for (const dr of obs.domainRatings || []) {
-      if (typeof dr.rating === 'number' && dr.rating >= 1 && dr.rating <= 5) {
+    for (const dr of sanitizeDomainRatings(obs.rubricSnapshot, obs.domainRatings)) {
+      if (typeof dr.rating === 'number' && PERMITTED_NUMERIC_RATINGS.has(dr.rating)) {
         const cur = domainAccum.get(dr.domainId) || {
           name: nameById.get(dr.domainId) || dr.domainId,
           sum: 0,
@@ -232,10 +280,11 @@ export function summarizeObservationEvidenceForAppraisal(
     }
   }
 
-  const domainAverages = Array.from(domainAccum.entries()).map(([domainId, v]) => ({
+  // Per-domain averages are only meaningful within one rubric instrument; suppressed when rubrics are mixed.
+  const domainAverages = mixedRubricWarning ? [] : Array.from(domainAccum.entries()).map(([domainId, v]) => ({
     domainId,
     domainName: v.name,
-    averageRating: Math.round((v.sum / v.count) * 10) / 10,
+    averageRating: roundHalfUp1(v.sum / v.count),
     count: v.count,
   }));
 

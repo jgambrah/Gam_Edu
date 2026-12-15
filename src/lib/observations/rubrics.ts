@@ -61,7 +61,8 @@ export function createDefaultFormalRubric(
     id: `default-formal-${levelPreset}`,
     schoolId,
     name: presetLabel[levelPreset],
-    version: `nts-default-${levelPreset}/1.0`,
+    // 1.1: NTS citations corrected against the official NTS Guidelines (audit NTS-AUD-01); weights and indicators unchanged.
+    version: `nts-default-${levelPreset}/1.1`,
     levelPreset,
     isWalkthrough: false,
     minCoveragePercent: 60,
@@ -71,7 +72,7 @@ export function createDefaultFormalRubric(
         id: 'lesson_preparation',
         name: 'Lesson preparation',
         weight: 10,
-        ntsReference: 'NTS 3a (Planning & Delivery)',
+        ntsReference: 'NTS 3a (plans and delivers varied, challenging lessons); 2b–2c (curriculum and content knowledge)',
         description: 'Clarity of objectives, logical sequencing, prepared materials, and anticipation of learner difficulties.',
         indicators: [
           'Clear and appropriate learning objectives',
@@ -85,7 +86,7 @@ export function createDefaultFormalRubric(
         id: 'subject_knowledge',
         name: 'Subject knowledge and accuracy',
         weight: 15,
-        ntsReference: 'NTS 2b (Curriculum & Subject Knowledge)',
+        ntsReference: 'NTS 2b–2c (curriculum, content and pedagogical content knowledge); 3i (clear explanations); 3m (misconceptions)',
         description: 'Accurate explanations, terminology, examples, and misconception correction at the right level.',
         indicators: [
           'Accurate explanations',
@@ -99,7 +100,7 @@ export function createDefaultFormalRubric(
         id: 'teaching_methodology',
         name: 'Teaching methodology',
         weight: 15,
-        ntsReference: 'NTS 3e–3g (Instructional Strategies)',
+        ntsReference: 'NTS 3e (varied instructional strategies); 3g (mixed-ability, multilingual, multi-age classes); 3i (clear explanations)',
         description: 'Clear explanations, demonstrations, guided/independent practice, and responsive adaptation.',
         indicators: [
           'Clear explanations',
@@ -113,7 +114,7 @@ export function createDefaultFormalRubric(
         id: 'learner_engagement',
         name: 'Learner engagement',
         weight: 15,
-        ntsReference: 'NTS 3c, 3f (Active & Inclusive Participation)',
+        ntsReference: 'NTS 3e (encourages participation); 3f (attention to all learners); 3h (meaningful, collaborative tasks)',
         description: 'Active participation, meaningful activities, and opportunities for independent learning.',
         indicators: [
           'Active participation',
@@ -127,7 +128,7 @@ export function createDefaultFormalRubric(
         id: 'classroom_management',
         name: 'Classroom management',
         weight: 10,
-        ntsReference: 'NTS 3b, 3d (Safe, Supportive Environment)',
+        ntsReference: 'NTS 3c (safe, encouraging environment); 3d (manages behaviour and learning in small and large classes)',
         description: 'Positive climate, respectful discipline, effective time use, and smooth transitions.',
         indicators: [
           'Positive learning environment',
@@ -141,7 +142,7 @@ export function createDefaultFormalRubric(
         id: 'critical_thinking',
         name: 'Critical thinking and problem-solving',
         weight: 10,
-        ntsReference: 'NTS 3g, 3h (Higher-Order Thinking & Inquiry)',
+        ntsReference: 'NTS 3e (strategies that encourage critical thinking); 3h (purposeful tasks)',
         description: 'Open-ended questioning, thinking time, reasoning, pattern recognition, and constructive use of mistakes.',
         indicators: [
           'Open-ended questions',
@@ -156,7 +157,7 @@ export function createDefaultFormalRubric(
         id: 'assessment_for_learning',
         name: 'Assessment for learning',
         weight: 10,
-        ntsReference: 'NTS 3k–3o (Formative Assessment & Feedback)',
+        ntsReference: 'NTS 3k (assessment to support learning); 3l (constructive feedback); 3m (remediates difficulties and misconceptions)',
         description: 'Checking understanding throughout the lesson, formative assessment, and constructive feedback.',
         indicators: [
           'Checking understanding throughout the lesson',
@@ -170,7 +171,7 @@ export function createDefaultFormalRubric(
         id: 'inclusive_education',
         name: 'Inclusive education and differentiation',
         weight: 5,
-        ntsReference: 'NTS 1e, 2e, 3f (Equity & Diversity)',
+        ntsReference: 'NTS 2e–2f (knowledge of learners and their backgrounds); 3f (girls and learners with SEN); 3g (mixed-ability classes)',
         description: 'Differentiation, equitable participation, and respect for individual learning needs.',
         indicators: [
           'Appropriate differentiation',
@@ -183,7 +184,7 @@ export function createDefaultFormalRubric(
         id: 'teaching_resources_ict',
         name: 'Teaching resources and appropriate ICT use',
         weight: 5,
-        ntsReference: 'NTS 3j (TLMs & Appropriate Technology)',
+        ntsReference: 'NTS 3j (teaching and learning resources, including ICT)',
         description: 'Effective use of available teaching aids and educationally beneficial technology.',
         nonPenalisationNote: 'Do not penalise a teacher when ICT/technology is unavailable or unnecessary for the lesson objective; mark Not Applicable if appropriate.',
         indicators: [
@@ -196,7 +197,7 @@ export function createDefaultFormalRubric(
         id: 'professional_conduct',
         name: 'Professional conduct',
         weight: 5,
-        ntsReference: 'NTS 1a–1g (Professional Values & Ethics)',
+        ntsReference: 'NTS 1d (legal and ethical codes of conduct); 1f (positive teacher identity, role model)',
         description: 'Respectful communication, positive relationships, and fair, supportive practices.',
         indicators: [
           'Respectful communication',

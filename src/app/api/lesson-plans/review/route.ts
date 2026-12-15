@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import type { LessonPlanRevisionSnapshot } from '@/lib/types';
+import { readBoundedJson } from '@/lib/observations/server';
 
 const SUPERVISOR_ROLES = new Set([
   'Director',
@@ -33,10 +34,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== 'object') {
-      return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+    const parsed = await readBoundedJson(req, 16 * 1024);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: parsed.status });
     }
+    const body = parsed.body;
 
     const planId = typeof body.planId === 'string' ? body.planId.trim() : '';
     const action = typeof body.action === 'string' ? body.action.trim() : '';
@@ -71,12 +73,24 @@ export async function POST(req: Request) {
     const isSupervisor = SUPERVISOR_ROLES.has(callerRole);
 
     const currentVersion = Number(planData.planVersion || 1);
+    // Workflow state machine (audit LP-AUD-01). A plan with no reviewStatus is a legacy plan written before the
+    // review workflow existed; it is never treated as approved unless a supervisor explicitly approves it.
+    const currentStatus: string = planData.reviewStatus || 'legacy';
+    const conflict = (allowed: string[]) =>
+      NextResponse.json(
+        { error: `This action is not allowed while the plan is "${currentStatus}" (allowed from: ${allowed.join(', ')}).` },
+        { status: 409 }
+      );
     const existingHistory: LessonPlanRevisionSnapshot[] = Array.isArray(planData.revisionHistory)
       ? planData.revisionHistory.slice(-15)
       : [];
     const nowIso = new Date().toISOString();
 
-    const makeSnapshot = (): LessonPlanRevisionSnapshot => ({
+    // Firestore rejects `undefined` field values (the Admin SDK is not configured with ignoreUndefinedProperties),
+    // so optional snapshot fields are omitted rather than written as undefined (audit LP-AUD-04).
+    const withoutUndefined = <T extends object>(o: T): T =>
+      Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+    const makeSnapshot = (): LessonPlanRevisionSnapshot => withoutUndefined({
       version: currentVersion,
       savedAt: nowIso,
       reviewStatus: planData.reviewStatus || 'legacy',
@@ -94,9 +108,10 @@ export async function POST(req: Request) {
     const batch = db.batch();
 
     if (action === 'submit') {
-      if (!isOwner && !isSupervisor) {
+      if (!isOwner) {
         return NextResponse.json({ error: 'Only the lesson plan author may submit it.' }, { status: 403 });
       }
+      if (!['draft', 'legacy'].includes(currentStatus)) return conflict(['draft', 'legacy']);
       batch.set(
         planSnap.ref,
         {
@@ -123,15 +138,16 @@ export async function POST(req: Request) {
       if (!isOwner) {
         return NextResponse.json({ error: 'Only the lesson plan author may resubmit revisions.' }, { status: 403 });
       }
+      if (currentStatus !== 'revision_required') return conflict(['revision_required']);
+      // The version that was reviewed is already archived (with the reviewer's decision) by request_revision,
+      // so the resubmission becomes the next version without re-archiving the revised text under the old number.
       const nextVersion = currentVersion + 1;
-      const nextHistory = [...existingHistory, makeSnapshot()].slice(-15);
       batch.set(
         planSnap.ref,
         {
           reviewStatus: 'resubmitted',
           submittedAt: nowIso,
           planVersion: nextVersion,
-          revisionHistory: nextHistory,
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -141,7 +157,7 @@ export async function POST(req: Request) {
         userId: callerUid,
         userName: callerName,
         action: 'LESSON_PLAN_RESUBMITTED',
-        details: `Resubmitted lesson plan "${planData.topic || planId}" (v${nextVersion}, prior v${currentVersion} archived).`,
+        details: `Resubmitted lesson plan "${planData.topic || planId}" (v${nextVersion}; reviewed v${currentVersion} is in the revision history).`,
         timestamp: FieldValue.serverTimestamp(),
       });
       await batch.commit();
@@ -155,6 +171,16 @@ export async function POST(req: Request) {
           { status: 403 }
         );
       }
+      // No self-review (audit LP-AUD-01): a supervisor cannot approve or return their own lesson plan.
+      if (isOwner) {
+        return NextResponse.json(
+          { error: 'A lesson plan must be reviewed by a supervisor other than its author.' },
+          { status: 403 }
+        );
+      }
+      if (!['submitted', 'resubmitted', 'legacy'].includes(currentStatus)) {
+        return conflict(['submitted', 'resubmitted', 'legacy']);
+      }
       const feedback = typeof body.reviewerFeedback === 'string' ? body.reviewerFeedback.trim().slice(0, 1500) : '';
       if (action === 'request_revision' && !feedback) {
         return NextResponse.json(
@@ -163,8 +189,18 @@ export async function POST(req: Request) {
         );
       }
       const nextStatus = action === 'approve' ? 'approved' : 'revision_required';
-      const nextHistory =
-        planData.reviewStatus === 'approved' ? [...existingHistory, makeSnapshot()].slice(-15) : existingHistory;
+      // Archive exactly the version that was reviewed, with the decision, feedback, reviewer and timestamp
+      // (audit LP-AUD-02), so submitted and approved versions survive later edits.
+      const nextHistory = [
+        ...existingHistory,
+        withoutUndefined({
+          ...makeSnapshot(),
+          reviewStatus: nextStatus,
+          reviewerFeedback: feedback || undefined,
+          reviewerName: callerName,
+          reviewedAt: nowIso,
+        } as LessonPlanRevisionSnapshot),
+      ].slice(-15);
 
       batch.set(
         planSnap.ref,

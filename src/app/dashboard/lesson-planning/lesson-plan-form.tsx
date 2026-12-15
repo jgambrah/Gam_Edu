@@ -143,7 +143,7 @@ export function LessonPlanForm({ setOpen, classes, subjects = [], planId, initia
         const nextHistory = wasApproved
           ? [
               ...(Array.isArray(initialData?.revisionHistory) ? initialData!.revisionHistory!.slice(-14) : []),
-              {
+              Object.fromEntries(Object.entries({
                 version: curVersion,
                 savedAt: new Date().toISOString(),
                 reviewStatus: 'approved' as const,
@@ -156,7 +156,8 @@ export function LessonPlanForm({ setOpen, classes, subjects = [], planId, initia
                 reviewerFeedback: initialData?.reviewerFeedback,
                 reviewerName: initialData?.reviewerName,
                 reviewedAt: initialData?.reviewedAt,
-              },
+                // Firestore rejects undefined values; optional fields are omitted instead (audit LP-AUD-04).
+              }).filter(([, v]) => v !== undefined)) as unknown as NonNullable<LessonPlan['revisionHistory']>[number],
             ]
           : initialData?.revisionHistory || [];
         await updateDoc(docRef, {

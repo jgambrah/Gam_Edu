@@ -33,6 +33,7 @@ import { useCurrentSchool } from '@/hooks/use-current-school';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { generateStaffAppraisalAction } from '@/app/actions/insights-ai';
 import type { AppraisalObservationEvidenceSummary } from '@/lib/observations/scoring';
+import { buildAppraisalReportHtml } from '@/lib/observations/report-html';
 import Link from 'next/link';
 
 const toDateSafe = (d: any): Date => {
@@ -483,40 +484,8 @@ export default function PerformanceReviewsPage() {
         : 'Staff Member';
       const w = window.open('', '_blank', 'width=850,height=1000');
       if (!w) return;
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Staff Appraisal Report</title>
-        <style>
-          @page { size: A4 portrait; margin: 18mm; }
-          body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; font-size: 12px; line-height: 1.5; }
-          .hdr { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
-          .hdr h1 { margin: 0; font-size: 18px; }
-          .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; font-size: 11px; }
-          .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
-          .box h3 { margin: 0 0 6px 0; font-size: 12px; text-transform: uppercase; color: #475569; }
-          .foot { margin-top: 20px; border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 10px; color: #64748b; }
-        </style></head><body>
-        <div class="hdr"><h1>CONFIDENTIAL — STAFF PERFORMANCE APPRAISAL REPORT</h1></div>
-        <div class="meta">
-          <div><strong>Staff Member:</strong> ${staffFullName}</div>
-          <div><strong>Review Date:</strong> ${d}</div>
-          <div><strong>Reviewer:</strong> ${review.reviewerName || 'School Administration'}</div>
-          <div><strong>Overall Rating:</strong> ${review.rating} / 5 (v${review.appraisalVersion || 1})</div>
-        </div>
-        <div class="box"><h3>Core Metrics</h3>
-          Teaching Quality: ${review.metrics?.teaching ?? 'N/A'}/5 &nbsp;|&nbsp;
-          Punctuality: ${review.metrics?.punctuality ?? 'N/A'}/5 &nbsp;|&nbsp;
-          Engagement: ${review.metrics?.engagement ?? 'N/A'}/5 &nbsp;|&nbsp;
-          Professionalism: ${review.metrics?.professionalism ?? 'N/A'}/5
-        </div>
-        <div class="box"><h3>Strengths</h3><p>${(review.strengths || '—').replace(/</g, '&lt;')}</p></div>
-        <div class="box"><h3>Areas for Improvement</h3><p>${(review.improvementAreas || '—').replace(/</g, '&lt;')}</p></div>
-        <div class="box"><h3>Development Goals</h3><p>${(review.goals || '—').replace(/</g, '&lt;')}</p></div>
-        <div class="box"><h3>Staff Acknowledgement &amp; Response</h3>
-          <p><strong>Status:</strong> ${review.acknowledged ? (review.acknowledgementStatus === 'acknowledged_with_comments' ? 'Acknowledged with comments' : 'Acknowledged (receipt confirmed)') : 'Pending staff acknowledgement'}</p>
-          ${review.acknowledgedAtIso ? `<p><strong>Acknowledged At:</strong> ${new Date(review.acknowledgedAtIso).toLocaleString()}</p>` : ''}
-          ${review.staffComments ? `<p><strong>Staff Comments:</strong> ${(review.staffComments).replace(/</g, '&lt;')}</p>` : ''}
-        </div>
-        <div class="foot">CONFIDENTIAL PERSONNEL RECORD — For authorised school management and the appraised staff member only. Acknowledgement confirms receipt and review, not necessarily agreement with every finding.</div>
-      </body></html>`);
+      // Every value is HTML-escaped inside the builder (audit OBS-AUD-01).
+      w.document.write(buildAppraisalReportHtml(review, { staffFullName, reviewDateLabel: d }));
       w.document.close();
       w.focus();
       w.print();

@@ -5,8 +5,12 @@ import {
   authenticateObservationCaller,
   loadSchoolRubrics,
   OBSERVATIONS_COLLECTION,
+  readBoundedJson,
+  resolveTeacherInSchool,
+  sanitizeActionItems,
+  sanitizeDeliveryEvidence,
 } from '@/lib/observations/server';
-import { computeObservationScore } from '@/lib/observations/scoring';
+import { computeObservationScore, sanitizeDomainRatings } from '@/lib/observations/scoring';
 import type {
   ClassroomObservation,
   LessonPlanObservationSnapshot,
@@ -78,10 +82,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: authRes.error }, { status: authRes.status });
   }
   const { caller } = authRes;
-  const body = await req.json().catch(() => null);
-  if (!body || typeof body !== 'object') {
-    return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+  const parsed = await readBoundedJson(req);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
+  const body = parsed.body;
   if (body.schoolId && String(body.schoolId).trim() !== caller.schoolId) {
     return NextResponse.json({ error: 'Cross-school access denied.' }, { status: 403 });
   }
@@ -110,6 +115,12 @@ export async function POST(req: Request) {
     );
   }
 
+  // The observed teacher must be a teaching member of this school (audit OBS-AUD-08).
+  const teacher = await resolveTeacherInSchool(teacherId, caller.schoolId);
+  if (!teacher.ok) {
+    return NextResponse.json({ error: 'The selected teacher is not a teaching member of this school.' }, { status: 400 });
+  }
+
   const rubrics = await loadSchoolRubrics(caller.schoolId);
   const chosenRubric =
     rubrics.find((r) => r.id === body.rubricId) ||
@@ -125,10 +136,14 @@ export async function POST(req: Request) {
 
   if (lessonPlanId) {
     const lpSnap = await db.collection('lesson-plans').doc(lessonPlanId).get();
-    if (lpSnap.exists && lpSnap.data()?.schoolId === caller.schoolId) {
+    // Only the observed teacher's own plan from this school may be linked (audit OBS-AUD-08).
+    if (lpSnap.exists && lpSnap.data()?.schoolId === caller.schoolId && lpSnap.data()?.teacherId === teacherId) {
       const lp = lpSnap.data() || {};
       lessonPlanAvailability = lp.reviewStatus === 'approved' ? 'approved' : 'not_yet_reviewed';
+      // Optional fields are omitted, never written as undefined (Firestore rejects undefined; audit LP-AUD-04).
       lessonPlanSnapshot = {
+        ...(lp.assessmentStrategy ? { assessmentStrategy: String(lp.assessmentStrategy) } : {}),
+        ...(lp.curriculumStandard ? { curriculumStandard: String(lp.curriculumStandard) } : {}),
         planId: lpSnap.id,
         planVersion: Number(lp.planVersion || 1),
         reviewStatus: lp.reviewStatus || 'legacy',
@@ -136,14 +151,12 @@ export async function POST(req: Request) {
         objectives: String(lp.objectives || ''),
         activities: String(lp.activities || ''),
         materials: String(lp.materials || ''),
-        assessmentStrategy: lp.assessmentStrategy || undefined,
-        curriculumStandard: lp.curriculumStandard || undefined,
         capturedAt: new Date().toISOString(),
       };
     }
   }
 
-  const domainRatings = Array.isArray(body.domainRatings) ? body.domainRatings : [];
+  const domainRatings = sanitizeDomainRatings(chosenRubric, body.domainRatings);
   const scoring = computeObservationScore(chosenRubric, domainRatings);
   const nowIso = new Date().toISOString();
 
@@ -152,7 +165,7 @@ export async function POST(req: Request) {
     id: ref.id,
     schoolId: caller.schoolId,
     teacherId,
-    teacherName: String(body.teacherName || 'Teacher').trim().slice(0, 120),
+    teacherName: (teacher.name || String(body.teacherName || 'Teacher')).trim().slice(0, 120),
     observerId: caller.uid,
     observerName: caller.name,
     classId,
@@ -168,10 +181,10 @@ export async function POST(req: Request) {
     observationType,
     schedulingMode: body.schedulingMode === 'unannounced' ? 'unannounced' : 'scheduled',
     status: body.status === 'scheduled' ? 'scheduled' : 'draft',
-    lessonPlanId,
+    lessonPlanId: lessonPlanSnapshot ? lessonPlanId : null,
     lessonPlanAvailability,
     lessonPlanSnapshot,
-    lessonDeliveryEvidence: body.lessonDeliveryEvidence || {},
+    lessonDeliveryEvidence: sanitizeDeliveryEvidence(body.lessonDeliveryEvidence),
     rubricId: chosenRubric.id,
     rubricVersion: chosenRubric.version,
     rubricSnapshot: chosenRubric,
@@ -181,7 +194,7 @@ export async function POST(req: Request) {
     improvementAreas: String(body.improvementAreas || '').trim().slice(0, 2000),
     recommendations: String(body.recommendations || '').trim().slice(0, 2000),
     supportRequired: String(body.supportRequired || '').trim().slice(0, 500),
-    actionItems: Array.isArray(body.actionItems) ? body.actionItems.slice(0, 12) : [],
+    actionItems: sanitizeActionItems(body.actionItems),
     followUpRequired: Boolean(body.followUpRequired),
     followUpDate: typeof body.followUpDate === 'string' && body.followUpDate ? body.followUpDate : null,
     followUpOfObservationId: typeof body.followUpOfObservationId === 'string' && body.followUpOfObservationId ? body.followUpOfObservationId : null,

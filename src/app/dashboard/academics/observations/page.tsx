@@ -46,6 +46,7 @@ import type {
   ObservationType,
 } from '@/lib/observations/types';
 import type { LessonPlan, Staff } from '@/lib/types';
+import { buildObservationReportHtml } from '@/lib/observations/report-html';
 
 const MANAGEMENT_ROLES = new Set([
   'Director',
@@ -457,9 +458,11 @@ export default function ClassroomObservationsPage() {
         method: 'PATCH',
         body: JSON.stringify({
           action: 'teacher_response',
-          teacherComments: tComments,
-          teacherReflection: tReflection,
-          teacherSupportRequest: tSupportReq,
+          // The text boxes show the saved response when untouched; send it back rather than '' so a
+          // re-acknowledgement does not erase earlier comments (audit OBS-AUD-09).
+          teacherComments: tComments || obs.teacherComments || '',
+          teacherReflection: tReflection || obs.teacherReflection || '',
+          teacherSupportRequest: tSupportReq || obs.teacherSupportRequest || '',
         }),
       });
       toast({ title: 'Response Saved', description: 'Your acknowledgement and reflection have been recorded permanently.' });
@@ -517,66 +520,11 @@ export default function ClassroomObservationsPage() {
 
   const handlePrintObservation = (obs: ClassroomObservation) => {
     if (typeof window === 'undefined') return;
-    const isDraft = obs.status === 'draft' || obs.status === 'scheduled';
     const schoolName = schoolData?.name || 'School';
     const w = window.open('', '_blank', 'width=900,height=1050');
     if (!w) return;
-    const rows = (obs.rubricSnapshot?.domains || [])
-      .map((d) => {
-        const r = (obs.domainRatings || []).find((x) => x.domainId === d.id);
-        const val =
-          r?.rating === 'not_applicable'
-            ? `N/A (${r.exclusionReason || ''})`
-            : r?.rating === 'not_observed'
-              ? 'Not Observed'
-              : typeof r?.rating === 'number'
-                ? `${r.rating} / 5`
-                : 'Unanswered';
-        return `<tr><td><strong>${d.name}</strong> (${d.weight}%)</td><td>${val}</td><td>${(r?.evidence || '—').replace(/</g, '&lt;')}</td></tr>`;
-      })
-      .join('');
-    const actionRows = (obs.actionItems || [])
-      .map(
-        (a) =>
-          `<tr><td>${a.area}</td><td>${a.action}</td><td>${a.supportRequired}</td><td>${a.targetDate}</td><td>${a.status}</td></tr>`
-      )
-      .join('');
-
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Classroom Observation Report</title>
-      <style>
-        @page { size: A4 portrait; margin: 16mm; }
-        body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; font-size: 11px; line-height: 1.4; }
-        .wm { position: fixed; top: 40%; left: 18%; font-size: 72px; color: rgba(220,38,38,0.12); transform: rotate(-28deg); font-weight: 900; pointer-events: none; }
-        .hdr { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
-        .hdr h1 { margin: 0; font-size: 16px; }
-        .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin-bottom: 12px; background: #f8fafc; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10px; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 7px; text-align: left; vertical-align: top; }
-        th { background: #1e293b; color: #fff; }
-        .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
-        .foot { border-top: 1px solid #cbd5e1; padding-top: 6px; margin-top: 14px; font-size: 9.5px; color: #64748b; }
-      </style></head><body>
-      ${isDraft ? '<div class="wm">DRAFT — UNRELEASED</div>' : ''}
-      <div class="hdr">
-        <div><h1>${schoolName.toUpperCase()} — CLASSROOM OBSERVATION REPORT</h1><div>${obs.observationType.toUpperCase()} (${obs.schedulingMode}) · Rubric: ${obs.rubricVersion} · Record v${obs.version}</div></div>
-        <div><strong>${obs.scoring?.weightedScoreDisplay !== null ? `${obs.scoring.weightedScoreDisplay}%` : 'Insufficient Coverage'}</strong><br/>Coverage: ${obs.scoring?.assessedCoveragePercent ?? 0}%</div>
-      </div>
-      <div class="meta">
-        <div><strong>Teacher:</strong> ${obs.teacherName}</div>
-        <div><strong>Observer:</strong> ${obs.observerName}</div>
-        <div><strong>Class &amp; Subject:</strong> ${obs.className}${obs.subjectName ? ` · ${obs.subjectName}` : ''}</div>
-        <div><strong>Date &amp; Duration:</strong> ${obs.observationDate} (${obs.durationMinutes} mins)</div>
-        <div><strong>Lesson Topic:</strong> ${obs.lessonTopic}</div>
-        <div><strong>Lesson Plan Status:</strong> ${obs.lessonPlanAvailability.replace('_', ' ')}</div>
-      </div>
-      <table><thead><tr><th style="width:28%">Domain &amp; Weight</th><th style="width:18%">Rating</th><th>Observed Classroom Evidence</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="box"><strong>Strengths:</strong> ${(obs.strengths || '—').replace(/</g, '&lt;')}</div>
-      <div class="box"><strong>Areas for Improvement:</strong> ${(obs.improvementAreas || '—').replace(/</g, '&lt;')}</div>
-      <div class="box"><strong>Recommendations &amp; Support:</strong> ${(obs.recommendations || '—').replace(/</g, '&lt;')} ${obs.supportRequired ? `(${obs.supportRequired})` : ''}</div>
-      ${actionRows ? `<table><thead><tr><th>Area</th><th>Action</th><th>Support</th><th>Target Date</th><th>Status</th></tr></thead><tbody>${actionRows}</tbody></table>` : ''}
-      <div class="box"><strong>Teacher Acknowledgement &amp; Reflection:</strong> ${obs.acknowledged ? `${obs.acknowledgementStatus} (${obs.acknowledgedAt ? new Date(obs.acknowledgedAt).toLocaleDateString() : ''})` : 'Pending'}<br/>${obs.teacherReflection ? `<em>Reflection:</em> ${obs.teacherReflection.replace(/</g, '&lt;')}` : ''}</div>
-      <div class="foot">CONFIDENTIAL ACADEMIC SUPERVISION RECORD — Restricted to authorised school leadership and the observed teacher. Acknowledgement confirms receipt and review, not necessarily agreement with every finding.</div>
-    </body></html>`);
+    // Every value is HTML-escaped inside the builder (audit OBS-AUD-01).
+    w.document.write(buildObservationReportHtml(obs, schoolName));
     w.document.close();
     w.focus();
     w.print();
@@ -1109,6 +1057,16 @@ export default function ClassroomObservationsPage() {
                     <p className="text-[11px] text-muted-foreground">
                       Acknowledging confirms receipt and review of this observation, not necessarily agreement with every rating. Observer ratings cannot be altered here.
                     </p>
+                    {(selectedObs.amendments || []).length > 0 && (
+                      <div className="p-2.5 rounded-lg border bg-white space-y-1">
+                        <div className="font-semibold">Amendments / addenda to this record</div>
+                        {selectedObs.amendments.map((a) => (
+                          <div key={a.id} className="text-[11px] text-muted-foreground">
+                            <strong>v{a.version}</strong> ({new Date(a.amendedAt).toLocaleDateString()} by {a.amendedByName}): {a.reason} — {a.summary}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <Textarea placeholder="Your comments or classroom context..." value={tComments || selectedObs.teacherComments || ''} onChange={(e) => setTComments(e.target.value)} className="text-xs bg-white" />
                     <Textarea placeholder="Your teaching reflection..." value={tReflection || selectedObs.teacherReflection || ''} onChange={(e) => setTReflection(e.target.value)} className="text-xs bg-white" />
                     <Input placeholder="Optional support request (e.g., peer demonstration, resources)..." value={tSupportReq || selectedObs.teacherSupportRequest || ''} onChange={(e) => setTSupportReq(e.target.value)} className="text-xs bg-white" />

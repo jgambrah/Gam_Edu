@@ -66,11 +66,17 @@ export function StaffPerformanceDashboardView({
       const reviews = performanceReviews.filter((r: any) => r.staffId === uid);
 
       if (isTeacher) {
-        // Lesson Plans: use actual submitted/approved counts instead of an invented fixed "/ 8" denominator.
-        // Only compute a compliance percentage if a school-configured expectation exists on the record.
+        // Lesson Plans (audit LP-AUD-05): no school-configured lesson-plan expectation exists, so there is no
+        // meaningful compliance denominator. Report plain counts and "Not configured" instead of a percentage.
+        // (The candidate's approved/total ratio scored every legacy plan — which has no reviewStatus — as 0%,
+        // and fed that into the composite rating.)
         const notes = lessonPlans.filter((lp: any) => lp.teacherId === uid);
-        const approvedNotes = notes.filter((lp: any) => lp.reviewStatus === 'approved').length;
-        const lessonSubmissionRate = notes.length > 0 ? Math.min(100, Math.round((approvedNotes / notes.length) * 100)) : 0;
+        const lessonPlanCount = notes.length;
+        const submittedLessonPlanCount = notes.filter((lp: any) =>
+          ['submitted', 'resubmitted', 'approved', 'revision_required'].includes(lp.reviewStatus)
+        ).length;
+        const approvedLessonPlanCount = notes.filter((lp: any) => lp.reviewStatus === 'approved').length;
+        const lessonSubmissionRate: number | null = null;
 
         // Assignment Completion Rate
         const teacherAssignments = assignments.filter((a: any) => a.teacherId === uid);
@@ -121,11 +127,7 @@ export function StaffPerformanceDashboardView({
             let divisor = 2; // Always include Attendance and Punctuality
             let metricSum = attendanceRate + punctualityRate;
 
-            // Only include Lesson Notes if the school has registered lesson plans
-            if (lessonPlans.length > 0) {
-              divisor++;
-              metricSum += lessonSubmissionRate;
-            }
+            // Lesson plans are not part of the composite: no configured expectation gives a fair denominator.
 
             // Only include Homework if the school has assignments
             if (assignments.length > 0) {
@@ -154,6 +156,9 @@ export function StaffPerformanceDashboardView({
           attendanceRate,
           punctualityRate,
           lessonSubmissionRate,
+          lessonPlanCount,
+          submittedLessonPlanCount,
+          approvedLessonPlanCount,
           assignmentCompletionRate,
           studentPerformanceAvg,
           rating,
@@ -224,7 +229,10 @@ export function StaffPerformanceDashboardView({
           email: member.email,
           attendanceRate,
           punctualityRate: 0,
-          lessonSubmissionRate: 0,
+          lessonSubmissionRate: null,
+          lessonPlanCount: 0,
+          submittedLessonPlanCount: 0,
+          approvedLessonPlanCount: 0,
           assignmentCompletionRate: 0,
           studentPerformanceAvg: 0,
           rating,
@@ -510,9 +518,11 @@ export function StaffPerformanceDashboardView({
                           </div>
                         </TableCell>
                         <TableCell className="py-4">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-xs text-slate-900 w-8">{t.lessonSubmissionRate}%</span>
-                            <Progress value={t.lessonSubmissionRate} className="h-1.5 w-16" indicatorClassName={t.lessonSubmissionRate > 80 ? "bg-indigo-600" : "bg-amber-500"} />
+                          <div className="space-y-0.5" title="No lesson-plan expectation is configured, so no compliance percentage is shown.">
+                            <span className="font-mono font-bold text-xs text-slate-900 block">
+                              {t.lessonPlanCount ?? 0} plans · {t.submittedLessonPlanCount ?? 0} submitted · {t.approvedLessonPlanCount ?? 0} approved
+                            </span>
+                            <span className="text-[9px] text-slate-400 block">Compliance: Not configured</span>
                           </div>
                         </TableCell>
                         <TableCell className="py-4">

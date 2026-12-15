@@ -70,6 +70,36 @@ export async function POST(req: Request) {
     }
 
     const appraisalVersion = Number(reviewData.appraisalVersion || 1);
+
+    // Duplicate submissions (audit APR-AUD-01): an appraisal version is acknowledged once. A second request for
+    // the same version must not overwrite the original timestamp or comments; it returns the stored record.
+    if (reviewData.acknowledged === true && Number(reviewData.acknowledgedVersion || 1) === appraisalVersion) {
+      return NextResponse.json(
+        {
+          error: 'This appraisal version has already been acknowledged.',
+          alreadyAcknowledged: true,
+          acknowledgementStatus: reviewData.acknowledgementStatus || null,
+          acknowledgedAt: reviewData.acknowledgedAtIso || null,
+          acknowledgedVersion: appraisalVersion,
+          staffComments: reviewData.staffComments || '',
+        },
+        { status: 409 }
+      );
+    }
+    // A re-acknowledgement of an amended appraisal keeps the earlier acknowledgement on record.
+    const acknowledgementHistory = [
+      ...(Array.isArray(reviewData.acknowledgementHistory) ? reviewData.acknowledgementHistory : []),
+      ...(reviewData.acknowledged === true
+        ? [
+            {
+              acknowledgedAtIso: reviewData.acknowledgedAtIso || null,
+              acknowledgedVersion: Number(reviewData.acknowledgedVersion || 1),
+              acknowledgementStatus: reviewData.acknowledgementStatus || null,
+              staffComments: reviewData.staffComments || '',
+            },
+          ]
+        : []),
+    ].slice(-20);
     const acknowledgementStatus = staffComments
       ? 'acknowledged_with_comments'
       : 'acknowledged_without_comments';
@@ -85,6 +115,7 @@ export async function POST(req: Request) {
         acknowledgedAtIso,
         acknowledgedByUid: callerUid,
         acknowledgedVersion: appraisalVersion,
+        acknowledgementHistory,
         staffComments,
       },
       { merge: true }

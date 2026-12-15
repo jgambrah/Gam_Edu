@@ -42,3 +42,6 @@ Browser/mobile/accessibility verification of the gated pilot routes (D-033), mea
 
 ## Next assignment
 Checkpoint 3 per `CLAUDE_AUDIT_ROADMAP.md`. Does not start Gemini's Steps 5F/5G/5H/6.
+
+## Teacher Observation acceptance audit — candidate `8e751f58` (2026-12-15, branch `audit/teacher-observation-8e751f58`)
+Report: `docs/audit/2026-12-15/TEACHER_OBSERVATION_ACCEPTANCE_AUDIT_8e751f58.md`. Defects TOBS-01…21 (5 High, all fixed: report XSS, lesson-plan self-approval via rules, missing review state machine, `undefined` Firestore writes that broke Resubmit, closing drafts bypassing release). Independent exact-rational scoring oracle: 100% agreement after the rounding fix (1/6000 before). Recommendation: candidate not accepted; corrective successor **conditionally accepted** pending CI/emulator run, owner UAT, GEMINI_BUILD TOBS-15/16 and owner decision TOBS-17. No merge, deployment or promotion.

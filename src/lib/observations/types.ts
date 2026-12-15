@@ -172,6 +172,15 @@ export interface ClassroomObservation {
   teacherReflection?: string;
   teacherSupportRequest?: string;
   materialAmendmentSinceAck?: boolean;
+  /** Earlier acknowledgements, kept when the teacher re-acknowledges (e.g. after a material amendment). */
+  acknowledgementHistory?: Array<{
+    acknowledgedAt: string | null;
+    acknowledgedVersion: number | null;
+    acknowledgementStatus: string | null;
+    teacherComments: string;
+    teacherReflection: string;
+    teacherSupportRequest: string;
+  }>;
   amendments: ObservationAmendment[];
   version: number;
   createdAt: string;

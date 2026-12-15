@@ -5,8 +5,11 @@ import { getAdminDb } from '@/lib/firebaseAdmin';
 import {
   authenticateObservationCaller,
   OBSERVATIONS_COLLECTION,
+  readBoundedJson,
+  sanitizeActionItems,
+  sanitizeDeliveryEvidence,
 } from '@/lib/observations/server';
-import { computeObservationScore } from '@/lib/observations/scoring';
+import { computeObservationScore, sanitizeDomainRatings } from '@/lib/observations/scoring';
 import type { ClassroomObservation, ObservationAmendment } from '@/lib/observations/types';
 
 const RELEASED_STATUSES = new Set(['released', 'acknowledged', 'follow_up_open', 'closed']);
@@ -45,10 +48,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   }
   const { caller } = authRes;
   const { id } = await context.params;
-  const body = await req.json().catch(() => null);
-  if (!body || typeof body !== 'object') {
-    return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+  const parsed = await readBoundedJson(req);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
+  const body = parsed.body;
+  const followUpDateOf = (v: unknown, fallback: string | null | undefined) =>
+    v === undefined ? fallback ?? null : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
 
   const db = getAdminDb();
   const ref = db.collection(OBSERVATIONS_COLLECTION).doc(id);
@@ -76,22 +82,28 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
         { status: 409 }
       );
     }
-    const domainRatings = Array.isArray(body.domainRatings) ? body.domainRatings : obs.domainRatings;
+    const domainRatings = sanitizeDomainRatings(
+      obs.rubricSnapshot,
+      Array.isArray(body.domainRatings) ? body.domainRatings : obs.domainRatings
+    );
     const scoring = computeObservationScore(obs.rubricSnapshot, domainRatings);
     const updated: Partial<ClassroomObservation> = {
       status: 'draft',
       lessonTopic: typeof body.lessonTopic === 'string' ? body.lessonTopic.trim().slice(0, 200) : obs.lessonTopic,
       durationMinutes: typeof body.durationMinutes === 'number' ? Math.max(5, Math.min(180, body.durationMinutes)) : obs.durationMinutes,
-      lessonDeliveryEvidence: body.lessonDeliveryEvidence ?? obs.lessonDeliveryEvidence,
+      lessonDeliveryEvidence:
+        body.lessonDeliveryEvidence !== undefined
+          ? sanitizeDeliveryEvidence(body.lessonDeliveryEvidence)
+          : obs.lessonDeliveryEvidence || {},
       domainRatings,
       scoring,
       strengths: typeof body.strengths === 'string' ? body.strengths.trim().slice(0, 2000) : obs.strengths,
       improvementAreas: typeof body.improvementAreas === 'string' ? body.improvementAreas.trim().slice(0, 2000) : obs.improvementAreas,
       recommendations: typeof body.recommendations === 'string' ? body.recommendations.trim().slice(0, 2000) : obs.recommendations,
       supportRequired: typeof body.supportRequired === 'string' ? body.supportRequired.trim().slice(0, 500) : obs.supportRequired,
-      actionItems: Array.isArray(body.actionItems) ? body.actionItems.slice(0, 12) : obs.actionItems,
+      actionItems: Array.isArray(body.actionItems) ? sanitizeActionItems(body.actionItems) : obs.actionItems,
       followUpRequired: typeof body.followUpRequired === 'boolean' ? body.followUpRequired : obs.followUpRequired,
-      followUpDate: body.followUpDate !== undefined ? body.followUpDate : obs.followUpDate,
+      followUpDate: followUpDateOf(body.followUpDate, obs.followUpDate),
       updatedAt: nowIso,
     };
     await ref.set(updated, { merge: true });
@@ -106,7 +118,10 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (RELEASED_STATUSES.has(obs.status)) {
       return NextResponse.json({ error: 'Observation is already released.' }, { status: 409 });
     }
-    const domainRatings = Array.isArray(body.domainRatings) ? body.domainRatings : obs.domainRatings;
+    const domainRatings = sanitizeDomainRatings(
+      obs.rubricSnapshot,
+      Array.isArray(body.domainRatings) ? body.domainRatings : obs.domainRatings
+    );
     const scoring = computeObservationScore(obs.rubricSnapshot, domainRatings);
     if (!scoring.canReleaseFormally) {
       return NextResponse.json(
@@ -127,9 +142,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       improvementAreas: typeof body.improvementAreas === 'string' ? body.improvementAreas.trim().slice(0, 2000) : obs.improvementAreas,
       recommendations: typeof body.recommendations === 'string' ? body.recommendations.trim().slice(0, 2000) : obs.recommendations,
       supportRequired: typeof body.supportRequired === 'string' ? body.supportRequired.trim().slice(0, 500) : obs.supportRequired,
-      actionItems: Array.isArray(body.actionItems) ? body.actionItems.slice(0, 12) : obs.actionItems,
+      actionItems: Array.isArray(body.actionItems) ? sanitizeActionItems(body.actionItems) : obs.actionItems,
       followUpRequired: typeof body.followUpRequired === 'boolean' ? body.followUpRequired : obs.followUpRequired,
-      followUpDate: body.followUpDate !== undefined ? body.followUpDate : obs.followUpDate,
+      followUpDate: followUpDateOf(body.followUpDate, obs.followUpDate),
       releasedAt: nowIso,
       releasedByUid: caller.uid,
       releasedByName: caller.name,
@@ -194,8 +209,28 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       });
     }
 
+    // Keep every earlier acknowledgement (audit OBS-AUD-09): a re-acknowledgement after an amendment must not
+    // erase when, on which version, and with what comments the teacher first acknowledged.
+    const acknowledgementHistory = [
+      ...(obs.acknowledgementHistory || []),
+      ...(obs.acknowledged
+        ? [
+            {
+              acknowledgedAt: obs.acknowledgedAt || null,
+              acknowledgedVersion: obs.acknowledgedVersion ?? null,
+              acknowledgementStatus: obs.acknowledgementStatus || null,
+              teacherComments: obs.teacherComments || '',
+              teacherReflection: obs.teacherReflection || '',
+              teacherSupportRequest: obs.teacherSupportRequest || '',
+            },
+          ]
+        : []),
+    ].slice(-20);
+
     const updated: Partial<ClassroomObservation> = {
-      status: obs.followUpRequired ? 'follow_up_open' : 'acknowledged',
+      // A closed record stays closed (audit OBS-AUD-04); otherwise follow-up or acknowledged.
+      status: obs.status === 'closed' ? 'closed' : obs.followUpRequired ? 'follow_up_open' : 'acknowledged',
+      acknowledgementHistory,
       acknowledged: true,
       acknowledgementStatus,
       acknowledgedAt: nowIso,
@@ -272,7 +307,24 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (!caller.isManagementObserver) {
       return NextResponse.json({ error: 'Only authorised management may close observations.' }, { status: 403 });
     }
-    await ref.set({ status: 'closed', updatedAt: nowIso }, { merge: true });
+    // Only a formally released record may be closed (audit OBS-AUD-04). 'closed' counts as released for teacher
+    // visibility and appraisal evidence, so closing a draft or scheduled record would bypass the release gate.
+    if (!RELEASED_STATUSES.has(obs.status)) {
+      return NextResponse.json(
+        { error: 'Only a released observation can be closed. Release it (meeting minimum coverage) first.' },
+        { status: 409 }
+      );
+    }
+    batch.set(ref, { status: 'closed', updatedAt: nowIso }, { merge: true });
+    batch.set(db.collection('auditLogs').doc(), {
+      schoolId: caller.schoolId,
+      userId: caller.uid,
+      userName: caller.name,
+      action: 'CLOSE_CLASSROOM_OBSERVATION',
+      details: `Closed observation ${obs.id} (was ${obs.status}).`,
+      timestamp: FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
     return NextResponse.json({ ok: true, observation: { ...obs, status: 'closed', updatedAt: nowIso } });
   }
 

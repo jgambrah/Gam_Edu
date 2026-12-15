@@ -1374,13 +1374,49 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() || isAdmin();
     }
 
+    // Review-workflow fields belong to the server review route (/api/lesson-plans/review, Admin SDK). A teacher writing
+    // their own plan from the browser may not set or alter them, so a plan can never be self-approved or have its
+    // reviewer feedback, review timestamps or archived versions forged (audit LP-AUD-03). Two client-side moves stay
+    // allowed because the existing lesson-plan form makes them: a new plan starts as 'draft' at version 1, and editing
+    // an approved plan sends it back to 'draft' at the next version with the approved version archived.
+    function lessonPlanReviewKeys() {
+      return ['reviewStatus', 'reviewerFeedback', 'reviewerId', 'reviewerName', 'reviewedAt', 'submittedAt',
+              'planVersion', 'revisionHistory', 'postLessonReflection', 'postLessonReflectionAt'];
+    }
+    function teacherCreatesCleanLessonPlan() {
+      let d = request.resource.data;
+      return !d.keys().hasAny(['reviewerFeedback', 'reviewerId', 'reviewerName', 'reviewedAt', 'submittedAt',
+                               'revisionHistory', 'postLessonReflection', 'postLessonReflectionAt'])
+        && d.get('reviewStatus', 'draft') == 'draft'
+        && d.get('planVersion', 1) == 1;
+    }
+    function teacherLessonPlanUpdateIsClean() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return request.resource.data.teacherId == resource.data.teacherId
+        && (
+          !changed.hasAny(lessonPlanReviewKeys())
+          || (
+            resource.data.get('reviewStatus', '') == 'approved'
+            && request.resource.data.get('reviewStatus', '') == 'draft'
+            && request.resource.data.get('planVersion', 0) == resource.data.get('planVersion', 1) + 1
+            && changed.hasOnly(['reviewStatus', 'planVersion', 'revisionHistory', 'topic', 'objectives', 'activities',
+                                'materials', 'notes', 'classId', 'date', 'subjectId', 'subjectName', 'academicYear',
+                                'term', 'curriculumStandard', 'assessmentStrategy', 'updatedAt', 'aiReview'])
+            && request.resource.data.get('revisionHistory', []).size() == resource.data.get('revisionHistory', []).size() + 1
+          )
+        );
+    }
+
     match /lesson-plans/{planId} {
       allow read, list: if isSuperAdmin()
         || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isStaff() && resource.data.teacherId == request.auth.uid)));
       allow create: if isSuperAdmin()
-        || (((isStaff() && request.resource.data.teacherId == request.auth.uid) || isAdmin()) && getUserSchoolId() == request.resource.data.schoolId);
+        || (isAdmin() && getUserSchoolId() == request.resource.data.schoolId)
+        || (isStaff() && request.resource.data.teacherId == request.auth.uid
+            && getUserSchoolId() == request.resource.data.schoolId && teacherCreatesCleanLessonPlan());
       allow update: if isSuperAdmin()
-        || (getUserSchoolId() == resource.data.schoolId && getUserSchoolId() == request.resource.data.schoolId && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
+        || (getUserSchoolId() == resource.data.schoolId && getUserSchoolId() == request.resource.data.schoolId
+            && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid && teacherLessonPlanUpdateIsClean())));
       allow delete: if isSuperAdmin()
         || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
     }
