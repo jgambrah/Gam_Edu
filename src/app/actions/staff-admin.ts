@@ -14,19 +14,20 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { sanitizeErrorMessage } from '@/lib/error-handler';
+import {
+  evaluateStaffDeactivationPermission,
+  PLATFORM_SUPER_ADMIN_UIDS,
+  wouldLeaveSchoolWithoutOwner,
+} from '@/lib/role-security';
 
-const ADMIN_ROLES = ['Director', 'Administrator', 'Admin', 'director', 'administrator', 'admin'];
-const PLATFORM_ADMINS = new Set(['L4oE5XWweKRYrhtIXn6hB8IDHBC2', 'gZxe3nMbGcQhNgEzkwEZwDBnkFR2']);
-
-export async function deactivateStaffAccount(uid: string, idToken?: string): Promise<{ success: boolean; error?: string }> {
+export async function deactivateStaffAccount(uid: string, idToken?: string, reason?: string): Promise<{ success: boolean; error?: string }> {
   try {
     if (!uid) throw new Error('Missing staff member.');
     if (!idToken) throw new Error('Authentication token required.');
     const auth = getAdminAuth();
     const db = getAdminDb();
     const caller = await auth.verifyIdToken(idToken);
-    if (caller.uid === uid) throw new Error('You cannot remove your own account.');
-    if (PLATFORM_ADMINS.has(uid)) throw new Error('This account cannot be removed here.');
+    const isPlatformAdmin = PLATFORM_SUPER_ADMIN_UIDS.has(caller.uid) || caller.role === 'super_admin';
 
     const [callerUser, callerStaff, targetStaff, targetUser] = await Promise.all([
       db.collection('users').doc(caller.uid).get(),
@@ -36,14 +37,48 @@ export async function deactivateStaffAccount(uid: string, idToken?: string): Pro
     ]);
     const callerData: any = { ...(callerUser.data() || {}), ...(callerStaff.data() || {}) };
     const callerSchool = String(callerData.schoolId || '');
-    const isPlatformAdmin = PLATFORM_ADMINS.has(caller.uid);
-    if (!isPlatformAdmin && !ADMIN_ROLES.includes(String(callerData.role || ''))) {
-      throw new Error('Only a Director or Administrator can remove staff.');
-    }
+    const callerRole = String(callerData.role || '');
+    const callerName = String(
+      caller.name ||
+      callerData.name ||
+      `${callerData.firstName || ''} ${callerData.lastName || ''}`.trim() ||
+      caller.email ||
+      caller.uid
+    );
+
     const target: any = targetStaff.exists ? targetStaff.data() : (targetUser.data() || {});
     const targetSchool = String(target?.schoolId || '');
-    if (!isPlatformAdmin && (!callerSchool || targetSchool !== callerSchool)) {
-      throw new Error('You can only remove staff of your own school.');
+    const targetCurrentRole = String(target?.role || targetUser.data()?.role || '');
+    const targetName = String(
+      target?.name ||
+      `${target?.firstName || ''} ${target?.lastName || ''}`.trim() ||
+      target?.email ||
+      uid
+    );
+
+    const policy = evaluateStaffDeactivationPermission({
+      callerUid: caller.uid,
+      callerRole,
+      callerSchoolId: callerSchool,
+      isSuperAdmin: isPlatformAdmin,
+      targetUid: uid,
+      targetCurrentRole,
+      targetSchoolId: targetSchool,
+    });
+    if (!policy.allowed) {
+      throw new Error(policy.error);
+    }
+
+    if (targetSchool) {
+      const schoolStaffSnap = await db.collection('staff').where('schoolId', '==', targetSchool).get();
+      const schoolStaffList = schoolStaffSnap.docs.map((d) => ({
+        uid: d.id,
+        role: String(d.data()?.role || ''),
+        isActive: d.data()?.isActive !== false,
+      }));
+      if (wouldLeaveSchoolWithoutOwner(schoolStaffList, uid, targetCurrentRole, null)) {
+        throw new Error('Cannot deactivate the last active Director/Owner of the school. Assign another Director/Owner first.');
+      }
     }
 
     // 1. Sign-in disabled and existing sessions ended (ignore if the auth account no longer exists).
@@ -54,17 +89,32 @@ export async function deactivateStaffAccount(uid: string, idToken?: string): Pro
       if (e?.code !== 'auth/user-not-found') throw e;
     }
 
-    // 2 + 3. Access records.
+    // 2 + 3. Access records + audit log.
+    const cleanReason = (reason || 'Staff deactivation via School Administration').trim().slice(0, 400);
     const batch = db.batch();
     batch.set(db.collection('users').doc(uid), {
       role: 'Former Staff',
-      formerRole: target?.role || targetUser.data()?.role || null,
+      formerRole: targetCurrentRole || null,
       formerSchoolId: targetSchool || null,
       schoolId: FieldValue.delete(),
       deactivatedAt: FieldValue.serverTimestamp(),
       deactivatedBy: caller.uid,
     }, { merge: true });
     if (targetStaff.exists) batch.delete(db.collection('staff').doc(uid));
+    batch.set(db.collection('auditLogs').doc(), {
+      schoolId: targetSchool,
+      userId: caller.uid,
+      userName: callerName,
+      officerRole: isPlatformAdmin ? 'super_admin' : callerRole,
+      action: 'DEACTIVATE_STAFF_ACCOUNT',
+      targetUid: uid,
+      targetName,
+      previousRole: targetCurrentRole,
+      newRole: 'Former Staff',
+      reason: cleanReason,
+      details: `Deactivated ${targetName} (${uid}, previous role: ${targetCurrentRole}). Reason: ${cleanReason}`,
+      timestamp: FieldValue.serverTimestamp(),
+    });
     await batch.commit();
 
     return { success: true };

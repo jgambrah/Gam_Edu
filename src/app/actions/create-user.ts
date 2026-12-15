@@ -7,6 +7,8 @@ import { sendSchoolCredentialsEmail } from '@/lib/email';
 import { sanitizeErrorMessage } from '@/lib/error-handler';
 import { savePendingCredential } from '@/lib/pending-credentials';
 import { makeFriendlyPassword, isWeakDefaultPassword } from '@/lib/friendly-password';
+import { evaluateRoleAssignmentPermission, PLATFORM_SUPER_ADMIN_UIDS } from '@/lib/role-security';
+import { FieldValue } from 'firebase-admin/firestore';
 
 // --- HELPER: Fixes Vercel Key Formatting Issues ---
 const formatPrivateKey = (key: string) => {
@@ -61,29 +63,46 @@ export async function createNewUser(
 
     const decodedToken = await auth.verifyIdToken(idToken);
     const callerUid = decodedToken.uid;
-    const isSuperAdmin = callerUid === "L4oE5XWweKRYrhtIXn6hB8IDHBC2" || callerUid === "gZxe3nMbGcQhNgEzkwEZwDBnkFR2";
+    const isSuperAdmin = PLATFORM_SUPER_ADMIN_UIDS.has(callerUid) || decodedToken.role === 'super_admin';
 
     let callerSchoolId = "";
     let callerRole = "";
+    let callerName = String(decodedToken.name || decodedToken.email || callerUid);
 
     if (!isSuperAdmin) {
-      const callerUserSnap = await firestore.collection('users').doc(callerUid).get();
-      if (!callerUserSnap.exists) {
+      const [callerUserSnap, callerStaffSnap] = await Promise.all([
+        firestore.collection('users').doc(callerUid).get(),
+        firestore.collection('staff').doc(callerUid).get(),
+      ]);
+      if (!callerUserSnap.exists && !callerStaffSnap.exists) {
         throw new Error("Unauthorized caller profile context.");
       }
-      const callerData = callerUserSnap.data();
-      callerSchoolId = callerData?.schoolId || "";
-      callerRole = callerData?.role || "";
-
-      if (!['Director', 'Administrator', 'Admin'].includes(callerRole)) {
-        throw new Error("Unauthorized role privileges.");
-      }
+      const callerData = { ...(callerUserSnap.data() || {}), ...(callerStaffSnap.data() || {}) };
+      callerSchoolId = String(callerData.schoolId || "");
+      callerRole = String(callerData.role || "");
+      callerName = String(callerData.name || `${callerData.firstName || ''} ${callerData.lastName || ''}`.trim() || callerName);
     }
 
     // Force target schoolId to match caller's schoolId unless Super Admin
     const targetSchoolId = isSuperAdmin ? (schoolId || "") : callerSchoolId;
     if (!targetSchoolId) {
       throw new Error("School ID context is required.");
+    }
+
+    const assignedRole = (role || 'Parent').trim();
+    const policy = evaluateRoleAssignmentPermission({
+      callerUid,
+      callerRole,
+      callerSchoolId,
+      isSuperAdmin,
+      targetUid: 'new-account',
+      targetCurrentRole: '',
+      targetNewRole: assignedRole,
+      targetSchoolId,
+      isCreation: true,
+    });
+    if (!policy.allowed) {
+      throw new Error(policy.error);
     }
 
     // 1. Check if user already exists
@@ -159,6 +178,22 @@ export async function createNewUser(
     }
 
     await firestore.collection('users').doc(userRecord.uid).set(userDocData, { merge: true });
+
+    // Audit-log privileged/staff account creation (TOBS-27)
+    await firestore.collection('auditLogs').doc().set({
+        schoolId: targetSchoolId,
+        userId: callerUid,
+        userName: callerName,
+        officerRole: isSuperAdmin ? 'super_admin' : callerRole,
+        action: 'CREATE_USER_ACCOUNT',
+        targetUid: userRecord.uid,
+        targetName: displayName || email,
+        previousRole: '',
+        newRole: assignedRole,
+        reason: 'Account creation via Staff/User Onboarding',
+        details: `Created ${assignedRole} account for ${displayName || email} (${userRecord.uid}).`,
+        timestamp: FieldValue.serverTimestamp(),
+    });
 
     // Keep the temporary password so the school can hand it over whenever the person turns up
     // (removed automatically once they choose their own password).
