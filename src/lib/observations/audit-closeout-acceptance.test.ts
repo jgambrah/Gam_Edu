@@ -8,7 +8,6 @@
  *    and the printed appraisal did not show corrections or the re-acknowledgement request.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultFormalRubric } from './rubrics';
 import { buildObservationReportHtml } from './report-html';
 
@@ -235,7 +234,7 @@ describe('TOBS-32 — teacher and management progress keep their own authors', (
   it('progress text without a recorded author (older records) stays in the printed report next to a management note', () => {
     const html = buildObservationReportHtml(
       { id: 'x', teacherName: 'Teacher A', schoolId: 'school-a', actionItems: [{ id: 'a', area: 'Q', action: 'A', status: 'open', completionEvidence: 'Legacy progress text', managementProgressNote: 'Later management note' }] } as any,
-      { schoolName: 'Synthetic School' } as any
+      'Synthetic School'
     );
     expect(html).toContain('Legacy progress text');
     expect(html).toContain('Later management note');

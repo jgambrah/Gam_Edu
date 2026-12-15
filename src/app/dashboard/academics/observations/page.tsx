@@ -1433,7 +1433,7 @@ export default function ClassroomObservationsPage() {
                         <div className="text-[11px] rounded-md border bg-white px-2 py-1.5">
                           <span className="font-semibold">Teacher&apos;s progress:</span>{' '}
                           {item.teacherProgressNote || item.completionEvidence || <span className="text-muted-foreground">None recorded yet</span>}
-                          <span className="text-muted-foreground">{item.teacherProgressUpdatedBy ? ` — ${item.teacherProgressUpdatedBy}` : ''}{(item.teacherProgressUpdatedAt || item.teacherUpdatedAt) ? ` · ${new Date((item.teacherProgressUpdatedAt || item.teacherUpdatedAt)).toLocaleDateString()}` : ''}</span>
+                          <span className="text-muted-foreground">{item.teacherProgressUpdatedBy ? ` — ${item.teacherProgressUpdatedBy}` : ''}{(item.teacherProgressUpdatedAt || item.teacherUpdatedAt) ? ` · ${new Date(String(item.teacherProgressUpdatedAt || item.teacherUpdatedAt)).toLocaleDateString()}` : ''}</span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <Input

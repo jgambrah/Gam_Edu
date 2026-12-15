@@ -72,3 +72,27 @@ Report: `docs/audit/2026-12-15/TEACHER_OBSERVATION_FINAL_SUCCESSOR_ACCEPTANCE_5e
 - TOBS-28 and TOBS-29: Low.
 
 Student Enrichment Phase II not started.
+
+## Final closeout: TOBS-27 core role security (`8a7c90c5`) and Teacher Observation TOBS-28/29 (`21202af0`), 2026-12-15
+Report: `docs/audit/2026-12-15/CORE_ROLE_SECURITY_AND_TEACHER_OBSERVATION_CLOSEOUT_ACCEPTANCE.md`.
+
+**Workstream A.** Gemini's rules and `/api/staff/role` are sound, and CI is green on `8a7c90c5` (emulator included). New defects:
+- **TOBS-30 (High):** an Administrator could take over a Director's account through password reset or by viewing a temporary password.
+- **TOBS-31 (Medium):** concurrent deactivations could remove the last Director.
+
+Fixed in `audit/core-role-security-8a7c90c5`.
+
+**Workstream B.** New defects:
+- **TOBS-32 (Medium):** management could forge or relabel teacher progress.
+- **TOBS-33 (Medium):** no amendment screen, no re-acknowledgement from the screen, and histories truncated at 20.
+
+Fixed in `audit/teacher-observation-closeout-21202af0`, which includes A.
+
+**Verification:**
+- Oracle 100%.
+- Full suites: A 4,456; B 4,525.
+- TypeScript: identical error sets.
+- Build: 188/188.
+- Successor CI, owner UAT and rules deployment outstanding.
+
+Student Enrichment Phase II not started.
