@@ -206,6 +206,7 @@ export interface AppraisalObservationEvidenceSummary {
   domainAverages: Array<{ domainId: string; domainName: string; averageRating: number; count: number }>;
   observations: Array<{
     observationId: string;
+    version: number;
     date: string;
     observationType: string;
     rubricVersion: string;
@@ -297,6 +298,7 @@ export function summarizeObservationEvidenceForAppraisal(
     domainAverages,
     observations: eligible.map((o) => ({
       observationId: o.id,
+      version: Number(o.version || 1),
       date: o.observationDate,
       observationType: o.observationType,
       rubricVersion: o.rubricVersion,

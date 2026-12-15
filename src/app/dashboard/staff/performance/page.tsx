@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { useUser, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useUser, useCollection, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { useRole } from '@/context/role-context';
-import { collection, query, where, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, query, where, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -33,7 +33,8 @@ import { useCurrentSchool } from '@/hooks/use-current-school';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { generateStaffAppraisalAction } from '@/app/actions/insights-ai';
 import type { AppraisalObservationEvidenceSummary } from '@/lib/observations/scoring';
-import { buildAppraisalReportHtml } from '@/lib/observations/report-html';
+import { buildAppraisalReportHtml, type AppraisalObservationEvidenceRef } from '@/lib/observations/report-html';
+import { Input } from '@/components/ui/input';
 import Link from 'next/link';
 
 const toDateSafe = (d: any): Date => {
@@ -114,10 +115,13 @@ function PerformanceReviewForm({ setOpen, staffList, schoolId }: { setOpen: (ope
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [formEvidence, setFormEvidence] = useState<AppraisalObservationEvidenceSummary | null>(null);
 
   const form = useForm({
     defaultValues: {
       staffId: '',
+      academicYear: '2026-2027',
+      term: 'Second Term',
       reviewDate: new Date(),
       metrics: { teaching: 3, punctuality: 3, engagement: 3, professionalism: 3 },
       rating: 0,
@@ -130,7 +134,39 @@ function PerformanceReviewForm({ setOpen, staffList, schoolId }: { setOpen: (ope
 
   const metrics = form.watch('metrics');
   const selectedStaffId = form.watch('staffId');
+  const formAcademicYear = form.watch('academicYear');
+  const formTerm = form.watch('term');
   const averageRating = Math.round((metrics.teaching + metrics.punctuality + metrics.engagement + metrics.professionalism) / 4);
+
+  // TOBS-16: Fetch period-filtered observation evidence for the selected teacher so exact versions are frozen on submit
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPeriodEvidence() {
+      if (!user || !selectedStaffId) {
+        setFormEvidence(null);
+        return;
+      }
+      try {
+        const token = await user.getIdToken();
+        const qs = new URLSearchParams({ teacherId: selectedStaffId });
+        if (formAcademicYear?.trim()) qs.set('academicYear', formAcademicYear.trim());
+        if (formTerm && formTerm !== 'All Terms') qs.set('term', formTerm);
+        const resp = await fetch(`/api/observations/appraisal-evidence?${qs.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!resp.ok) {
+          if (!cancelled) setFormEvidence(null);
+          return;
+        }
+        const data = await resp.json();
+        if (!cancelled) setFormEvidence(data.summary || null);
+      } catch {
+        if (!cancelled) setFormEvidence(null);
+      }
+    }
+    loadPeriodEvidence();
+    return () => { cancelled = true; };
+  }, [user, selectedStaffId, formAcademicYear, formTerm]);
 
   const handleAiGenerate = async () => {
       if (!selectedStaffId) {
@@ -163,8 +199,19 @@ function PerformanceReviewForm({ setOpen, staffList, schoolId }: { setOpen: (ope
     if (!firestore || !user || !schoolId) return;
     setIsSubmitting(true);
     try {
+      // TOBS-16: Freeze exact observation evidence references (ID, version, rubricVersion, score) onto the appraisal
+      const frozenRefs: AppraisalObservationEvidenceRef[] = (formEvidence?.observations || []).map((o) => ({
+        observationId: o.observationId,
+        observationDate: o.date || '',
+        version: Number(o.version || 1),
+        rubricVersion: o.rubricVersion || '',
+        weightedScoreDisplay: o.weightedScoreDisplay ?? null,
+      }));
       await addDoc(collection(firestore, 'performanceReviews'), {
         ...values,
+        academicYear: String(values.academicYear || '').trim(),
+        term: String(values.term || '').trim(),
+        ...(frozenRefs.length > 0 ? { observationEvidenceRefs: frozenRefs } : {}),
         rating: averageRating,
         appraisalVersion: 1,
         acknowledged: false,
@@ -230,6 +277,39 @@ function PerformanceReviewForm({ setOpen, staffList, schoolId }: { setOpen: (ope
             </FormItem>
             )} />
         </div>
+
+        <div className="grid grid-cols-2 gap-4">
+            <FormField control={form.control} name="academicYear" render={({ field }) => (
+            <FormItem>
+              <FormLabel className="text-xs font-black uppercase text-slate-400">Academic Year</FormLabel>
+              <FormControl>
+                <Input {...field} placeholder="e.g., 2026-2027" className="rounded-xl border border-slate-200 h-11 bg-white font-semibold text-xs" />
+              </FormControl>
+            </FormItem>
+            )} />
+            <FormField control={form.control} name="term" render={({ field }) => (
+            <FormItem>
+              <FormLabel className="text-xs font-black uppercase text-slate-400">Academic Term</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value}>
+                <FormControl>
+                  <SelectTrigger className="rounded-xl border border-slate-200 h-11 bg-white font-semibold text-xs">
+                    <SelectValue placeholder="Select term" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="First Term" className="text-xs font-semibold">First Term</SelectItem>
+                  <SelectItem value="Second Term" className="text-xs font-semibold">Second Term</SelectItem>
+                  <SelectItem value="Third Term" className="text-xs font-semibold">Third Term</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormItem>
+            )} />
+        </div>
+        {formEvidence && formEvidence.eligibleCount > 0 && (
+          <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 text-xs text-indigo-950">
+            <strong>Frozen Observation Evidence ({formAcademicYear} · {formTerm}):</strong> {formEvidence.eligibleCount} eligible released formal observation(s) will be attached by exact record ID &amp; version upon submission.
+          </div>
+        )}
 
         <div className="space-y-4">
             <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b pb-1.5 flex items-center gap-1.5"><Trophy className="h-4 w-4 text-indigo-500"/> Performance Scorecard</h3>
@@ -319,12 +399,36 @@ export default function PerformanceReviewsPage() {
   const [ackCommentDrafts, setAckCommentDrafts] = useState<Record<string, string>>({});
   const [ackSubmittingId, setAckSubmittingId] = useState<string | null>(null);
   const [obsEvidence, setObsEvidence] = useState<AppraisalObservationEvidenceSummary | null>(null);
+  const [evidenceAcademicYear, setEvidenceAcademicYear] = useState('all');
+  const [evidenceTerm, setEvidenceTerm] = useState('all');
 
   const { toast } = useToast();
 
+  const schoolRef = useMemoFirebase(
+    () => (firestore && schoolId ? doc(firestore, 'schools', schoolId) : null),
+    [firestore, schoolId]
+  );
+  const { data: schoolData } = useDoc<any>(schoolRef);
+
   // 1. DETERMINE PERMISSIONS
   const isAdmin = ['Admin', 'Administrator', 'Director'].includes(role || '');
-  const isStaff = ['Teacher', 'Staff', 'Accountant', 'Librarian', 'Secretary'].includes(role || '') || isAdmin;
+  const isStaff =
+    [
+      'Teacher',
+      'Staff',
+      'Accountant',
+      'Librarian',
+      'Secretary',
+      'Principal',
+      'Head of School',
+      'Head Teacher',
+      'Headmaster',
+      'Headmistress',
+      'Deputy Head',
+      'Vice Principal',
+      'Academic Coordinator',
+      'Head of Department',
+    ].includes(role || '') || isAdmin;
 
   // 2. AUTO-SELECT FOR STAFF
   useEffect(() => {
@@ -356,7 +460,7 @@ export default function PerformanceReviewsPage() {
       }
   }, [isAdmin, reviewableStaff, selectedStaffId]);
 
-  // Load read-only Classroom Observation Evidence for the selected teacher (if eligible)
+  // Load read-only Classroom Observation Evidence for the selected teacher (period-filtered, TOBS-16)
   useEffect(() => {
       let cancelled = false;
       async function loadObsEvidence() {
@@ -366,7 +470,10 @@ export default function PerformanceReviewsPage() {
           }
           try {
               const token = await user.getIdToken();
-              const resp = await fetch(`/api/observations/appraisal-evidence?teacherId=${encodeURIComponent(selectedStaffId)}`, {
+              const qs = new URLSearchParams({ teacherId: selectedStaffId });
+              if (evidenceAcademicYear !== 'all') qs.set('academicYear', evidenceAcademicYear);
+              if (evidenceTerm !== 'all') qs.set('term', evidenceTerm);
+              const resp = await fetch(`/api/observations/appraisal-evidence?${qs.toString()}`, {
                   headers: { Authorization: `Bearer ${token}` },
               });
               if (!resp.ok) {
@@ -381,7 +488,7 @@ export default function PerformanceReviewsPage() {
       }
       loadObsEvidence();
       return () => { cancelled = true; };
-  }, [user, selectedStaffId]);
+  }, [user, selectedStaffId, evidenceAcademicYear, evidenceTerm]);
 
   // 4. FETCH REVIEWS (Filtered by School & Staff)
   const reviewsQuery = useMemoFirebase(() => {
@@ -484,8 +591,15 @@ export default function PerformanceReviewsPage() {
         : 'Staff Member';
       const w = window.open('', '_blank', 'width=850,height=1000');
       if (!w) return;
-      // Every value is HTML-escaped inside the builder (audit OBS-AUD-01).
-      w.document.write(buildAppraisalReportHtml(review, { staffFullName, reviewDateLabel: d }));
+      // Every value is HTML-escaped inside the builder (audit OBS-AUD-01 / TOBS-19).
+      w.document.write(
+        buildAppraisalReportHtml(review as any, {
+          staffFullName,
+          reviewDateLabel: d,
+          schoolName: schoolData?.name || 'School',
+          schoolLogoUrl: schoolData?.logoUrl || schoolData?.crestUrl || '',
+        })
+      );
       w.document.close();
       w.focus();
       w.print();
@@ -717,9 +831,29 @@ export default function PerformanceReviewsPage() {
                         Released formal observations supporting professional appraisal judgement. Walkthroughs are excluded; appraisal scores are never overwritten automatically.
                       </CardDescription>
                     </div>
-                    <Link href="/dashboard/academics/observations">
-                      <Button variant="outline" size="sm" className="text-xs rounded-xl">Open Observations</Button>
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select value={evidenceAcademicYear} onValueChange={setEvidenceAcademicYear}>
+                        <SelectTrigger className="w-[130px] h-8 text-xs rounded-xl bg-white"><SelectValue placeholder="All Years" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Years</SelectItem>
+                          <SelectItem value="2025-2026">2025-2026</SelectItem>
+                          <SelectItem value="2026-2027">2026-2027</SelectItem>
+                          <SelectItem value="2027-2028">2027-2028</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select value={evidenceTerm} onValueChange={setEvidenceTerm}>
+                        <SelectTrigger className="w-[130px] h-8 text-xs rounded-xl bg-white"><SelectValue placeholder="All Terms" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Terms</SelectItem>
+                          <SelectItem value="First Term">First Term</SelectItem>
+                          <SelectItem value="Second Term">Second Term</SelectItem>
+                          <SelectItem value="Third Term">Third Term</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Link href="/dashboard/academics/observations">
+                        <Button variant="outline" size="sm" className="text-xs rounded-xl">Open Observations</Button>
+                      </Link>
+                    </div>
                   </CardHeader>
                   <CardContent className="p-5 space-y-3 text-xs">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

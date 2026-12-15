@@ -65,8 +65,22 @@ export default function LessonPlanningPage() {
   const [reflectionDraft, setReflectionDraft] = useState('');
   const [workflowBusy, setWorkflowBusy] = useState(false);
 
-  const canAccess = role === 'Teacher' || role === 'Administrator' || role === 'Director';
-  const isAdminOrDirector = role === 'Administrator' || role === 'Director';
+  const SUPERVISOR_UI_ROLES = new Set([
+    'Admin',
+    'Administrator',
+    'Director',
+    'Principal',
+    'Head of School',
+    'Head Teacher',
+    'Headmaster',
+    'Headmistress',
+    'Deputy Head',
+    'Vice Principal',
+    'Academic Coordinator',
+    'Head of Department',
+  ]);
+  const isAdminOrDirector = SUPERVISOR_UI_ROLES.has(role || '');
+  const canAccess = role === 'Teacher' || isAdminOrDirector;
 
   const plansQuery = useMemoFirebase(() => {
     if (!user || !firestore || !schoolId) return null;

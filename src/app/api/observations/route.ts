@@ -3,6 +3,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import {
   authenticateObservationCaller,
+  canSuperviseTeacher,
+  canViewObservation,
   loadSchoolRubrics,
   OBSERVATIONS_COLLECTION,
   readBoundedJson,
@@ -41,14 +43,27 @@ export async function GET(req: Request) {
     (d) => ({ id: d.id, ...(d.data() as any) }) as ClassroomObservation
   );
 
-  // Confidentiality enforcement:
-  // - Non-management teachers see ONLY their own released observations (NEVER drafts/scheduled)
+  // Confidentiality & TOBS-17 scope enforcement:
+  // - School-wide admins & explicitly authorised school-wide heads see all school observations.
+  // - Scoped supervisors (HoD, Deputy/Coordinator, un-elevated Head) see ONLY their assigned
+  //   teachers/departments, observations where they are observerId, or their own released observations.
+  // - Regular teachers see ONLY their own released observations (NEVER drafts/scheduled)
   //   OR peer/self-reflection drafts they themselves created as observerId.
-  if (!caller.isManagementObserver) {
-    items = items.filter(
-      (o) =>
-        (o.teacherId === caller.uid && RELEASED_STATUSES.has(o.status)) ||
-        (o.observerId === caller.uid && (o.observationType === 'self_reflection' || o.observationType === 'peer'))
+  if (caller.supervisionScope !== 'school') {
+    const teacherDeptCache = new Map<string, string>();
+    if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
+      const missingDeptTeacherIds = Array.from(
+        new Set(items.filter((o) => !o.department && o.teacherId).map((o) => o.teacherId))
+      );
+      await Promise.all(
+        missingDeptTeacherIds.map(async (tid) => {
+          const uSnap = await db.collection('users').doc(tid).get();
+          teacherDeptCache.set(tid, String(uSnap.data()?.department || '').trim());
+        })
+      );
+    }
+    items = items.filter((o) =>
+      canViewObservation(caller, o, o.department || teacherDeptCache.get(o.teacherId))
     );
   }
 
@@ -121,6 +136,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'The selected teacher is not a teaching member of this school.' }, { status: 400 });
   }
 
+  // TOBS-17: Scoped supervisors (HoD, Deputy/Coordinator, un-elevated Principal/Head) may only
+  // observe teachers within their assigned supervisory scope (or their own self-reflection).
+  if (
+    caller.isManagementObserver &&
+    caller.supervisionScope !== 'school' &&
+    !(observationType === 'self_reflection' && teacherId === caller.uid) &&
+    !canSuperviseTeacher(caller, teacherId, teacher.department)
+  ) {
+    return NextResponse.json(
+      { error: 'You are not assigned to supervise this teacher. Contact your School Director for supervisory scope assignment.' },
+      { status: 403 }
+    );
+  }
+
   const rubrics = await loadSchoolRubrics(caller.schoolId);
   const chosenRubric =
     rubrics.find((r) => r.id === body.rubricId) ||
@@ -166,6 +195,7 @@ export async function POST(req: Request) {
     schoolId: caller.schoolId,
     teacherId,
     teacherName: (teacher.name || String(body.teacherName || 'Teacher')).trim().slice(0, 120),
+    ...(teacher.department ? { department: teacher.department } : {}),
     observerId: caller.uid,
     observerName: caller.name,
     classId,

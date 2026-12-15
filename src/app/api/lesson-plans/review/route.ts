@@ -2,19 +2,15 @@ import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import type { LessonPlanRevisionSnapshot } from '@/lib/types';
-import { readBoundedJson } from '@/lib/observations/server';
+import {
+  canSuperviseTeacher,
+  readBoundedJson,
+  resolveSupervisionScope,
+  type ObservationCaller,
+} from '@/lib/observations/server';
+import { TEACHING_ROLES } from '@/lib/staff-roles';
 
-const SUPERVISOR_ROLES = new Set([
-  'Director',
-  'Administrator',
-  'Admin',
-  'Head of School',
-  'Head Teacher',
-  'Headmaster',
-  'Headmistress',
-  'Academic Coordinator',
-  'Head of Department',
-]);
+const TEACHING_ROLE_SET = new Set<string>(TEACHING_ROLES);
 
 /**
  * Server-side Lesson Plan Review, Approval, Resubmission & Post-Lesson Reflection workflow.
@@ -70,7 +66,20 @@ export async function POST(req: Request) {
     const callerRole = String(userData.role || '');
     const callerName = String(decoded.name || userData.name || decoded.email || callerUid);
     const isOwner = String(planData.teacherId || '') === callerUid;
-    const isSupervisor = SUPERVISOR_ROLES.has(callerRole);
+    const scopeInfo = resolveSupervisionScope(userData, callerRole);
+    const isAcademicStaff = scopeInfo.isManagementObserver || TEACHING_ROLE_SET.has(callerRole);
+    const callerObj: ObservationCaller = {
+      uid: callerUid,
+      schoolId: callerSchoolId,
+      role: callerRole,
+      name: callerName,
+      isManagementObserver: scopeInfo.isManagementObserver,
+      isTeacher: TEACHING_ROLE_SET.has(callerRole),
+      supervisionScope: scopeInfo.supervisionScope,
+      canManageRubrics: scopeInfo.canManageRubrics,
+      assignedTeacherIds: scopeInfo.assignedTeacherIds,
+      assignedDepartments: scopeInfo.assignedDepartments,
+    };
 
     const currentVersion = Number(planData.planVersion || 1);
     // Workflow state machine (audit LP-AUD-01). A plan with no reviewStatus is a legacy plan written before the
@@ -165,16 +174,48 @@ export async function POST(req: Request) {
     }
 
     if (action === 'approve' || action === 'request_revision') {
-      if (!isSupervisor) {
+      // No self-review (audit LP-AUD-01): a supervisor or independent reviewer cannot approve or return their own lesson plan.
+      if (isOwner) {
         return NextResponse.json(
-          { error: 'Only authorised school supervisors or administrators may review lesson plans.' },
+          { error: 'A lesson plan must be reviewed by an authorised supervisor or independent reviewer other than its author.' },
           { status: 403 }
         );
       }
-      // No self-review (audit LP-AUD-01): a supervisor cannot approve or return their own lesson plan.
-      if (isOwner) {
+
+      // TOBS-17: Determine whether caller is authorised to review this specific plan:
+      //  1. School-wide supervisor (Director, Admin, or explicitly authorised school-wide Head/Deputy)
+      //  2. Scoped supervisor (HoD, Deputy, Academic Coordinator, un-elevated Head) assigned to the teacher/department
+      //  3. Director-designated independent lesson-plan reviewer (schoolSettings/{schoolId}.independentLessonPlanReviewerUids
+      //     or plan.assignedReviewerId) when the caller is same-school academic staff (never parents/students/non-academic).
+      let canReviewPlan = false;
+      if (callerObj.supervisionScope === 'school') {
+        canReviewPlan = true;
+      } else if (isAcademicStaff) {
+        const planTeacherId = String(planData.teacherId || '');
+        const planDept = String(planData.department || '').trim();
+        let teacherDept = planDept;
+        if (!teacherDept && planTeacherId && callerObj.isManagementObserver) {
+          const tSnap = await db.collection('users').doc(planTeacherId).get();
+          teacherDept = String(tSnap.data()?.department || '').trim();
+        }
+        if (callerObj.isManagementObserver && canSuperviseTeacher(callerObj, planTeacherId, teacherDept)) {
+          canReviewPlan = true;
+        } else if (String(planData.assignedReviewerId || '').trim() === callerUid) {
+          canReviewPlan = true;
+        } else {
+          const settingsSnap = await db.collection('schoolSettings').doc(planSchoolId).get();
+          const designated: unknown = settingsSnap.exists
+            ? settingsSnap.data()?.independentLessonPlanReviewerUids
+            : null;
+          if (Array.isArray(designated) && designated.map(String).includes(callerUid)) {
+            canReviewPlan = true;
+          }
+        }
+      }
+
+      if (!canReviewPlan) {
         return NextResponse.json(
-          { error: 'A lesson plan must be reviewed by a supervisor other than its author.' },
+          { error: 'Only authorised school supervisors within scope or a Director-designated independent reviewer may review this lesson plan.' },
           { status: 403 }
         );
       }

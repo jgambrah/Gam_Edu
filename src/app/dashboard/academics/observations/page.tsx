@@ -52,10 +52,13 @@ const MANAGEMENT_ROLES = new Set([
   'Director',
   'Administrator',
   'Admin',
+  'Principal',
   'Head of School',
   'Head Teacher',
   'Headmaster',
   'Headmistress',
+  'Deputy Head',
+  'Vice Principal',
   'Academic Coordinator',
   'Head of Department',
 ]);
@@ -79,10 +82,11 @@ export default function ClassroomObservationsPage() {
   const [rubrics, setRubrics] = useState<ObservationRubric[]>([]);
   const [selectedObsId, setSelectedObsId] = useState<string>('');
 
-  // Filters
+  // Filters (TOBS-15: academicYear & term apply consistently to both KPIs and list)
   const [filterTeacher, setFilterTeacher] = useState('all');
   const [filterType, setFilterType] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterAcademicYear, setFilterAcademicYear] = useState('all');
   const [filterTerm, setFilterTerm] = useState('all');
 
   // New / Active Observation Draft State
@@ -111,14 +115,24 @@ export default function ClassroomObservationsPage() {
   const [actionItems, setActionItems] = useState<ImprovementActionItem[]>([]);
   const [showLessonPlanSidePanel, setShowLessonPlanSidePanel] = useState(true);
 
-  // Teacher response state
+  // Teacher response state (TOBS-16: includes action progress)
   const [tComments, setTComments] = useState('');
   const [tReflection, setTReflection] = useState('');
   const [tSupportReq, setTSupportReq] = useState('');
+  const [tActionProgress, setTActionProgress] = useState<Record<string, { status: 'open' | 'in_progress' | 'completed'; completionEvidence: string }>>({});
+
+  // Management post-release action/follow-up state (TOBS-16)
+  const [mgmtActionDrafts, setMgmtActionDrafts] = useState<ImprovementActionItem[]>([]);
 
   // Amendment state
   const [amendReason, setAmendReason] = useState('');
   const [amendSummary, setAmendSummary] = useState('');
+
+  // Controlled rating correction state (TOBS-20)
+  const [corrDomainId, setCorrDomainId] = useState('');
+  const [corrNewRating, setCorrNewRating] = useState<string>('4');
+  const [corrReason, setCorrReason] = useState('');
+  const [corrExclusionReason, setCorrExclusionReason] = useState('');
 
   // Rubric editor state
   const [editRubric, setEditRubric] = useState<ObservationRubric | null>(null);
@@ -244,31 +258,117 @@ export default function ClassroomObservationsPage() {
     [observations, selectedObsId]
   );
 
-  const filteredObservations = useMemo(() => {
+  // Keep detail-panel action & rating-correction drafts synced with the selected observation
+  useEffect(() => {
+    if (!selectedObs) return;
+    setMgmtActionDrafts(selectedObs.actionItems || []);
+    const prog: Record<string, { status: 'open' | 'in_progress' | 'completed'; completionEvidence: string }> = {};
+    for (const a of selectedObs.actionItems || []) {
+      prog[a.id] = { status: a.status, completionEvidence: a.completionEvidence || '' };
+    }
+    setTActionProgress(prog);
+    if (selectedObs.rubricSnapshot?.domains?.length) {
+      setCorrDomainId(selectedObs.rubricSnapshot.domains[0].id);
+    }
+  }, [selectedObs]);
+
+  const availableAcademicYears = useMemo(() => {
+    const yrs = new Set<string>(['2026-2027']);
+    for (const o of observations) {
+      if (o.academicYear) yrs.add(o.academicYear);
+    }
+    return Array.from(yrs).sort().reverse();
+  }, [observations]);
+
+  // Period-filtered base set used consistently for BOTH KPIs and list (TOBS-15)
+  const periodObservations = useMemo(() => {
     return observations.filter((o) => {
-      if (filterTeacher !== 'all' && o.teacherId !== filterTeacher) return false;
-      if (filterType !== 'all' && o.observationType !== filterType) return false;
-      if (filterStatus !== 'all' && o.status !== filterStatus) return false;
+      if (filterAcademicYear !== 'all' && o.academicYear !== filterAcademicYear) return false;
       if (filterTerm !== 'all' && o.term !== filterTerm) return false;
       return true;
     });
-  }, [observations, filterTeacher, filterType, filterStatus, filterTerm]);
+  }, [observations, filterAcademicYear, filterTerm]);
+
+  const filteredObservations = useMemo(() => {
+    return periodObservations.filter((o) => {
+      if (filterTeacher !== 'all' && o.teacherId !== filterTeacher) return false;
+      if (filterType !== 'all' && o.observationType !== filterType) return false;
+      if (filterStatus !== 'all' && o.status !== filterStatus) return false;
+      return true;
+    });
+  }, [periodObservations, filterTeacher, filterType, filterStatus]);
 
   const kpis = useMemo(() => {
-    const scheduled = observations.filter((o) => o.status === 'scheduled').length;
-    const drafts = observations.filter((o) => o.status === 'draft').length;
-    const released = observations.filter((o) => ['released', 'acknowledged', 'follow_up_open', 'closed'].includes(o.status)).length;
-    const pendingAck = observations.filter((o) => o.status === 'released' && !o.acknowledged).length;
-    const followUps = observations.filter((o) => o.followUpRequired && o.status !== 'closed').length;
-    const activeActions = observations.reduce(
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const releasedStatuses = new Set(['released', 'acknowledged', 'follow_up_open', 'closed']);
+    const scheduled = periodObservations.filter((o) => o.status === 'scheduled').length;
+    const drafts = periodObservations.filter((o) => o.status === 'draft').length;
+    const releasedList = periodObservations.filter((o) => releasedStatuses.has(o.status));
+    const released = releasedList.length;
+    const pendingAck = periodObservations.filter(
+      (o) => releasedStatuses.has(o.status) && o.status !== 'closed' && (!o.acknowledged || o.materialAmendmentSinceAck)
+    ).length;
+    const overdueFollowUps = periodObservations.filter(
+      (o) => o.followUpRequired && o.status !== 'closed' && Boolean(o.followUpDate) && String(o.followUpDate) < todayIso
+    ).length;
+    const activeActions = periodObservations.reduce(
       (sum, o) => sum + (o.actionItems || []).filter((a) => a.status !== 'completed').length,
       0
     );
-    const observedTeachers = new Set(
-      observations.filter((o) => ['released', 'acknowledged', 'follow_up_open', 'closed'].includes(o.status)).map((o) => o.teacherId)
-    ).size;
-    return { scheduled, drafts, released, pendingAck, followUps, activeActions, observedTeachers };
-  }, [observations]);
+    const observedTeachers = new Set(releasedList.map((o) => o.teacherId)).size;
+    const eligibleTeachers = teachers.length;
+    const coveragePercent =
+      eligibleTeachers > 0 ? Math.round((observedTeachers / eligibleTeachers) * 100) : null;
+
+    // Lesson plan compliance indicators (TOBS-15)
+    const lpSubmitted = (lessonPlans || []).filter((p) => p.reviewStatus === 'submitted' || p.reviewStatus === 'resubmitted').length;
+    const lpApproved = (lessonPlans || []).filter((p) => p.reviewStatus === 'approved').length;
+    const lpRevision = (lessonPlans || []).filter((p) => p.reviewStatus === 'revision_required').length;
+
+    // Common observed strengths (>= 4.0 avg) & PD priorities (< 3.5 avg) across released observations
+    const domStats = new Map<string, { name: string; sum: number; count: number }>();
+    for (const o of releasedList) {
+      const domNameMap = new Map((o.rubricSnapshot?.domains || []).map((d) => [d.id, d.name]));
+      for (const r of o.domainRatings || []) {
+        if (typeof r.rating !== 'number') continue;
+        const name = domNameMap.get(r.domainId) || r.domainId;
+        const cur = domStats.get(name) || { name, sum: 0, count: 0 };
+        cur.sum += r.rating;
+        cur.count += 1;
+        domStats.set(name, cur);
+      }
+    }
+    const rankedDomains = Array.from(domStats.values()).map((d) => ({
+      name: d.name,
+      avg: Math.round((d.sum / d.count) * 10) / 10,
+      count: d.count,
+    }));
+    const commonStrengths = rankedDomains
+      .filter((d) => d.avg >= 4)
+      .sort((a, b) => b.avg - a.avg)
+      .slice(0, 3);
+    const commonPdPriorities = rankedDomains
+      .filter((d) => d.avg < 3.5)
+      .sort((a, b) => a.avg - b.avg)
+      .slice(0, 3);
+
+    return {
+      eligibleTeachers,
+      observedTeachers,
+      coveragePercent,
+      scheduled,
+      drafts,
+      released,
+      pendingAck,
+      overdueFollowUps,
+      activeActions,
+      lpSubmitted,
+      lpApproved,
+      lpRevision,
+      commonStrengths,
+      commonPdPriorities,
+    };
+  }, [periodObservations, teachers, lessonPlans]);
 
   const startNewObservation = (type: ObservationType, followUpParent?: ClassroomObservation) => {
     setEditingObsId(null);
@@ -454,6 +554,11 @@ export default function ClassroomObservationsPage() {
   const handleTeacherAck = async (obs: ClassroomObservation) => {
     setSaving(true);
     try {
+      const actionProgress = (obs.actionItems || []).map((a) => ({
+        id: a.id,
+        status: tActionProgress[a.id]?.status || a.status,
+        completionEvidence: tActionProgress[a.id]?.completionEvidence ?? a.completionEvidence ?? '',
+      }));
       await authFetch(`/api/observations/${obs.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -463,12 +568,82 @@ export default function ClassroomObservationsPage() {
           teacherComments: tComments || obs.teacherComments || '',
           teacherReflection: tReflection || obs.teacherReflection || '',
           teacherSupportRequest: tSupportReq || obs.teacherSupportRequest || '',
+          actionProgress,
         }),
       });
-      toast({ title: 'Response Saved', description: 'Your acknowledgement and reflection have been recorded permanently.' });
+      toast({ title: 'Response Saved', description: 'Your acknowledgement, reflection, and action progress have been recorded permanently.' });
       await loadAll();
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Error', description: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateActions = async (obs: ClassroomObservation) => {
+    setSaving(true);
+    try {
+      await authFetch(`/api/observations/${obs.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          action: 'update_actions',
+          actionItems: mgmtActionDrafts,
+          followUpRequired: obs.followUpRequired,
+          followUpDate: obs.followUpDate || null,
+        }),
+      });
+      toast({ title: 'Follow-Up Progress Saved', description: 'Improvement action statuses and follow-up outcomes have been updated and audit-logged.' });
+      await loadAll();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCloseObservation = async (obs: ClassroomObservation) => {
+    setSaving(true);
+    try {
+      await authFetch(`/api/observations/${obs.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'close' }),
+      });
+      toast({ title: 'Observation Closed', description: 'The released observation cycle has been formally closed and audit-logged.' });
+      await loadAll();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Cannot Close Observation', description: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCorrectRating = async (obs: ClassroomObservation) => {
+    if (!corrDomainId || !corrReason.trim()) {
+      toast({ variant: 'destructive', title: 'Missing fields', description: 'Select a domain and provide a documented correction reason.' });
+      return;
+    }
+    const parsedRating: DomainRatingValue =
+      corrNewRating === 'not_observed' || corrNewRating === 'not_applicable'
+        ? corrNewRating
+        : (Number(corrNewRating) as DomainRatingValue);
+    setSaving(true);
+    try {
+      await authFetch(`/api/observations/${obs.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          action: 'correct_rating',
+          domainId: corrDomainId,
+          newRating: parsedRating,
+          reason: corrReason.trim(),
+          ...(parsedRating === 'not_applicable' ? { exclusionReason: corrExclusionReason.trim() } : {}),
+        }),
+      });
+      setCorrReason('');
+      setCorrExclusionReason('');
+      toast({ title: 'Rating Correction Logged', description: 'Original rating preserved in audit history, weighted score recalculated, and teacher notified for re-acknowledgement.' });
+      await loadAll();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Correction Failed', description: err.message });
     } finally {
       setSaving(false);
     }
@@ -523,8 +698,12 @@ export default function ClassroomObservationsPage() {
     const schoolName = schoolData?.name || 'School';
     const w = window.open('', '_blank', 'width=900,height=1050');
     if (!w) return;
-    // Every value is HTML-escaped inside the builder (audit OBS-AUD-01).
-    w.document.write(buildObservationReportHtml(obs, schoolName));
+    // Every value is HTML-escaped inside the builder (audit OBS-AUD-01 / TOBS-19).
+    w.document.write(
+      buildObservationReportHtml(obs, schoolName, {
+        schoolLogoUrl: schoolData?.logoUrl || schoolData?.crestUrl || '',
+      })
+    );
     w.document.close();
     w.focus();
     w.print();
@@ -584,16 +763,60 @@ export default function ClassroomObservationsPage() {
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+      {/* KPI Strip (TOBS-15: period-filtered oversight indicators) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Eligible Teachers</div><div className="text-xl font-bold">{kpis.eligibleTeachers}</div></CardContent></Card>
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Teachers Observed</div><div className="text-xl font-bold text-indigo-700">{kpis.observedTeachers}</div></CardContent></Card>
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Coverage %</div><div className="text-xl font-bold text-emerald-700">{kpis.coveragePercent !== null ? `${kpis.coveragePercent}%` : 'Not Configured'}</div></CardContent></Card>
         <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Scheduled</div><div className="text-xl font-bold">{kpis.scheduled}</div></CardContent></Card>
-        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">In Progress</div><div className="text-xl font-bold">{kpis.drafts}</div></CardContent></Card>
-        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Released</div><div className="text-xl font-bold text-emerald-700">{kpis.released}</div></CardContent></Card>
-        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Pending Ack</div><div className="text-xl font-bold text-amber-600">{kpis.pendingAck}</div></CardContent></Card>
-        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Follow-Ups</div><div className="text-xl font-bold text-indigo-700">{kpis.followUps}</div></CardContent></Card>
-        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Open Actions</div><div className="text-xl font-bold">{kpis.activeActions}</div></CardContent></Card>
-        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Teachers Observed</div><div className="text-xl font-bold">{kpis.observedTeachers}{teachers.length ? `/${teachers.length}` : ''}</div></CardContent></Card>
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Completed / Released</div><div className="text-xl font-bold text-emerald-700">{kpis.released}</div></CardContent></Card>
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Outstanding Ack</div><div className="text-xl font-bold text-amber-600">{kpis.pendingAck}</div></CardContent></Card>
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Overdue Follow-Ups</div><div className="text-xl font-bold text-red-600">{kpis.overdueFollowUps}</div></CardContent></Card>
+        <Card><CardContent className="p-3"><div className="text-[11px] text-muted-foreground">Active Actions</div><div className="text-xl font-bold">{kpis.activeActions}</div></CardContent></Card>
       </div>
+
+      {isManagement && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <Card>
+            <CardContent className="p-3 space-y-1">
+              <div className="font-semibold text-slate-700">Lesson Plan Compliance</div>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">Submitted: {kpis.lpSubmitted}</Badge>
+                <Badge className="bg-emerald-600 text-white">Approved: {kpis.lpApproved}</Badge>
+                <Badge variant="destructive">Revision Required: {kpis.lpRevision}</Badge>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 space-y-1">
+              <div className="font-semibold text-emerald-800">Common Observed Strengths (≥ 4.0/5)</div>
+              {kpis.commonStrengths.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {kpis.commonStrengths.map((s) => (
+                    <Badge key={s.name} variant="secondary" className="text-[10px]">{s.name} ({s.avg}/5)</Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground">Release formal observations to view recurring strengths.</p>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-3 space-y-1">
+              <div className="font-semibold text-amber-800">Common PD Priorities (&lt; 3.5/5)</div>
+              {kpis.commonPdPriorities.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {kpis.commonPdPriorities.map((p) => (
+                    <Badge key={p.name} variant="outline" className="border-amber-300 text-amber-900 text-[10px]">{p.name} ({p.avg}/5)</Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground">No domains currently below 3.5/5 in this period.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="space-y-4">
         <TabsList className="grid grid-cols-2 sm:grid-cols-4 w-full">
@@ -642,8 +865,15 @@ export default function ClassroomObservationsPage() {
                     <SelectItem value="closed">Closed</SelectItem>
                   </SelectContent>
                 </Select>
+                <Select value={filterAcademicYear} onValueChange={setFilterAcademicYear}>
+                  <SelectTrigger aria-label="Filter by academic year" className="w-[135px] h-9 text-xs"><SelectValue placeholder="All Years" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Years</SelectItem>
+                    {availableAcademicYears.map((yr) => <SelectItem key={yr} value={yr}>{yr}</SelectItem>)}
+                  </SelectContent>
+                </Select>
                 <Select value={filterTerm} onValueChange={setFilterTerm}>
-                  <SelectTrigger className="w-[140px] h-8 text-xs"><SelectValue placeholder="All Terms" /></SelectTrigger>
+                  <SelectTrigger aria-label="Filter by term" className="w-[140px] h-9 text-xs"><SelectValue placeholder="All Terms" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Terms</SelectItem>
                     <SelectItem value="First Term">First Term</SelectItem>
@@ -774,17 +1004,17 @@ export default function ClassroomObservationsPage() {
                     </Select>
                   </div>
                   <div>
-                    <Label className="text-xs">Observation Date</Label>
-                    <Input type="date" value={obsDate} onChange={(e) => setObsDate(e.target.value)} />
+                    <Label htmlFor="obs-date" className="text-xs">Observation Date</Label>
+                    <Input id="obs-date" type="date" value={obsDate} onChange={(e) => setObsDate(e.target.value)} />
                   </div>
                   <div>
-                    <Label className="text-xs">Duration (mins)</Label>
-                    <Input type="number" min={5} max={180} value={durationMins} onChange={(e) => setDurationMins(Number(e.target.value) || 40)} />
+                    <Label htmlFor="obs-duration" className="text-xs">Duration (mins)</Label>
+                    <Input id="obs-duration" type="number" min={5} max={180} value={durationMins} onChange={(e) => setDurationMins(Number(e.target.value) || 40)} />
                   </div>
                   <div>
-                    <Label className="text-xs">Linked Lesson Plan (Optional)</Label>
+                    <Label htmlFor="obs-lesson-plan" className="text-xs">Linked Lesson Plan (Optional)</Label>
                     <Select value={lessonPlanId} onValueChange={setLessonPlanId}>
-                      <SelectTrigger><SelectValue placeholder="No lesson plan linked" /></SelectTrigger>
+                      <SelectTrigger id="obs-lesson-plan"><SelectValue placeholder="No lesson plan linked" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">No digital lesson plan linked</SelectItem>
                         {teacherPlans.map((p) => (
@@ -796,12 +1026,22 @@ export default function ClassroomObservationsPage() {
                     </Select>
                   </div>
                   <div className="sm:col-span-2">
-                    <Label className="text-xs">Lesson Topic</Label>
-                    <Input value={lessonTopic} onChange={(e) => setLessonTopic(e.target.value)} placeholder="e.g., Fractions and Equivalent Ratios" />
+                    <Label htmlFor="obs-topic" className="text-xs">Lesson Topic</Label>
+                    <Input id="obs-topic" value={lessonTopic} onChange={(e) => setLessonTopic(e.target.value)} placeholder="e.g., Fractions and Equivalent Ratios" />
                   </div>
                   <div>
-                    <Label className="text-xs">Term / Year</Label>
-                    <Input value={`${academicYear} · ${term}`} onChange={(e) => setTerm(e.target.value)} />
+                    <Label htmlFor="obs-academic-year" className="text-xs">Academic Year &amp; Term</Label>
+                    <div className="flex gap-1.5">
+                      <Input id="obs-academic-year" aria-label="Academic Year" value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className="w-1/2 text-xs" placeholder="2026-2027" />
+                      <Select value={term} onValueChange={setTerm}>
+                        <SelectTrigger aria-label="Academic Term" className="w-1/2 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="First Term">First Term</SelectItem>
+                          <SelectItem value="Second Term">Second Term</SelectItem>
+                          <SelectItem value="Third Term">Third Term</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -848,15 +1088,17 @@ export default function ClassroomObservationsPage() {
                             </div>
                           </div>
 
-                          {/* Large touch controls */}
-                          <div className="flex flex-wrap gap-1.5">
+                          {/* Large touch controls (TOBS-18: >= 44px touch targets + aria-pressed + keyboard focus) */}
+                          <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Rating for ${dom.name}`}>
                             {([1, 2, 3, 4, 5] as const).map((n) => (
                               <Button
                                 key={n}
                                 type="button"
                                 size="sm"
                                 variant={cur === n ? 'default' : 'outline'}
-                                className="min-w-[44px] h-10 font-bold"
+                                aria-pressed={cur === n}
+                                aria-label={`Rate ${dom.name} ${n} out of 5 (${RATING_ANCHORS[n].label})`}
+                                className="min-w-[44px] min-h-[44px] h-11 font-bold focus-visible:ring-2 focus-visible:ring-indigo-600"
                                 title={RATING_ANCHORS[n].label}
                                 onClick={() => setDomainRating(dom.id, n)}
                               >
@@ -867,7 +1109,8 @@ export default function ClassroomObservationsPage() {
                               type="button"
                               size="sm"
                               variant={cur === 'not_observed' ? 'secondary' : 'outline'}
-                              className="h-10 text-xs"
+                              aria-pressed={cur === 'not_observed'}
+                              className="min-h-[44px] h-11 text-xs focus-visible:ring-2 focus-visible:ring-indigo-600"
                               onClick={() => setDomainRating(dom.id, 'not_observed')}
                             >
                               Not Observed
@@ -876,7 +1119,8 @@ export default function ClassroomObservationsPage() {
                               type="button"
                               size="sm"
                               variant={cur === 'not_applicable' ? 'secondary' : 'outline'}
-                              className="h-10 text-xs"
+                              aria-pressed={cur === 'not_applicable'}
+                              className="min-h-[44px] h-11 text-xs focus-visible:ring-2 focus-visible:ring-indigo-600"
                               onClick={() => setDomainRating(dom.id, 'not_applicable')}
                             >
                               Not Applicable
@@ -885,6 +1129,7 @@ export default function ClassroomObservationsPage() {
 
                           {cur === 'not_applicable' && (
                             <Input
+                              aria-label={`Not Applicable justification for ${dom.name}`}
                               placeholder="Required: Explain why this domain is Not Applicable (e.g., no ICT needed for this lesson)..."
                               value={entry?.exclusionReason || ''}
                               onChange={(e) => setDomainField(dom.id, 'exclusionReason', e.target.value)}
@@ -892,6 +1137,7 @@ export default function ClassroomObservationsPage() {
                             />
                           )}
                           <Textarea
+                            aria-label={`Observed classroom evidence for ${dom.name}`}
                             placeholder={`Observed classroom evidence for ${dom.name}...`}
                             value={entry?.evidence || ''}
                             onChange={(e) => setDomainField(dom.id, 'evidence', e.target.value)}
@@ -909,22 +1155,22 @@ export default function ClassroomObservationsPage() {
                 <CardHeader className="pb-2"><CardTitle className="text-base">Feedback, Recommendations &amp; Improvement Actions</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div><Label className="text-xs">Observed Strengths</Label><Textarea value={strengths} onChange={(e) => setStrengths(e.target.value)} className="text-xs min-h-[70px]" /></div>
-                    <div><Label className="text-xs">Areas Requiring Improvement</Label><Textarea value={improvementAreas} onChange={(e) => setImprovementAreas(e.target.value)} className="text-xs min-h-[70px]" /></div>
-                    <div><Label className="text-xs">Constructive Recommendations</Label><Textarea value={recommendations} onChange={(e) => setRecommendations(e.target.value)} className="text-xs min-h-[70px]" /></div>
+                    <div><Label htmlFor="obs-strengths" className="text-xs">Observed Strengths</Label><Textarea id="obs-strengths" value={strengths} onChange={(e) => setStrengths(e.target.value)} className="text-xs min-h-[70px]" /></div>
+                    <div><Label htmlFor="obs-improvements" className="text-xs">Areas Requiring Improvement</Label><Textarea id="obs-improvements" value={improvementAreas} onChange={(e) => setImprovementAreas(e.target.value)} className="text-xs min-h-[70px]" /></div>
+                    <div><Label htmlFor="obs-recommendations" className="text-xs">Constructive Recommendations</Label><Textarea id="obs-recommendations" value={recommendations} onChange={(e) => setRecommendations(e.target.value)} className="text-xs min-h-[70px]" /></div>
                     <div>
-                      <Label className="text-xs">Support Required</Label>
+                      <Label htmlFor="obs-support-required" className="text-xs">Support Required</Label>
                       <Select value={supportRequired || 'none'} onValueChange={(v) => setSupportRequired(v === 'none' ? '' : v)}>
-                        <SelectTrigger><SelectValue placeholder="Select support type" /></SelectTrigger>
+                        <SelectTrigger id="obs-support-required"><SelectValue placeholder="Select support type" /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">None specified</SelectItem>
                           {SUPPORT_TYPES.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}
                         </SelectContent>
                       </Select>
                       <div className="flex items-center gap-2 mt-3">
-                        <Switch checked={followUpRequired} onCheckedChange={setFollowUpRequired} />
-                        <Label className="text-xs">Follow-up observation required</Label>
-                        {followUpRequired && <Input type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} className="h-8 text-xs w-36" />}
+                        <Switch id="obs-followup-switch" checked={followUpRequired} onCheckedChange={setFollowUpRequired} />
+                        <Label htmlFor="obs-followup-switch" className="text-xs">Follow-up observation required</Label>
+                        {followUpRequired && <Input aria-label="Follow-up due date" type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} className="h-8 text-xs w-36" />}
                       </div>
                     </div>
                   </div>
@@ -1020,13 +1266,18 @@ export default function ClassroomObservationsPage() {
                       {selectedObs.observationDate} · {selectedObs.className} · {selectedObs.observationType} ({selectedObs.schedulingMode}) · Rubric {selectedObs.rubricVersion} · Record v{selectedObs.version}
                     </CardDescription>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => handlePrintObservation(selectedObs)}>
                       <Printer className="h-4 w-4 mr-1.5" /> Print / PDF
                     </Button>
                     {isManagement && (
                       <Button size="sm" variant="outline" onClick={() => startNewObservation('follow_up', selectedObs)}>
                         Schedule Follow-Up
+                      </Button>
+                    )}
+                    {isManagement && ['released', 'acknowledged', 'follow_up_open'].includes(selectedObs.status) && (
+                      <Button size="sm" variant="secondary" disabled={saving} onClick={() => handleCloseObservation(selectedObs)}>
+                        <CheckCircle2 className="h-4 w-4 mr-1.5" /> Close Observation
                       </Button>
                     )}
                   </div>
@@ -1041,25 +1292,147 @@ export default function ClassroomObservationsPage() {
 
                 {selectedObs.materialAmendmentSinceAck && (
                   <div className="p-2.5 rounded-lg border border-red-200 bg-red-50 text-red-900">
-                    <strong>Notice:</strong> A material amendment was logged after your previous acknowledgement. Please review the addendum below and re-acknowledge.
+                    <strong>Notice:</strong> A material amendment or rating correction was logged after your previous acknowledgement. Please review the details below and re-acknowledge.
                   </div>
                 )}
+
+                {/* TOBS-16: Read-Only Linked Lesson Plan Snapshot Viewer */}
+                {selectedObs.lessonPlanSnapshot && (
+                  <div className="p-3.5 rounded-xl border bg-slate-50/70 space-y-1.5">
+                    <div className="font-bold flex items-center gap-1.5 text-slate-800">
+                      <BookOpen className="h-4 w-4 text-indigo-600" /> Frozen Lesson Plan Snapshot (Plan v{selectedObs.lessonPlanSnapshot.planVersion} · {selectedObs.lessonPlanSnapshot.reviewStatus})
+                    </div>
+                    <div><strong>Topic:</strong> {selectedObs.lessonPlanSnapshot.topic}</div>
+                    <div><strong>Objectives:</strong> <span className="text-muted-foreground">{selectedObs.lessonPlanSnapshot.objectives}</span></div>
+                    <div><strong>Activities:</strong> <span className="text-muted-foreground">{selectedObs.lessonPlanSnapshot.activities}</span></div>
+                    <div><strong>Materials:</strong> <span className="text-muted-foreground">{selectedObs.lessonPlanSnapshot.materials}</span></div>
+                    {selectedObs.lessonPlanSnapshot.assessmentStrategy && (
+                      <div><strong>Assessment Strategy:</strong> <span className="text-muted-foreground">{selectedObs.lessonPlanSnapshot.assessmentStrategy}</span></div>
+                    )}
+                  </div>
+                )}
+
+                {/* TOBS-16: Per-Domain Ratings & Recorded Classroom Evidence (visible to BOTH management and observed teacher) */}
+                <div className="space-y-2">
+                  <div className="font-bold text-slate-800">Per-Domain Ratings &amp; Recorded Classroom Evidence</div>
+                  <div className="overflow-x-auto rounded-lg border">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 border-b">
+                          <th className="p-2 font-semibold">Domain &amp; Weight</th>
+                          <th className="p-2 font-semibold w-32">Rating</th>
+                          <th className="p-2 font-semibold">Observed Evidence</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(selectedObs.rubricSnapshot?.domains || []).map((dom) => {
+                          const r = (selectedObs.domainRatings || []).find((x) => x.domainId === dom.id);
+                          const ratingLabel =
+                            r?.rating === 'not_applicable'
+                              ? `N/A (${r.exclusionReason || 'Excluded'})`
+                              : r?.rating === 'not_observed'
+                                ? 'Not Observed'
+                                : typeof r?.rating === 'number'
+                                  ? `${r.rating} / 5`
+                                  : 'Unanswered';
+                          return (
+                            <tr key={dom.id} className="border-b last:border-b-0">
+                              <td className="p-2 align-top">
+                                <div className="font-medium">{dom.name} ({dom.weight}%)</div>
+                                {dom.ntsReference && <div className="text-[10px] text-muted-foreground">{dom.ntsReference}</div>}
+                              </td>
+                              <td className="p-2 align-top font-semibold">{ratingLabel}</td>
+                              <td className="p-2 align-top text-muted-foreground">{r?.evidence || '—'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="p-3 rounded-lg border"><strong>Strengths:</strong><p className="mt-1 text-muted-foreground">{selectedObs.strengths || '—'}</p></div>
                   <div className="p-3 rounded-lg border"><strong>Areas for Improvement:</strong><p className="mt-1 text-muted-foreground">{selectedObs.improvementAreas || '—'}</p></div>
                 </div>
 
-                {/* Teacher Response Panel */}
+                {/* TOBS-16: Management Follow-Up & Improvement Action Progress Panel */}
+                {isManagement && ['released', 'acknowledged', 'follow_up_open', 'closed'].includes(selectedObs.status) && mgmtActionDrafts.length > 0 && (
+                  <div className="p-3.5 rounded-xl border space-y-2.5">
+                    <div className="font-bold">Improvement Action Progress &amp; Follow-Up Outcomes (Management)</div>
+                    {mgmtActionDrafts.map((item, idx) => (
+                      <div key={item.id} className="p-2.5 rounded-lg border bg-muted/20 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div><strong>{item.area || 'Action'}:</strong> {item.action} <span className="text-muted-foreground">(Target: {item.targetDate || '—'})</span></div>
+                          <Select
+                            value={item.status}
+                            onValueChange={(v) => {
+                              const next = [...mgmtActionDrafts];
+                              next[idx] = { ...item, status: v as ImprovementActionItem['status'] };
+                              setMgmtActionDrafts(next);
+                            }}
+                          >
+                            <SelectTrigger aria-label={`Status for ${item.area}`} className="w-[140px] h-8 text-xs bg-white"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="open">Open</SelectItem>
+                              <SelectItem value="in_progress">In Progress</SelectItem>
+                              <SelectItem value="completed">Completed</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <Input
+                            aria-label={`Completion evidence for ${item.area}`}
+                            placeholder="Completion evidence..."
+                            value={item.completionEvidence || ''}
+                            onChange={(e) => {
+                              const next = [...mgmtActionDrafts];
+                              next[idx] = { ...item, completionEvidence: e.target.value };
+                              setMgmtActionDrafts(next);
+                            }}
+                            className="h-8 text-xs bg-white"
+                          />
+                          <Input
+                            aria-label={`Follow-up date for ${item.area}`}
+                            type="date"
+                            value={item.followUpDate || ''}
+                            onChange={(e) => {
+                              const next = [...mgmtActionDrafts];
+                              next[idx] = { ...item, followUpDate: e.target.value };
+                              setMgmtActionDrafts(next);
+                            }}
+                            className="h-8 text-xs bg-white"
+                          />
+                          <Input
+                            aria-label={`Follow-up outcome for ${item.area}`}
+                            placeholder="Follow-up outcome..."
+                            value={item.followUpOutcome || ''}
+                            onChange={(e) => {
+                              const next = [...mgmtActionDrafts];
+                              next[idx] = { ...item, followUpOutcome: e.target.value };
+                              setMgmtActionDrafts(next);
+                            }}
+                            className="h-8 text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <Button size="sm" variant="outline" disabled={saving} onClick={() => handleUpdateActions(selectedObs)}>
+                      Save Action Progress &amp; Follow-Up Outcomes
+                    </Button>
+                  </div>
+                )}
+
+                {/* Teacher Response Panel (TOBS-16: includes actionProgress) */}
                 {selectedObs.teacherId === user?.uid && ['released', 'acknowledged', 'follow_up_open'].includes(selectedObs.status) && (
                   <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/30 space-y-2.5">
-                    <div className="font-bold text-sm text-indigo-900">Teacher Acknowledgement &amp; Reflection</div>
+                    <div className="font-bold text-sm text-indigo-900">Teacher Acknowledgement, Reflection &amp; Action Progress</div>
                     <p className="text-[11px] text-muted-foreground">
                       Acknowledging confirms receipt and review of this observation, not necessarily agreement with every rating. Observer ratings cannot be altered here.
                     </p>
                     {(selectedObs.amendments || []).length > 0 && (
                       <div className="p-2.5 rounded-lg border bg-white space-y-1">
-                        <div className="font-semibold">Amendments / addenda to this record</div>
+                        <div className="font-semibold">Amendments / rating corrections to this record</div>
                         {selectedObs.amendments.map((a) => (
                           <div key={a.id} className="text-[11px] text-muted-foreground">
                             <strong>v{a.version}</strong> ({new Date(a.amendedAt).toLocaleDateString()} by {a.amendedByName}): {a.reason} — {a.summary}
@@ -1067,35 +1440,126 @@ export default function ClassroomObservationsPage() {
                         ))}
                       </div>
                     )}
-                    <Textarea placeholder="Your comments or classroom context..." value={tComments || selectedObs.teacherComments || ''} onChange={(e) => setTComments(e.target.value)} className="text-xs bg-white" />
-                    <Textarea placeholder="Your teaching reflection..." value={tReflection || selectedObs.teacherReflection || ''} onChange={(e) => setTReflection(e.target.value)} className="text-xs bg-white" />
-                    <Input placeholder="Optional support request (e.g., peer demonstration, resources)..." value={tSupportReq || selectedObs.teacherSupportRequest || ''} onChange={(e) => setTSupportReq(e.target.value)} className="text-xs bg-white" />
+                    {(selectedObs.actionItems || []).length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        <div className="font-semibold text-indigo-900">Your Improvement Action Progress</div>
+                        {(selectedObs.actionItems || []).map((a) => {
+                          const prog = tActionProgress[a.id] || { status: a.status, completionEvidence: a.completionEvidence || '' };
+                          return (
+                            <div key={a.id} className="p-2.5 rounded-lg border bg-white grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                              <div className="text-[11px]"><strong>{a.area}:</strong> {a.action}</div>
+                              <Select
+                                value={prog.status}
+                                onValueChange={(v) =>
+                                  setTActionProgress((prev) => ({
+                                    ...prev,
+                                    [a.id]: { ...prog, status: v as 'open' | 'in_progress' | 'completed' },
+                                  }))
+                                }
+                              >
+                                <SelectTrigger aria-label={`Teacher status for ${a.area}`} className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="open">Open</SelectItem>
+                                  <SelectItem value="in_progress">In Progress</SelectItem>
+                                  <SelectItem value="completed">Completed</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <Input
+                                aria-label={`Teacher evidence for ${a.area}`}
+                                placeholder="Progress evidence..."
+                                value={prog.completionEvidence}
+                                onChange={(e) =>
+                                  setTActionProgress((prev) => ({
+                                    ...prev,
+                                    [a.id]: { ...prog, completionEvidence: e.target.value },
+                                  }))
+                                }
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <Textarea aria-label="Teacher comments" placeholder="Your comments or classroom context..." value={tComments || selectedObs.teacherComments || ''} onChange={(e) => setTComments(e.target.value)} className="text-xs bg-white" />
+                    <Textarea aria-label="Teacher reflection" placeholder="Your teaching reflection..." value={tReflection || selectedObs.teacherReflection || ''} onChange={(e) => setTReflection(e.target.value)} className="text-xs bg-white" />
+                    <Input aria-label="Teacher support request" placeholder="Optional support request (e.g., peer demonstration, resources)..." value={tSupportReq || selectedObs.teacherSupportRequest || ''} onChange={(e) => setTSupportReq(e.target.value)} className="text-xs bg-white" />
                     <Button size="sm" disabled={saving} onClick={() => handleTeacherAck(selectedObs)}>
                       <CheckCircle2 className="h-4 w-4 mr-1.5" /> Save Acknowledgement &amp; Reflection
                     </Button>
                   </div>
                 )}
 
-                {/* Audit-Logged Post-Release Addendum (Management Only) */}
+                {/* Audit-Logged Post-Release Addendum & Controlled Rating Correction (TOBS-20, Management Only) */}
                 {isManagement && ['released', 'acknowledged', 'follow_up_open', 'closed'].includes(selectedObs.status) && (
-                  <div className="p-3.5 rounded-xl border space-y-2">
-                    <div className="font-bold">Log Audit-Tracked Amendment / Addendum</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <Input placeholder="Reason for addendum" value={amendReason} onChange={(e) => setAmendReason(e.target.value)} className="text-xs" />
-                      <Input placeholder="Amendment summary" value={amendSummary} onChange={(e) => setAmendSummary(e.target.value)} className="text-xs" />
-                    </div>
-                    <Button size="sm" variant="outline" disabled={saving} onClick={() => handleAddAmendment(selectedObs)}>
-                      Append Amendment (v{(selectedObs.version || 1) + 1})
-                    </Button>
-                    {(selectedObs.amendments || []).length > 0 && (
-                      <div className="space-y-1 pt-2 border-t">
-                        {selectedObs.amendments.map((a) => (
-                          <div key={a.id} className="text-[11px] text-muted-foreground">
-                            <strong>v{a.version}</strong> ({new Date(a.amendedAt).toLocaleDateString()} by {a.amendedByName}): {a.reason} — {a.summary}
-                          </div>
-                        ))}
+                  <div className="space-y-3">
+                    <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/30 space-y-2">
+                      <div className="font-bold text-amber-950">Controlled Audit-Logged Rating Correction (TOBS-20)</div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Corrects a released domain rating while preserving the original rating and score in the immutable amendment trail, recalculating the weighted score, incrementing the version, and flagging teacher re-acknowledgement.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <Select value={corrDomainId} onValueChange={setCorrDomainId}>
+                          <SelectTrigger aria-label="Domain to correct" className="h-9 text-xs bg-white"><SelectValue placeholder="Select domain" /></SelectTrigger>
+                          <SelectContent>
+                            {(selectedObs.rubricSnapshot?.domains || []).map((d) => (
+                              <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select value={corrNewRating} onValueChange={setCorrNewRating}>
+                          <SelectTrigger aria-label="Corrected rating value" className="h-9 text-xs bg-white"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">1 / 5</SelectItem>
+                            <SelectItem value="2">2 / 5</SelectItem>
+                            <SelectItem value="3">3 / 5</SelectItem>
+                            <SelectItem value="4">4 / 5</SelectItem>
+                            <SelectItem value="5">5 / 5</SelectItem>
+                            <SelectItem value="not_observed">Not Observed</SelectItem>
+                            <SelectItem value="not_applicable">Not Applicable</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          aria-label="Reason for rating correction"
+                          placeholder="Mandatory reason for rating correction..."
+                          value={corrReason}
+                          onChange={(e) => setCorrReason(e.target.value)}
+                          className="h-9 text-xs bg-white"
+                        />
                       </div>
-                    )}
+                      {corrNewRating === 'not_applicable' && (
+                        <Input
+                          aria-label="Exclusion reason for Not Applicable rating"
+                          placeholder="Mandatory justification for Not Applicable..."
+                          value={corrExclusionReason}
+                          onChange={(e) => setCorrExclusionReason(e.target.value)}
+                          className="h-9 text-xs bg-white border-amber-300"
+                        />
+                      )}
+                      <Button size="sm" variant="outline" disabled={saving} onClick={() => handleCorrectRating(selectedObs)}>
+                        Apply Audit-Logged Rating Correction (v{(selectedObs.version || 1) + 1})
+                      </Button>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border space-y-2">
+                      <div className="font-bold">Log Audit-Tracked Amendment / Addendum</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input aria-label="Amendment reason" placeholder="Reason for addendum" value={amendReason} onChange={(e) => setAmendReason(e.target.value)} className="text-xs" />
+                        <Input aria-label="Amendment summary" placeholder="Amendment summary" value={amendSummary} onChange={(e) => setAmendSummary(e.target.value)} className="text-xs" />
+                      </div>
+                      <Button size="sm" variant="outline" disabled={saving} onClick={() => handleAddAmendment(selectedObs)}>
+                        Append Amendment (v{(selectedObs.version || 1) + 1})
+                      </Button>
+                      {(selectedObs.amendments || []).length > 0 && (
+                        <div className="space-y-1 pt-2 border-t">
+                          {selectedObs.amendments.map((a) => (
+                            <div key={a.id} className="text-[11px] text-muted-foreground">
+                              <strong>v{a.version}</strong> ({new Date(a.amendedAt).toLocaleDateString()} by {a.amendedByName}): {a.reason} — {a.summary}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </CardContent>

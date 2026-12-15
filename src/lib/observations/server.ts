@@ -1,24 +1,60 @@
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { TEACHING_ROLES } from '@/lib/staff-roles';
 import { createDefaultFormalRubric, createDefaultWalkthroughRubric } from './rubrics';
-import type { ImprovementActionItem, LessonDeliveryEvidence, ObservationRubric } from './types';
+import type { ClassroomObservation, ImprovementActionItem, LessonDeliveryEvidence, ObservationRubric } from './types';
 
 export const OBSERVATIONS_COLLECTION = 'classroomObservations';
 export const RUBRICS_COLLECTION = 'schoolObservationRubrics';
 
-const MANAGEMENT_OBSERVER_ROLES = new Set([
+export const RELEASED_OBSERVATION_STATUSES = new Set([
+  'released',
+  'acknowledged',
+  'follow_up_open',
+  'closed',
+]);
+
+/** Roles with unconditional school-wide academic supervision authority (TOBS-17). */
+export const SCHOOL_WIDE_ADMIN_ROLES = new Set([
   'Director',
   'Administrator',
   'Admin',
+]);
+
+/**
+ * School leadership titles that receive school-wide supervision ONLY when explicitly authorised
+ * (`academicSupervisionAuthorized === true` or `supervisionScope === 'school'`). Never inferred
+ * merely from a title string (TOBS-17).
+ */
+export const PRINCIPAL_HEAD_ROLES = new Set([
+  'Principal',
   'Head of School',
   'Head Teacher',
   'Headmaster',
   'Headmistress',
+]);
+
+/** Supervisory roles scoped to assigned teachers/departments unless explicitly elevated. */
+export const DEPUTY_COORDINATOR_ROLES = new Set([
+  'Deputy Head',
+  'Vice Principal',
   'Academic Coordinator',
+]);
+
+/** Departmental heads scoped strictly to their assigned department(s) and teachers. */
+export const DEPARTMENT_HEAD_ROLES = new Set([
   'Head of Department',
 ]);
 
+const MANAGEMENT_OBSERVER_ROLES = new Set([
+  ...SCHOOL_WIDE_ADMIN_ROLES,
+  ...PRINCIPAL_HEAD_ROLES,
+  ...DEPUTY_COORDINATOR_ROLES,
+  ...DEPARTMENT_HEAD_ROLES,
+]);
+
 const TEACHING_ROLE_SET = new Set<string>(TEACHING_ROLES);
+
+export type SupervisionScope = 'school' | 'assigned' | 'department' | 'teacher';
 
 export interface ObservationCaller {
   uid: string;
@@ -27,6 +63,119 @@ export interface ObservationCaller {
   name: string;
   isManagementObserver: boolean;
   isTeacher: boolean;
+  supervisionScope: SupervisionScope;
+  canManageRubrics: boolean;
+  assignedTeacherIds: string[];
+  assignedDepartments: string[];
+}
+
+function normalizeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((x) => (typeof x === 'string' ? x.trim() : ''))
+    .filter((x) => x.length > 0)
+    .slice(0, 200);
+}
+
+export function resolveSupervisionScope(u: Record<string, any>, role: string): {
+  supervisionScope: SupervisionScope;
+  isManagementObserver: boolean;
+  canManageRubrics: boolean;
+  assignedTeacherIds: string[];
+  assignedDepartments: string[];
+} {
+  const assignedTeacherIds = normalizeStringArray(u.assignedTeacherIds);
+  const deptList = normalizeStringArray(u.assignedDepartments);
+  const ownDept = typeof u.department === 'string' ? u.department.trim() : '';
+  const assignedDepartments =
+    ownDept && !deptList.some((d) => d.toLowerCase() === ownDept.toLowerCase())
+      ? [...deptList, ownDept]
+      : deptList;
+
+  const explicitlySchoolWide =
+    u.academicSupervisionAuthorized === true || u.supervisionScope === 'school';
+
+  if (SCHOOL_WIDE_ADMIN_ROLES.has(role)) {
+    return {
+      supervisionScope: 'school',
+      isManagementObserver: true,
+      canManageRubrics: true,
+      assignedTeacherIds,
+      assignedDepartments,
+    };
+  }
+
+  if (PRINCIPAL_HEAD_ROLES.has(role) || DEPUTY_COORDINATOR_ROLES.has(role)) {
+    return {
+      supervisionScope: explicitlySchoolWide ? 'school' : 'assigned',
+      isManagementObserver: true,
+      canManageRubrics: explicitlySchoolWide,
+      assignedTeacherIds,
+      assignedDepartments,
+    };
+  }
+
+  if (DEPARTMENT_HEAD_ROLES.has(role)) {
+    return {
+      supervisionScope: 'department',
+      isManagementObserver: true,
+      canManageRubrics: false,
+      assignedTeacherIds,
+      assignedDepartments,
+    };
+  }
+
+  return {
+    supervisionScope: 'teacher',
+    isManagementObserver: false,
+    canManageRubrics: false,
+    assignedTeacherIds: [],
+    assignedDepartments: [],
+  };
+}
+
+export function canSuperviseTeacher(
+  caller: ObservationCaller,
+  teacherId: string,
+  teacherDepartment?: string
+): boolean {
+  if (caller.supervisionScope === 'school') return true;
+  if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
+    if (caller.assignedTeacherIds.includes(teacherId)) return true;
+    const dept = (teacherDepartment || '').trim().toLowerCase();
+    if (dept && caller.assignedDepartments.some((d) => d.toLowerCase() === dept)) return true;
+    return false;
+  }
+  return false;
+}
+
+export function canViewObservation(
+  caller: ObservationCaller,
+  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId' | 'status' | 'observationType' | 'department'>,
+  teacherDepartment?: string
+): boolean {
+  if (obs.schoolId !== caller.schoolId) return false;
+  if (caller.supervisionScope === 'school') return true;
+  if (obs.observerId === caller.uid) return true;
+  if (obs.teacherId === caller.uid && RELEASED_OBSERVATION_STATUSES.has(obs.status)) return true;
+  if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
+    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment || obs.department);
+  }
+  return false;
+}
+
+export function canManageObservation(
+  caller: ObservationCaller,
+  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId' | 'department'>,
+  teacherDepartment?: string
+): boolean {
+  if (obs.schoolId !== caller.schoolId) return false;
+  if (caller.supervisionScope === 'school') return true;
+  if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
+    if (obs.observerId === caller.uid) return true;
+    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment || obs.department);
+  }
+  return false;
 }
 
 export async function authenticateObservationCaller(
@@ -54,12 +203,12 @@ export async function authenticateObservationCaller(
       return { ok: false, status: 403, error: 'School context missing.' };
     }
 
-    const isManagementObserver = MANAGEMENT_OBSERVER_ROLES.has(role);
+    const scopeInfo = resolveSupervisionScope(u, role);
     const isTeacher = TEACHING_ROLE_SET.has(role);
 
     // Strictly deny parents, students, accountants, librarians, and other non-teaching staff
     // from accessing confidential classroom observations.
-    if (!isManagementObserver && !isTeacher) {
+    if (!scopeInfo.isManagementObserver && !isTeacher) {
       return {
         ok: false,
         status: 403,
@@ -74,8 +223,12 @@ export async function authenticateObservationCaller(
         schoolId,
         role,
         name: String(decoded.name || u.name || decoded.email || decoded.uid),
-        isManagementObserver,
+        isManagementObserver: scopeInfo.isManagementObserver,
         isTeacher,
+        supervisionScope: scopeInfo.supervisionScope,
+        canManageRubrics: scopeInfo.canManageRubrics,
+        assignedTeacherIds: scopeInfo.assignedTeacherIds,
+        assignedDepartments: scopeInfo.assignedDepartments,
       },
     };
   } catch {
@@ -161,7 +314,7 @@ export function sanitizeDeliveryEvidence(raw: unknown): LessonDeliveryEvidence {
 export async function resolveTeacherInSchool(
   teacherId: string,
   schoolId: string
-): Promise<{ ok: true; name: string } | { ok: false }> {
+): Promise<{ ok: true; name: string; department: string } | { ok: false }> {
   if (!teacherId) return { ok: false };
   const db = getAdminDb();
   const snap = await db.collection('users').doc(teacherId).get();
@@ -169,7 +322,11 @@ export async function resolveTeacherInSchool(
   if (!u || String(u.schoolId || '') !== schoolId) return { ok: false };
   const role = String(u.role || '');
   if (!TEACHING_ROLE_SET.has(role) && !MANAGEMENT_OBSERVER_ROLES.has(role)) return { ok: false };
-  return { ok: true, name: String(u.name || u.displayName || '').trim() };
+  return {
+    ok: true,
+    name: String(u.name || u.displayName || '').trim(),
+    department: String(u.department || '').trim(),
+  };
 }
 
 export async function loadSchoolRubrics(schoolId: string): Promise<ObservationRubric[]> {

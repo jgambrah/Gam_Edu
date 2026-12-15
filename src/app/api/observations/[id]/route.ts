@@ -4,15 +4,25 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import {
   authenticateObservationCaller,
+  canManageObservation,
+  canViewObservation,
   OBSERVATIONS_COLLECTION,
   readBoundedJson,
+  RELEASED_OBSERVATION_STATUSES,
   sanitizeActionItems,
   sanitizeDeliveryEvidence,
 } from '@/lib/observations/server';
 import { computeObservationScore, sanitizeDomainRatings } from '@/lib/observations/scoring';
-import type { ClassroomObservation, ObservationAmendment } from '@/lib/observations/types';
+import type { ClassroomObservation, DomainRatingValue, ObservationAmendment } from '@/lib/observations/types';
 
-const RELEASED_STATUSES = new Set(['released', 'acknowledged', 'follow_up_open', 'closed']);
+const RELEASED_STATUSES = RELEASED_OBSERVATION_STATUSES;
+
+async function resolveObsDepartment(db: ReturnType<typeof getAdminDb>, obs: ClassroomObservation): Promise<string> {
+  if (obs.department) return obs.department;
+  if (!obs.teacherId) return '';
+  const snap = await db.collection('users').doc(obs.teacherId).get();
+  return String(snap.data()?.department || '').trim();
+}
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const authRes = await authenticateObservationCaller(req);
@@ -30,13 +40,9 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   if (obs.schoolId !== caller.schoolId) {
     return NextResponse.json({ error: 'Cross-school access denied.' }, { status: 403 });
   }
-  if (!caller.isManagementObserver) {
-    const canSee =
-      (obs.teacherId === caller.uid && RELEASED_STATUSES.has(obs.status)) ||
-      obs.observerId === caller.uid;
-    if (!canSee) {
-      return NextResponse.json({ error: 'Access denied to this observation record.' }, { status: 403 });
-    }
+  const teacherDept = caller.supervisionScope === 'school' ? '' : await resolveObsDepartment(db, obs);
+  if (!canViewObservation(caller, obs, teacherDept)) {
+    return NextResponse.json({ error: 'Access denied to this observation record.' }, { status: 403 });
   }
   return NextResponse.json({ ok: true, observation: obs });
 }
@@ -70,11 +76,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   const action = String(body.action || '').trim();
   const nowIso = new Date().toISOString();
   const batch = db.batch();
+  const teacherDept = caller.supervisionScope === 'school' ? '' : await resolveObsDepartment(db, obs);
+  const canManage = canManageObservation(caller, obs, teacherDept);
 
-  // 1. SAVE DRAFT (observer/management only while unreleased)
+  // 1. SAVE DRAFT (observer/management within scope only while unreleased)
   if (action === 'save_draft') {
-    if (!caller.isManagementObserver && obs.observerId !== caller.uid) {
-      return NextResponse.json({ error: 'Only the assigned observer or management may edit a draft.' }, { status: 403 });
+    if (!canManage && obs.observerId !== caller.uid) {
+      return NextResponse.json({ error: 'Only the assigned observer or authorised supervisor may edit a draft.' }, { status: 403 });
     }
     if (RELEASED_STATUSES.has(obs.status)) {
       return NextResponse.json(
@@ -112,8 +120,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
   // 2. RELEASE OBSERVATION (enforces mandatory assessment coverage)
   if (action === 'release') {
-    if (!caller.isManagementObserver) {
-      return NextResponse.json({ error: 'Only authorised supervisors/management may release observations.' }, { status: 403 });
+    if (!canManage) {
+      return NextResponse.json({ error: 'Only authorised supervisors/management within scope may release observations.' }, { status: 403 });
     }
     if (RELEASED_STATUSES.has(obs.status)) {
       return NextResponse.json({ error: 'Observation is already released.' }, { status: 409 });
@@ -258,8 +266,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
   // 4. AUDIT-LOGGED AMENDMENT / ADDENDUM ON RELEASED RECORD (never silently overwrites!)
   if (action === 'add_amendment') {
-    if (!caller.isManagementObserver) {
-      return NextResponse.json({ error: 'Only authorised management may log an amendment.' }, { status: 403 });
+    if (!canManage) {
+      return NextResponse.json({ error: 'Only authorised management within scope may log an amendment.' }, { status: 403 });
     }
     if (!RELEASED_STATUSES.has(obs.status)) {
       return NextResponse.json({ error: 'Use save_draft for unreleased observations.' }, { status: 400 });
@@ -302,10 +310,168 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
   }
 
+  // 4b. TOBS-16: MANAGEMENT FOLLOW-UP & ACTION PROGRESS UPDATE ON RELEASED RECORD
+  if (action === 'update_actions') {
+    if (!canManage) {
+      return NextResponse.json({ error: 'Only authorised management within scope may update follow-up actions.' }, { status: 403 });
+    }
+    if (!RELEASED_STATUSES.has(obs.status)) {
+      return NextResponse.json({ error: 'Use save_draft for unreleased observations.' }, { status: 400 });
+    }
+    const nextActions = Array.isArray(body.actionItems)
+      ? sanitizeActionItems(body.actionItems)
+      : obs.actionItems || [];
+    const nextFollowUpRequired =
+      typeof body.followUpRequired === 'boolean' ? body.followUpRequired : obs.followUpRequired;
+    const nextFollowUpDate = followUpDateOf(body.followUpDate, obs.followUpDate);
+    const updated: Partial<ClassroomObservation> = {
+      actionItems: nextActions,
+      followUpRequired: nextFollowUpRequired,
+      followUpDate: nextFollowUpDate,
+      status:
+        obs.status === 'closed'
+          ? 'closed'
+          : nextFollowUpRequired
+            ? 'follow_up_open'
+            : obs.acknowledged
+              ? 'acknowledged'
+              : 'released',
+      updatedAt: nowIso,
+    };
+    batch.set(ref, updated, { merge: true });
+    batch.set(db.collection('auditLogs').doc(), {
+      schoolId: caller.schoolId,
+      userId: caller.uid,
+      userName: caller.name,
+      action: 'UPDATE_OBSERVATION_ACTIONS',
+      details: `Updated improvement actions / follow-up outcomes on observation ${obs.id} (${nextActions.length} action item(s)).`,
+      timestamp: FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+    return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
+  }
+
+  // 4c. TOBS-20: CONTROLLED, AUDIT-LOGGED RATING CORRECTION ON RELEASED RECORD
+  if (action === 'correct_rating') {
+    if (!canManage) {
+      return NextResponse.json({ error: 'Only authorised management within scope may correct a released rating.' }, { status: 403 });
+    }
+    if (!RELEASED_STATUSES.has(obs.status)) {
+      return NextResponse.json({ error: 'Use save_draft to edit ratings before release.' }, { status: 400 });
+    }
+    const domainId = String(body.domainId || '').trim();
+    const reason = String(body.reason || '').trim().slice(0, 500);
+    const rawNewRating = body.newRating;
+    const targetDomain = (obs.rubricSnapshot?.domains || []).find((d) => d.id === domainId);
+    if (!targetDomain) {
+      return NextResponse.json({ error: 'Valid rubric domainId is required.' }, { status: 400 });
+    }
+    if (!reason) {
+      return NextResponse.json({ error: 'A clear documented reason is required to correct a released rating.' }, { status: 400 });
+    }
+    const validNumeric =
+      typeof rawNewRating === 'number' && Number.isInteger(rawNewRating) && rawNewRating >= 1 && rawNewRating <= 5;
+    const validSpecial = rawNewRating === 'not_observed' || rawNewRating === 'not_applicable';
+    if (!validNumeric && !validSpecial) {
+      return NextResponse.json(
+        { error: 'newRating must be an integer 1-5, "not_observed", or "not_applicable".' },
+        { status: 400 }
+      );
+    }
+    const newRating = rawNewRating as DomainRatingValue;
+    const exclusionReason = typeof body.exclusionReason === 'string' ? body.exclusionReason.trim().slice(0, 400) : '';
+    if (newRating === 'not_applicable' && !exclusionReason) {
+      return NextResponse.json(
+        { error: 'An exclusionReason is required when changing a domain rating to Not Applicable.' },
+        { status: 400 }
+      );
+    }
+
+    const existingEntry = (obs.domainRatings || []).find((r) => r.domainId === domainId);
+    const oldRating: DomainRatingValue | null = existingEntry ? existingEntry.rating : null;
+    const oldScoreDisplay = obs.scoring?.weightedScoreDisplay ?? null;
+
+    const mergedRawRatings = (obs.rubricSnapshot?.domains || []).map((d) => {
+      const cur = (obs.domainRatings || []).find((r) => r.domainId === d.id);
+      if (d.id !== domainId) {
+        return cur || { domainId: d.id, rating: null, evidence: '' };
+      }
+      const nextEvidence =
+        typeof body.evidence === 'string' && body.evidence.trim()
+          ? body.evidence.trim().slice(0, 2000)
+          : cur?.evidence || '';
+      return {
+        domainId: d.id,
+        rating: newRating,
+        evidence: nextEvidence,
+        ...(newRating === 'not_applicable' || newRating === 'not_observed'
+          ? { exclusionReason: exclusionReason || cur?.exclusionReason || '' }
+          : {}),
+      };
+    });
+
+    const domainRatings = sanitizeDomainRatings(obs.rubricSnapshot, mergedRawRatings);
+    const scoring = computeObservationScore(obs.rubricSnapshot, domainRatings);
+    if (!scoring.canReleaseFormally) {
+      return NextResponse.json(
+        {
+          error:
+            scoring.releaseBlockers[0] ||
+            'Rating correction would reduce assessed coverage below the formal release threshold.',
+          blockers: scoring.releaseBlockers,
+          scoring,
+        },
+        { status: 400 }
+      );
+    }
+
+    const nextVersion = (obs.version || 1) + 1;
+    const summaryText = `Corrected "${targetDomain.name}" rating from ${oldRating ?? 'unanswered'} to ${newRating} (weighted score ${oldScoreDisplay ?? 'N/A'}% → ${scoring.weightedScoreDisplay ?? 'N/A'}%).`;
+    const amendment: ObservationAmendment = {
+      id: `amd_${crypto.randomBytes(4).toString('hex')}`,
+      version: nextVersion,
+      amendedAt: nowIso,
+      amendedByUid: caller.uid,
+      amendedByName: caller.name,
+      reason,
+      summary: summaryText,
+      materialChange: true,
+      ratingCorrection: {
+        domainId: targetDomain.id,
+        domainName: targetDomain.name,
+        fromRating: oldRating,
+        toRating: newRating,
+        fromScoreDisplay: oldScoreDisplay,
+        toScoreDisplay: scoring.weightedScoreDisplay,
+      },
+    };
+
+    const updated: Partial<ClassroomObservation> = {
+      version: nextVersion,
+      domainRatings,
+      scoring,
+      amendments: [...(obs.amendments || []), amendment],
+      materialAmendmentSinceAck: obs.acknowledged ? true : obs.materialAmendmentSinceAck,
+      updatedAt: nowIso,
+    };
+
+    batch.set(ref, updated, { merge: true });
+    batch.set(db.collection('auditLogs').doc(), {
+      schoolId: caller.schoolId,
+      userId: caller.uid,
+      userName: caller.name,
+      action: 'CORRECT_OBSERVATION_RATING',
+      details: `v${nextVersion} rating correction on observation ${obs.id}: ${summaryText} Reason: ${reason}`,
+      timestamp: FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+    return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
+  }
+
   // 5. CLOSE OBSERVATION
   if (action === 'close') {
-    if (!caller.isManagementObserver) {
-      return NextResponse.json({ error: 'Only authorised management may close observations.' }, { status: 403 });
+    if (!canManage) {
+      return NextResponse.json({ error: 'Only authorised management within scope may close observations.' }, { status: 403 });
     }
     // Only a formally released record may be closed (audit OBS-AUD-04). 'closed' counts as released for teacher
     // visibility and appraisal evidence, so closing a draft or scheduled record would bypass the release gate.

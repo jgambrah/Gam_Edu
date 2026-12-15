@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebaseAdmin';
 import {
   authenticateObservationCaller,
+  canSuperviseTeacher,
   OBSERVATIONS_COLLECTION,
+  resolveTeacherInSchool,
 } from '@/lib/observations/server';
 import { summarizeObservationEvidenceForAppraisal } from '@/lib/observations/scoring';
 import type { ClassroomObservation } from '@/lib/observations/types';
@@ -27,8 +29,20 @@ export async function GET(req: Request) {
   if (!teacherId) {
     return NextResponse.json({ error: 'teacherId is required.' }, { status: 400 });
   }
-  if (!caller.isManagementObserver && caller.uid !== teacherId) {
-    return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
+  if (caller.uid !== teacherId) {
+    if (!caller.isManagementObserver) {
+      return NextResponse.json({ error: 'Access denied.' }, { status: 403 });
+    }
+    if (caller.supervisionScope !== 'school') {
+      const teacher = await resolveTeacherInSchool(teacherId, caller.schoolId);
+      const dept = teacher.ok ? teacher.department : '';
+      if (!canSuperviseTeacher(caller, teacherId, dept)) {
+        return NextResponse.json(
+          { error: 'Access denied: teacher is outside your assigned supervisory scope.' },
+          { status: 403 }
+        );
+      }
+    }
   }
 
   const db = getAdminDb();

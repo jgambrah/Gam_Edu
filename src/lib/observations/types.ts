@@ -112,6 +112,15 @@ export interface ImprovementActionItem {
   followUpOutcome?: string;
 }
 
+export interface ObservationRatingCorrection {
+  domainId: string;
+  domainName: string;
+  fromRating: DomainRatingValue | null;
+  toRating: DomainRatingValue;
+  fromScoreDisplay: number | null;
+  toScoreDisplay: number | null;
+}
+
 export interface ObservationAmendment {
   id: string;
   version: number;
@@ -121,6 +130,7 @@ export interface ObservationAmendment {
   reason: string;
   summary: string;
   materialChange: boolean;
+  ratingCorrection?: ObservationRatingCorrection;
 }
 
 export interface ClassroomObservation {
@@ -128,6 +138,7 @@ export interface ClassroomObservation {
   schoolId: string;
   teacherId: string;
   teacherName: string;
+  department?: string;
   observerId: string;
   observerName: string;
   classId: string;

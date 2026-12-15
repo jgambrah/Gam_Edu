@@ -24,9 +24,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: authRes.error }, { status: authRes.status });
   }
   const { caller } = authRes;
-  if (!caller.isManagementObserver) {
+  if (!caller.canManageRubrics) {
     return NextResponse.json(
-      { error: 'Only authorised school administrators or supervisors may configure observation rubrics.' },
+      { error: 'Only school-wide authorised administrators or Directors may configure observation rubrics.' },
       { status: 403 }
     );
   }
