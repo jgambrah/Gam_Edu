@@ -110,3 +110,20 @@ Student Enrichment Phase II not started.
   - Cloud Functions clear them at rollover and in term management.
   - Official records (`report-cards`, `term_report_cards`) and Gradebook marks are never written by the page.
   - Version 4 rejects v1–v3 caches, active or archived, and they rebuild on the next view by an administrator.
+
+## Academic Calculation Integrity Phase 2: checkpoint 0, independent baseline (2026-12-15, branch `audit/academic-integrity-phase-2`)
+
+- **Baseline:** `fixed-version` `3cefe0cb`. Gemini's Phase 2 branch did not exist yet; nothing of Gemini's was touched.
+- **Oracle:** `src/lib/__tests__/audit-academic-oracle-p2.test.ts` compares the live scorer with exact BigInt rational arithmetic and written policy: 21,253 comparisons (target 10,000), with no discrepancy.
+  - Includes the grade scales, BECE and weight resolution.
+  - Four tests are marked `it.fails` to record confirmed defects.
+  - Full reference formulas and policy gaps for the owner are in `docs/audit/2026-12-15/ACADEMIC_PHASE2_BASELINE.md`.
+- **New findings (register):**
+  - ACAD-03: historical configuration, open.
+  - ACAD-04: duplicate legacy scorer.
+  - ACAD-05: invalid marks.
+  - ACAD-06: rank policy (owner).
+  - ACAD-07: no CI gate.
+  - ACAD-08: published-card changes untraced.
+  - None is High or Critical.
+- ACAD-01 and ACAD-02 remain closed.
