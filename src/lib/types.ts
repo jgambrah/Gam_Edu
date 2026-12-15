@@ -609,6 +609,21 @@ export type PerformanceReview = z.infer<typeof performanceReviewSchema> & {
   reviewerName: string;
   createdAt: any;
   schoolId?: string;
+  academicYear?: string;
+  term?: string;
+  appraisalVersion?: number;
+  acknowledged?: boolean;
+  acknowledgementStatus?: 'acknowledged_without_comments' | 'acknowledged_with_comments';
+  acknowledgedAt?: any;
+  acknowledgedAtIso?: string;
+  acknowledgedVersion?: number;
+  observationEvidenceRefs?: Array<{
+    observationId: string;
+    date: string;
+    observationType: string;
+    rubricVersion: string;
+    weightedScorePercent: number | null;
+  }>;
   metrics?: { teaching: number; punctuality: number; engagement: number; professionalism: number; };
 };
 

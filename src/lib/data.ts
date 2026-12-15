@@ -405,9 +405,9 @@ export const navItems: NavItem[] = [
         },
         {
             path: '/dashboard/staff/performance',
-            title: 'Performance',
+            title: 'Performance & Appraisals',
             icon: Star,
-            roles: ['Director', 'Administrator'],
+            roles: ['Director', 'Administrator', 'Teacher', 'Accountant', 'Librarian', 'Secretary'],
         },
     ]
   },

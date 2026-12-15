@@ -163,6 +163,8 @@ function PerformanceReviewForm({ setOpen, staffList, schoolId }: { setOpen: (ope
       await addDoc(collection(firestore, 'performanceReviews'), {
         ...values,
         rating: averageRating,
+        appraisalVersion: 1,
+        acknowledged: false,
         reviewerId: user.uid,
         reviewerName: user.displayName || user.email,
         createdAt: serverTimestamp(),
@@ -311,13 +313,14 @@ export default function PerformanceReviewsPage() {
   const { schoolId } = useCurrentSchool();
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [isFormOpen, setFormOpen] = useState(false);
-  const [acknowledgedList, setAcknowledgedList] = useState<Record<string, boolean>>({});
+  const [ackCommentDrafts, setAckCommentDrafts] = useState<Record<string, string>>({});
+  const [ackSubmittingId, setAckSubmittingId] = useState<string | null>(null);
 
   const { toast } = useToast();
 
   // 1. DETERMINE PERMISSIONS
   const isAdmin = ['Admin', 'Administrator', 'Director'].includes(role || '');
-  const isStaff = ['Teacher', 'Staff', 'Accountant', 'Librarian'].includes(role || '') || isAdmin;
+  const isStaff = ['Teacher', 'Staff', 'Accountant', 'Librarian', 'Secretary'].includes(role || '') || isAdmin;
 
   // 2. AUTO-SELECT FOR STAFF
   useEffect(() => {
@@ -406,12 +409,87 @@ export default function PerformanceReviewsPage() {
       return { firstName: user?.displayName || 'My', lastName: 'Profile', email: user?.email };
   }, [isAdmin, reviewableStaff, selectedStaffId, user]);
 
-  const handleAcknowledge = (reviewId: string) => {
-      setAcknowledgedList(prev => ({ ...prev, [reviewId]: true }));
-      toast({
-         title: "Evaluation Acknowledged",
-         description: "Your digital signature has been successfully logged for HR review.",
-      });
+  const handleAcknowledge = async (reviewId: string) => {
+      if (!user) return;
+      setAckSubmittingId(reviewId);
+      try {
+          const token = await user.getIdToken();
+          const resp = await fetch('/api/staff/performance/acknowledge', {
+              method: 'POST',
+              headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                  reviewId,
+                  staffComments: (ackCommentDrafts[reviewId] || '').trim(),
+              }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.error || 'Could not record acknowledgement.');
+          toast({
+              title: 'Appraisal Acknowledged',
+              description:
+                data.acknowledgementStatus === 'acknowledged_with_comments'
+                  ? 'Receipt and your comments have been saved permanently.'
+                  : 'Receipt of this appraisal has been saved permanently.',
+          });
+      } catch (err: any) {
+          toast({
+              variant: 'destructive',
+              title: 'Acknowledgement Failed',
+              description: err.message || 'Could not record acknowledgement.',
+          });
+      } finally {
+          setAckSubmittingId(null);
+      }
+  };
+
+  const handlePrintAppraisal = (review: PerformanceReview) => {
+      if (typeof window === 'undefined') return;
+      const d = format(toDateSafe(review.reviewDate), 'PPP');
+      const staffFullName = activeStaffMember
+        ? `${activeStaffMember.firstName || ''} ${activeStaffMember.lastName || ''}`.trim()
+        : 'Staff Member';
+      const w = window.open('', '_blank', 'width=850,height=1000');
+      if (!w) return;
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Staff Appraisal Report</title>
+        <style>
+          @page { size: A4 portrait; margin: 18mm; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; font-size: 12px; line-height: 1.5; }
+          .hdr { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+          .hdr h1 { margin: 0; font-size: 18px; }
+          .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; font-size: 11px; }
+          .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+          .box h3 { margin: 0 0 6px 0; font-size: 12px; text-transform: uppercase; color: #475569; }
+          .foot { margin-top: 20px; border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 10px; color: #64748b; }
+        </style></head><body>
+        <div class="hdr"><h1>CONFIDENTIAL — STAFF PERFORMANCE APPRAISAL REPORT</h1></div>
+        <div class="meta">
+          <div><strong>Staff Member:</strong> ${staffFullName}</div>
+          <div><strong>Review Date:</strong> ${d}</div>
+          <div><strong>Reviewer:</strong> ${review.reviewerName || 'School Administration'}</div>
+          <div><strong>Overall Rating:</strong> ${review.rating} / 5 (v${review.appraisalVersion || 1})</div>
+        </div>
+        <div class="box"><h3>Core Metrics</h3>
+          Teaching Quality: ${review.metrics?.teaching ?? 'N/A'}/5 &nbsp;|&nbsp;
+          Punctuality: ${review.metrics?.punctuality ?? 'N/A'}/5 &nbsp;|&nbsp;
+          Engagement: ${review.metrics?.engagement ?? 'N/A'}/5 &nbsp;|&nbsp;
+          Professionalism: ${review.metrics?.professionalism ?? 'N/A'}/5
+        </div>
+        <div class="box"><h3>Strengths</h3><p>${(review.strengths || '—').replace(/</g, '&lt;')}</p></div>
+        <div class="box"><h3>Areas for Improvement</h3><p>${(review.improvementAreas || '—').replace(/</g, '&lt;')}</p></div>
+        <div class="box"><h3>Development Goals</h3><p>${(review.goals || '—').replace(/</g, '&lt;')}</p></div>
+        <div class="box"><h3>Staff Acknowledgement &amp; Response</h3>
+          <p><strong>Status:</strong> ${review.acknowledged ? (review.acknowledgementStatus === 'acknowledged_with_comments' ? 'Acknowledged with comments' : 'Acknowledged (receipt confirmed)') : 'Pending staff acknowledgement'}</p>
+          ${review.acknowledgedAtIso ? `<p><strong>Acknowledged At:</strong> ${new Date(review.acknowledgedAtIso).toLocaleString()}</p>` : ''}
+          ${review.staffComments ? `<p><strong>Staff Comments:</strong> ${(review.staffComments).replace(/</g, '&lt;')}</p>` : ''}
+        </div>
+        <div class="foot">CONFIDENTIAL PERSONNEL RECORD — For authorised school management and the appraised staff member only. Acknowledgement confirms receipt and review, not necessarily agreement with every finding.</div>
+      </body></html>`);
+      w.document.close();
+      w.focus();
+      w.print();
   };
 
   // Block Access if neither Admin nor Staff
@@ -651,7 +729,8 @@ export default function PerformanceReviewsPage() {
                     <Accordion type="single" collapsible className="w-full space-y-3.5">
                       {sortedReviews.map(review => {
                         const reviewD = toDateSafe(review.reviewDate);
-                        const isAck = acknowledgedList[review.id] || false;
+                        const isAck = Boolean(review.acknowledged);
+                        const isOwner = user?.uid === review.staffId;
                         
                         return (
                           <AccordionItem value={review.id} key={review.id} className="border border-slate-200 rounded-2xl overflow-hidden px-4 hover:border-slate-300 bg-white transition-all">
@@ -671,7 +750,7 @@ export default function PerformanceReviewsPage() {
                                   </div>
                                   {isAck && (
                                      <Badge className="bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-extrabold text-[8px] uppercase tracking-wide rounded-md py-0.5 px-2">
-                                        Signed Acknowledged
+                                        {review.acknowledgementStatus === 'acknowledged_with_comments' ? 'Acknowledged + Comments' : 'Receipt Acknowledged'}
                                      </Badge>
                                   )}
                               </div>
@@ -711,23 +790,61 @@ export default function PerformanceReviewsPage() {
                                             <p className="text-xs text-slate-700 font-semibold mt-1.5 leading-relaxed">"{review.goals}"</p>
                                          </div>
                                       )}
+                                      {review.staffComments && (
+                                         <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl">
+                                            <span className="text-[9px] font-black text-slate-600 uppercase tracking-widest">Staff Response / Reflection</span>
+                                            <p className="text-xs text-slate-700 font-semibold mt-1.5 leading-relaxed">&ldquo;{review.staffComments}&rdquo;</p>
+                                         </div>
+                                      )}
                                   </div>
                                </div>
                                
-                               <div className="mt-6 pt-4 border-t flex justify-end">
-                                  <Button 
-                                    onClick={() => handleAcknowledge(review.id)}
-                                    disabled={isAck}
-                                    variant="outline" 
-                                    size="sm" 
-                                    className={cn(
-                                       "text-xs font-extrabold h-9 rounded-xl px-4 transition-all flex items-center gap-1.5 active:scale-[0.98]",
-                                       isAck ? "border-emerald-200 bg-emerald-50 text-emerald-600 cursor-default" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                               <div className="mt-6 pt-4 border-t space-y-3">
+                                  {isOwner && !isAck && (
+                                    <div className="space-y-1.5">
+                                      <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                        Optional Staff Response / Reflection (Saved with Acknowledgement)
+                                      </label>
+                                      <Textarea
+                                        placeholder="Add optional comments, context, or reflections. Acknowledging confirms receipt and review, not necessarily agreement with every finding..."
+                                        value={ackCommentDrafts[review.id] || ''}
+                                        onChange={(e) => setAckCommentDrafts(prev => ({ ...prev, [review.id]: e.target.value }))}
+                                        className="text-xs rounded-xl min-h-[68px]"
+                                      />
+                                    </div>
+                                  )}
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handlePrintAppraisal(review)}
+                                      className="text-xs font-bold h-9 rounded-xl px-3.5"
+                                    >
+                                      <Printer className="h-3.5 w-3.5 mr-1.5" /> Print Appraisal
+                                    </Button>
+                                    {isOwner ? (
+                                      <Button 
+                                        onClick={() => handleAcknowledge(review.id)}
+                                        disabled={isAck || ackSubmittingId === review.id}
+                                        variant="outline" 
+                                        size="sm" 
+                                        className={cn(
+                                           "text-xs font-extrabold h-9 rounded-xl px-4 transition-all flex items-center gap-1.5 active:scale-[0.98]",
+                                           isAck ? "border-emerald-200 bg-emerald-50 text-emerald-600 cursor-default" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                                        )}
+                                      >
+                                          {ackSubmittingId === review.id ? <Loader2 className="h-4 w-4 animate-spin"/> : isAck ? <Check className="h-4 w-4 text-emerald-600"/> : <CheckCircle2 className="h-4 w-4 text-slate-400"/>} 
+                                          {isAck
+                                            ? `Receipt Acknowledged${review.acknowledgedAtIso ? ` (${format(new Date(review.acknowledgedAtIso), 'dd MMM yyyy')})` : ''}`
+                                            : 'Acknowledge Receipt'}
+                                      </Button>
+                                    ) : (
+                                      <span className="text-[11px] font-semibold text-slate-500">
+                                        {isAck ? `Acknowledged by staff${review.acknowledgedAtIso ? ` on ${format(new Date(review.acknowledgedAtIso), 'dd MMM yyyy')}` : ''}` : 'Awaiting staff acknowledgement'}
+                                      </span>
                                     )}
-                                  >
-                                      {isAck ? <Check className="h-4 w-4 text-emerald-600"/> : <CheckCircle2 className="h-4 w-4 text-slate-400"/>} 
-                                      {isAck ? 'Evaluation Acknowledged' : 'Acknowledge Appraisal'}
-                                  </Button>
+                                  </div>
                                </div>
                             </AccordionContent>
                           </AccordionItem>

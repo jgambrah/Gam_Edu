@@ -900,8 +900,15 @@ service cloud.firestore {
     }
 
     match /performanceReviews/{reviewId} {
-      allow read, list: if isAdmin() || (isSignedIn() && resource.data.staffId == request.auth.uid);
-      allow write: if isAdmin();
+      allow read, list: if isSuperAdmin()
+        || (isAdmin() && getUserSchoolId() == resource.data.schoolId)
+        || (isSignedIn() && resource.data.staffId == request.auth.uid && getUserSchoolId() == resource.data.schoolId);
+      allow create: if isSuperAdmin()
+        || (isAdmin() && getUserSchoolId() == request.resource.data.schoolId);
+      allow update: if isSuperAdmin()
+        || (isAdmin() && getUserSchoolId() == resource.data.schoolId && getUserSchoolId() == request.resource.data.schoolId);
+      allow delete: if isSuperAdmin()
+        || (isAdmin() && getUserSchoolId() == resource.data.schoolId);
     }
 
     // =========================================================
@@ -1368,9 +1375,14 @@ service cloud.firestore {
     }
 
     match /lesson-plans/{planId} {
-      allow read, list: if isSignedIn();
-      allow create: if isSuperAdmin() || (((isStaff() && request.resource.data.teacherId == request.auth.uid) || isAdmin()) && getUserSchoolId() == request.resource.data.schoolId);
-      allow update, delete: if isSuperAdmin() || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
+      allow read, list: if isSuperAdmin()
+        || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isStaff() && resource.data.teacherId == request.auth.uid)));
+      allow create: if isSuperAdmin()
+        || (((isStaff() && request.resource.data.teacherId == request.auth.uid) || isAdmin()) && getUserSchoolId() == request.resource.data.schoolId);
+      allow update: if isSuperAdmin()
+        || (getUserSchoolId() == resource.data.schoolId && getUserSchoolId() == request.resource.data.schoolId && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
+      allow delete: if isSuperAdmin()
+        || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
     }
 
     // Learning materials belong to ONE school. Until Nov 2026 any signed-in account of ANY school could read every
