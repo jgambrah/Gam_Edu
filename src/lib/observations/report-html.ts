@@ -93,10 +93,46 @@ export function buildObservationReportHtml(
     : '';
 
   const actionRows = (obs.actionItems || [])
-    .map(
-      (a) =>
-        `<tr><td>${e(a.area)}</td><td>${e(a.action)}</td><td>${e(a.supportRequired || '—')}</td><td>${e(a.targetDate || '—')}</td><td>${e(a.status)}</td><td>${e(a.completionEvidence || '—')}</td><td>${e(a.followUpOutcome || '—')}${a.followUpDate ? ` (${e(a.followUpDate)})` : ''}</td></tr>`
-    )
+    .map((a) => {
+      const teacherNote = a.teacherProgressNote || (a.teacherUpdatedAt ? a.completionEvidence : '') || '';
+      const teacherMeta =
+        teacherNote && (a.teacherProgressUpdatedBy || a.teacherProgressUpdatedAt || a.teacherUpdatedAt)
+          ? `<div class="sub">${e(a.teacherProgressUpdatedBy || obs.teacherName)}${a.teacherProgressUpdatedAt || a.teacherUpdatedAt ? ` · ${e(fmtDate(a.teacherProgressUpdatedAt || a.teacherUpdatedAt))}` : ''}</div>`
+          : '';
+      const teacherCell = teacherNote
+        ? `${e(teacherNote)}${teacherMeta}`
+        : !a.managementProgressNote && a.completionEvidence
+          ? e(a.completionEvidence)
+          : '—';
+
+      const mgmtParts: string[] = [];
+      if (a.managementProgressNote) {
+        const mgmtMeta =
+          a.managementProgressUpdatedBy || a.managementProgressUpdatedAt
+            ? ` <span class="sub">(${e(a.managementProgressUpdatedBy || 'Management')}${a.managementProgressUpdatedAt ? ` · ${e(fmtDate(a.managementProgressUpdatedAt))}` : ''})</span>`
+            : '';
+        mgmtParts.push(`<div><strong>Update:</strong> ${e(a.managementProgressNote)}${mgmtMeta}</div>`);
+      }
+      if (a.followUpOutcome) {
+        mgmtParts.push(`<div><strong>Outcome:</strong> ${e(a.followUpOutcome)}${a.followUpDate ? ` (${e(a.followUpDate)})` : ''}</div>`);
+      }
+      const mgmtCell = mgmtParts.length ? mgmtParts.join('') : '—';
+
+      return `<tr><td>${e(a.area)}</td><td>${e(a.action)}</td><td>${e(a.supportRequired || '—')}</td><td>${e(a.targetDate || '—')}</td><td>${e(a.status)}</td><td>${teacherCell}</td><td>${mgmtCell}</td></tr>`;
+    })
+    .join('');
+
+  const priorAckRows = (obs.acknowledgementHistory || [])
+    .map((h) => {
+      const label = ACK_LABELS[h.acknowledgementStatus || ''] || h.acknowledgementStatus || 'Acknowledged';
+      const parts = [
+        `<strong>v${e(h.acknowledgedVersion ?? '?')}</strong> (${e(fmtDate(h.acknowledgedAt) || 'date recorded')}) — ${e(label)}`,
+      ];
+      if (h.teacherComments) parts.push(`Comments: ${e(h.teacherComments)}`);
+      if (h.teacherReflection) parts.push(`Reflection: ${e(h.teacherReflection)}`);
+      if (h.teacherSupportRequest) parts.push(`Support requested: ${e(h.teacherSupportRequest)}`);
+      return `<li>${parts.join(' · ')}</li>`;
+    })
     .join('');
 
   const amendments = (obs.amendments || [])
@@ -171,12 +207,13 @@ export function buildObservationReportHtml(
       <div class="box"><h3>Observed Strengths</h3><div>${e(obs.strengths || '—')}</div></div>
       <div class="box"><h3>Areas for Improvement</h3><div>${e(obs.improvementAreas || '—')}</div></div>
       <div class="box"><h3>Recommendations &amp; Support</h3><div>${e(obs.recommendations || '—')} ${obs.supportRequired ? `(${e(obs.supportRequired)})` : ''}</div></div>
-      ${actionRows ? `<table><thead><tr><th>Focus Area</th><th>Action</th><th>Support</th><th>Target Date</th><th>Status</th><th>Progress Evidence</th><th>Follow-Up Outcome</th></tr></thead><tbody>${actionRows}</tbody></table>` : ''}
-      <div class="box"><h3>Teacher Acknowledgement &amp; Response</h3><div><strong>Status:</strong> ${ack}</div>
+      ${actionRows ? `<table><thead><tr><th>Focus Area</th><th>Action</th><th>Support</th><th>Target Date</th><th>Status</th><th>Teacher Progress</th><th>Management Update &amp; Follow-Up</th></tr></thead><tbody>${actionRows}</tbody></table>` : ''}
+      <div class="box"><h3>Teacher Acknowledgement &amp; Response</h3><div><strong>Current Status:</strong> ${ack}</div>
         ${obs.teacherComments ? `<div><em>Comments:</em> ${e(obs.teacherComments)}</div>` : ''}
         ${obs.teacherReflection ? `<div><em>Reflection:</em> ${e(obs.teacherReflection)}</div>` : ''}
         ${obs.teacherSupportRequest ? `<div><em>Support requested:</em> ${e(obs.teacherSupportRequest)}</div>` : ''}
         ${obs.materialAmendmentSinceAck ? '<div><strong>Notice: A material amendment or rating correction was logged after this acknowledgement. Re-acknowledgement is requested.</strong></div>' : ''}
+        ${priorAckRows ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;"><strong>Prior Acknowledgements (Historical Record):</strong><ul style="margin:4px 0 0 16px;padding:0;">${priorAckRows}</ul></div>` : ''}
       </div>
       ${amendments ? `<div class="box"><h3>Audit-Logged Amendments &amp; Rating Corrections</h3><ul>${amendments}</ul></div>` : ''}
       <div class="foot">CONFIDENTIAL ACADEMIC SUPERVISION RECORD — Restricted to authorised school leadership and the observed teacher. Acknowledgement confirms receipt and review, not necessarily agreement with every finding.</div>

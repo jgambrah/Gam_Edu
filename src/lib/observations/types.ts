@@ -110,6 +110,14 @@ export interface ImprovementActionItem {
   completionEvidence?: string;
   /** When the observed teacher last recorded progress on this action (teacher_action_progress). */
   teacherUpdatedAt?: string;
+  /** TOBS-29: Teacher-authored progress note preserved separately from management updates. */
+  teacherProgressNote?: string;
+  teacherProgressUpdatedAt?: string;
+  teacherProgressUpdatedBy?: string;
+  /** TOBS-29: Management-authored progress note preserved separately with contributor identity & timestamp. */
+  managementProgressNote?: string;
+  managementProgressUpdatedAt?: string;
+  managementProgressUpdatedBy?: string;
   followUpDate?: string;
   followUpOutcome?: string;
 }

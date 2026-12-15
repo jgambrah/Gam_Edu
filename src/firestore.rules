@@ -926,15 +926,27 @@ service cloud.firestore {
     }
 
     match /performanceReviews/{reviewId} {
+      // TOBS-28: Appraisal management is restricted to explicitly authorised school role managers
+      // (Director, Owner, Administrator, Admin) — never Registrar, Admissions, Principal, or Deputy Head.
+      // All staff (teaching and non-teaching) retain read access to their own appraisals.
+      // Finalised scores, acknowledgement history, and frozen observationEvidenceRefs cannot be silently
+      // altered from client Firestore; legitimate corrections must go through POST /api/staff/performance/amend.
       allow read, list: if isSuperAdmin()
-        || (isAdmin() && getUserSchoolId() == resource.data.schoolId)
+        || (isSchoolRoleManager() && getUserSchoolId() == resource.data.schoolId)
         || (isSignedIn() && resource.data.staffId == request.auth.uid && getUserSchoolId() == resource.data.schoolId);
       allow create: if isSuperAdmin()
-        || (isAdmin() && getUserSchoolId() == request.resource.data.schoolId);
+        || (isSchoolRoleManager() && getUserSchoolId() == request.resource.data.schoolId);
       allow update: if isSuperAdmin()
-        || (isAdmin() && getUserSchoolId() == resource.data.schoolId && getUserSchoolId() == request.resource.data.schoolId);
-      allow delete: if isSuperAdmin()
-        || (isAdmin() && getUserSchoolId() == resource.data.schoolId);
+        || (isSchoolRoleManager()
+            && getUserSchoolId() == resource.data.schoolId
+            && getUserSchoolId() == request.resource.data.schoolId
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'observationEvidenceRefs', 'rating', 'metrics', 'acknowledged',
+              'acknowledgementStatus', 'acknowledgedAt', 'acknowledgedAtIso',
+              'acknowledgedVersion', 'acknowledgementHistory', 'staffComments',
+              'appraisalVersion', 'amendments', 'staffId', 'schoolId'
+            ]));
+      allow delete: if isSuperAdmin();
     }
 
     // =========================================================
@@ -1434,17 +1446,22 @@ service cloud.firestore {
     }
 
     match /lesson-plans/{planId} {
+      // TOBS-28: Direct Firestore school-wide Lesson Plan access is restricted to school role managers
+      // (Director, Owner, Administrator, Admin). Principals, Deputies, Heads of Department, Academic
+      // Coordinators, and independent reviewers access other teachers' plans strictly within their
+      // authorised supervision scope via /api/lesson-plans/queue and /api/lesson-plans/review.
+      // Teachers retain full access to their own Lesson Plans (with TOBS-02 clean-write guards).
       allow read, list: if isSuperAdmin()
-        || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isStaff() && resource.data.teacherId == request.auth.uid)));
+        || (getUserSchoolId() == resource.data.schoolId && (isSchoolRoleManager() || (isStaff() && resource.data.teacherId == request.auth.uid)));
       allow create: if isSuperAdmin()
-        || (isAdmin() && getUserSchoolId() == request.resource.data.schoolId)
+        || (isSchoolRoleManager() && getUserSchoolId() == request.resource.data.schoolId)
         || (isStaff() && request.resource.data.teacherId == request.auth.uid
             && getUserSchoolId() == request.resource.data.schoolId && teacherCreatesCleanLessonPlan());
       allow update: if isSuperAdmin()
         || (getUserSchoolId() == resource.data.schoolId && getUserSchoolId() == request.resource.data.schoolId
-            && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid && teacherLessonPlanUpdateIsClean())));
+            && (isSchoolRoleManager() || (isTeacher() && resource.data.teacherId == request.auth.uid && teacherLessonPlanUpdateIsClean())));
       allow delete: if isSuperAdmin()
-        || (getUserSchoolId() == resource.data.schoolId && (isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
+        || (getUserSchoolId() == resource.data.schoolId && (isSchoolRoleManager() || (isTeacher() && resource.data.teacherId == request.auth.uid)));
     }
 
     // Learning materials belong to ONE school. Until Nov 2026 any signed-in account of ANY school could read every

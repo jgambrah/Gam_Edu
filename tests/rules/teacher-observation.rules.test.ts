@@ -72,9 +72,12 @@ describe('performanceReviews — tenant isolation, own-record access, no staff w
     await assertFails(setDoc(doc(db('teacherA'), 'performanceReviews/new'), { ...reviewA }));
     await assertFails(deleteDoc(doc(db('teacherA'), 'performanceReviews/revA')));
   });
-  it('management writes stay inside their school and cannot move a record to another school', async () => {
+  it('management writes stay inside their school and cannot move a record to another school or silently alter frozen ratings/evidence', async () => {
     await assertSucceeds(updateDoc(doc(db('adminA'), 'performanceReviews/revA'), { goals: 'Peer lesson' }));
     await assertFails(updateDoc(doc(db('adminA'), 'performanceReviews/revA'), { schoolId: SCHOOL_B }));
+    await assertFails(updateDoc(doc(db('adminA'), 'performanceReviews/revA'), { rating: 1 }));
+    await assertFails(updateDoc(doc(db('adminA'), 'performanceReviews/revA'), { observationEvidenceRefs: [] }));
+    await assertFails(deleteDoc(doc(db('adminA'), 'performanceReviews/revA')));
     await assertFails(updateDoc(doc(db('adminB'), 'performanceReviews/revA'), { rating: 1 }));
     await assertFails(setDoc(doc(db('adminA'), 'performanceReviews/x'), { ...reviewA, schoolId: SCHOOL_B }));
   });

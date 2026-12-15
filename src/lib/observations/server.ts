@@ -378,6 +378,12 @@ export function sanitizeActionItems(raw: unknown): ImprovementActionItem[] {
       if (str(a.followUpDate, 10)) item.followUpDate = str(a.followUpDate, 10);
       if (str(a.followUpOutcome, 800)) item.followUpOutcome = str(a.followUpOutcome, 800);
       if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.teacherUpdatedAt, 40))) item.teacherUpdatedAt = str(a.teacherUpdatedAt, 40);
+      if (str(a.teacherProgressNote, 500)) item.teacherProgressNote = str(a.teacherProgressNote, 500);
+      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.teacherProgressUpdatedAt, 40))) item.teacherProgressUpdatedAt = str(a.teacherProgressUpdatedAt, 40);
+      if (str(a.teacherProgressUpdatedBy, 120)) item.teacherProgressUpdatedBy = str(a.teacherProgressUpdatedBy, 120);
+      if (str(a.managementProgressNote, 500)) item.managementProgressNote = str(a.managementProgressNote, 500);
+      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.managementProgressUpdatedAt, 40))) item.managementProgressUpdatedAt = str(a.managementProgressUpdatedAt, 40);
+      if (str(a.managementProgressUpdatedBy, 120)) item.managementProgressUpdatedBy = str(a.managementProgressUpdatedBy, 120);
       return item;
     });
 }
