@@ -22,12 +22,15 @@
 
 ## 2. Role & Assignment-Based Access Policy (TOBS-17)
 
+**Where the assignments live (audit TOBS-22).** Supervision scope, departments, assigned teachers and the independent Lesson Plan reviewer flag are stored ONLY in the server-only collection `observationSupervisionAssignments` (document id `{schoolId}__{uid}`; no Firestore rule matches it, so browsers can neither read nor write it). The Director or Administrator manages them in **Classroom Observations → Supervision Settings**, which calls `/api/observations/supervision` (Director/Administrator only, audit-logged with before and after values). Fields on the `users` document (`department`, `academicSupervisionAuthorized`, `supervisionScope`, `assignedTeacherIds`...), `lesson-plans.assignedReviewerId` / `department` and `schoolSettings.independentLessonPlanReviewerUids` are **ignored**: the owner of a `users` document may edit every field except role and school, the author of a plan writes the plan, and finance roles write `schoolSettings`.
+
 | Role | Authorised Scope |
 |---|---|
 | **Director / Authorised Administrator** | School-wide oversight (all observations, rubrics, lesson plan reviews, and independent reviewer designation). |
-| **Principal / Head of School / Head Teacher** | School-wide academic supervision **only when explicitly authorised** (`academicSupervisionAuthorized: true` or `supervisionScope: 'school'`); otherwise limited to assigned teachers/departments. |
-| **Deputy Head / Vice Principal / Academic Coordinator** | Assigned academic supervisory scope (`assignedTeacherIds` / `assignedDepartments`), or school-wide only if explicitly authorised by Director. |
-| **Head of Department** | Assigned department and assigned teachers **only** — cannot view unrelated teachers' observations or other observers' unreleased drafts. |
+| **Principal / Head of School / Head Teacher** | School-wide academic supervision **only when explicitly authorised** (the Director switches on *School-wide academic supervision* for them); otherwise limited to assigned teachers/departments. |
+| **Deputy Head / Vice Principal / Academic Coordinator** | Assigned teachers / departments set by the Director, or school-wide only if explicitly authorised by the Director. |
+| **Head of Department** | Their own department (as set by the Director) plus any assigned departments and teachers **only** — cannot view unrelated teachers' observations or other observers' unreleased drafts. |
+| **Independent Lesson Plan reviewer** | Designated by the Director; may review any teacher's plan of the school except their own. Must be academic staff. |
 | **Assigned Observer** | Own assigned observations **only**. |
 | **Teacher** | Own lesson plans, own **released** observations (never drafts), own appraisals, and self-reflection. Cannot review/approve own lesson plan. |
 | **Other Staff (Accountant, Librarian, etc.)** | Own HR appraisals **only** — zero access to classroom observations. |

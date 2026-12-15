@@ -6,6 +6,83 @@ import type { ClassroomObservation, ImprovementActionItem, LessonDeliveryEvidenc
 export const OBSERVATIONS_COLLECTION = 'classroomObservations';
 export const RUBRICS_COLLECTION = 'schoolObservationRubrics';
 
+/**
+ * Director-managed academic supervision assignments (TOBS-17, audit TOBS-22).
+ *
+ * SERVER-ONLY: no Firestore rule matches this collection, so every client read and write is denied by default and
+ * it changes only through /api/observations/supervision (Director / Administrator, audit-logged). Authorisation is
+ * never read from the `users` document: its owner may edit every field except role and schoolId, and any
+ * isAdmin() role of the school (Principal, Deputy, Registrar, Admissions...) may edit it, so fields stored there
+ * could be self-granted.
+ */
+export const SUPERVISION_ASSIGNMENTS_COLLECTION = 'observationSupervisionAssignments';
+
+export function supervisionAssignmentDocId(schoolId: string, uid: string): string {
+  return `${schoolId}__${uid}`;
+}
+
+export interface SupervisionAssignment {
+  schoolId: string;
+  uid: string;
+  /** The staff member's academic department, set by the Director (used for Head of Department scope). */
+  department?: string;
+  /** Principal / Head / Deputy / Academic Coordinator: explicit school-wide academic supervision. */
+  academicSupervisionAuthorized?: boolean;
+  assignedTeacherIds?: string[];
+  assignedDepartments?: string[];
+  /** Director-designated independent Lesson Plan reviewer (any plan of the school except their own). */
+  lessonPlanReviewer?: boolean;
+  updatedAt?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+}
+
+export async function loadSupervisionAssignment(
+  schoolId: string,
+  uid: string
+): Promise<SupervisionAssignment | null> {
+  if (!schoolId || !uid) return null;
+  const snap = await getAdminDb()
+    .collection(SUPERVISION_ASSIGNMENTS_COLLECTION)
+    .doc(supervisionAssignmentDocId(schoolId, uid))
+    .get();
+  const d = snap.exists ? (snap.data() as SupervisionAssignment) : null;
+  // The document id already binds school and user; the stored fields must agree.
+  if (!d || d.schoolId !== schoolId || d.uid !== uid) return null;
+  return d;
+}
+
+/** Trusted (Director-set) departments of every configured staff member of a school. */
+export async function loadSchoolDepartments(schoolId: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!schoolId) return out;
+  const snap = await getAdminDb()
+    .collection(SUPERVISION_ASSIGNMENTS_COLLECTION)
+    .where('schoolId', '==', schoolId)
+    .get();
+  for (const d of snap.docs) {
+    const a = d.data() as SupervisionAssignment;
+    if (a?.uid && typeof a.department === 'string' && a.department.trim()) out.set(a.uid, a.department.trim());
+  }
+  return out;
+}
+
+export async function loadTrustedDepartment(schoolId: string, uid: string): Promise<string> {
+  const a = await loadSupervisionAssignment(schoolId, uid);
+  return typeof a?.department === 'string' ? a.department.trim() : '';
+}
+
+/** Teacher ids a scoped supervisor may supervise (explicit assignments plus teachers of assigned departments). */
+export function supervisedTeacherIdsOf(caller: ObservationCaller, departments: Map<string, string>): string[] {
+  const ids = new Set(caller.assignedTeacherIds);
+  const depts = new Set(caller.assignedDepartments.map((d) => d.toLowerCase()));
+  for (const [uid, dept] of departments) {
+    if (depts.has(dept.toLowerCase())) ids.add(uid);
+  }
+  ids.delete(caller.uid);
+  return Array.from(ids);
+}
+
 export const RELEASED_OBSERVATION_STATUSES = new Set([
   'released',
   'acknowledged',
@@ -67,6 +144,10 @@ export interface ObservationCaller {
   canManageRubrics: boolean;
   assignedTeacherIds: string[];
   assignedDepartments: string[];
+  /** Director-set academic department (trusted; never from the users document). */
+  department: string;
+  /** Director-designated independent Lesson Plan reviewer. */
+  lessonPlanReviewer: boolean;
 }
 
 function normalizeStringArray(raw: unknown): string[] {
@@ -77,13 +158,18 @@ function normalizeStringArray(raw: unknown): string[] {
     .slice(0, 200);
 }
 
-export function resolveSupervisionScope(u: Record<string, any>, role: string): {
+/**
+ * `u` MUST be the server-only supervision assignment (see SUPERVISION_ASSIGNMENTS_COLLECTION), or null when the
+ * Director has configured nothing for this person. Never pass the `users` document (audit TOBS-22).
+ */
+export function resolveSupervisionScope(u: Partial<SupervisionAssignment> | null, role: string): {
   supervisionScope: SupervisionScope;
   isManagementObserver: boolean;
   canManageRubrics: boolean;
   assignedTeacherIds: string[];
   assignedDepartments: string[];
 } {
+  u = u || {};
   const assignedTeacherIds = normalizeStringArray(u.assignedTeacherIds);
   const deptList = normalizeStringArray(u.assignedDepartments);
   const ownDept = typeof u.department === 'string' ? u.department.trim() : '';
@@ -92,8 +178,7 @@ export function resolveSupervisionScope(u: Record<string, any>, role: string): {
       ? [...deptList, ownDept]
       : deptList;
 
-  const explicitlySchoolWide =
-    u.academicSupervisionAuthorized === true || u.supervisionScope === 'school';
+  const explicitlySchoolWide = u.academicSupervisionAuthorized === true;
 
   if (SCHOOL_WIDE_ADMIN_ROLES.has(role)) {
     return {
@@ -111,7 +196,7 @@ export function resolveSupervisionScope(u: Record<string, any>, role: string): {
       isManagementObserver: true,
       canManageRubrics: explicitlySchoolWide,
       assignedTeacherIds,
-      assignedDepartments,
+      assignedDepartments: deptList,
     };
   }
 
@@ -149,31 +234,37 @@ export function canSuperviseTeacher(
   return false;
 }
 
+/**
+ * `teacherDepartment` must be the teacher's CURRENT trusted (Director-set) department. The department copied onto
+ * the observation when it was created is informational only and is never used for authorisation (audit TOBS-22).
+ */
 export function canViewObservation(
   caller: ObservationCaller,
-  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId' | 'status' | 'observationType' | 'department'>,
+  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId' | 'status' | 'observationType'>,
   teacherDepartment?: string
 ): boolean {
   if (obs.schoolId !== caller.schoolId) return false;
   if (caller.supervisionScope === 'school') return true;
   if (obs.observerId === caller.uid) return true;
-  if (obs.teacherId === caller.uid && RELEASED_OBSERVATION_STATUSES.has(obs.status)) return true;
+  if (obs.teacherId === caller.uid) return RELEASED_OBSERVATION_STATUSES.has(obs.status);
   if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
-    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment || obs.department);
+    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment);
   }
   return false;
 }
 
 export function canManageObservation(
   caller: ObservationCaller,
-  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId' | 'department'>,
+  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId'>,
   teacherDepartment?: string
 ): boolean {
   if (obs.schoolId !== caller.schoolId) return false;
+  // Nobody manages (releases, corrects, closes) a record about themselves (audit TOBS-22).
+  if (obs.teacherId === caller.uid) return false;
   if (caller.supervisionScope === 'school') return true;
   if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
     if (obs.observerId === caller.uid) return true;
-    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment || obs.department);
+    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment);
   }
   return false;
 }
@@ -203,7 +294,8 @@ export async function authenticateObservationCaller(
       return { ok: false, status: 403, error: 'School context missing.' };
     }
 
-    const scopeInfo = resolveSupervisionScope(u, role);
+    const assignment = await loadSupervisionAssignment(schoolId, decoded.uid);
+    const scopeInfo = resolveSupervisionScope(assignment, role);
     const isTeacher = TEACHING_ROLE_SET.has(role);
 
     // Strictly deny parents, students, accountants, librarians, and other non-teaching staff
@@ -229,6 +321,8 @@ export async function authenticateObservationCaller(
         canManageRubrics: scopeInfo.canManageRubrics,
         assignedTeacherIds: scopeInfo.assignedTeacherIds,
         assignedDepartments: scopeInfo.assignedDepartments,
+        department: typeof assignment?.department === 'string' ? assignment.department.trim() : '',
+        lessonPlanReviewer: assignment?.lessonPlanReviewer === true,
       },
     };
   } catch {
@@ -283,6 +377,7 @@ export function sanitizeActionItems(raw: unknown): ImprovementActionItem[] {
       if (str(a.completionEvidence, 500)) item.completionEvidence = str(a.completionEvidence, 500);
       if (str(a.followUpDate, 10)) item.followUpDate = str(a.followUpDate, 10);
       if (str(a.followUpOutcome, 800)) item.followUpOutcome = str(a.followUpOutcome, 800);
+      if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(str(a.teacherUpdatedAt, 40))) item.teacherUpdatedAt = str(a.teacherUpdatedAt, 40);
       return item;
     });
 }
@@ -325,7 +420,8 @@ export async function resolveTeacherInSchool(
   return {
     ok: true,
     name: String(u.name || u.displayName || '').trim(),
-    department: String(u.department || '').trim(),
+    // Trusted Director-set department only; users.department is self-editable (audit TOBS-22).
+    department: await loadTrustedDepartment(schoolId, teacherId),
   };
 }
 

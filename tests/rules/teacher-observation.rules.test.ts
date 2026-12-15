@@ -40,6 +40,7 @@ beforeEach(async () => {
     'lesson-plans/planA2': { ...planBase, teacherId: 'teacherA2', reviewStatus: 'draft', planVersion: 1 },
     'classroomObservations/obs1': { schoolId: SCHOOL_A, teacherId: 'teacherA', observerId: 'adminA', status: 'released' },
     'schoolObservationRubrics/schoolA_r1': { schoolId: SCHOOL_A, name: 'Rubric' },
+    [`observationSupervisionAssignments/${SCHOOL_A}__teacherA`]: { schoolId: SCHOOL_A, uid: 'teacherA', department: 'Science' },
   });
 });
 
@@ -139,6 +140,15 @@ describe('classroomObservations and schoolObservationRubrics are server-only', (
       await assertFails(updateDoc(doc(d, 'classroomObservations/obs1'), { status: 'closed' }));
       await assertFails(getDoc(doc(d, 'schoolObservationRubrics/schoolA_r1')));
       await assertFails(setDoc(doc(d, 'schoolObservationRubrics/schoolA_r2'), { schoolId: SCHOOL_A }));
+      // Supervision assignments (audit TOBS-22): written only by /api/observations/supervision.
+      await assertFails(getDoc(doc(d, `observationSupervisionAssignments/${SCHOOL_A}__teacherA`)));
+      await assertFails(getDocs(query(collection(d, 'observationSupervisionAssignments'), where('schoolId', '==', SCHOOL_A))));
+      await assertFails(setDoc(doc(d, `observationSupervisionAssignments/${SCHOOL_A}__teacherA2`), { schoolId: SCHOOL_A, uid: 'teacherA2', academicSupervisionAuthorized: true }));
+      await assertFails(updateDoc(doc(d, `observationSupervisionAssignments/${SCHOOL_A}__teacherA`), { department: 'Mathematics' }));
     });
   }
+  it('why authorisation is not read from users documents: a teacher may write these fields on their own profile', async () => {
+    // The users rule lets the owner change every field except role and schoolId, so any field kept there is self-grantable.
+    await assertSucceeds(updateDoc(doc(db('teacherA'), 'users/teacherA'), { academicSupervisionAuthorized: true, supervisionScope: 'school', department: 'Mathematics' }));
+  });
 });

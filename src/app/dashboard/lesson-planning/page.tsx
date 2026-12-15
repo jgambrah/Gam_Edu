@@ -82,15 +82,53 @@ export default function LessonPlanningPage() {
   const isAdminOrDirector = SUPERVISOR_UI_ROLES.has(role || '');
   const canAccess = role === 'Teacher' || isAdminOrDirector;
 
+  // Teachers read their own plans directly. Supervisors (and Director-designated reviewers) get their review queue
+  // from /api/lesson-plans/review, which applies the same supervisory scope as approval (audit TOBS-26).
   const plansQuery = useMemoFirebase(() => {
-    if (!user || !firestore || !schoolId) return null;
-    let q = query(collection(firestore, 'lesson-plans'), where('schoolId', '==', schoolId), orderBy('date', 'desc'));
-    if (role === 'Teacher') {
-      q = query(q, where('teacherId', '==', user.uid));
-    }
-    return q;
+    if (!user || !firestore || !schoolId || role !== 'Teacher') return null;
+    return query(
+      collection(firestore, 'lesson-plans'),
+      where('schoolId', '==', schoolId),
+      where('teacherId', '==', user.uid),
+      orderBy('date', 'desc')
+    );
   }, [firestore, user, role, schoolId]);
-  const { data: lessonPlans, isLoading: isLoadingPlans, forceRefetch: forceRefetchPlans } = useCollection<LessonPlan>(plansQuery);
+  const { data: ownPlans, isLoading: isLoadingOwnPlans, forceRefetch: forceRefetchOwnPlans } = useCollection<LessonPlan>(plansQuery);
+  const [scopePlans, setScopePlans] = useState<LessonPlan[] | null>(null);
+  const [canReviewPlans, setCanReviewPlans] = useState(false);
+  const [scopeTick, setScopeTick] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user || !schoolId || !canAccess) return;
+      try {
+        const token = await user.getIdToken();
+        const resp = await fetch('/api/lesson-plans/review', { headers: { Authorization: `Bearer ${token}` } });
+        const data = await resp.json().catch(() => ({}));
+        if (cancelled) return;
+        setScopePlans(resp.ok && Array.isArray(data.plans) ? data.plans : []);
+        setCanReviewPlans(Boolean(resp.ok && data.canReview));
+      } catch {
+        if (!cancelled) setScopePlans([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, schoolId, canAccess, scopeTick]);
+  const lessonPlans = useMemo<LessonPlan[] | null>(() => {
+    if (role === 'Teacher') {
+      if (!ownPlans) return null;
+      const seen = new Set(ownPlans.map((p) => p.id));
+      return [...ownPlans, ...(scopePlans || []).filter((p) => !seen.has(p.id))];
+    }
+    return scopePlans;
+  }, [role, ownPlans, scopePlans]);
+  const isLoadingPlans = role === 'Teacher' ? isLoadingOwnPlans : scopePlans === null;
+  const forceRefetchPlans = () => {
+    forceRefetchOwnPlans?.();
+    setScopeTick((t) => t + 1);
+  };
 
   const classesQuery = useMemoFirebase(() => {
     if (!user || !firestore || !schoolId) return null;
@@ -103,8 +141,8 @@ export default function LessonPlanningPage() {
   const { data: classes, isLoading: isLoadingClasses } = useCollection<ClassData>(classesQuery);
 
   const staffQuery = useMemoFirebase(() => 
-    (firestore && schoolId && isAdminOrDirector) ? query(collection(firestore, 'staff'), where('schoolId', '==', schoolId)) : null, 
-    [firestore, schoolId, isAdminOrDirector]
+    (firestore && schoolId && (isAdminOrDirector || canReviewPlans)) ? query(collection(firestore, 'staff'), where('schoolId', '==', schoolId)) : null, 
+    [firestore, schoolId, isAdminOrDirector, canReviewPlans]
   );
   const { data: staff, isLoading: isLoadingStaff } = useCollection<StaffData>(staffQuery);
 
@@ -730,7 +768,7 @@ export default function LessonPlanningPage() {
                           </div>
                         )}
 
-                        {isAdminOrDirector && (
+                        {canReviewPlans && activePlan.teacherId !== user?.uid && (
                           <div className="pt-2 border-t space-y-2">
                             <Textarea
                               placeholder="Reviewer feedback (required when requesting revision; optional when approving)..."

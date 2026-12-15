@@ -3,7 +3,11 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import type { LessonPlanRevisionSnapshot } from '@/lib/types';
 import {
+  authenticateObservationCaller,
   canSuperviseTeacher,
+  loadSchoolDepartments,
+  loadSupervisionAssignment,
+  loadTrustedDepartment,
   readBoundedJson,
   resolveSupervisionScope,
   type ObservationCaller,
@@ -11,6 +15,52 @@ import {
 import { TEACHING_ROLES } from '@/lib/staff-roles';
 
 const TEACHING_ROLE_SET = new Set<string>(TEACHING_ROLES);
+
+/** Converts Firestore Timestamps (and nested plain objects) to ISO strings for a JSON response. */
+function toJsonSafe(v: any): any {
+  if (v && typeof v.toDate === 'function') return v.toDate().toISOString();
+  if (Array.isArray(v)) return v.map(toJsonSafe);
+  if (v && typeof v === 'object' && v.constructor === Object) {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toJsonSafe(x)]));
+  }
+  return v;
+}
+
+/**
+ * GET: the lesson plans the caller may review, plus their own (audit TOBS-26). Heads of Department, Academic
+ * Coordinators, Heads of School and Director-designated reviewers cannot list other teachers' plans directly from
+ * Firestore (the lesson-plans rule allows that only to isAdmin() roles), so the review queue is served here with
+ * the same scope the POST enforces: school-wide supervisors see the school; scoped supervisors see their assigned
+ * teachers and departments; designated reviewers see the school's plans; everyone sees their own.
+ */
+export async function GET(req: Request) {
+  const authRes = await authenticateObservationCaller(req);
+  if (!authRes.ok) {
+    return NextResponse.json({ error: authRes.error }, { status: authRes.status });
+  }
+  const { caller } = authRes;
+  const db = getAdminDb();
+  const snap = await db.collection('lesson-plans').where('schoolId', '==', caller.schoolId).get();
+  let allowed: (teacherId: string) => boolean;
+  if (caller.supervisionScope === 'school' || caller.lessonPlanReviewer) {
+    allowed = () => true;
+  } else if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
+    const departments = await loadSchoolDepartments(caller.schoolId);
+    allowed = (tid) => tid === caller.uid || canSuperviseTeacher(caller, tid, departments.get(tid) || '');
+  } else {
+    allowed = (tid) => tid === caller.uid;
+  }
+  const plans = snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as any) }))
+    .filter((p) => allowed(String(p.teacherId || '')))
+    .map(toJsonSafe)
+    .sort((a: any, b: any) => String(b.date || '').localeCompare(String(a.date || '')));
+  return NextResponse.json({
+    ok: true,
+    plans,
+    canReview: caller.supervisionScope !== 'teacher' || caller.lessonPlanReviewer,
+  });
+}
 
 /**
  * Server-side Lesson Plan Review, Approval, Resubmission & Post-Lesson Reflection workflow.
@@ -66,7 +116,9 @@ export async function POST(req: Request) {
     const callerRole = String(userData.role || '');
     const callerName = String(decoded.name || userData.name || decoded.email || callerUid);
     const isOwner = String(planData.teacherId || '') === callerUid;
-    const scopeInfo = resolveSupervisionScope(userData, callerRole);
+    // Authorisation comes only from the Director-managed, server-only assignment record (audit TOBS-22).
+    const assignment = await loadSupervisionAssignment(callerSchoolId, callerUid);
+    const scopeInfo = resolveSupervisionScope(assignment, callerRole);
     const isAcademicStaff = scopeInfo.isManagementObserver || TEACHING_ROLE_SET.has(callerRole);
     const callerObj: ObservationCaller = {
       uid: callerUid,
@@ -79,6 +131,8 @@ export async function POST(req: Request) {
       canManageRubrics: scopeInfo.canManageRubrics,
       assignedTeacherIds: scopeInfo.assignedTeacherIds,
       assignedDepartments: scopeInfo.assignedDepartments,
+      department: typeof assignment?.department === 'string' ? assignment.department.trim() : '',
+      lessonPlanReviewer: assignment?.lessonPlanReviewer === true,
     };
 
     const currentVersion = Number(planData.planVersion || 1);
@@ -185,31 +239,21 @@ export async function POST(req: Request) {
       // TOBS-17: Determine whether caller is authorised to review this specific plan:
       //  1. School-wide supervisor (Director, Admin, or explicitly authorised school-wide Head/Deputy)
       //  2. Scoped supervisor (HoD, Deputy, Academic Coordinator, un-elevated Head) assigned to the teacher/department
-      //  3. Director-designated independent lesson-plan reviewer (schoolSettings/{schoolId}.independentLessonPlanReviewerUids
-      //     or plan.assignedReviewerId) when the caller is same-school academic staff (never parents/students/non-academic).
+      //  3. Director-designated independent Lesson Plan reviewer, recorded ONLY in the server-only supervision
+      //     assignment (lessonPlanReviewer), and only for same-school academic staff.
+      // Never trusted (audit TOBS-22): plan.assignedReviewerId and plan.department (written by the plan's own author,
+      // who could name a colleague to approve it or route it to a friendly department) and
+      // schoolSettings.independentLessonPlanReviewerUids (writable by finance roles), nor users.department.
       let canReviewPlan = false;
       if (callerObj.supervisionScope === 'school') {
         canReviewPlan = true;
       } else if (isAcademicStaff) {
         const planTeacherId = String(planData.teacherId || '');
-        const planDept = String(planData.department || '').trim();
-        let teacherDept = planDept;
-        if (!teacherDept && planTeacherId && callerObj.isManagementObserver) {
-          const tSnap = await db.collection('users').doc(planTeacherId).get();
-          teacherDept = String(tSnap.data()?.department || '').trim();
-        }
+        const teacherDept = callerObj.isManagementObserver ? await loadTrustedDepartment(planSchoolId, planTeacherId) : '';
         if (callerObj.isManagementObserver && canSuperviseTeacher(callerObj, planTeacherId, teacherDept)) {
           canReviewPlan = true;
-        } else if (String(planData.assignedReviewerId || '').trim() === callerUid) {
+        } else if (callerObj.lessonPlanReviewer) {
           canReviewPlan = true;
-        } else {
-          const settingsSnap = await db.collection('schoolSettings').doc(planSchoolId).get();
-          const designated: unknown = settingsSnap.exists
-            ? settingsSnap.data()?.independentLessonPlanReviewerUids
-            : null;
-          if (Array.isArray(designated) && designated.map(String).includes(callerUid)) {
-            canReviewPlan = true;
-          }
         }
       }
 

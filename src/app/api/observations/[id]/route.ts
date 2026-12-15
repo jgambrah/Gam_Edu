@@ -6,6 +6,7 @@ import {
   authenticateObservationCaller,
   canManageObservation,
   canViewObservation,
+  loadTrustedDepartment,
   OBSERVATIONS_COLLECTION,
   readBoundedJson,
   RELEASED_OBSERVATION_STATUSES,
@@ -17,12 +18,49 @@ import type { ClassroomObservation, DomainRatingValue, ObservationAmendment } fr
 
 const RELEASED_STATUSES = RELEASED_OBSERVATION_STATUSES;
 
-async function resolveObsDepartment(db: ReturnType<typeof getAdminDb>, obs: ClassroomObservation): Promise<string> {
-  if (obs.department) return obs.department;
+/** The teacher's CURRENT trusted (Director-set) department; never users.department or obs.department (TOBS-22). */
+async function resolveObsDepartment(_db: ReturnType<typeof getAdminDb>, obs: ClassroomObservation): Promise<string> {
   if (!obs.teacherId) return '';
-  const snap = await db.collection('users').doc(obs.teacherId).get();
-  return String(snap.data()?.department || '').trim();
+  return loadTrustedDepartment(obs.schoolId, obs.teacherId);
 }
+
+type Db = ReturnType<typeof getAdminDb>;
+type DocRef = ReturnType<ReturnType<Db['collection']>['doc']>;
+
+/**
+ * Collects the writes of one PATCH and commits them in a transaction ONLY if the observation is unchanged since it
+ * was read (same version and updatedAt). Two simultaneous corrections, amendments or progress updates would
+ * otherwise both append to the history read before either wrote, and the later write would silently drop the
+ * earlier entry (audit TOBS-24). The loser receives HTTP 409 and re-reads.
+ */
+function guardedWriter(db: Db, ref: DocRef, readVersion: unknown, readUpdatedAt: unknown) {
+  const ops: Array<{ ref: DocRef; data: Record<string, unknown>; opts?: { merge: boolean } }> = [];
+  return {
+    set(r: DocRef, data: Record<string, unknown>, opts?: { merge: boolean }) {
+      ops.push({ ref: r, data, opts });
+    },
+    async commit(): Promise<boolean> {
+      return db.runTransaction(async (tx) => {
+        const fresh = await tx.get(ref);
+        const cur = (fresh.data() || {}) as Record<string, unknown>;
+        if ((cur.version ?? null) !== (readVersion ?? null) || (cur.updatedAt ?? null) !== (readUpdatedAt ?? null)) {
+          return false;
+        }
+        for (const op of ops) {
+          if (op.opts) tx.set(op.ref, op.data, op.opts);
+          else tx.set(op.ref, op.data);
+        }
+        return true;
+      });
+    },
+  };
+}
+
+const concurrentModification = () =>
+  NextResponse.json(
+    { error: 'This observation was changed by someone else a moment ago. Reload it and try again.' },
+    { status: 409 }
+  );
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const authRes = await authenticateObservationCaller(req);
@@ -75,7 +113,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
   const action = String(body.action || '').trim();
   const nowIso = new Date().toISOString();
-  const batch = db.batch();
+  const batch = guardedWriter(db, ref, (snap.data() as any)?.version, (snap.data() as any)?.updatedAt);
   const teacherDept = caller.supervisionScope === 'school' ? '' : await resolveObsDepartment(db, obs);
   const canManage = canManageObservation(caller, obs, teacherDept);
 
@@ -168,7 +206,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       details: `Released ${obs.observationType} observation ${obs.id} for ${obs.teacherName} (score: ${scoring.weightedScoreDisplay}%, coverage: ${scoring.assessedCoveragePercent}%).`,
       timestamp: FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    if (!(await batch.commit())) return concurrentModification();
     return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
   }
 
@@ -260,7 +298,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       details: `Teacher acknowledged observation ${obs.id} (v${obs.version || 1}, ${acknowledgementStatus}).`,
       timestamp: FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    if (!(await batch.commit())) return concurrentModification();
     return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
   }
 
@@ -306,7 +344,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       details: `Logged v${nextVersion} addendum on observation ${obs.id}: ${reason}`,
       timestamp: FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    if (!(await batch.commit())) return concurrentModification();
     return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
   }
 
@@ -347,7 +385,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       details: `Updated improvement actions / follow-up outcomes on observation ${obs.id} (${nextActions.length} action item(s)).`,
       timestamp: FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    if (!(await batch.commit())) return concurrentModification();
     return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
   }
 
@@ -464,7 +502,55 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       details: `v${nextVersion} rating correction on observation ${obs.id}: ${summaryText} Reason: ${reason}`,
       timestamp: FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    if (!(await batch.commit())) return concurrentModification();
+    return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
+  }
+
+  // 4d. TEACHER IMPROVEMENT-ACTION PROGRESS (audit TOBS-25)
+  // The observed teacher records progress on their improvement actions at any time after release WITHOUT
+  // re-acknowledging: acknowledgement fields, acknowledgement history and the material-amendment flag are untouched
+  // (before, progress could only be saved through teacher_response, which re-acknowledged the record and cleared the
+  // re-acknowledgement request raised by a rating correction).
+  if (action === 'teacher_action_progress') {
+    if (obs.teacherId !== caller.uid) {
+      return NextResponse.json({ error: 'Only the observed teacher may update their action progress.' }, { status: 403 });
+    }
+    if (!RELEASED_STATUSES.has(obs.status) || obs.status === 'closed') {
+      return NextResponse.json({ error: 'Progress can be recorded only on a released, open observation.' }, { status: 409 });
+    }
+    if (!Array.isArray(body.actionProgress) || body.actionProgress.length === 0) {
+      return NextResponse.json({ error: 'actionProgress is required.' }, { status: 400 });
+    }
+    const progressMap = new Map<string, { status?: unknown; completionEvidence?: unknown }>();
+    for (const p of body.actionProgress.slice(0, 12)) {
+      if (p && typeof p === 'object' && typeof p.id === 'string') progressMap.set(p.id, p);
+    }
+    let changed = 0;
+    const actionItems = (obs.actionItems || []).map((item) => {
+      const upd = progressMap.get(item.id);
+      if (!upd) return item;
+      const status =
+        upd.status === 'open' || upd.status === 'in_progress' || upd.status === 'completed' ? upd.status : item.status;
+      const completionEvidence =
+        typeof upd.completionEvidence === 'string' ? upd.completionEvidence.trim().slice(0, 500) : item.completionEvidence || '';
+      if (status === item.status && completionEvidence === (item.completionEvidence || '')) return item;
+      changed++;
+      return { ...item, status, completionEvidence, teacherUpdatedAt: nowIso };
+    });
+    if (changed === 0) {
+      return NextResponse.json({ ok: true, observation: obs, unchanged: true });
+    }
+    const updated: Partial<ClassroomObservation> = { actionItems, updatedAt: nowIso };
+    batch.set(ref, updated, { merge: true });
+    batch.set(db.collection('auditLogs').doc(), {
+      schoolId: caller.schoolId,
+      userId: caller.uid,
+      userName: caller.name,
+      action: 'UPDATE_OBSERVATION_ACTION_PROGRESS',
+      details: `Teacher updated progress on ${changed} improvement action(s) of observation ${obs.id}.`,
+      timestamp: FieldValue.serverTimestamp(),
+    });
+    if (!(await batch.commit())) return concurrentModification();
     return NextResponse.json({ ok: true, observation: { ...obs, ...updated } });
   }
 
@@ -490,7 +576,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       details: `Closed observation ${obs.id} (was ${obs.status}).`,
       timestamp: FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    if (!(await batch.commit())) return concurrentModification();
     return NextResponse.json({ ok: true, observation: { ...obs, status: 'closed', updatedAt: nowIso } });
   }
 

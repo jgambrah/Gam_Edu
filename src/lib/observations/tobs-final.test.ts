@@ -51,6 +51,19 @@ const mockDb = {
       return qy;
     },
   }),
+  // Transactions (audit TOBS-24): reads see committed state; writes apply when the callback returns.
+  runTransaction: async (fn: any) => {
+    const ops: Array<() => Promise<void>> = [];
+    const out = await fn({
+      get: (ref: any) => ref.get(),
+      set: (ref: any, data: any, opts?: any) => {
+        assertNoUndefined(data);
+        ops.push(() => ref.set(data, opts));
+      },
+    });
+    for (const op of ops) await op();
+    return out;
+  },
   batch: () => {
     const ops: Array<() => Promise<void>> = [];
     return {
@@ -116,6 +129,18 @@ beforeEach(() => {
       independentLessonPlanReviewerUids: ['t-reviewer', 'acct-a'],
     },
   };
+  // Audit TOBS-22: authorisation is read only from the Director-managed, server-only assignment records (the
+  // users-document fields above are now ignored; see audit-final-acceptance.test.ts for the escalation cases).
+  const asg = (uid: string, a: any): [string, any] => [`school-a__${uid}`, { schoolId: 'school-a', uid, ...a }];
+  store.observationSupervisionAssignments = Object.fromEntries([
+    asg('principal-auth', { academicSupervisionAuthorized: true }),
+    asg('deputy-scoped', { assignedTeacherIds: ['t-sci'] }),
+    asg('hod-sci', { department: 'Science' }),
+    asg('t-sci', { department: 'Science' }),
+    asg('t-math', { department: 'Mathematics' }),
+    asg('t-reviewer', { department: 'Languages', lessonPlanReviewer: true }),
+    asg('acct-a', { lessonPlanReviewer: true }),
+  ]);
   store['lesson-plans'] = {
     'lp-dir-own': {
       schoolId: 'school-a',

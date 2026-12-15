@@ -47,6 +47,7 @@ import type {
 } from '@/lib/observations/types';
 import type { LessonPlan, Staff } from '@/lib/types';
 import { buildObservationReportHtml } from '@/lib/observations/report-html';
+import { SupervisionSettings } from './supervision-settings';
 
 const MANAGEMENT_ROLES = new Set([
   'Director',
@@ -88,6 +89,12 @@ export default function ClassroomObservationsPage() {
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterAcademicYear, setFilterAcademicYear] = useState('all');
   const [filterTerm, setFilterTerm] = useState('all');
+  // Caller's supervisory population from the server (audit TOBS-23): null teacher list = school-wide.
+  const [obsScope, setObsScope] = useState<{
+    supervisionScope: string;
+    supervisedTeacherIds: string[] | null;
+    canConfigureSupervision: boolean;
+  } | null>(null);
 
   // New / Active Observation Draft State
   const [editingObsId, setEditingObsId] = useState<string | null>(null);
@@ -166,14 +173,9 @@ export default function ClassroomObservationsPage() {
   );
   const { data: subjects } = useCollection<{ id: string; name: string }>(subjectsQuery);
 
-  const plansQuery = useMemoFirebase(
-    () =>
-      firestore && schoolId && isManagement
-        ? query(collection(firestore, 'lesson-plans'), where('schoolId', '==', schoolId))
-        : null,
-    [firestore, schoolId, isManagement]
-  );
-  const { data: lessonPlans } = useCollection<LessonPlan>(plansQuery);
+  // Lesson plans come from the scoped review API (audit TOBS-26): Heads of Department and Academic Coordinators
+  // cannot list other teachers' plans from Firestore, and scoped supervisors must see only their own population.
+  const [lessonPlans, setLessonPlans] = useState<LessonPlan[] | null>(null);
 
   const teacherPlans = useMemo(
     () => (lessonPlans || []).filter((lp) => (!teacherId || lp.teacherId === teacherId) && (!classId || lp.classId === classId)),
@@ -213,6 +215,11 @@ export default function ClassroomObservationsPage() {
         authFetch('/api/observations/rubrics'),
       ]);
       setObservations(obsRes.observations || []);
+      setObsScope(obsRes.scope || null);
+      if (isManagement) {
+        const lpRes = await authFetch('/api/lesson-plans/review').catch(() => ({ plans: [] }));
+        setLessonPlans(Array.isArray(lpRes.plans) ? lpRes.plans : []);
+      }
       setRubrics(rubRes.rubrics || []);
       if (rubRes.rubrics?.length && !editRubric) {
         setEditRubric(rubRes.rubrics[0]);
@@ -222,7 +229,7 @@ export default function ClassroomObservationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, schoolId, canAccess, authFetch, toast, editRubric]);
+  }, [user, schoolId, canAccess, authFetch, toast, editRubric, isManagement]);
 
   useEffect(() => {
     if (user && schoolId && canAccess) loadAll();
@@ -315,19 +322,38 @@ export default function ClassroomObservationsPage() {
       (sum, o) => sum + (o.actionItems || []).filter((a) => a.status !== 'completed').length,
       0
     );
-    const observedTeachers = new Set(releasedList.map((o) => o.teacherId)).size;
-    const eligibleTeachers = teachers.length;
+    // Coverage (audit TOBS-23): denominator = the caller's eligible teachers (whole school, or only the teachers
+    // they supervise); numerator = those of them with at least one released SUPERVISORY observation in the period.
+    // Self-reflections and peer observations are not supervision coverage, and teachers outside the denominator
+    // (former staff, other departments) are never counted, so coverage cannot exceed 100%.
+    const scopeIds = obsScope?.supervisedTeacherIds ? new Set(obsScope.supervisedTeacherIds) : null;
+    const eligibleList = scopeIds ? teachers.filter((t) => scopeIds.has(t.uid)) : teachers;
+    const eligibleIds = new Set(eligibleList.map((t) => t.uid));
+    const supervisoryReleased = releasedList.filter(
+      (o) => o.observationType !== 'self_reflection' && o.observationType !== 'peer'
+    );
+    const observedTeachers = new Set(
+      supervisoryReleased.map((o) => o.teacherId).filter((tid) => eligibleIds.has(tid))
+    ).size;
+    const eligibleTeachers = eligibleList.length;
     const coveragePercent =
       eligibleTeachers > 0 ? Math.round((observedTeachers / eligibleTeachers) * 100) : null;
 
-    // Lesson plan compliance indicators (TOBS-15)
-    const lpSubmitted = (lessonPlans || []).filter((p) => p.reviewStatus === 'submitted' || p.reviewStatus === 'resubmitted').length;
-    const lpApproved = (lessonPlans || []).filter((p) => p.reviewStatus === 'approved').length;
-    const lpRevision = (lessonPlans || []).filter((p) => p.reviewStatus === 'revision_required').length;
+    // Lesson plan indicators (TOBS-15): same period filter and same teacher population as the observation KPIs.
+    // A plan with no academic year/term (legacy) is counted only under "All".
+    const periodPlans = (lessonPlans || []).filter(
+      (p) =>
+        eligibleIds.has(p.teacherId) &&
+        (filterAcademicYear === 'all' || p.academicYear === filterAcademicYear) &&
+        (filterTerm === 'all' || p.term === filterTerm)
+    );
+    const lpSubmitted = periodPlans.filter((p) => p.reviewStatus === 'submitted' || p.reviewStatus === 'resubmitted').length;
+    const lpApproved = periodPlans.filter((p) => p.reviewStatus === 'approved').length;
+    const lpRevision = periodPlans.filter((p) => p.reviewStatus === 'revision_required').length;
 
     // Common observed strengths (>= 4.0 avg) & PD priorities (< 3.5 avg) across released observations
     const domStats = new Map<string, { name: string; sum: number; count: number }>();
-    for (const o of releasedList) {
+    for (const o of supervisoryReleased) {
       const domNameMap = new Map((o.rubricSnapshot?.domains || []).map((d) => [d.id, d.name]));
       for (const r of o.domainRatings || []) {
         if (typeof r.rating !== 'number') continue;
@@ -368,7 +394,7 @@ export default function ClassroomObservationsPage() {
       commonStrengths,
       commonPdPriorities,
     };
-  }, [periodObservations, teachers, lessonPlans]);
+  }, [periodObservations, teachers, lessonPlans, obsScope, filterAcademicYear, filterTerm]);
 
   const startNewObservation = (type: ObservationType, followUpParent?: ClassroomObservation) => {
     setEditingObsId(null);
@@ -572,6 +598,28 @@ export default function ClassroomObservationsPage() {
         }),
       });
       toast({ title: 'Response Saved', description: 'Your acknowledgement, reflection, and action progress have been recorded permanently.' });
+      await loadAll();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Progress only: does not re-acknowledge the record (audit TOBS-25).
+  const handleTeacherProgress = async (obs: ClassroomObservation) => {
+    setSaving(true);
+    try {
+      const actionProgress = (obs.actionItems || []).map((a) => ({
+        id: a.id,
+        status: tActionProgress[a.id]?.status || a.status,
+        completionEvidence: tActionProgress[a.id]?.completionEvidence ?? a.completionEvidence ?? '',
+      }));
+      await authFetch(`/api/observations/${obs.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'teacher_action_progress', actionProgress }),
+      });
+      toast({ title: 'Progress Saved', description: 'Your improvement-action progress has been recorded.' });
       await loadAll();
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Error', description: err.message });
@@ -824,6 +872,7 @@ export default function ClassroomObservationsPage() {
           <TabsTrigger value="conduct">{editingObsId ? 'Edit Draft' : 'Conduct Observation'}</TabsTrigger>
           <TabsTrigger value="detail" disabled={!selectedObs}>Report &amp; Feedback</TabsTrigger>
           {isManagement && <TabsTrigger value="rubrics">Rubric Settings</TabsTrigger>}
+          {obsScope?.canConfigureSupervision && <TabsTrigger value="supervision">Supervision Settings</TabsTrigger>}
         </TabsList>
 
         {/* TAB 1: DASHBOARD & FILTERS */}
@@ -1484,9 +1533,24 @@ export default function ClassroomObservationsPage() {
                     <Textarea aria-label="Teacher comments" placeholder="Your comments or classroom context..." value={tComments || selectedObs.teacherComments || ''} onChange={(e) => setTComments(e.target.value)} className="text-xs bg-white" />
                     <Textarea aria-label="Teacher reflection" placeholder="Your teaching reflection..." value={tReflection || selectedObs.teacherReflection || ''} onChange={(e) => setTReflection(e.target.value)} className="text-xs bg-white" />
                     <Input aria-label="Teacher support request" placeholder="Optional support request (e.g., peer demonstration, resources)..." value={tSupportReq || selectedObs.teacherSupportRequest || ''} onChange={(e) => setTSupportReq(e.target.value)} className="text-xs bg-white" />
-                    <Button size="sm" disabled={saving} onClick={() => handleTeacherAck(selectedObs)}>
-                      <CheckCircle2 className="h-4 w-4 mr-1.5" /> Save Acknowledgement &amp; Reflection
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" className="min-h-[44px]" disabled={saving} onClick={() => handleTeacherAck(selectedObs)}>
+                        <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                        {selectedObs.acknowledged && !selectedObs.materialAmendmentSinceAck
+                          ? 'Update Acknowledgement & Reflection'
+                          : 'Acknowledge & Save Reflection'}
+                      </Button>
+                      {(selectedObs.actionItems || []).length > 0 && (
+                        <Button size="sm" variant="outline" className="min-h-[44px]" disabled={saving} onClick={() => handleTeacherProgress(selectedObs)}>
+                          Save Action Progress Only
+                        </Button>
+                      )}
+                    </div>
+                    {selectedObs.materialAmendmentSinceAck && (
+                      <p role="status" className="text-[11px] font-semibold text-amber-800">
+                        This record was corrected after you acknowledged it. Please review the amendment above and acknowledge again.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -1624,6 +1688,11 @@ export default function ClassroomObservationsPage() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+        )}
+        {obsScope?.canConfigureSupervision && (
+          <TabsContent value="supervision">
+            <SupervisionSettings staffList={staffList || []} authFetch={authFetch} />
           </TabsContent>
         )}
       </Tabs>

@@ -45,3 +45,30 @@ Checkpoint 3 per `CLAUDE_AUDIT_ROADMAP.md`. Does not start Gemini's Steps 5F/5G/
 
 ## Teacher Observation acceptance audit — candidate `8e751f58` (2026-12-15, branch `audit/teacher-observation-8e751f58`)
 Report: `docs/audit/2026-12-15/TEACHER_OBSERVATION_ACCEPTANCE_AUDIT_8e751f58.md`. Defects TOBS-01…21 (5 High, all fixed: report XSS, lesson-plan self-approval via rules, missing review state machine, `undefined` Firestore writes that broke Resubmit, closing drafts bypassing release). Independent exact-rational scoring oracle: 100% agreement after the rounding fix (1/6000 before). Recommendation: candidate not accepted; corrective successor **conditionally accepted** pending CI/emulator run, owner UAT, GEMINI_BUILD TOBS-15/16 and owner decision TOBS-17. No merge, deployment or promotion.
+
+## Teacher Observation final successor acceptance: Gemini candidate `5ed75f6d` (2026-12-15, branch `audit/teacher-observation-final-5ed75f6d`)
+Report: `docs/audit/2026-12-15/TEACHER_OBSERVATION_FINAL_SUCCESSOR_ACCEPTANCE_5ed75f6d.md`.
+
+**Candidate:** not accepted as submitted. **TOBS-22 (High):** supervision authority was read from self-writable `users` fields, plan fields and finance-writable `schoolSettings`.
+
+**Fixes in the successor:**
+- Server-only `observationSupervisionAssignments`, plus a Director-only Supervision Settings tab and API (audit-logged).
+- **TOBS-23:** dashboard denominators and filters.
+- **TOBS-24:** transactional PATCH writes, so concurrent corrections no longer drop history.
+- **TOBS-25:** teacher progress without re-acknowledgement.
+- **TOBS-26:** scoped Lesson Plan review queue.
+
+**Verification:**
+- TOBS-01..13 remain closed; TOBS-14..20 closed after these fixes.
+- Oracle: 100% (8,000 new four-preset cases plus 24 successive corrections).
+- Tests: observation 60/60; full suite 4,499/4,499.
+- TypeScript: identical error set (406).
+- Rules emulator suite green in CI on `5ed75f6d` (run 49518111847).
+- PDFs: page numbering verified with the browser footer disabled.
+
+**Open:**
+- TOBS-21: successor CI dispatch; owner browser and device UAT.
+- TOBS-27 (High, pre-existing core `users` rule role escalation): JOINT_REVIEW.
+- TOBS-28 and TOBS-29: Low.
+
+Student Enrichment Phase II not started.

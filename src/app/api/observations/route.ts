@@ -5,12 +5,15 @@ import {
   authenticateObservationCaller,
   canSuperviseTeacher,
   canViewObservation,
+  loadSchoolDepartments,
   loadSchoolRubrics,
   OBSERVATIONS_COLLECTION,
   readBoundedJson,
   resolveTeacherInSchool,
+  SCHOOL_WIDE_ADMIN_ROLES,
   sanitizeActionItems,
   sanitizeDeliveryEvidence,
+  supervisedTeacherIdsOf,
 } from '@/lib/observations/server';
 import { computeObservationScore, sanitizeDomainRatings } from '@/lib/observations/scoring';
 import type {
@@ -20,6 +23,7 @@ import type {
 } from '@/lib/observations/types';
 
 const RELEASED_STATUSES = new Set(['released', 'acknowledged', 'follow_up_open', 'closed']);
+const SCHOOL_WIDE_CONFIG_ROLES = SCHOOL_WIDE_ADMIN_ROLES;
 
 export async function GET(req: Request) {
   const authRes = await authenticateObservationCaller(req);
@@ -49,22 +53,15 @@ export async function GET(req: Request) {
   //   teachers/departments, observations where they are observerId, or their own released observations.
   // - Regular teachers see ONLY their own released observations (NEVER drafts/scheduled)
   //   OR peer/self-reflection drafts they themselves created as observerId.
+  // Departments come only from the Director-managed, server-only assignment records (audit TOBS-22).
+  let supervisedTeacherIds: string[] | null = null;
   if (caller.supervisionScope !== 'school') {
-    const teacherDeptCache = new Map<string, string>();
-    if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
-      const missingDeptTeacherIds = Array.from(
-        new Set(items.filter((o) => !o.department && o.teacherId).map((o) => o.teacherId))
-      );
-      await Promise.all(
-        missingDeptTeacherIds.map(async (tid) => {
-          const uSnap = await db.collection('users').doc(tid).get();
-          teacherDeptCache.set(tid, String(uSnap.data()?.department || '').trim());
-        })
-      );
-    }
-    items = items.filter((o) =>
-      canViewObservation(caller, o, o.department || teacherDeptCache.get(o.teacherId))
-    );
+    const departments =
+      caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department'
+        ? await loadSchoolDepartments(caller.schoolId)
+        : new Map<string, string>();
+    items = items.filter((o) => canViewObservation(caller, o, departments.get(o.teacherId) || ''));
+    supervisedTeacherIds = caller.isManagementObserver ? supervisedTeacherIdsOf(caller, departments) : [];
   }
 
   // Optional query filters
@@ -88,7 +85,17 @@ export async function GET(req: Request) {
 
   items.sort((a, b) => (b.observationDate || '').localeCompare(a.observationDate || ''));
 
-  return NextResponse.json({ ok: true, observations: items });
+  // `scope` lets the dashboard use the caller's own supervisory population as the coverage denominator
+  // (audit TOBS-23): null teacher list = school-wide.
+  return NextResponse.json({
+    ok: true,
+    observations: items,
+    scope: {
+      supervisionScope: caller.supervisionScope,
+      supervisedTeacherIds,
+      canConfigureSupervision: SCHOOL_WIDE_CONFIG_ROLES.has(caller.role),
+    },
+  });
 }
 
 export async function POST(req: Request) {
@@ -126,6 +133,14 @@ export async function POST(req: Request) {
   if (!teacherId || !classId || !observationDate) {
     return NextResponse.json(
       { error: 'teacherId, classId, and observationDate are required.' },
+      { status: 400 }
+    );
+  }
+
+  // A supervisor never formally observes (and so never releases or scores) themselves (audit TOBS-22).
+  if (teacherId === caller.uid && observationType !== 'self_reflection') {
+    return NextResponse.json(
+      { error: 'You cannot record a supervisory observation of yourself. Use a self-reflection instead.' },
       { status: 400 }
     );
   }

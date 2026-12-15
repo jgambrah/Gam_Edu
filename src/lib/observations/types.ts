@@ -108,6 +108,8 @@ export interface ImprovementActionItem {
   targetDate: string; // yyyy-MM-dd
   status: 'open' | 'in_progress' | 'completed';
   completionEvidence?: string;
+  /** When the observed teacher last recorded progress on this action (teacher_action_progress). */
+  teacherUpdatedAt?: string;
   followUpDate?: string;
   followUpOutcome?: string;
 }

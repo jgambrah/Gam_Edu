@@ -57,6 +57,19 @@ const mockDb = {
       return q;
     },
   }),
+  // Transactions (audit TOBS-24): reads see committed state; writes apply when the callback returns.
+  runTransaction: async (fn: any) => {
+    const ops: Array<() => Promise<void>> = [];
+    const out = await fn({
+      get: (ref: any) => ref.get(),
+      set: (ref: any, data: any, opts?: any) => {
+        
+        ops.push(() => ref.set(data, opts));
+      },
+    });
+    for (const op of ops) await op();
+    return out;
+  },
   batch: () => {
     const ops: Array<() => Promise<void>> = [];
     return {
