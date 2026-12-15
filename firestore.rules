@@ -722,19 +722,36 @@ service cloud.firestore {
     // 3. CORE COLLECTIONS
     // =========================================================
 
+    function isSchoolRoleManager() {
+      return isSignedIn() && getUserRole().lower() in ['director', 'owner', 'administrator', 'admin'];
+    }
+
+    function privilegedIdentityFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'role', 'roles', 'schoolId', 'isSuperAdmin', 'permissions', 'isActive'
+      ]);
+    }
+
      match /users/{userId} {
       allow read, get, list: if isSignedIn();
-      // A user may update their own profile but NOT give themselves a role or a school (before, any pupil or
-      // parent could set role "Director" here and become an administrator of any school). A role/school
-      // change by the user is accepted only when it matches their staff record (set by an administrator).
-      // Administrators can manage users of their own school only.
-      allow create, update: if isSignedIn() && (
+      // TOBS-27: Privileged role and tenant assignments MUST happen through trusted server-side
+      // routes (/api/staff/role, createNewUser, deactivateStaffAccount). No non-SuperAdmin client
+      // (not even Director, Administrator, Principal, Deputy Head, Registrar, or Admissions) may
+      // directly create or alter `role`, `roles`, `schoolId`, `isSuperAdmin`, `permissions`, or
+      // `isActive` on any user document. Non-privileged profile fields (e.g., phone, displayName)
+      // remain editable by the user themselves or by a same-school Director/Administrator.
+      allow create: if isSignedIn() && (
         isSuperAdmin() ||
-        (isAdmin() && (resource == null || resource.data.get('schoolId', '') in ['', getUserSchoolId()]))
-          && request.resource.data.get('schoolId', getUserSchoolId()) == getUserSchoolId() ||
         (request.auth.uid == userId && selfUserAccessUnchanged(userId))
       );
-      allow delete: if isSuperAdmin() || (isAdmin() && resource.data.get('schoolId', '') == getUserSchoolId());
+      allow update: if isSignedIn() && (
+        isSuperAdmin() ||
+        (request.auth.uid == userId && selfUserAccessUnchanged(userId) && privilegedIdentityFieldsUnchanged()) ||
+        (isSchoolRoleManager()
+          && resource.data.get('schoolId', '') == getUserSchoolId()
+          && privilegedIdentityFieldsUnchanged())
+      );
+      allow delete: if isSuperAdmin();
     }
 
     function selfUserAccessUnchanged(userId) {
@@ -749,12 +766,21 @@ service cloud.firestore {
 
     match /staff/{staffId} {
       allow get, list: if isSignedIn();
-      // Staff may edit their own profile, but not their role, school or pay/status fields (before, any staff
-      // member could change their own role to "Director").
-      allow create, update: if isSuperAdmin() || (isAdmin() && (getUserSchoolId() == request.resource.data.schoolId || !('schoolId' in request.resource.data))) ||
+      // TOBS-27: Staff creation, role changes, and deactivation go through trusted server-side
+      // actions (/api/staff/role, createNewUser, deactivateStaffAccount). Client updates by
+      // same-school Director/Owner/Administrator or the staff member themselves may only edit
+      // non-privileged profile fields and NEVER `role`, `roles`, `schoolId`, `isSuperAdmin`,
+      // or `permissions`.
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin() ||
+        (isSchoolRoleManager()
+          && resource != null
+          && resource.data.get('schoolId', '') == getUserSchoolId()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+            ['role', 'roles', 'schoolId', 'isSuperAdmin', 'permissions'])) ||
         (isOwner(staffId) && resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
           ['role', 'schoolId', 'isActive', 'permissions', 'salary', 'baseSalary', 'employmentStatus', 'isSuperAdmin', 'roles']));
-      allow delete: if isSuperAdmin() || (isAdmin() && resource.data.get('schoolId', '') == getUserSchoolId());
+      allow delete: if isSuperAdmin();
       // Salary set-up: finance/admin of the SAME school only, and never one's own salary (except the Director).
       match /payroll/{configId} {
         allow read: if isSuperAdmin() || request.auth.uid == staffId

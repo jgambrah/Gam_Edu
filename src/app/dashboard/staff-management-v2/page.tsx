@@ -216,7 +216,6 @@ export default function StaffManagementPage() {
       const updateData: any = {
         firstName,
         lastName,
-        role: editRole,
         phone,
         phoneNumber: phone,
         showOnWebsite: editShowOnWebsite,
@@ -232,9 +231,31 @@ export default function StaffManagementPage() {
       const targetUid = editingStaff.uid || editingStaff.id;
       if (targetUid) {
         try {
-          await updateDoc(doc(firestore, 'users', targetUid), { role: editRole, phone, phoneNumber: phone });
+          await updateDoc(doc(firestore, 'users', targetUid), { phone, phoneNumber: phone });
         } catch (userErr) {
-          console.warn('Could not sync role/phone to users collection:', userErr);
+          console.warn('Could not sync phone to users collection:', userErr);
+        }
+      }
+
+      // TOBS-27: Privileged role changes are strictly authorised server-side via /api/staff/role
+      if (editRole !== editingStaff.role && targetUid) {
+        if (!user) throw new Error('Authentication required to change staff role.');
+        const idToken = await user.getIdToken();
+        const roleResp = await fetch('/api/staff/role', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            targetUid,
+            newRole: editRole,
+            reason: `Role updated via Staff Management from ${editingStaff.role} to ${editRole}`,
+          }),
+        });
+        const roleData = await roleResp.json().catch(() => ({}));
+        if (!roleResp.ok) {
+          throw new Error(roleData.error || 'Role update was rejected by server authorisation policy.');
         }
       }
 
@@ -251,7 +272,7 @@ export default function StaffManagementPage() {
       loadData();
     } catch (error: any) {
       console.error('Update error:', error);
-      toast({ variant: 'destructive', title: 'Error', description: 'Failed to update staff member.' });
+      toast({ variant: 'destructive', title: 'Error', description: error?.message || 'Failed to update staff member.' });
     } finally {
       setIsSubmitting(false);
     }
