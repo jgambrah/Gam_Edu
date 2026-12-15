@@ -139,3 +139,10 @@ Student Enrichment Phase II not started.
 - **Verified Gemini's ACAD-04, 06 and 07** against the code.
 - **Specification feedback:** 10 historical-configuration points (H1 to H10), 5 contract points (C1 to C5), 4 roadmap points (R1 to R4).
 - **Tests:** `audit-academic-p2-cp1.test.ts` (31 tests) holds the unlock, snapshot, ranking and missing-versus-zero groups. The valid-input oracle is unchanged at 21,253 comparisons. Acceptance is reported per group, not as one aggregate.
+
+## Academic Calculation Integrity Phase 2: checkpoint 2 acceptance audit (2026-12-15, branch `audit/academic-integrity-phase-2`)
+
+- **Audited:** Gemini `da553de3ae9169dffde0741a9b81419a7784233e` (parent `be449b99`, 17 files verified). Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_CHECKPOINT2_ACCEPTANCE.md`.
+- **Verdict:** Checkpoint 2 NOT ACCEPTED as complete. Mathematics accepted (21,256 oracle comparisons, no regression). ACAD-13 core fixed, residual ACAD-16 (High). ACAD-03 remains High and unwired (no production caller of the period-config library).
+- **New:** ACAD-16 (High), ACAD-17 (Medium), ACAD-18 (Medium) added to the register. ACAD-04, 06, 08, 09, 10, 11 and 15 are each partly integrated; see the report tables.
+- **Tests:** `audit-academic-p2-cp2.test.ts` (64 tests, 22 of them `it.fails` requirements). The 7 Checkpoint 1 expected-failure flips are the proof of the fixes and are re-asserted in the Checkpoint 2 file.
