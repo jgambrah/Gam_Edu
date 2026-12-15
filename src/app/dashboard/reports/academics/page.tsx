@@ -170,6 +170,12 @@ import {
     resolveMockSeriesFromAssessment,
     type AcademicSeriesId,
 } from '@/lib/academic-series';
+import {
+    ACADEMIC_SNAPSHOT_CALC_VERSION,
+    isAcademicSnapshotUsable,
+    scoreSubjectFromCandidateRecords,
+    selectClassRawAssessmentPool,
+} from '@/lib/academic-source-selection';
 
 interface AcademicReportSnapshotDoc {
     id: string;
@@ -633,12 +639,14 @@ export default function AcademicReportsPage() {
                                     subjectId: a.subjectId || sub.subjectId,
                                     subjectName: a.subjectName || sub.subjectName,
                                     _reportSeries: rcSeries,
+                                    _recordKind: 'nested_assessment',
                                     _source: `${sourceLabel}-nested`
                                 });
                             });
                         } else {
                             list.push({
                                 id: `rc_${rc.id}_${sub.subjectId || sub.subjectName || Math.random()}`,
+                                schoolId: rc.schoolId,
                                 studentId: sId,
                                 classId: rc.classId || rc.className,
                                 academicYear: rc.academicYear || rc.academicYearId || rc.year,
@@ -652,11 +660,15 @@ export default function AcademicReportsPage() {
                                 caScore: sub.caScore ?? sub.ca ?? sub.classScore,
                                 examScore: sub.examScore ?? sub.exam ?? sub.terminalExam,
                                 totalScore: sub.percentage ?? sub.finalScore ?? sub.score ?? sub.total,
-                                score: sub.percentage ?? sub.finalScore ?? sub.score ?? sub.total,
-                                maxScore: 100,
+                                caWeight: rc.caWeight,
+                                examWeight: rc.examWeight,
+                                isSingleExamOnly: sub.isSingleExamOnly ?? rc.isSingleExamOnly,
+                                updatedAt: rc.updatedAt,
                                 assessmentType: rcSeries === 'end_of_term' ? 'Terminal Report Summary' : (rc.reportSeriesLabel || formatSeriesLabelFromId(rcSeries)),
                                 mockSeries: rcSeries.startsWith('mock_') ? rcSeries : undefined,
                                 _reportSeries: rcSeries,
+                                _recordKind: 'report_card_summary',
+                                _isReportCardSummary: true,
                                 isArchived: rc.isArchived === true,
                                 _source: sourceLabel
                             });
@@ -1054,29 +1066,21 @@ export default function AcademicReportsPage() {
                 latestClassAvgMetaRef.current = { lastMarkWriteAtMs, markVersion: currentMarkVersion };
 
                 const data = snapArr[0];
-                if (data) {
-                    const snapSeries = (data.reportSeries || 'end_of_term') as AcademicSeriesId;
-                    const snapBuiltAtMs = toEpochMs(data.builtAt);
-                    const weightsMatch =
-                        (data.caWeight === undefined || data.caWeight === targetWeights.caWeight) &&
-                        (data.examWeight === undefined || data.examWeight === targetWeights.examWeight);
-                    const isFreshActiveSnapshot =
-                        snapBuiltAtMs > 0 &&
-                        snapBuiltAtMs >= lastMarkWriteAtMs &&
-                        (classAvgData?.markVersion === undefined || Number(data.markVersion ?? 0) >= currentMarkVersion) &&
-                        weightsMatch;
-
-                    if (
-                        snapSeries === targetSeries &&
-                        data.classId === selectedClassId &&
-                        ((data.isArchived === true && (data.calcVersion === 2 || data.calcVersion === 3)) ||
-                            (data.calcVersion === 3 && isFreshActiveSnapshot))
-                    ) {
-                        setActiveSnapshot(data);
-                        setIsReportRequested(true);
-                        setIsLoadingSnapshot(false);
-                        return;
-                    }
+                if (
+                    isAcademicSnapshotUsable({
+                        snapshot: data,
+                        targetSeries,
+                        targetClassId: selectedClassId,
+                        targetWeights,
+                        lastMarkWriteAtMs,
+                        currentMarkVersion,
+                        hasMarkVersionOnClassAvg: classAvgData?.markVersion !== undefined,
+                    })
+                ) {
+                    setActiveSnapshot(data);
+                    setIsReportRequested(true);
+                    setIsLoadingSnapshot(false);
+                    return;
                 }
             } catch (err) {
                 console.warn("Snapshot lookup error, falling back to live compilation:", err);
@@ -1303,62 +1307,28 @@ export default function AcademicReportsPage() {
                 const myItems = studentSubItemsMap[primaryId]?.[subject.id] || [];
                 if (myItems.length === 0) return;
 
-                // Support legacy pre-aggregated row documents (from flattened reportCards / grades collections without `score`)
-                const preAggDoc = myItems.find((a: any) =>
-                    (a.score === undefined || a.score === null || a.score === '') &&
-                    (a.totalScore !== undefined || a.finalScore !== undefined || a.total !== undefined || a.caScore !== undefined || a.ca !== undefined || a.examScore !== undefined || a.exam !== undefined)
-                );
+                const resolved = scoreSubjectFromCandidateRecords({
+                    series: selectedSeries,
+                    studentRecords: myItems,
+                    classSubjectRecords: classSubItemsMap[subject.id] || [],
+                    caWeight: currentCaWeight,
+                    examWeight: currentExamWeight,
+                    expectedSchoolId: schoolId,
+                    isHistoricalPeriod: !isCurrentSession,
+                    canonicalStudentId: (a: any) => {
+                        const m = resolveStudentForMark(a);
+                        return m ? getStudentId(m) : String(a.studentId || a.studentDocId || a.uid || '').trim();
+                    },
+                    canonicalSubjectKey: resolveSubjectKey,
+                });
+                if (!resolved) return;
 
-                let finalCA = 0;
-                let finalExam = 0;
-                let finalTotal = 0;
-                let rawObtained: number | undefined;
-                let rawMax: number | undefined;
-                let subIsSingleExam = false;
-
-                if (preAggDoc) {
-                    const directCa = preAggDoc.caScore ?? preAggDoc.ca ?? preAggDoc.classScore;
-                    const directEx = preAggDoc.examScore ?? preAggDoc.exam ?? preAggDoc.terminalExam;
-                    const directTot = preAggDoc.totalScore ?? preAggDoc.finalScore ?? preAggDoc.percentage ?? preAggDoc.total;
-                    if (directTot !== undefined && directCa === undefined && directEx === undefined) {
-                        finalTotal = Math.min(100, Math.max(0, Math.round(Number(directTot) || 0)));
-                        finalCA = isMockSeries ? 0 : Math.round((finalTotal / 100) * currentCaWeight);
-                        finalExam = isMockSeries ? finalTotal : Math.max(0, finalTotal - finalCA);
-                        subIsSingleExam = isMockSeries;
-                    } else {
-                        finalCA = directCa !== undefined ? Math.round(Math.min(Number(directCa) || 0, currentCaWeight)) : 0;
-                        finalExam = directEx !== undefined ? Math.round(Math.min(Number(directEx) || 0, isMockSeries ? 100 : currentExamWeight)) : 0;
-                        finalTotal = Math.min(100, finalCA + finalExam);
-                        subIsSingleExam = isMockSeries;
-                    }
-                } else {
-                    const normalizedItems = myItems.map((a: any) => ({
-                        ...a,
-                        score: a.score ?? a.marks ?? a.mark ?? a.gradeScore ?? (isMidTermSeries ? (a.midSem ?? a.midTerm) : undefined) ?? 0,
-                        maxScore: a.maxScore ?? a.totalMarks ?? a.maxMark ?? 100,
-                    }));
-                    const normalizedClassItems = (classSubItemsMap[subject.id] || []).map((a: any) => ({
-                        ...a,
-                        score: a.score ?? a.marks ?? a.mark ?? a.gradeScore ?? (isMidTermSeries ? (a.midSem ?? a.midTerm) : undefined) ?? 0,
-                        maxScore: a.maxScore ?? a.totalMarks ?? a.maxMark ?? 100,
-                    }));
-
-                    const scored = computeUnifiedSubjectScore({
-                        series: selectedSeries,
-                        studentItems: normalizedItems,
-                        classSubjectItems: normalizedClassItems,
-                        caWeight: currentCaWeight,
-                        examWeight: currentExamWeight,
-                    });
-                    if (!scored) return;
-
-                    finalCA = scored.ca;
-                    finalExam = scored.exam;
-                    finalTotal = scored.total;
-                    rawObtained = scored.rawObtained;
-                    rawMax = scored.rawMax;
-                    subIsSingleExam = scored.isSingleExamOnly;
-                }
+                const finalCA = resolved.ca;
+                const finalExam = resolved.exam;
+                const finalTotal = resolved.total;
+                const rawObtained = resolved.rawObtained;
+                const rawMax = resolved.rawMax;
+                const subIsSingleExam = resolved.isSingleExamOnly;
 
                 const gradeInfo = getSeriesGradeFromScore(finalTotal, {
                     isMock: isMockSeries,
@@ -1374,6 +1344,10 @@ export default function AcademicReportsPage() {
                     proj: 0,
                     ca: finalCA,
                     exam: finalExam,
+                    hasCa: resolved.hasCa,
+                    hasExam: resolved.hasExam,
+                    sourceUsed: resolved.sourceUsed,
+                    hasConflict: resolved.hasConflict,
                     rawScore: rawObtained,
                     rawMax,
                     isSingleExamOnly: subIsSingleExam,
@@ -1513,7 +1487,7 @@ export default function AcademicReportsPage() {
             performanceTiers,
             classAssessmentsCount: seriesAssessments.length
         };
-    }, [effectiveStudents, seriesAssessments, distinctSubjectsList, resolveStudentForMark, resolveSubjectKey, currentCaWeight, currentExamWeight, selectedSeries, isMockSeries, isMidTermSeries, isBeceClass, selectedClass, schoolProfile]);
+    }, [effectiveStudents, seriesAssessments, distinctSubjectsList, resolveStudentForMark, resolveSubjectKey, currentCaWeight, currentExamWeight, selectedSeries, isMockSeries, isMidTermSeries, isBeceClass, selectedClass, schoolProfile, schoolId, isCurrentSession]);
 
     // Effective academicData (defaults to 1-read snapshot when loaded, else raw computation)
     const academicData = activeSnapshot ? activeSnapshot.academicData : rawAcademicData;
@@ -1541,20 +1515,27 @@ export default function AcademicReportsPage() {
             const recordedScore = academicData.studentSubjectScores[primaryId]?.[subId];
             const hasMark = recordedScore !== undefined || myAssessments.length > 0;
 
-            let finalCA = 0;
-            let finalExam = 0;
+            let finalCA: number | null = null;
+            let finalExam: number | null = null;
             let finalScore = recordedScore ?? 0;
             let subIsSingleExam = isMockSeries;
             let caRawStr = '—';
             let examRawStr = '—';
 
             if (hasMark) {
-                const scored = computeUnifiedSubjectScore({
+                const scored = scoreSubjectFromCandidateRecords({
                     series: selectedSeries,
-                    studentItems: myAssessments,
-                    classSubjectItems: subAssessments,
+                    studentRecords: myAssessments,
+                    classSubjectRecords: subAssessments,
                     caWeight: currentCaWeight,
                     examWeight: currentExamWeight,
+                    expectedSchoolId: schoolId,
+                    isHistoricalPeriod: !isCurrentSession,
+                    canonicalStudentId: (a: any) => {
+                        const m = resolveStudentForMark(a);
+                        return m ? getStudentId(m) : String(a.studentId || a.studentDocId || a.uid || '').trim();
+                    },
+                    canonicalSubjectKey: resolveSubjectKey,
                 });
                 if (scored) {
                     finalCA = scored.ca;
@@ -1563,14 +1544,14 @@ export default function AcademicReportsPage() {
                     subIsSingleExam = scored.isSingleExamOnly;
                     if (scored.isSingleExamOnly) {
                         caRawStr = '—';
-                        examRawStr = scored.rawDisplay || `${finalExam}/100`;
+                        examRawStr = scored.rawDisplay || (finalExam !== null ? `${finalExam}/100` : `${finalScore}/100`);
                     } else {
-                        caRawStr = `${finalCA}/${currentCaWeight}`;
-                        examRawStr = `${finalExam}/${currentExamWeight}`;
+                        caRawStr = finalCA !== null ? `${finalCA}/${scored.effectiveCaWeight}` : '—';
+                        examRawStr = finalExam !== null ? `${finalExam}/${scored.effectiveExamWeight}` : '—';
                     }
                 } else if (recordedScore !== undefined) {
-                    caRawStr = isMockSeries ? '—' : `${Math.round((recordedScore / 100) * currentCaWeight)}/${currentCaWeight}`;
-                    examRawStr = isMockSeries ? `${recordedScore}/100` : `${Math.round((recordedScore / 100) * currentExamWeight)}/${currentExamWeight}`;
+                    caRawStr = '—';
+                    examRawStr = isMockSeries ? `${recordedScore}/100` : '—';
                 }
 
                 const letterBucket = getGradeForScore(finalScore, true);
@@ -1595,16 +1576,25 @@ export default function AcademicReportsPage() {
                 grade: !hasMark
                     ? 'N/A'
                     : (seriesGrade?.isBeceGrade ? `Grade ${seriesGrade.grade}` : getGradeForScore(finalScore, true)),
-                weightedCA: finalCA,
-                weightedExam: finalExam,
+                weightedCA: finalCA ?? 0,
+                weightedExam: finalExam ?? 0,
                 caRaw: subIsSingleExam ? '—' : caRawStr,
                 examRaw: examRawStr
             };
         });
 
-        const assessmentUniqueNames = Array.from(new Set(subAssessments.map(a => a.assessmentName || 'Assessment')));
+        const rawSubAssessmentsForAudit = selectClassRawAssessmentPool(subAssessments, {
+            expectedSchoolId: schoolId,
+            isMidTermSeries,
+            canonicalStudentId: (a: any) => {
+                const m = resolveStudentForMark(a);
+                return m ? getStudentId(m) : String(a.studentId || a.studentDocId || a.uid || '').trim();
+            },
+            canonicalSubjectKey: resolveSubjectKey,
+        });
+        const assessmentUniqueNames = Array.from(new Set(rawSubAssessmentsForAudit.map(a => a.assessmentName || 'Assessment')));
         const assessmentAudit = assessmentUniqueNames.map(name => {
-            const instances = subAssessments.filter(a => (a.assessmentName || 'Assessment') === name);
+            const instances = rawSubAssessmentsForAudit.filter(a => (a.assessmentName || 'Assessment') === name);
             const totalScore = instances.reduce((sum, a) => sum + (Number(a.score) || 0), 0);
             const maxScore = instances.reduce((sum, a) => sum + (Number(a.maxScore) || 100), 0) / instances.length;
             const avgScore = instances.length > 0 ? totalScore / instances.length : 0;
@@ -1640,7 +1630,7 @@ export default function AcademicReportsPage() {
             lowestScore,
             passRate: parseFloat(passRate.toFixed(1))
         };
-    }, [academicData, effectiveStudents, seriesAssessments, resolveSubjectKey, currentCaWeight, currentExamWeight, resolveStudentForMark, selectedSeries, isMockSeries, selectedClass, schoolProfile]);
+    }, [academicData, effectiveStudents, seriesAssessments, resolveSubjectKey, currentCaWeight, currentExamWeight, resolveStudentForMark, selectedSeries, isMockSeries, isMidTermSeries, selectedClass, schoolProfile, schoolId, isCurrentSession]);
 
     // Single-Subject Detailed Deep Dive
     const rawSubjectDetails = useMemo(() => {
@@ -1801,7 +1791,7 @@ export default function AcademicReportsPage() {
             const builtAtMs = Math.max(Date.now(), lastMarkWriteAtMs);
             const snapshotPayload: AcademicReportSnapshotDoc = {
                 id: snapshotDocId,
-                calcVersion: 3,
+                calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 builtAt: builtAtMs,
                 markVersion,
                 caWeight: currentCaWeight,
@@ -1824,7 +1814,7 @@ export default function AcademicReportsPage() {
             };
 
             const sanitizedPayload = JSON.parse(JSON.stringify(snapshotPayload));
-            setDoc(doc(firestore, 'academic_report_snapshots', snapshotDocId), sanitizedPayload, { merge: true })
+            setDoc(doc(firestore, 'academic_report_snapshots', snapshotDocId), sanitizedPayload)
                 .then(() => {
                     writeOnceCache(`ml:snap:${snapshotDocId}`, [snapshotPayload]);
                     setActiveSnapshot(snapshotPayload);
@@ -1920,15 +1910,19 @@ export default function AcademicReportsPage() {
                 activeSubjects.forEach(sub => {
                     const subScore = s.subjectSubScores?.[sub.id];
                     if (subScore) {
-                        const caTotal = subScore.ca !== undefined ? subScore.ca : parseFloat((subScore.classEx + subScore.hw + subScore.midSem + subScore.proj).toFixed(1));
+                        const caVal = subScore.ca !== undefined ? subScore.ca : null;
+                        const examVal = subScore.exam !== undefined ? subScore.exam : null;
+                        const totalVal = subScore.total !== undefined ? subScore.total : null;
+                        const hasCaVal = caVal !== null && (subScore.hasCa !== false || caVal > 0);
+                        const hasExamVal = examVal !== null && (subScore.hasExam !== false || examVal > 0);
                         rowData.push(
                             subScore.classEx > 0 ? subScore.classEx.toString() : "",
                             subScore.hw > 0 ? subScore.hw.toString() : "",
                             subScore.midSem > 0 ? subScore.midSem.toString() : "",
                             subScore.proj > 0 ? subScore.proj.toString() : "",
-                            caTotal > 0 ? caTotal.toString() : (subScore.ca !== undefined && subScore.ca > 0 ? subScore.ca.toString() : ""),
-                            subScore.exam > 0 ? subScore.exam.toString() : "",
-                            subScore.total > 0 ? subScore.total.toString() : ""
+                            hasCaVal ? caVal.toString() : "",
+                            hasExamVal ? examVal.toString() : "",
+                            totalVal !== null ? totalVal.toString() : ""
                         );
                     } else {
                         rowData.push("", "", "", "", "", "", "");
@@ -2885,7 +2879,11 @@ export default function AcademicReportsPage() {
                                                 <TableCell className="font-bold text-slate-700 border-r border-slate-200">{s.studentName}</TableCell>
                                                 {activeSubjects.map(sub => {
                                                     const subScore = s.subjectSubScores?.[sub.id];
-                                                    const caTotal = subScore ? (subScore.ca !== undefined ? subScore.ca : parseFloat((subScore.classEx + subScore.hw + subScore.midSem + subScore.proj).toFixed(1))) : 0;
+                                                    const caVal = subScore && subScore.ca !== undefined ? subScore.ca : null;
+                                                    const examVal = subScore && subScore.exam !== undefined ? subScore.exam : null;
+                                                    const totalVal = subScore && subScore.total !== undefined ? subScore.total : null;
+                                                    const showCa = caVal !== null && (subScore?.hasCa !== false || caVal > 0);
+                                                    const showExam = examVal !== null && (subScore?.hasExam !== false || examVal > 0);
                                                     return (
                                                         <Fragment key={sub.id}>
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
@@ -2901,15 +2899,15 @@ export default function AcademicReportsPage() {
                                                                 {subScore !== undefined && subScore.proj > 0 ? subScore.proj : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs font-black border-r border-slate-200 px-1 bg-slate-50 text-slate-900">
-                                                                {subScore !== undefined && caTotal > 0 ? caTotal : '—'}
+                                                                {showCa ? caVal : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs text-slate-500 italic font-medium border-r border-slate-200 px-1">
-                                                                {subScore !== undefined && subScore.exam > 0 ? subScore.exam : '—'}
+                                                                {showExam ? examVal : '—'}
                                                             </TableCell>
                                                             <TableCell className="text-center text-xs font-black border-r border-slate-200 px-1 bg-slate-100/60 text-slate-900">
-                                                                {subScore !== undefined && subScore.total > 0 ? (
-                                                                    <span className={subScore.total < 50 ? 'text-red-600' : 'text-slate-950'}>
-                                                                        {subScore.total}
+                                                                {totalVal !== null ? (
+                                                                    <span className={totalVal < 50 ? 'text-red-600' : 'text-slate-950'}>
+                                                                        {totalVal}
                                                                     </span>
                                                                 ) : '—'}
                                                             </TableCell>
