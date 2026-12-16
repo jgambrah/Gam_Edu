@@ -1276,9 +1276,24 @@ export default function SmartSchoolBellPage() {
                     <Laptop className="h-4 w-4 text-emerald-700" /> Pathway A — Existing PC + Speakers
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
-                  <Badge className="bg-emerald-600 text-white mb-2">Ready Now (Primary)</Badge>
-                  <p>Run the lightweight Windows Local Controller on any school PC connected to speakers or a PA amplifier. Runs offline and auto-starts on reboot.</p>
+                <CardContent className="text-xs text-muted-foreground space-y-2.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Badge className="bg-emerald-600 text-white">Ready Now (Primary)</Badge>
+                    <Badge variant="outline" className="text-[11px]">Controller v1.1.0 · Win 10/11 · Node 18+ LTS</Badge>
+                  </div>
+                  <p>
+                    Download the Windows Local Controller package below, extract to <code>C:\SmartBell\</code>, drop in your <code>pairing-config.json</code>, and double-click <code>setup.bat</code>. Runs silently in the background, works offline, and auto-starts after Windows sign-in (works without administrator rights).
+                  </p>
+                  <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="default" asChild className="bg-emerald-700 hover:bg-emerald-800 text-white">
+                      <a href="/downloads/GAM_EDU_SmartSchoolBell_Windows_Controller.zip" download="GAM_EDU_SmartSchoolBell_Windows_Controller.zip">
+                        <Download className="h-3.5 w-3.5 mr-1.5" /> Download Windows Controller (.zip)
+                      </a>
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    Contains zero school credentials or tokens. Starts automatically after Windows sign-in (for unattended startup before sign-in, enable Windows auto-sign-in or ask IT to set the Scheduled Task).
+                  </p>
                 </CardContent>
               </Card>
               <Card>

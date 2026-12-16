@@ -36,15 +36,18 @@
 
 > **Unsigned Package Notice:** The GAM EDU Smart School Bell Controller pack is an unsigned script bundle (not code-signed by Microsoft). If Windows SmartScreen displays a prompt when you first run `setup.bat`, verify the file came directly from GAM EDU and choose **More info → Run anyway**.
 
-1. **Prerequisite — Node.js LTS (one-time install):** Download and install **Node.js LTS** from `https://nodejs.org` (accept default options). To verify, open Start → type `cmd` → run `node -v` (you should see `v18` or higher).
-2. Extract `GAM_EDU_SmartSchoolBell_Windows_Controller.zip` into a permanent folder on the school bell PC (e.g., `C:\SmartBell\`).
+1. **Prerequisite — Node.js LTS (one-time install):** Download and install **Node.js 18+ LTS** (20/22 LTS recommended) from `https://nodejs.org` (accept default options). `setup.bat` automatically verifies the installed version and displays clear guidance if Node.js is missing or older than v18.
+2. In GAM EDU (**System & Administration → Smart School Bell → Controller & Pairing**), click **Download Windows Controller (.zip)** (`v1.1.0`, zero credentials embedded) and extract `GAM_EDU_SmartSchoolBell_Windows_Controller.zip` into a permanent folder on the school bell PC (e.g., `C:\SmartBell\`).
 3. Download `pairing-config.json` from GAM EDU (see Step 5 below) and copy it into `C:\SmartBell\`.
-4. Double-click **`setup.bat`**. It automatically checks Node.js, verifies `pairing-config.json`, runs a 2-second speaker test chime, registers automatic Windows startup, and launches the controller.
-5. For daily local checks, emergency **Stop Sound**, or local **Pause/Resume** (even offline), double-click **`controller-menu.bat`**.
-6. To uninstall cleanly at any time, run:
+4. Double-click **`setup.bat`**. It automatically checks Node.js v18+, verifies `pairing-config.json`, runs a 2-second speaker test chime, registers silent background automatic startup (Scheduled Task, automatically falling back to the per-user Windows Startup Folder if you are not an administrator), creates a **GAM EDU Smart Bell Controls** Desktop shortcut, and launches the controller silently (preventing duplicate instances).
+5. **Startup Note:** By default, the controller starts automatically **after Windows sign-in**. If the school PC restarts unattended before anyone signs in, configure Windows automatic sign-in on that dedicated bell PC or ask IT to configure the Scheduled Task to run before sign-in.
+6. For daily local checks, emergency **Stop Sound**, local **Pause/Resume**, or **Restart** (even when internet is offline), double-click the **GAM EDU Smart Bell Controls** shortcut on the Desktop (or `controller-menu.bat`).
+7. **Upgrades & Reinstalls:** Extract a newer ZIP into `C:\SmartBell\` (keeping `pairing-config.json`) and double-click `setup.bat` — valid pairing and local cache are preserved automatically.
+8. To uninstall cleanly at any time, run:
    ```powershell
    powershell -ExecutionPolicy Bypass -File C:\SmartBell\uninstall-windows-startup.ps1 -RemoveLocalCache
    ```
+   This stops the controller, removes Scheduled Task / Startup Folder entries, removes the Desktop shortcut, and clears the local cache.
 
 ## 5. Pairing the Controller with GAM EDU
 
@@ -105,3 +108,17 @@ Once your schedule is saved, your controller shows **Online**, and your test sou
 If your school later wishes to connect GAM EDU to an **existing mains-powered physical electric siren** (Pathway C):
 - **Never** wire a computer directly to mains voltage or an electric bell circuit.
 - A **licensed, qualified electrician** must install an appropriately rated, electrically isolated relay controller with a manual physical disconnect switch complying with local electrical safety codes.
+
+---
+
+## 13. Sunny Side Academy — Physical Pilot Checklist
+
+Use this practical checklist when deploying Smart School Bell on the physical school computer and PA system at Sunny Side Academy (software playback verification does **not** replace physical speaker and room acoustics verification):
+
+- [ ] **1. Hardware & Power Readiness:** Confirm the office bell PC and PA amplifier are plugged into a working UPS/inverter; set Windows Power & Sleep to **Never** sleep when plugged in.
+- [ ] **2. Audio Cabling & Volume Calibration:** Connect 3.5 mm audio cable from PC headphone/line-out jack to amplifier AUX/Line-In; set Windows volume to **75–85%** (unmuted) and amplifier knob to **20%** initially.
+- [ ] **3. Download & Guided Install:** Sign in to GAM EDU as Director/Administrator → **Smart School Bell → Controller & Pairing** → click **Download Windows Controller (.zip)** (`v1.1.0`) → extract to `C:\SmartBell\` → pair `Sunny Side Main Office PC` → download `pairing-config.json` into `C:\SmartBell\` → double-click `setup.bat`.
+- [ ] **4. Physical Acoustic Test:** Confirm the 2-second test chime is clearly audible across all classrooms/courtyard; adjust PA amplifier loudness; test **Stop Sound** both from GAM EDU dashboard and from the Desktop **GAM EDU Smart Bell Controls** shortcut.
+- [ ] **5. Reboot & Auto-Start Check:** Restart the Windows PC, sign in, wait 30 seconds, and verify **Online** status in GAM EDU and zero open console windows on the Desktop.
+- [ ] **6. Offline Resilience Drill:** Unplug/disconnect the PC's internet for 5 minutes before a test bell time → confirm the bell rings physically on time → reconnect internet → confirm the bell event appears in **Activity Logs**.
+- [ ] **7. Schedule & Calendar Sign-Off:** Load Sunny Side Academy's real Normal & Friday bell times, verify Term Reopening/Closing dates and public holidays, switch **Automatic Bells ON**, and monitor Day 1 assembly, break, and closing bells.

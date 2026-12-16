@@ -1,0 +1,9 @@
+{
+  "name": "GAM EDU Smart School Bell — Windows Local Controller",
+  "version": "1.1.0",
+  "minNodeMajor": 18,
+  "recommendedNode": "Node.js 20 LTS or 22 LTS",
+  "supportedOs": "Windows 10 / Windows 11 (64-bit)",
+  "pathway": "Pathway A — School PC + Speakers / PA Amplifier",
+  "safetyNotice": "Routine school bells only. Not a certified fire alarm, emergency evacuation, or life-safety device."
+}
