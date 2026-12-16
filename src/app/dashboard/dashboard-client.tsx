@@ -5,6 +5,10 @@ import { FeeChangeReviewPanel } from '@/components/finance/FeeChangeReviewPanel'
 import { UnbilledStudentsPanel } from '@/components/finance/UnbilledStudentsPanel';
 import { useMemo, useState, useTransition, useCallback, useEffect } from 'react';
 import { currentTermFromProfile, termStampOfRecord, normalizeYear } from '@/lib/term';
+import {
+  extractAcademicHealthFromSummaryDoc,
+  computeAcademicHealthFromAssessments,
+} from '@/lib/academic-health';
 import { deduplicateAttendanceForDate, schoolDayQueryBoundsUtc, schoolTodayDateStr, schoolTodayLocalDate } from '@/lib/attendance-date';
 
 const matchesSchoolDateStr = (r: any, targetDateStr: string): boolean => {
@@ -930,75 +934,68 @@ function AdminDashboard({
     }
   };
 
+  // 1-Read live current-term Academic Health rollup (`academicSummary/{schoolId}__{termId}`, updated by server on every mark write)
+  const currentTermStamp = useMemo(() => currentTermFromProfile(schoolSettings), [schoolSettings]);
+  const [liveTermAcademicHealth, setLiveTermAcademicHealth] = useState<any>(null);
+
+  useEffect(() => {
+    if (!firestore || !schoolId || !currentTermStamp?.termId) return;
+    let cancelled = false;
+    getDoc(doc(firestore, 'academicSummary', `${schoolId}__${currentTermStamp.termId}`))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const parsed = extractAcademicHealthFromSummaryDoc(snap.data());
+        if (parsed) setLiveTermAcademicHealth(parsed);
+      })
+      .catch(() => {
+        // Doc may not exist yet before first mark in the current term; ignore silently.
+      });
+    return () => { cancelled = true; };
+  }, [firestore, schoolId, currentTermStamp?.termId]);
+
   const handleSyncAcademicSummary = async () => {
     if (!firestore || !schoolId) return;
     setIsSyncingAcademics(true);
     try {
-      const q = query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId), limit(250));
-      const snap = await getDocs(q);
-      
-      let totalPct = 0;
-      let count = 0;
-      let passingCount = 0;
-      const subjects: Record<string, { total: number; count: number }> = {};
-
-      snap.docs.forEach((d) => {
-        const a = d.data();
-        const score = Number(a.score) || 0;
-        const max = Number(a.maxScore) || 100;
-        if (max > 0) {
-          const pct = (score / max) * 100;
-          totalPct += pct;
-          count++;
-          if (pct >= 50) passingCount++;
-          
-          if (a.subjectName) {
-            if (!subjects[a.subjectName]) subjects[a.subjectName] = { total: 0, count: 0 };
-            subjects[a.subjectName].total += pct;
-            subjects[a.subjectName].count++;
+      // 1) Fast 1-read path: read the server-maintained current-term rollup `academicSummary/{schoolId}__{termId}`
+      let computed = null;
+      if (currentTermStamp?.termId) {
+        try {
+          const sumSnap = await getDoc(doc(firestore, 'academicSummary', `${schoolId}__${currentTermStamp.termId}`));
+          if (sumSnap.exists()) {
+            computed = extractAcademicHealthFromSummaryDoc(sumSnap.data());
           }
+        } catch {
+          // Fall through to bounded current-year query if doc doesn't exist yet
         }
-      });
+      }
 
-      // No marks: record nothing (this used to save invented figures of 82% / 88%).
-      const avgScore = count > 0 ? Math.round(totalPct / count) : 0;
-      const passingRate = count > 0 ? Math.round((passingCount / count) * 100) : 0;
-      const passingRateCapped = Math.min(passingRate, 100);
+      // 2) Bounded fallback (only if server rollup doc doesn't exist yet): scope strictly to current academicYear
+      if (!computed) {
+        const yearFilter = currentTermStamp?.academicYear;
+        const q = yearFilter
+          ? query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId), where('academicYear', '==', yearFilter), limit(250))
+          : query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId), limit(250));
+        const snap = await getDocs(q);
+        computed = computeAcademicHealthFromAssessments(snap.docs.map(d => d.data()));
+      }
 
-      let topSubject = "";
-      let bestAvg = 0;
-      Object.entries(subjects).forEach(([sub, data]) => {
-        const avg = data.total / data.count;
-        if (avg > bestAvg) {
-          bestAvg = avg;
-          topSubject = sub;
-        }
-      });
-
-      const computed = {
-        avgScore,
-        passingRate: passingRateCapped,
-        topSubject,
-        topSubjectScore: topSubject ? Math.round(bestAvg) : 0,
-        totalAssessments: count,
-        syncedAt: new Date().toISOString(),
-      };
-
+      setLiveTermAcademicHealth(computed);
       setSyncedAcademicData(computed);
 
       await setDoc(doc(firestore, 'dashboard_summaries', schoolId), {
         academics: {
-          avgScorePercent: avgScore,
-          passingRatePercent: passingRateCapped,
-          topSubject: topSubject,
-          topSubjectScore: topSubject ? Math.round(bestAvg) : 0,
-          pendingAssessments: count,
+          avgScorePercent: computed.avgScore,
+          passingRatePercent: computed.passingRate,
+          topSubject: computed.topSubject,
+          topSubjectScore: computed.topSubjectScore,
+          pendingAssessments: computed.totalAssessments,
           syncedAt: serverTimestamp(),
         },
         lastUpdated: serverTimestamp()
       }, { merge: true });
 
-      toast({ title: "Academic Metrics Synced", description: "Updated overview with live assessment records." });
+      toast({ title: "Academic Metrics Synced", description: "Updated overview with live current-term assessment records." });
     } catch (err) {
       console.error("Error syncing academic metrics:", err);
       toast({ variant: "destructive", title: "Sync Error", description: "Failed to sync assessment data." });
@@ -1009,6 +1006,7 @@ function AdminDashboard({
 
   const academicTidbits = useMemo(() => {
     if (syncedAcademicData) return syncedAcademicData;
+    if (liveTermAcademicHealth) return liveTermAcademicHealth;
     if (dashboardSummary?.academics?.avgScorePercent !== undefined) {
       const ac: any = dashboardSummary.academics;
       return {
@@ -1075,7 +1073,7 @@ function AdminDashboard({
       weakestScore: weakestSubject ? Math.round(worstAvg) : null,
       totalAssessments: count
     };
-  }, [dashboardSummary, syncedAcademicData, recentAssessments]);
+  }, [dashboardSummary, syncedAcademicData, liveTermAcademicHealth, recentAssessments]);
 
   // Derive active students from students array
   const activeStudents = useMemo(() => {
@@ -3130,75 +3128,68 @@ function DirectorDashboard({
     }
   };
 
+  // 1-Read live current-term Academic Health rollup (`academicSummary/{schoolId}__{termId}`, updated by server on every mark write)
+  const currentTermStamp = useMemo(() => currentTermFromProfile(schoolSettings), [schoolSettings]);
+  const [liveTermAcademicHealth, setLiveTermAcademicHealth] = useState<any>(null);
+
+  useEffect(() => {
+    if (!firestore || !schoolId || !currentTermStamp?.termId) return;
+    let cancelled = false;
+    getDoc(doc(firestore, 'academicSummary', `${schoolId}__${currentTermStamp.termId}`))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        const parsed = extractAcademicHealthFromSummaryDoc(snap.data());
+        if (parsed) setLiveTermAcademicHealth(parsed);
+      })
+      .catch(() => {
+        // Doc may not exist yet before first mark in the current term; ignore silently.
+      });
+    return () => { cancelled = true; };
+  }, [firestore, schoolId, currentTermStamp?.termId]);
+
   const handleSyncAcademicSummary = async () => {
     if (!firestore || !schoolId) return;
     setIsSyncingAcademics(true);
     try {
-      const q = query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId), limit(250));
-      const snap = await getDocs(q);
-      
-      let totalPct = 0;
-      let count = 0;
-      let passingCount = 0;
-      const subjects: Record<string, { total: number; count: number }> = {};
-
-      snap.docs.forEach((d) => {
-        const a = d.data();
-        const score = Number(a.score) || 0;
-        const max = Number(a.maxScore) || 100;
-        if (max > 0) {
-          const pct = (score / max) * 100;
-          totalPct += pct;
-          count++;
-          if (pct >= 50) passingCount++;
-          
-          if (a.subjectName) {
-            if (!subjects[a.subjectName]) subjects[a.subjectName] = { total: 0, count: 0 };
-            subjects[a.subjectName].total += pct;
-            subjects[a.subjectName].count++;
+      // 1) Fast 1-read path: read the server-maintained current-term rollup `academicSummary/{schoolId}__{termId}`
+      let computed = null;
+      if (currentTermStamp?.termId) {
+        try {
+          const sumSnap = await getDoc(doc(firestore, 'academicSummary', `${schoolId}__${currentTermStamp.termId}`));
+          if (sumSnap.exists()) {
+            computed = extractAcademicHealthFromSummaryDoc(sumSnap.data());
           }
+        } catch {
+          // Fall through to bounded current-year query if doc doesn't exist yet
         }
-      });
+      }
 
-      // No marks: record nothing (this used to save invented figures of 82% / 88%).
-      const avgScore = count > 0 ? Math.round(totalPct / count) : 0;
-      const passingRate = count > 0 ? Math.round((passingCount / count) * 100) : 0;
-      const passingRateCapped = Math.min(passingRate, 100);
+      // 2) Bounded fallback (only if server rollup doc doesn't exist yet): scope strictly to current academicYear
+      if (!computed) {
+        const yearFilter = currentTermStamp?.academicYear;
+        const q = yearFilter
+          ? query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId), where('academicYear', '==', yearFilter), limit(250))
+          : query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId), limit(250));
+        const snap = await getDocs(q);
+        computed = computeAcademicHealthFromAssessments(snap.docs.map(d => d.data()));
+      }
 
-      let topSubject = "";
-      let bestAvg = 0;
-      Object.entries(subjects).forEach(([sub, data]) => {
-        const avg = data.total / data.count;
-        if (avg > bestAvg) {
-          bestAvg = avg;
-          topSubject = sub;
-        }
-      });
-
-      const computed = {
-        avgScore,
-        passingRate: passingRateCapped,
-        topSubject,
-        topSubjectScore: topSubject ? Math.round(bestAvg) : 0,
-        totalAssessments: count,
-        syncedAt: new Date().toISOString(),
-      };
-
+      setLiveTermAcademicHealth(computed);
       setSyncedAcademicData(computed);
 
       await setDoc(doc(firestore, 'dashboard_summaries', schoolId), {
         academics: {
-          avgScorePercent: avgScore,
-          passingRatePercent: passingRateCapped,
-          topSubject: topSubject,
-          topSubjectScore: topSubject ? Math.round(bestAvg) : 0,
-          pendingAssessments: count,
+          avgScorePercent: computed.avgScore,
+          passingRatePercent: computed.passingRate,
+          topSubject: computed.topSubject,
+          topSubjectScore: computed.topSubjectScore,
+          pendingAssessments: computed.totalAssessments,
           syncedAt: serverTimestamp(),
         },
         lastUpdated: serverTimestamp()
       }, { merge: true });
 
-      toast({ title: "Academic Metrics Synced", description: "Updated overview with live assessment records." });
+      toast({ title: "Academic Metrics Synced", description: "Updated overview with live current-term assessment records." });
     } catch (err) {
       console.error("Error syncing academic metrics:", err);
       toast({ variant: "destructive", title: "Sync Error", description: "Failed to sync assessment data." });
@@ -3209,6 +3200,7 @@ function DirectorDashboard({
 
   const academicTidbits = useMemo(() => {
     if (syncedAcademicData) return syncedAcademicData;
+    if (liveTermAcademicHealth) return liveTermAcademicHealth;
     if (dashboardSummary?.academics?.avgScorePercent !== undefined) {
       const ac: any = dashboardSummary.academics;
       return {
@@ -3275,7 +3267,7 @@ function DirectorDashboard({
       weakestScore: weakestSubject ? Math.round(worstAvg) : null,
       totalAssessments: count
     };
-  }, [dashboardSummary, syncedAcademicData, recentAssessments]);
+  }, [dashboardSummary, syncedAcademicData, liveTermAcademicHealth, recentAssessments]);
 
   const banners = useMemo(() => {
     const bannerMap = {
