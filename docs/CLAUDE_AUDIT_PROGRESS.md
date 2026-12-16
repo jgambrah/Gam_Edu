@@ -165,3 +165,7 @@ Student Enrichment Phase II not started.
 ## Academic Phase 2: coordinated acceptance (candidate e739fd85)
 - ACAD-20 fixed and behaviourally verified. ACAD-03/13/18 source-verified (partial). ACAD-22 open: rules unchanged, finance roles can still change `allowBonusMarks`. ACAD-14 is REST-level, not interactive.
 - Acceptance suite 48/48 (43 positive, 5 ledgered it.fails). Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_COORDINATED_ACCEPTANCE.md`.
+
+## 2026-12-16 — Academic Phase 2 final acceptance integration
+
+Frozen candidate `d9b05a041b911fc3ed52a722d710e9df0441f55a` on `audit/academic-integrity-phase-2-final` (from Gemini `d83b8e45`). Foundation Verification #133 is green in all six jobs. ACAD-01–22 are reconciled in the register as FIXED_VERIFIED_FINAL, and two new defects found by the signed-in browser workflow (ACAD-23 Master Sheet ranked-row crash, ACAD-24 Version History revision query) are fixed. The gate now covers 7 suites with 170 tests, 9/9 negative controls, and zero `it.fails`. Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_FINAL_ACCEPTANCE.md`. No merge, promotion, deployment or live data change.
