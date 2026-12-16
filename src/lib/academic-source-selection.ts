@@ -3,7 +3,9 @@ import {
     isSummaryOrPreAggregatedRecord,
     type AcademicSeriesId,
     type SubjectCaProfile,
+    type SubjectScoreBreakdown,
 } from '@/lib/academic-series';
+import type { AssessmentEntryStatus } from '@/lib/assessment-validation';
 
 /**
  * Current Master Score Sheet / Academic Report snapshot calculation version.
@@ -37,6 +39,15 @@ export interface SubjectScoreResolution {
     hasConflict: boolean;
     conflictDetails?: string;
     historicalWeightsMissing?: boolean;
+    invalidRecordCount?: number;
+    hasInvalidRecords?: boolean;
+    dataQualityFlags?: string[];
+    missingComponents?: Array<'ca' | 'exam'>;
+    isIncomplete?: boolean;
+    isSubjectExempt?: boolean;
+    isSubjectDeferred?: boolean;
+    componentStatuses?: { ca?: AssessmentEntryStatus; exam?: AssessmentEntryStatus };
+    breakdown?: SubjectScoreBreakdown;
     effectiveCaWeight: number;
     effectiveExamWeight: number;
 }
@@ -253,6 +264,8 @@ export function scoreSubjectFromCandidateRecords(params: {
     examWeight: number;
     expectedSchoolId?: string | null;
     isHistoricalPeriod?: boolean;
+    absencePolicy?: 'zero' | 'exclude_from_denominator' | 'deferred';
+    allowBonusMarks?: boolean;
     canonicalStudentId?: (a: any) => string;
     canonicalSubjectKey?: (a: any) => string;
 }): SubjectScoreResolution | null {
@@ -307,6 +320,8 @@ export function scoreSubjectFromCandidateRecords(params: {
             classCaProfile: params.classCaProfile,
             caWeight: params.caWeight,
             examWeight: params.examWeight,
+            absencePolicy: params.absencePolicy,
+            allowBonusMarks: params.allowBonusMarks,
         });
 
         if (!scored) return null;
@@ -323,6 +338,14 @@ export function scoreSubjectFromCandidateRecords(params: {
             rawDisplay: scored.rawDisplay,
             sourceUsed: 'raw_assessments',
             hasConflict: false,
+            ...(scored.hasInvalidRecords ? { invalidRecordCount: scored.invalidRecordCount, hasInvalidRecords: true } : {}),
+            ...(scored.dataQualityFlags ? { dataQualityFlags: scored.dataQualityFlags } : {}),
+            ...(scored.missingComponents ? { missingComponents: scored.missingComponents } : {}),
+            ...(scored.isIncomplete ? { isIncomplete: true } : {}),
+            ...(scored.isSubjectExempt ? { isSubjectExempt: true } : {}),
+            ...(scored.isSubjectDeferred ? { isSubjectDeferred: true } : {}),
+            ...(scored.componentStatuses ? { componentStatuses: scored.componentStatuses } : {}),
+            ...(scored.breakdown ? { breakdown: scored.breakdown } : {}),
             effectiveCaWeight: scored.isSingleExamOnly ? 0 : params.caWeight,
             effectiveExamWeight: scored.isSingleExamOnly ? 100 : params.examWeight,
         };
@@ -355,6 +378,8 @@ export function scoreSubjectFromCandidateRecords(params: {
             classCaProfile: params.classCaProfile,
             caWeight: params.caWeight,
             examWeight: params.examWeight,
+            absencePolicy: params.absencePolicy,
+            allowBonusMarks: params.allowBonusMarks,
         });
 
         if (!scored) return null;
@@ -371,6 +396,14 @@ export function scoreSubjectFromCandidateRecords(params: {
             rawDisplay: scored.rawDisplay,
             sourceUsed: 'nested_assessments',
             hasConflict: false,
+            ...(scored.hasInvalidRecords ? { invalidRecordCount: scored.invalidRecordCount, hasInvalidRecords: true } : {}),
+            ...(scored.dataQualityFlags ? { dataQualityFlags: scored.dataQualityFlags } : {}),
+            ...(scored.missingComponents ? { missingComponents: scored.missingComponents } : {}),
+            ...(scored.isIncomplete ? { isIncomplete: true } : {}),
+            ...(scored.isSubjectExempt ? { isSubjectExempt: true } : {}),
+            ...(scored.isSubjectDeferred ? { isSubjectDeferred: true } : {}),
+            ...(scored.componentStatuses ? { componentStatuses: scored.componentStatuses } : {}),
+            ...(scored.breakdown ? { breakdown: scored.breakdown } : {}),
             effectiveCaWeight: scored.isSingleExamOnly ? 0 : params.caWeight,
             effectiveExamWeight: scored.isSingleExamOnly ? 100 : params.examWeight,
         };
@@ -479,8 +512,15 @@ export function scoreSubjectFromCandidateRecords(params: {
 
 /**
  * Determines whether a cached `academic_report_snapshots` document is fresh and safe to display.
- * Rejects any snapshot whose `calcVersion` is below `ACADEMIC_SNAPSHOT_CALC_VERSION` (including
- * previously archived v2/v3 snapshots that could carry contaminated CA totals).
+ *
+ * - Rejects any snapshot whose `calcVersion` is below `ACADEMIC_SNAPSHOT_CALC_VERSION` (invalidating
+ *   v2/v3 caches that could carry contaminated CA totals).
+ * - ACAD-03 (Historical Integrity): An archived (closed-term) v4 snapshot built under its own historical
+ *   weights is PRESERVED as valid even if the school later changes current live weights or grading scales,
+ *   preventing silent historical recalculation and overwrite.
+ * - ACAD-10 (Snapshot Freshness): For active (non-archived) snapshots, verifies `builtAt >= lastMarkWriteAt`,
+ *   `markVersion`, weights, and optional `configVersion`, `gradingSystemHash`, `rosterSignature`, and
+ *   `subjectSignature` dependencies.
  */
 export function isAcademicSnapshotUsable(params: {
     snapshot: any | null | undefined;
@@ -490,6 +530,15 @@ export function isAcademicSnapshotUsable(params: {
     lastMarkWriteAtMs: number;
     currentMarkVersion?: number;
     hasMarkVersionOnClassAvg?: boolean;
+    targetConfigVersion?: number | null;
+    targetConfigRevisionId?: string | null;
+    targetGradingSystemHash?: string | null;
+    targetRosterSignature?: string | null;
+    targetSubjectSignature?: string | null;
+    targetRankingPolicy?: string | null;
+    targetAbsencePolicy?: string | null;
+    targetAggregationPolicy?: string | null;
+    targetRosterBasis?: string | null;
 }): boolean {
     const data = params.snapshot;
     if (!data || typeof data !== 'object') return false;
@@ -499,13 +548,61 @@ export function isAcademicSnapshotUsable(params: {
     if (snapSeries !== params.targetSeries) return false;
     if (data.classId !== params.targetClassId) return false;
 
+    // ACAD-03: Preserve closed-term archived v4 snapshots under their historical configuration;
+    // never mark an archived snapshot stale merely because current-term weights changed later.
+    if (data.isArchived === true) {
+        return true;
+    }
+
     const weightsMatch =
         (data.caWeight === undefined || data.caWeight === params.targetWeights.caWeight) &&
         (data.examWeight === undefined || data.examWeight === params.targetWeights.examWeight);
 
-    if (data.isArchived === true) {
-        return weightsMatch;
-    }
+    const configVersionMatch =
+        params.targetConfigVersion === undefined ||
+        params.targetConfigVersion === null ||
+        data.configVersion === undefined ||
+        data.configVersion === params.targetConfigVersion;
+
+    const configRevisionMatch =
+        !params.targetConfigRevisionId ||
+        !data.configRevisionId ||
+        data.configRevisionId === params.targetConfigRevisionId;
+
+    const gradingHashMatch =
+        !params.targetGradingSystemHash ||
+        !data.gradingSystemHash ||
+        data.gradingSystemHash === params.targetGradingSystemHash;
+
+    const rosterMatch =
+        !params.targetRosterSignature ||
+        !data.rosterSignature ||
+        data.rosterSignature === params.targetRosterSignature;
+
+    const subjectMatch =
+        !params.targetSubjectSignature ||
+        !data.subjectSignature ||
+        data.subjectSignature === params.targetSubjectSignature;
+
+    const rankingPolicyMatch =
+        !params.targetRankingPolicy ||
+        !data.rankingPolicy ||
+        data.rankingPolicy === params.targetRankingPolicy;
+
+    const absencePolicyMatch =
+        !params.targetAbsencePolicy ||
+        !data.absencePolicy ||
+        data.absencePolicy === params.targetAbsencePolicy;
+
+    const aggregationPolicyMatch =
+        !params.targetAggregationPolicy ||
+        !data.aggregationPolicy ||
+        data.aggregationPolicy === params.targetAggregationPolicy;
+
+    const rosterBasisMatch =
+        !params.targetRosterBasis ||
+        !data.rosterBasis ||
+        data.rosterBasis === params.targetRosterBasis;
 
     const snapBuiltAtMs = toTimestampMs(data.builtAt);
     const markVersionOk =
@@ -516,6 +613,15 @@ export function isAcademicSnapshotUsable(params: {
         snapBuiltAtMs > 0 &&
         snapBuiltAtMs >= params.lastMarkWriteAtMs &&
         markVersionOk &&
-        weightsMatch
+        weightsMatch &&
+        configVersionMatch &&
+        configRevisionMatch &&
+        gradingHashMatch &&
+        rosterMatch &&
+        subjectMatch &&
+        rankingPolicyMatch &&
+        absencePolicyMatch &&
+        aggregationPolicyMatch &&
+        rosterBasisMatch
     );
 }

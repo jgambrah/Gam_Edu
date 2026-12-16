@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { buildTermId, stampFromTermId } from './term-utils';
 
 function getAdminDb() {
   const existingApps = getApps();
@@ -34,6 +35,8 @@ export interface TermUnlockParams {
   reason: string;
   requestedBy?: string;
   updateRawRecords?: boolean;
+  /** Optional caller-supplied idempotency key so retries reuse the same archive and audit IDs. */
+  idempotencyKey?: string;
   db?: FirebaseFirestore.Firestore;
 }
 
@@ -89,9 +92,12 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
   termId: string;
   unlockExpiresAt: Date;
   auditLogId: string;
+  preservedFrozenCardsCount: number;
+  preservedArchiveIds: string[];
+  invalidatedSnapshotIds: string[];
   rawRecordsUpdated?: number;
 }> {
-  const { schoolId, termId, requestedDurationHours = 24, reason, requestedBy = 'Admin', updateRawRecords = false, db: injectedDb } = params;
+  const { schoolId, termId, requestedDurationHours = 24, reason, requestedBy = 'Admin', updateRawRecords = false, idempotencyKey, db: injectedDb } = params;
 
   if (!schoolId || !termId || !reason) {
     throw new Error('Missing required params: schoolId, termId, and reason are required.');
@@ -102,10 +108,82 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
   const nowMs = Date.now();
   const unlockExpiresAtMs = nowMs + durationHours * 60 * 60 * 1000;
   const unlockExpiresAt = new Date(unlockExpiresAtMs);
+  const safeKey = idempotencyKey
+    ? String(idempotencyKey).trim().replace(/[^a-zA-Z0-9_-]/g, '_')
+    : String(nowMs);
+  const auditLogId = `audit_unlock_${schoolId}_${termId}_${safeKey}`;
 
+  // ACAD-13: STEP 1 — Preserve official frozen `term_report_cards` BEFORE committing unlock metadata!
+  // Failures here MUST NOT be swallowed: if archive preservation fails, the unlock aborts cleanly
+  // and no metadata or official evidence is altered.
+  const frozenCardsSnap = await db.collection('term_report_cards')
+    .where('schoolId', '==', schoolId)
+    .where('termId', '==', termId)
+    .get();
+  const frozenDocs = frozenCardsSnap?.docs || [];
+  const preservedArchiveIds: string[] = [];
+
+  for (let i = 0; i < frozenDocs.length; i += 200) {
+    const preserveBatch = db.batch();
+    for (const cardDoc of frozenDocs.slice(i, i + 200)) {
+      const archiveId = `${cardDoc.id}__unlock_${safeKey}`;
+      preservedArchiveIds.push(archiveId);
+      const archiveRef = db.collection('term_report_cards_archive').doc(archiveId);
+      preserveBatch.set(archiveRef, {
+        ...cardDoc.data(),
+        id: archiveId,
+        schoolId,
+        termId,
+        originalCardId: cardDoc.id,
+        archivedReason: reason,
+        archivedBy: requestedBy,
+        unlockAuditLogId: auditLogId,
+        idempotencyKey: safeKey,
+        archivedAt: FieldValue.serverTimestamp(),
+      });
+      // Mark in-place as unlockedForCorrection (NEVER delete term_report_cards; parents/students keep viewing issued copy).
+      preserveBatch.set(cardDoc.ref, {
+        unlockedForCorrection: true,
+        lastUnlockAuditLogId: auditLogId,
+        lastUnlockReason: reason,
+        lastUnlockedBy: requestedBy,
+        preservedArchiveId: archiveId,
+        unlockedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    await preserveBatch.commit();
+  }
+
+  // ACAD-13 / ACAD-17 / ACAD-19: STEP 2 — Invalidate ALL `academic_report_snapshots` belonging strictly to the unlocked `termId`
+  // (including archived snapshots of THIS unlocked term so obsolete pre-correction figures are never served after re-close),
+  // matching both explicit `termId` AND legacy production snapshots built by `buildAcademicSnapshotDocId()` without `termId`
+  // via canonical `buildTermId(academicYear, term)`. Never touches other terms or other schools.
+  const canonicalTargetTermId = stampFromTermId(termId)?.termId || termId;
+  const allSchoolSnaps = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get();
+  const matchingSnapRefs: FirebaseFirestore.DocumentReference[] = [];
+  const invalidatedSnapshotIds: string[] = [];
+  if (allSchoolSnaps) {
+    for (const snapDoc of allSchoolSnaps.docs) {
+      const sData = snapDoc.data() || {};
+      const explicitTermId = typeof sData.termId === 'string' && sData.termId.trim() ? sData.termId.trim() : '';
+      const derivedTermId = explicitTermId || buildTermId(sData.academicYear, sData.term);
+      const isExactTermMatch = Boolean(derivedTermId) && (
+        derivedTermId === termId || derivedTermId === canonicalTargetTermId
+      );
+      if (isExactTermMatch) {
+        matchingSnapRefs.push(snapDoc.ref);
+        invalidatedSnapshotIds.push(snapDoc.id);
+      }
+    }
+  }
+  for (let i = 0; i < matchingSnapRefs.length; i += 400) {
+    const delBatch = db.batch();
+    matchingSnapRefs.slice(i, i + 400).forEach(r => delBatch.delete(r));
+    await delBatch.commit();
+  }
+
+  // STEP 3 — Atomically commit term unlock metadata + complete audit log (listing preserved archives & invalidated snapshots).
   const batch = db.batch();
-
-  // 1. Update term metadata status on schoolSettings/terms/{termId}
   const termRef = db.collection('schoolSettings').doc(schoolId).collection('terms').doc(termId);
   batch.set(termRef, {
     termId,
@@ -119,7 +197,6 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
     unlockedBy: requestedBy,
   }, { merge: true });
 
-  // Update top-level schoolSettings pointer state
   const schoolRef = db.collection('schoolSettings').doc(schoolId);
   batch.set(schoolRef, {
     activeUnlockedTermId: termId,
@@ -128,8 +205,6 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
     unlockedUntil: Timestamp.fromMillis(unlockExpiresAtMs),
   }, { merge: true });
 
-  // 2. Write structured audit log entry
-  const auditLogId = `audit_unlock_${schoolId}_${termId}_${nowMs}`;
   const auditRef = db.collection('auditLogs').doc(auditLogId);
   batch.set(auditRef, {
     id: auditLogId,
@@ -139,41 +214,24 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
     reason,
     requestedBy,
     durationHours,
+    idempotencyKey: safeKey,
+    preservedFrozenCardsCount: preservedArchiveIds.length,
+    preservedArchiveIds,
+    invalidatedSnapshotCount: invalidatedSnapshotIds.length,
+    invalidatedSnapshotIds,
     unlockedAt: FieldValue.serverTimestamp(),
     expiresAt: Timestamp.fromMillis(unlockExpiresAtMs),
   }, { merge: true });
 
-  // Commit the primary metadata & audit update in one small atomic write
   await batch.commit();
-
-  // Clear ALL cached academic_report_snapshots and frozen term_report_cards for this term in chunked batches (no 200-doc cap)
-  try {
-    const [staleSnaps, frozenCards] = await Promise.all([
-      db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get().catch(() => null),
-      db.collection('term_report_cards').where('schoolId', '==', schoolId).where('termId', '==', termId).get().catch(() => null),
-    ]);
-    const refsToDelete: FirebaseFirestore.DocumentReference[] = [
-      ...(staleSnaps?.docs.map(d => d.ref) || []),
-      ...(frozenCards?.docs.map(d => d.ref) || []),
-    ];
-    for (let i = 0; i < refsToDelete.length; i += 400) {
-      const delBatch = db.batch();
-      refsToDelete.slice(i, i + 400).forEach(r => delBatch.delete(r));
-      await delBatch.commit();
-    }
-  } catch (cleanupErr) {
-    console.warn('[unlockTerm] Snapshot/frozen card cleanup warning:', cleanupErr);
-  }
 
   let rawRecordsUpdated = 0;
 
-  // 3. Optional chunked background mutation across raw ACADEMIC records if explicitly requested.
+  // STEP 4 — Optional chunked background mutation across raw ACADEMIC records if explicitly requested.
   // BILL-33: financialRecords is intentionally excluded — academic unlocking must never reopen
   // archived financial records or alter closed-term balances.
   if (updateRawRecords) {
     try {
-      // Only records closed by THIS term's academic close (exact match — the old fuzzy text match
-      // also unlocked every record that had no term at all).
       const docUpdates: Array<{ ref: FirebaseFirestore.DocumentReference; data: Record<string, any> }> = [];
 
       for (const colName of ACADEMIC_UNLOCK_COLLECTIONS) {
@@ -197,6 +255,29 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
     termId,
     unlockExpiresAt,
     auditLogId,
+    preservedFrozenCardsCount: preservedArchiveIds.length,
+    preservedArchiveIds,
+    invalidatedSnapshotIds,
     rawRecordsUpdated,
   };
+}
+
+/**
+ * ACAD-13: Authorised server-side retrieval of preserved official frozen Report Card archives
+ * created prior to term unlock operations. Strictly scoped to `schoolId`.
+ */
+export async function listPreservedTermReportCardArchives(params: {
+  schoolId: string;
+  termId?: string;
+  studentId?: string;
+  db?: FirebaseFirestore.Firestore;
+}): Promise<Array<Record<string, any>>> {
+  const schoolId = String(params.schoolId || '').trim();
+  if (!schoolId) throw new Error('schoolId is required to query preserved report card archives.');
+  const db = params.db || getAdminDb();
+  let q: FirebaseFirestore.Query = db.collection('term_report_cards_archive').where('schoolId', '==', schoolId);
+  if (params.termId) q = q.where('termId', '==', params.termId);
+  if (params.studentId) q = q.where('studentId', '==', params.studentId);
+  const snap = await q.get();
+  return snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
 }

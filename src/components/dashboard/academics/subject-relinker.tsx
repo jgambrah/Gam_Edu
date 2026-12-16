@@ -3,7 +3,8 @@
 
 import { useState, useMemo } from 'react';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, doc, writeBatch, updateDoc } from 'firebase/firestore';
+import { collection, query, where, doc, writeBatch } from 'firebase/firestore';
+import { useCurrentSchool } from '@/hooks/use-current-school';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -14,13 +15,20 @@ import { useToast } from '@/hooks/use-toast';
 
 export default function SubjectRelinker() {
   const firestore = useFirestore();
+  const { schoolId } = useCurrentSchool();
   const { toast } = useToast();
   
-  // Fetch ALL Assessments and ALL Subjects
-  const assessmentsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'assessments')) : null, [firestore]);
+  // ACAD-07: Strictly scope all assessment and subject queries to the active schoolId.
+  const assessmentsQuery = useMemoFirebase(
+    () => (firestore && schoolId) ? query(collection(firestore, 'assessments'), where('schoolId', '==', schoolId)) : null,
+    [firestore, schoolId]
+  );
   const { data: assessments, isLoading: loadingAssessments, forceRefetch: refetchAssessments } = useCollection<any>(assessmentsQuery);
 
-  const subjectsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'subjects')) : null, [firestore]);
+  const subjectsQuery = useMemoFirebase(
+    () => (firestore && schoolId) ? query(collection(firestore, 'subjects'), where('schoolId', '==', schoolId)) : null,
+    [firestore, schoolId]
+  );
   const { data: subjects, isLoading: loadingSubjects } = useCollection<any>(subjectsQuery);
 
   const [fixMap, setFixMap] = useState<Record<string, string>>({}); // { assessmentId: newSubjectId }
@@ -40,23 +48,22 @@ export default function SubjectRelinker() {
   }, [assessments, subjects]);
 
   const handleFix = async () => {
-      if (!firestore) return;
+      if (!firestore || !schoolId) return;
       setIsSaving(true);
       
       const batch = writeBatch(firestore);
       let count = 0;
 
       Object.entries(fixMap).forEach(([assessmentId, newSubjectId]) => {
+          const assessmentDoc = assessments?.find(a => a.id === assessmentId && a.schoolId === schoolId);
+          const subDoc = subjects?.find(s => s.id === newSubjectId && s.schoolId === schoolId);
+          if (!assessmentDoc || !subDoc?.name) return;
           const ref = doc(firestore, 'assessments', assessmentId);
-          // We update both ID and Name to be safe
-          const subName = subjects?.find(s => s.id === newSubjectId)?.name;
-          if (subName) {
-              batch.update(ref, { 
-                  subjectId: newSubjectId,
-                  subjectName: subName // Denormalize for safety
-              });
-              count++;
-          }
+          batch.update(ref, {
+              subjectId: newSubjectId,
+              subjectName: subDoc.name,
+          });
+          count++;
       });
 
       try {

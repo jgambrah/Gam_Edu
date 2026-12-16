@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 5,
+  "gateName": "GAM EDU Permanent Academic Calculation Integrity Gate (ACAD-12)",
+  "minExecutedTests": 145,
+  "perSuiteMinTests": {
+    "src/lib/__tests__/audit-academic-oracle-p2.test.ts": 23,
+    "src/lib/__tests__/audit-academic-report-integrity.test.ts": 19,
+    "src/lib/academic-source-selection.test.ts": 25,
+    "src/lib/academic-phase2-integrity.test.ts": 29,
+    "src/lib/__tests__/audit-academic-p2-acceptance.test.ts": 40,
+    "src/lib/__tests__/audit-academic-p2-freshness.test.ts": 10,
+    "src/lib/__tests__/audit-academic-p2-ranked-rows.test.ts": 4
+  },
+  "mandatoryVitestSuites": [
+    "src/lib/__tests__/audit-academic-oracle-p2.test.ts",
+    "src/lib/__tests__/audit-academic-report-integrity.test.ts",
+    "src/lib/academic-source-selection.test.ts",
+    "src/lib/academic-phase2-integrity.test.ts",
+    "src/lib/__tests__/audit-academic-p2-acceptance.test.ts",
+    "src/lib/__tests__/audit-academic-p2-freshness.test.ts",
+    "src/lib/__tests__/audit-academic-p2-ranked-rows.test.ts"
+  ],
+  "mandatoryRulesSuites": [
+    "tests/rules/academic-integrity.rules.test.ts",
+    "tests/rules/academic-bonus-policy.rules.test.ts"
+  ],
+  "coordinatedAuditSuitesPendingReconciliation": [],
+  "authoritativeAcceptanceLedger": "docs/audit/2026-12-15/ACADEMIC_ACCEPTANCE_LEDGER.json",
+  "historicalAuditReferenceSuites": [
+    "src/lib/__tests__/audit-academic-p2-cp1.test.ts",
+    "src/lib/__tests__/audit-academic-p2-cp2.test.ts",
+    "src/lib/__tests__/audit-academic-p2-cp3.test.ts",
+    "src/lib/__tests__/audit-academic-p2-cp4.test.ts",
+    "src/lib/__tests__/audit-academic-p2-cp5.test.ts"
+  ],
+  "expectedFailureLedger": [],
+  "forbiddenTestTokens": [
+    "\\.skip\\s*\\(",
+    "\\.only\\s*\\(",
+    "\\.todo\\s*\\(",
+    "\\bxit\\s*\\(",
+    "\\bxtest\\s*\\(",
+    "\\bxdescribe\\s*\\(",
+    "\\bfit\\s*\\(",
+    "\\bfdescribe\\s*\\(",
+    "\\.skipIf\\s*\\(",
+    "\\.fails\\s*\\("
+  ],
+  "minRulesTests": 28
+}

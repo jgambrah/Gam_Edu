@@ -299,8 +299,28 @@ service cloud.firestore {
     }
 
     // Academic marks: academic staff / admins in their own school only. Quiz marks are graded and written by the server.
+    // ACAD-08: Authoritative Firestore rules boundary validation rejecting negative scores, non-positive maxScore,
+    // score > maxScore (unless authoritative schoolSettings/{schoolId}.allowBonusMarks == true), missing schoolId, and invalid statuses.
+    function schoolAllowsBonusMarks(schoolId) {
+      return exists(/databases/$(database)/documents/schoolSettings/$(schoolId))
+        && get(/databases/$(database)/documents/schoolSettings/$(schoolId)).data.get('allowBonusMarks', false) == true;
+    }
+
+    function isValidAssessmentPayload() {
+      let data = request.resource.data;
+      let schoolOk = ('schoolId' in data) && data.schoolId is string && data.schoolId.size() > 0;
+      let statusOk = !('status' in data) || data.status == null || data.status in ['recorded', 'missing', 'absent', 'exempt', 'deferred', 'not_conducted'];
+      let maxOk = !('maxScore' in data) || data.maxScore == null || (data.maxScore is number && data.maxScore > 0);
+      let scoreOk = !('score' in data) || data.score == null || (data.score is number && data.score >= 0);
+      let upperBoundOk = !('score' in data) || data.score == null || !('maxScore' in data) || data.maxScore == null || (data.score <= data.maxScore) || (schoolOk && schoolAllowsBonusMarks(data.schoolId));
+      // ACAD-08: Freshness stamps (markVersion / lastMarkWriteAt) are authoritative server-side metadata
+      // maintained by Cloud Functions (`onAssessmentWriteForSummary` -> `classAverages`), never spoofable by clients.
+      let freshnessNotSpoofed = !('markVersion' in data) && !('lastMarkWriteAt' in data);
+      return schoolOk && statusOk && maxOk && scoreOk && upperBoundOk && freshnessNotSpoofed;
+    }
+
     function canCreateAssessment() {
-      return isSuperAdmin() || (isAcademicStaff() && getUserSchoolId() != '' && newDocInMySchool());
+      return isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && getUserSchoolId() != '' && newDocInMySchool()));
     }
 
     function isFinanceStaff() { 
@@ -675,16 +695,39 @@ service cloud.firestore {
         : !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedFields);
     }
 
+    // ACAD-22: Bonus-mark policy (`allowBonusMarks`) on schoolSettings is restricted strictly to
+    // authorised academic managers (Director/Administrator/Owner/SuperAdmin). Non-academic finance roles
+    // (Accountant, Bursar, Cashier, Finance Officer) may still update unrelated finance settings,
+    // but CANNOT enable or modify `allowBonusMarks`.
+    // ACAD-22: any change to the bonus policy MUST advance schoolSettings.academicConfigVersion (strictly), so cached
+    // Master Sheet snapshots built under the previous policy are invalidated. Enforced for every writer, super admin included.
+    function bonusPolicyChangeAdvancesVersion() {
+      let newV = request.resource.data.get('academicConfigVersion', 0);
+      return resource == null
+        ? (!request.resource.data.keys().hasAny(['allowBonusMarks']) || (newV is number && newV >= 1))
+        : (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowBonusMarks'])
+            || (newV is number && resource.data.get('academicConfigVersion', 0) is number && newV > resource.data.get('academicConfigVersion', 0)));
+    }
+
+    function academicBonusPolicyFieldsUnchanged() {
+      let bonusFields = ['allowBonusMarks'];
+      return resource == null
+        ? !request.resource.data.keys().hasAny(bonusFields)
+        : !request.resource.data.diff(resource.data).affectedKeys().hasAny(bonusFields);
+    }
+
     match /schoolSettings/{docId} {
       allow read, get, list: if isSignedIn();
       // Finance staff (Administrators included) maintain the school's finance settings. The Term Bill billing
       // fields (payment instructions, notes, billing enquiries contact) are SERVER-ONLY: they change only through
       // /api/finance/billing-contact, which checks the administrator and writes the audit entry in the same
       // batch, so every change is attributable whatever the pathway (audit AUD-FIN-07). No client role,
-      // super admin included, writes them directly. Deleting the whole settings document is super admin only.
+      // super admin included, writes them directly. `allowBonusMarks` is restricted to academic managers (ACAD-22).
       allow create, update: if (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId))
         && billingContactFieldsUnchanged()
-        && (isSuperAdmin() || paystackPolicyFieldsUnchanged());
+        && (isSuperAdmin() || paystackPolicyFieldsUnchanged())
+        && (isSuperAdmin() || isSchoolRoleManager() || academicBonusPolicyFieldsUnchanged())
+        && bonusPolicyChangeAdvancesVersion();
       allow delete: if isSuperAdmin();
 
       // Workstream B (BILL-36 / BILL-41): Fee schedules are managed strictly via server-side
@@ -871,7 +914,41 @@ service cloud.firestore {
     match /academic_report_snapshots/{snapshotId} {
       allow get: if ownSchoolSnapshot(snapshotId);
       allow list: if false;
-      allow create, update, delete: if isSuperAdmin() || (isAdmin() && ownSchoolSnapshot(snapshotId));
+      allow create: if isSuperAdmin() || (isAdmin() && ownSchoolSnapshot(snapshotId));
+      // H8 (ACAD-03): Archived closed-term snapshots are immutable from clients so live weight changes can never overwrite them.
+      allow update, delete: if isSuperAdmin()
+        || (isAdmin() && ownSchoolSnapshot(snapshotId) && resource.data.get('isArchived', false) != true);
+    }
+
+    // ACAD-03 (H2/H3/H4): Versioned Historical Academic Period Configurations & Immutable Revisions.
+    match /academicPeriodConfigs/{configId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && getUserSchoolId() != '' && ((resource != null && inMySchool()) || (resource == null && configId.matches('^' + getUserSchoolId() + '__.*'))));
+      allow list: if isSuperAdmin() || inMySchool();
+      allow create: if isSuperAdmin()
+        || (isSchoolRoleManager()
+            && getUserSchoolId() != ''
+            && request.resource.data.schoolId == getUserSchoolId()
+            && request.resource.data.state in ['draft', 'approved_active', 'historical_locked']);
+      // H3/H4: Locked period configs cannot be mutated in place by school clients; corrections create a new revision.
+      allow update: if isSuperAdmin()
+        || (isSchoolRoleManager()
+            && getUserSchoolId() != ''
+            && docInMySchool()
+            && resource.data.get('state', 'draft') != 'historical_locked'
+            && request.resource.data.state in ['draft', 'approved_active', 'historical_locked']);
+      allow delete: if false;
+
+      match /revisions/{revId} {
+        allow get: if isSuperAdmin() || (isSignedIn() && (resource == null || inMySchool()));
+        allow list: if isSuperAdmin() || inMySchool();
+        allow create: if isSuperAdmin()
+          || (isSchoolRoleManager()
+              && getUserSchoolId() != ''
+              && request.resource.data.schoolId == getUserSchoolId()
+              && request.resource.data.state in ['draft', 'approved_active', 'historical_locked']);
+        // H2/H4: Configuration revisions are strictly immutable once created.
+        allow update, delete: if false;
+      }
     }
 
     match /attendance_report_snapshots/{snapshotId} {
@@ -973,7 +1050,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && (resource == null || canReadAssessmentDoc());
         allow list: if canReadAssessmentDoc();
         allow create: if canCreateAssessment();
-        allow update: if (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
+        allow update: if isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
         allow delete: if (isSuperAdmin() || (isAcademicStaff() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -981,7 +1058,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && (resource == null || canReadAssessmentDoc());
         allow list: if canReadAssessmentDoc();
         allow create: if canCreateAssessment();
-        allow update: if (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
+        allow update: if isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
         allow delete: if (isSuperAdmin() || (isAcademicStaff() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -989,7 +1066,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && (resource == null || canReadAssessmentDoc());
         allow list: if canReadAssessmentDoc();
         allow create: if canCreateAssessment();
-        allow update: if (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
+        allow update: if isValidAssessmentPayload() && (isSuperAdmin() || (isAcademicStaff() && docInMySchool())) && notArchivedOrAdmin();
         allow delete: if (isSuperAdmin() || (isAcademicStaff() && existingDocInMySchool())) && notArchivedOrAdmin();
     }
 
@@ -1309,6 +1386,18 @@ service cloud.firestore {
       allow create: if isSuperAdmin() || (isSignedIn() && canCreateReportCard());
       allow update: if isSuperAdmin() || (isSignedIn() && canUpdateReportCard());
       allow delete: if (isSuperAdmin() || (isAdmin() && existingDocInMySchool())) && notArchivedOrAdmin();
+
+      // ACAD-09: Immutable published report card revision history subcollection.
+      match /revisions/{revId} {
+        allow get, list: if isSuperAdmin() || (isAdmin() && inMySchool());
+        allow create: if isSuperAdmin()
+          || (isAdmin()
+              && getUserSchoolId() != ''
+              && request.resource.data.schoolId == getUserSchoolId()
+              && request.resource.data.correctionReason is string
+              && request.resource.data.correctionReason.size() > 0);
+        allow update, delete: if false;
+      }
     }
 
     match /term_report_cards/{reportId} {
@@ -1331,6 +1420,14 @@ service cloud.firestore {
         ))
       ));
       allow write: if false; // server-only (academic-rollover / lockTermReportCards)
+    }
+
+    // ACAD-13: Confidential immutable archive of frozen term_report_cards preserved before term unlock.
+    // Accessible only to platform SuperAdmin or the school's authorised role managers (Director/Owner/Administrator).
+    // Strictly server-only writes (Admin SDK); never exposed to teachers, parents, students, or other schools.
+    match /term_report_cards_archive/{archiveId} {
+      allow get, list: if isSuperAdmin() || (isSchoolRoleManager() && inMySchool());
+      allow write: if false;
     }
 
     match /report_card_remarks/{id} {
@@ -2891,13 +2988,18 @@ service cloud.firestore {
       return collectionId in ['library_meta', 'story_catalogue', 'story_library_admin', 'library_seed_jobs'];
     }
 
+    function isImmutableAcademicCollection(collectionId) {
+      return collectionId in ['term_report_cards_archive', 'academicPeriodConfigs'];
+    }
+
     match /{collectionId}/{documentId} {
       allow read: if isSuperAdmin()
         && !isProtectedThinkTankCollection(collectionId)
         && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId));
       allow write: if isSuperAdmin()
         && !isProtectedThinkTankCollection(collectionId)
-        && !isCentralLibraryCollection(collectionId);
+        && !isCentralLibraryCollection(collectionId)
+        && !isImmutableAcademicCollection(collectionId);
 
       match /{subcollection}/{subDocId}/{rest=**} {
         allow read: if isSuperAdmin()
@@ -2907,7 +3009,9 @@ service cloud.firestore {
           && !isProtectedThinkTankCollection(collectionId)
           && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId))
           && !isCentralLibraryCollection(collectionId)
-          && !(collectionId == 'financialRecords' && subcollection == 'payments');
+          && !(collectionId == 'financialRecords' && subcollection == 'payments')
+          && !(collectionId == 'academicPeriodConfigs' && subcollection == 'revisions')
+          && !(collectionId == 'report-cards' && subcollection == 'revisions');
       }
     }
 

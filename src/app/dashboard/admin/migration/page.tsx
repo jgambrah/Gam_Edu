@@ -9,6 +9,7 @@ import { makeFriendlyPassword } from '@/lib/friendly-password';
 import { NewAccountsBatchDialog } from '@/components/auth/NewAccountPasswordDialog';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { sanitizeErrorMessage } from '@/lib/error-handler';
+import { validateAssessmentInput } from '@/lib/assessment-validation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -369,11 +370,32 @@ export default function MigrationHubPage() {
           schoolId, createdAt: serverTimestamp(), maxScore: 100
         };
 
-        batch.set(doc(collection(firestore, 'assessments')), { ...base, assessmentType: 'Class Exercise (CA)', score: parseFloat(ca) || 0 });
-        batch.set(doc(collection(firestore, 'assessments')), { ...base, assessmentType: 'End of Term Exam (Exam)', score: parseFloat(exam) || 0 });
+        const caVal = validateAssessmentInput(
+          { ...base, assessmentType: 'Class Exercise (CA)', score: ca },
+          { expectedSchoolId: schoolId }
+        );
+        const examVal = validateAssessmentInput(
+          { ...base, assessmentType: 'End of Term Exam (Exam)', score: exam },
+          { expectedSchoolId: schoolId }
+        );
 
-        successCount++;
-        batchCount += 2;
+        let wroteAny = false;
+        if (caVal.valid && caVal.normalizedStatus === 'recorded' && caVal.normalizedScore !== null) {
+          batch.set(doc(collection(firestore, 'assessments')), { ...base, assessmentType: 'Class Exercise (CA)', score: caVal.normalizedScore });
+          batchCount++;
+          wroteAny = true;
+        }
+        if (examVal.valid && examVal.normalizedStatus === 'recorded' && examVal.normalizedScore !== null) {
+          batch.set(doc(collection(firestore, 'assessments')), { ...base, assessmentType: 'End of Term Exam (Exam)', score: examVal.normalizedScore });
+          batchCount++;
+          wroteAny = true;
+        }
+
+        if (!wroteAny || (!caVal.valid && caVal.normalizedStatus === 'recorded') || (!examVal.valid && examVal.normalizedStatus === 'recorded')) {
+          failCount++;
+        } else {
+          successCount++;
+        }
         setGradeImportProgress(i + 1);
 
         if (batchCount >= 450) { await batch.commit(); batch = writeBatch(firestore); batchCount = 0; }

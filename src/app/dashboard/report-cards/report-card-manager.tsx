@@ -6,7 +6,7 @@ import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { logAuditEvent } from '@/lib/audit';
 import { stripUndefinedDeep } from '@/lib/firestore-sanitize';
-import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp, updateDoc, Timestamp, writeBatch, documentId, runTransaction } from 'firebase/firestore';
 import { useOnceQuery, readOnceCached, peekOnceCache } from '@/lib/firestore-once';
 import { attendanceReportFields, schoolDayChecker, summariseAttendance } from '@/lib/attendance-summary';
 import { schoolTodayDateStr } from '@/lib/attendance-date';
@@ -40,6 +40,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ReportCardTemplate from './components/ReportCardTemplate';
+import { ACADEMIC_SNAPSHOT_CALC_VERSION } from '@/lib/academic-source-selection';
+import { buildPublishedReportCardRevision } from '@/lib/report-card-revision';
+import { rankAcademicStandings, resolveEffectiveRankingPolicy } from '@/lib/academic-ranking';
+import {
+    buildAcademicPeriodConfigDocId,
+    resolveAcademicPeriodConfig,
+    canViewArchiveVersionHistory,
+    type AcademicPeriodConfigDoc,
+    type AcademicRankingPolicy,
+} from '@/lib/academic-period-config';
 import { notifyParents } from '@/app/actions/notifications';
 import { generateReportCommentAction } from '@/app/actions/report-ai';
 import { isTermMatch, isYearMatch, academicYearVariants, termVariants } from '@/lib/academic-match';
@@ -284,6 +294,55 @@ export default function ReportCardManager() {
     const [isCompilingAll, setIsCompilingAll] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
+
+    // ACAD-13: Lightweight Authorised Version History & Preserved Archive Retrieval modal state
+    const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
+    const [versionHistoryStatus, setVersionHistoryStatus] = useState<'idle' | 'loading' | 'success' | 'permission_denied' | 'error'>('idle');
+    const [versionHistoryError, setVersionHistoryError] = useState<string | null>(null);
+    const [cardRevisions, setCardRevisions] = useState<any[]>([]);
+    const [preservedArchives, setPreservedArchives] = useState<any[]>([]);
+    const [selectedHistoricalVersion, setSelectedHistoricalVersion] = useState<any | null>(null);
+
+    const loadVersionHistory = async () => {
+        if (!firestore || !schoolId || !selectedStudentId) return;
+        setVersionHistoryStatus('loading');
+        setVersionHistoryError(null);
+        try {
+            const cardId = processedReport?.id;
+            const [revSnap, archSnap] = await Promise.all([
+                cardId
+                    // The rules authorise this list by revision.schoolId, so the query MUST carry that constraint (an unconstrained
+                    // list is rejected even for a Director and Version History would always report Access Denied).
+                    ? getDocs(query(collection(firestore, 'report-cards', cardId, 'revisions'), where('schoolId', '==', schoolId)))
+                    : Promise.resolve(null),
+                getDocs(
+                    query(
+                        collection(firestore, 'term_report_cards_archive'),
+                        where('schoolId', '==', schoolId),
+                        where('studentId', '==', selectedStudentId)
+                    )
+                ),
+            ]);
+            setCardRevisions(
+                (revSnap?.docs || [])
+                    .map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a: any, b: any) => Number(b.revisionNumber || 0) - Number(a.revisionNumber || 0))
+            );
+            setPreservedArchives(
+                (archSnap?.docs || []).map(d => ({ id: d.id, ...d.data() }))
+            );
+            setVersionHistoryStatus('success');
+        } catch (err: any) {
+            const code = String(err?.code || '').toLowerCase();
+            if (code.includes('permission-denied') || code.includes('unauthenticated')) {
+                setVersionHistoryStatus('permission_denied');
+                setVersionHistoryError('Permission denied: your account does not have authorised school-manager access to retrieve preserved official archives.');
+            } else {
+                setVersionHistoryStatus('error');
+                setVersionHistoryError(err?.message || 'Temporary retrieval failure while loading preserved official archives. Please retry.');
+            }
+        }
+    };
     const [isBulkPublishing, setIsBulkPublishing] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const [isPrintingAll, setIsPrintingAll] = useState(false);
@@ -310,6 +369,8 @@ export default function ReportCardManager() {
         'owner',
     ].includes(role?.toLowerCase() || '');
     const isTeacher = role?.toLowerCase() === 'teacher';
+    // ACAD-13: the Version History / preserved archive UI is offered ONLY to the roles the Firestore rules allow to read them.
+    const canViewVersionHistory = canViewArchiveVersionHistory(role);
 
     // Data Fetching
     // READ COST: everything below is read ONCE per browser session (no live listeners). Switching students,
@@ -908,11 +969,40 @@ export default function ReportCardManager() {
 
         try {
             const targetClass = classes?.find((c: any) => c.id === classId);
-            const { caWeight: currentCaWeight, examWeight: currentExamWeight } = resolveSeriesWeights({
+            // ACAD-03: Load period configuration when compiling so historical terms honour locked weights/policies.
+            let periodConfigDoc: AcademicPeriodConfigDoc | null = null;
+            const periodConfigId = buildAcademicPeriodConfigDocId(schoolId, academicYear, term);
+            if (periodConfigId) {
+                try {
+                    const pSnap = await getDoc(doc(firestore, 'academicPeriodConfigs', periodConfigId));
+                    if (pSnap.exists()) {
+                        periodConfigDoc = pSnap.data() as AcademicPeriodConfigDoc;
+                    }
+                } catch {
+                    // fall back cleanly to embedded/live resolution
+                }
+            }
+            const resolvedPeriodCfg = resolveAcademicPeriodConfig({
+                schoolId,
+                academicYear,
+                term,
+                series: reportSeries,
+                periodConfig: periodConfigDoc,
+                schoolSettings: schoolProfile,
+                classDoc: targetClass,
+                isCurrentSession: isSelectedCurrentTerm,
+            });
+            const seriesWeights = resolveSeriesWeights({
                 series: reportSeries,
                 classDoc: targetClass,
                 schoolSettings: schoolProfile,
             });
+            const currentCaWeight = (!isSelectedCurrentTerm && (resolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
+                ? resolvedPeriodCfg.caWeight
+                : seriesWeights.caWeight;
+            const currentExamWeight = (!isSelectedCurrentTerm && (resolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
+                ? resolvedPeriodCfg.examWeight
+                : seriesWeights.examWeight;
             const currentClassName = targetClass?.name || '';
             const usesBeceGrading = isMockSeries && isJhsOrBeceClass(currentClassName);
 
@@ -993,22 +1083,39 @@ export default function ReportCardManager() {
                 }
             });
 
-            const isStrictlyBetterRank = (otherKey: string, meKey: string) => {
-                if (usesBeceGrading) {
-                    const oAgg = studentBeceMap[otherKey];
-                    const mAgg = studentBeceMap[meKey];
-                    if (oAgg?.isCompleteSix && !mAgg?.isCompleteSix) return true;
-                    if (!oAgg?.isCompleteSix && mAgg?.isCompleteSix) return false;
-                    if (oAgg?.isCompleteSix && mAgg?.isCompleteSix && oAgg.aggregate !== null && mAgg.aggregate !== null) {
-                        if (oAgg.aggregate !== mAgg.aggregate) return oAgg.aggregate < mAgg.aggregate;
-                    }
-                }
-                return (studentTotals[otherKey] || 0) > (studentTotals[meKey] || 0);
-            };
-
-            const classPosition = formatOrdinal(
-                Object.keys(studentTotals).filter(k => k !== selectedStudentId && isStrictlyBetterRank(k, selectedStudentId)).length + 1
-            );
+            // ACAD-11, ACAD-15 & ACAD-21: Use shared resolveEffectiveRankingPolicy() + rankAcademicStandings()
+            // so Report Card Manager and Master Score Sheet always resolve identical ranking policies and defaults.
+            const effectiveRankingPolicy: AcademicRankingPolicy = resolveEffectiveRankingPolicy({
+                isBece: usesBeceGrading,
+                periodConfigRankingPolicy: resolvedPeriodCfg.rankingPolicy,
+                schoolRankingPolicy: schoolProfile?.rankingPolicy,
+            });
+            const activeClassSubjectCount = Object.values(subjectStats).filter((st: any) => st.totalScores.length > 0).length;
+            const standingInputs = Object.keys(studentTotals).map(k => {
+                const tested = subjects?.filter((sub: any) => {
+                    const s = computeSubjectScore(subjectAllMap[sub.id].filter(a => a.studentId === k), currentCaWeight, currentExamWeight, reportSeries, subjectAllMap[sub.id]);
+                    return Boolean(s);
+                }).length || 0;
+                const tot = studentTotals[k] || 0;
+                return {
+                    studentId: k,
+                    totalMarks: tot,
+                    average: tested > 0 ? tot / tested : 0,
+                    totalTestedSubjects: tested,
+                    expectedClassSubjectsCount: activeClassSubjectCount,
+                    beceAggregate: studentBeceMap[k]?.aggregate ?? null,
+                    beceIsCompleteSix: studentBeceMap[k]?.isCompleteSix ?? false,
+                };
+            });
+            const rankedCohort = rankAcademicStandings(standingInputs, effectiveRankingPolicy, {
+                completenessThresholdRatio: typeof schoolProfile?.completenessThresholdRatio === 'number' ? schoolProfile.completenessThresholdRatio : 1,
+            });
+            const myRanked = rankedCohort.find(r => r.item.studentId === selectedStudentId);
+            const classPosition = myRanked
+                ? (myRanked.isProvisionalRank
+                    ? myRanked.rankLabel
+                    : (typeof myRanked.rank === 'number' ? formatOrdinal(myRanked.rank) : '-'))
+                : '-';
             const targetStudent = activeStudents.find((s: any) => s.uid === selectedStudentId || s.id === selectedStudentId || s.studentId === selectedStudentId);
 
             const reportRows: any[] = [];
@@ -1194,11 +1301,39 @@ export default function ReportCardManager() {
         setIsCompilingAll(true);
         try {
             const targetClass = classes?.find((c: any) => c.id === classId);
-            const { caWeight: currentCaWeight, examWeight: currentExamWeight } = resolveSeriesWeights({
+            let batchPeriodConfigDoc: AcademicPeriodConfigDoc | null = null;
+            const batchPeriodConfigId = buildAcademicPeriodConfigDocId(schoolId, academicYear, term);
+            if (batchPeriodConfigId) {
+                try {
+                    const pSnap = await getDoc(doc(firestore, 'academicPeriodConfigs', batchPeriodConfigId));
+                    if (pSnap.exists()) {
+                        batchPeriodConfigDoc = pSnap.data() as AcademicPeriodConfigDoc;
+                    }
+                } catch {
+                    // fall back cleanly
+                }
+            }
+            const batchResolvedPeriodCfg = resolveAcademicPeriodConfig({
+                schoolId,
+                academicYear,
+                term,
+                series: reportSeries,
+                periodConfig: batchPeriodConfigDoc,
+                schoolSettings: schoolProfile,
+                classDoc: targetClass,
+                isCurrentSession: isSelectedCurrentTerm,
+            });
+            const batchSeriesWeights = resolveSeriesWeights({
                 series: reportSeries,
                 classDoc: targetClass,
                 schoolSettings: schoolProfile,
             });
+            const currentCaWeight = (!isSelectedCurrentTerm && (batchResolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
+                ? batchResolvedPeriodCfg.caWeight
+                : batchSeriesWeights.caWeight;
+            const currentExamWeight = (!isSelectedCurrentTerm && (batchResolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
+                ? batchResolvedPeriodCfg.examWeight
+                : batchSeriesWeights.examWeight;
             const currentClassName = targetClass?.name || '';
             const usesBeceGrading = isMockSeries && isJhsOrBeceClass(currentClassName);
 
@@ -1286,18 +1421,34 @@ export default function ReportCardManager() {
                 }
             });
 
-            const isStrictlyBetterBatchRank = (otherKey: string, meKey: string) => {
-                if (usesBeceGrading) {
-                    const oAgg = studentBeceMap[otherKey];
-                    const mAgg = studentBeceMap[meKey];
-                    if (oAgg?.isCompleteSix && !mAgg?.isCompleteSix) return true;
-                    if (!oAgg?.isCompleteSix && mAgg?.isCompleteSix) return false;
-                    if (oAgg?.isCompleteSix && mAgg?.isCompleteSix && oAgg.aggregate !== null && mAgg.aggregate !== null) {
-                        if (oAgg.aggregate !== mAgg.aggregate) return oAgg.aggregate < mAgg.aggregate;
-                    }
-                }
-                return (studentTotals[otherKey] || 0) > (studentTotals[meKey] || 0);
-            };
+            // ACAD-11, ACAD-15 & ACAD-21: Shared policy resolver + ranking engine for batch compilation.
+            const batchRankingPolicy: AcademicRankingPolicy = resolveEffectiveRankingPolicy({
+                isBece: usesBeceGrading,
+                periodConfigRankingPolicy: batchResolvedPeriodCfg.rankingPolicy,
+                schoolRankingPolicy: schoolProfile?.rankingPolicy,
+            });
+            const batchActiveSubjectCount = Object.values(subjectStats).filter((st: any) => st.totalScores.length > 0).length;
+            const batchStandingInputs = Object.keys(studentTotals).map(k => {
+                const tested = subjects?.filter((sub: any) => {
+                    const s = computeSubjectScore(subjectAllMap[sub.id].filter(a => a.studentId === k), currentCaWeight, currentExamWeight, reportSeries, subjectAllMap[sub.id]);
+                    return Boolean(s);
+                }).length || 0;
+                const tot = studentTotals[k] || 0;
+                return {
+                    studentId: k,
+                    totalMarks: tot,
+                    average: tested > 0 ? tot / tested : 0,
+                    totalTestedSubjects: tested,
+                    expectedClassSubjectsCount: batchActiveSubjectCount,
+                    beceAggregate: studentBeceMap[k]?.aggregate ?? null,
+                    beceIsCompleteSix: studentBeceMap[k]?.isCompleteSix ?? false,
+                };
+            });
+            const batchRankedMap = new Map(
+                rankAcademicStandings(batchStandingInputs, batchRankingPolicy, {
+                    completenessThresholdRatio: typeof schoolProfile?.completenessThresholdRatio === 'number' ? schoolProfile.completenessThresholdRatio : 1,
+                }).map(r => [r.item.studentId, r])
+            );
 
             const cohortRoll = rankPool.length;
             const localUpdates: Array<{ id: string; data: any }> = [];
@@ -1344,9 +1495,12 @@ export default function ReportCardManager() {
 
                 if (reportRows.length === 0) return;
 
-                const classPosition = formatOrdinal(
-                    Object.keys(studentTotals).filter(k => k !== stuId && isStrictlyBetterBatchRank(k, stuId)).length + 1
-                );
+                const batchRanked = batchRankedMap.get(stuId);
+                const classPosition = batchRanked
+                    ? (batchRanked.isProvisionalRank
+                        ? batchRanked.rankLabel
+                        : (typeof batchRanked.rank === 'number' ? formatOrdinal(batchRanked.rank) : '-'))
+                    : '-';
                 const overallAverage = Math.round(myGrandTotal / subjectsTaken);
                 const beceAgg = usesBeceGrading
                 ? computeBeceAggregate(beceInputs, schoolProfile?.gradingSystem)
@@ -1469,13 +1623,33 @@ export default function ReportCardManager() {
             });
             return;
         }
+        let revisionReason = '';
+        if (alreadyPublished) {
+            const prompted = typeof window !== 'undefined'
+                ? window.prompt('Enter the official reason for amending this Published report card (required for audit history):', '')
+                : '';
+            revisionReason = String(prompted || '').trim();
+            if (!revisionReason) {
+                toast({
+                    variant: 'destructive',
+                    title: "Correction Reason Required",
+                    description: "A reason is required before modifying an already Published report card.",
+                });
+                return;
+            }
+        }
         setIsSaving(true);
         try {
             const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
             const cardId = processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries);
+            const actorName = profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Administrator');
 
-            const finalData = {
+            let revisionMeta: Record<string, any> = {};
+            let auditAction = 'SAVE_REPORT_CARD_DRAFT';
+            let auditDetails = `Saved draft report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''}`;
+
+            const finalDataBase = {
                 ...processedReport,
                 _unsavedCompile: false,
                 id: cardId,
@@ -1490,6 +1664,7 @@ export default function ReportCardManager() {
                 cohortTotal: cohortRoll > 0 ? cohortRoll : (processedReport.totalStudents || 0),
                 // Never silently downgrade a Published card back to Draft!
                 status: alreadyPublished ? 'Published' : 'Draft', 
+                calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 classTeacherComment, 
                 headmasterComment,
                 ...(!isSingleExamSeries && (isTermMatch(term, 'Third Term') || isTermMatch(term, '3') || promotionDecision) ? {
@@ -1509,28 +1684,68 @@ export default function ReportCardManager() {
                 headmasterSigBase64,
                 _unsavedCompile,
                 _col,
-                ...rawDbData
-            } = finalData as any;
+                ...rawDbDataBase
+            } = finalDataBase as any;
             // Non-admin teachers must never write or mutate headmaster* / digitalFingerprint fields (locked in firestore.rules)
             if (!isAdminOrDirector) {
-                delete rawDbData.headmasterSignatureUrl;
-                delete rawDbData.headmasterName;
-                delete rawDbData.headmasterComment;
-                delete rawDbData.headmasterSignedAt;
-                delete rawDbData.digitalFingerprint;
+                delete rawDbDataBase.headmasterSignatureUrl;
+                delete rawDbDataBase.headmasterName;
+                delete rawDbDataBase.headmasterComment;
+                delete rawDbDataBase.headmasterSignedAt;
+                delete rawDbDataBase.digitalFingerprint;
             }
-            // Firestore rejects undefined anywhere in the document (nested student/subject fields can be undefined).
-            await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
+
+            let rawDbData: any = rawDbDataBase;
+            if (alreadyPublished) {
+                // ACAD-09: Transactional read-modify-write + immutable subcollection revision record
+                // prevents lost updates under concurrent amendments.
+                const cardRef = doc(firestore!, 'report-cards', cardId);
+                await runTransaction(firestore!, async (tx) => {
+                    const liveSnap = await tx.get(cardRef);
+                    const existingCard = liveSnap.exists() ? liveSnap.data() : processedReport;
+                    const rev = buildPublishedReportCardRevision({
+                        existingCard,
+                        updatedCard: finalDataBase,
+                        correctionReason: revisionReason,
+                        revisedBy: user?.uid || 'unknown',
+                        revisedByName: actorName,
+                        configVersion: schoolProfile?.academicConfigVersion ?? null,
+                    });
+                    revisionMeta = {
+                        revisionNumber: rev.revisionNumber,
+                        revisionHistory: rev.revisionHistory,
+                        lastRevisionReason: rev.lastRevisionReason,
+                        lastRevisedBy: rev.lastRevisedBy,
+                        lastRevisedAt: rev.lastRevisedAt,
+                    };
+                    auditAction = rev.auditAction;
+                    auditDetails = rev.auditDetails;
+                    rawDbData = { ...rawDbDataBase, ...revisionMeta };
+                    const revDocRef = doc(firestore!, 'report-cards', cardId, 'revisions', rev.revisionId);
+                    tx.set(revDocRef, stripUndefinedDeep({
+                        ...rev.revisionEntry,
+                        schoolId,
+                        reportCardId: cardId,
+                        studentId: selectedStudentId,
+                        immutable: true,
+                    }));
+                    tx.set(cardRef, stripUndefinedDeep(rawDbData), { merge: true });
+                });
+            } else {
+                // Firestore rejects undefined anywhere in the document (nested student/subject fields can be undefined).
+                await setDoc(doc(firestore!, 'report-cards', cardId), stripUndefinedDeep(rawDbData), { merge: true });
+            }
+            const finalData = { ...finalDataBase, ...revisionMeta };
             upsertLocalReportCards([{ id: cardId, data: { ...rawDbData, updatedAt: new Date() } }]);
             setProcessedReport(finalData);
-            toast({ title: alreadyPublished ? "Published Report Updated" : "Draft Report Saved" });
+            toast({ title: alreadyPublished ? "Published Report Amended" : "Draft Report Saved" });
 
             await logAuditEvent({
                 firestore: firestore!,
                 schoolId,
-                userName: profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Anonymous'),
-                action: 'SAVE_REPORT_CARD_DRAFT',
-                details: `Saved draft report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''}`
+                userName: actorName,
+                action: auditAction,
+                details: auditDetails
             });
         } catch (e: any) {
             console.error(e);
@@ -1542,17 +1757,39 @@ export default function ReportCardManager() {
 
     const handlePublish = async () => {
         if (!processedReport || !schoolId || isPublishing) return;
+        const alreadyPublished = processedReport.status === 'Published';
+        let revisionReason = '';
+        if (alreadyPublished) {
+            const prompted = typeof window !== 'undefined'
+                ? window.prompt('Enter the official reason for updating and re-signing this Published report card (required for audit history):', '')
+                : '';
+            revisionReason = String(prompted || '').trim();
+            if (!revisionReason) {
+                toast({
+                    variant: 'destructive',
+                    title: "Correction Reason Required",
+                    description: "A reason is required before re-signing an already Published report card.",
+                });
+                return;
+            }
+        }
         setIsPublishing(true);
         try {
             const schoolDoc = await getDoc(doc(firestore!, 'schools', schoolId));
             const schoolData = schoolDoc.data();
             const cohortRoll = classRollCount || (classSummary ? (classSummary.published.length + classSummary.drafts.length + classSummary.missing.length) : 0);
             const currentClassName = classes?.find((c: any) => c.id === classId)?.name || '';
+            const cardId = processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries);
+            const actorName = profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Administrator');
 
-            const finalData = {
+            let revisionMeta: Record<string, any> = {};
+            let auditAction = 'PUBLISH_REPORT_CARD';
+            let auditDetails = `Published ${activeSeriesOption.shortLabel} report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''} (${term}, ${academicYear})`;
+
+            const finalDataBase = {
                 ...processedReport,
                 _unsavedCompile: false,
-                id: processedReport.id || buildReportCardDocId(selectedStudentId!, academicYear, term, reportSeries),
+                id: cardId,
                 student: compactStudentForCard(processedReport.student || targetStudent, classId),
                 schoolId, 
                 classId,
@@ -1563,6 +1800,7 @@ export default function ReportCardManager() {
                 totalClassStudents: cohortRoll > 0 ? cohortRoll : (processedReport.totalStudents || 0),
                 cohortTotal: cohortRoll > 0 ? cohortRoll : (processedReport.totalStudents || 0),
                 status: 'Published', 
+                calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 publishedAt: serverTimestamp(),
                 classTeacherComment, 
                 headmasterComment,
@@ -1579,18 +1817,56 @@ export default function ReportCardManager() {
                 digitalFingerprint: `AUTH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
             };
 
-            const { logoBase64, teacherSigBase64, headmasterSigBase64, _unsavedCompile, _col, ...dbFriendlyData } = finalData as any;
-            await setDoc(doc(firestore!, 'report-cards', finalData.id), stripUndefinedDeep(dbFriendlyData), { merge: true });
+            const { logoBase64, teacherSigBase64, headmasterSigBase64, _unsavedCompile, _col, ...dbFriendlyBase } = finalDataBase as any;
+            let dbFriendlyData: any = dbFriendlyBase;
+            if (alreadyPublished) {
+                // ACAD-09: Transactional Update & Re-Sign + immutable revision subdocument
+                const cardRef = doc(firestore!, 'report-cards', cardId);
+                await runTransaction(firestore!, async (tx) => {
+                    const liveSnap = await tx.get(cardRef);
+                    const existingCard = liveSnap.exists() ? liveSnap.data() : processedReport;
+                    const rev = buildPublishedReportCardRevision({
+                        existingCard,
+                        updatedCard: finalDataBase,
+                        correctionReason: revisionReason,
+                        revisedBy: user?.uid || 'unknown',
+                        revisedByName: actorName,
+                        configVersion: schoolProfile?.academicConfigVersion ?? null,
+                    });
+                    revisionMeta = {
+                        revisionNumber: rev.revisionNumber,
+                        revisionHistory: rev.revisionHistory,
+                        lastRevisionReason: rev.lastRevisionReason,
+                        lastRevisedBy: rev.lastRevisedBy,
+                        lastRevisedAt: rev.lastRevisedAt,
+                    };
+                    auditAction = rev.auditAction;
+                    auditDetails = rev.auditDetails;
+                    dbFriendlyData = { ...dbFriendlyBase, ...revisionMeta };
+                    const revDocRef = doc(firestore!, 'report-cards', cardId, 'revisions', rev.revisionId);
+                    tx.set(revDocRef, stripUndefinedDeep({
+                        ...rev.revisionEntry,
+                        schoolId,
+                        reportCardId: cardId,
+                        studentId: selectedStudentId,
+                        immutable: true,
+                    }));
+                    tx.set(cardRef, stripUndefinedDeep(dbFriendlyData), { merge: true });
+                });
+            } else {
+                await setDoc(doc(firestore!, 'report-cards', finalDataBase.id), stripUndefinedDeep(dbFriendlyData), { merge: true });
+            }
+            const finalData = { ...finalDataBase, ...revisionMeta };
             upsertLocalReportCards([{ id: finalData.id, data: { ...dbFriendlyData, status: 'Published', publishedAt: new Date(), updatedAt: new Date() } }]);
             setProcessedReport(finalData);
-            toast({ title: `${activeSeriesOption.shortLabel} Report Published! 🎓`, description: "Parents and students can now view the official transcript." });
+            toast({ title: alreadyPublished ? `${activeSeriesOption.shortLabel} Report Amended & Re-Signed!` : `${activeSeriesOption.shortLabel} Report Published! 🎓`, description: "Parents and students can now view the official transcript." });
             
             await logAuditEvent({
                 firestore: firestore!,
                 schoolId,
-                userName: profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : (user?.displayName || user?.email || 'Anonymous'),
-                action: 'PUBLISH_REPORT_CARD',
-                details: `Published ${activeSeriesOption.shortLabel} report card for student ${processedReport.student?.firstName || ''} ${processedReport.student?.lastName || ''} (${term}, ${academicYear})`
+                userName: actorName,
+                action: auditAction,
+                details: auditDetails
             });
 
             await notifyParents([selectedStudentId!], `${activeSeriesOption.shortLabel} Report Ready 🎓`, `${activeSeriesOption.shortLabel} report card for ${processedReport.student?.firstName} has been released.`, "/dashboard/my-reports");
@@ -2309,7 +2585,21 @@ export default function ReportCardManager() {
                                 </div>
                             )}
                         </CardContent>
-                        <CardFooter className="justify-end gap-2 bg-slate-50/50 border-t border-slate-100 p-4">
+                        <CardFooter className="justify-end gap-2 bg-slate-50/50 border-t border-slate-100 p-4 flex-wrap">
+                            {canViewVersionHistory && selectedStudentId && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="rounded-xl font-bold h-10"
+                                    onClick={() => {
+                                        setIsVersionHistoryOpen(true);
+                                        setSelectedHistoricalVersion(null);
+                                        void loadVersionHistory();
+                                    }}
+                                >
+                                    <History className="mr-2 h-4 w-4" /> Version History
+                                </Button>
+                            )}
                             <Button onClick={handleDownloadPDF} disabled={isExporting} variant="secondary" className="rounded-xl font-bold h-10">{isExporting ? <Loader2 className="animate-spin mr-2 h-4 w-4"/> : <Download className="mr-2 h-4 w-4"/>} Download PDF</Button>
                             <Button
                                 onClick={handleSaveProgress}
@@ -2419,6 +2709,129 @@ export default function ReportCardManager() {
                     )
                 )}
             </div>
+
+            {/* ACAD-13: Lightweight Authorised Version History & Preserved Official Archives Modal */}
+            {isVersionHistoryOpen && canViewVersionHistory && (
+                <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true" aria-label="Report Card Version History and Preserved Archives">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                    <History className="h-5 w-5 text-indigo-600" />
+                                    Official Version History &amp; Preserved Archives
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    Authorised tenant-scoped retrieval of current official figures, published amendments, and pre-unlock frozen archives.
+                                </p>
+                            </div>
+                            <Button variant="ghost" size="sm" onClick={() => setIsVersionHistoryOpen(false)}>Close</Button>
+                        </div>
+
+                        {processedReport && (
+                            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <Badge className="bg-emerald-700 text-white">CURRENT OFFICIAL VERSION</Badge>
+                                    <span className="text-xs font-mono text-slate-600">
+                                        Rev #{processedReport.revisionNumber || 1} · {processedReport.caWeight ?? CA_WEIGHT}/{processedReport.examWeight ?? EXAM_WEIGHT} · {processedReport.digitalFingerprint || 'Unsigned'}
+                                    </span>
+                                </div>
+                                <div className="mt-2 text-sm text-slate-800">
+                                    Status: <strong>{processedReport.status || 'Draft'}</strong> · Overall Average: <strong>{processedReport.overallAverage ?? '—'}%</strong> · Position: <strong>{processedReport.classPosition ?? '—'}</strong>
+                                </div>
+                            </div>
+                        )}
+
+                        {versionHistoryStatus === 'loading' ? (
+                            <div className="flex items-center justify-center py-8 text-slate-500">
+                                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading immutable history...
+                            </div>
+                        ) : versionHistoryStatus === 'permission_denied' ? (
+                            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 space-y-2" role="alert">
+                                <div className="font-bold">Access Denied</div>
+                                <p>{versionHistoryError}</p>
+                            </div>
+                        ) : versionHistoryStatus === 'error' ? (
+                            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-3" role="alert">
+                                <div className="font-bold">Temporary Retrieval Failure</div>
+                                <p>{versionHistoryError}</p>
+                                <Button size="sm" variant="outline" onClick={() => void loadVersionHistory()}>
+                                    Retry Archive Retrieval
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-800 mb-2">Published Report Amendments ({cardRevisions.length})</h4>
+                                    {cardRevisions.length === 0 ? (
+                                        <p className="text-xs text-slate-500">No published amendments recorded for this report card.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {cardRevisions.map((rev: any) => (
+                                                <div key={rev.id} className="rounded-xl border border-slate-200 p-3 bg-slate-50 text-xs space-y-1">
+                                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                                        <span className="font-bold text-slate-900">Superseded Revision #{rev.revisionNumber || rev.id}</span>
+                                                        <span className="font-mono text-slate-500">{rev.revisedAt || ''} · Config {rev.previousCaWeight ?? '?'}/{rev.previousExamWeight ?? '?'} ({rev.configRevisionId || 'live'})</span>
+                                                    </div>
+                                                    <div>Prior Average: <strong>{rev.previousOverallAverage ?? '—'}%</strong> · Prior Total: <strong>{rev.previousOverallTotal ?? '—'}</strong> · Prior Position: <strong>{rev.previousClassPosition ?? '—'}</strong></div>
+                                                    <div className="text-amber-800">Correction Reason: <strong>{rev.correctionReason || '—'}</strong> (by {rev.revisedByName || rev.revisedBy || 'Officer'})</div>
+                                                    <div className="text-slate-500 font-mono">Prior Signature: {rev.previousHeadmasterName || '—'} · Fingerprint: {rev.previousDigitalFingerprint || '—'}</div>
+                                                    <div className="pt-1">
+                                                        <Button size="sm" variant="outline" onClick={() => setSelectedHistoricalVersion({ kind: 'amendment', record: rev })}>
+                                                            Inspect / Print Preserved Version
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-800 mb-2">Pre-Unlock Preserved Frozen Archives ({preservedArchives.length})</h4>
+                                    {preservedArchives.length === 0 ? (
+                                        <p className="text-xs text-slate-500">No pre-unlock frozen archives exist for this student.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {preservedArchives.map((arch: any) => (
+                                                <div key={arch.id} className="rounded-xl border border-amber-200 p-3 bg-amber-50/50 text-xs space-y-1">
+                                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                                        <span className="font-bold text-slate-900">Original Issued Archive ({arch.termId || arch.term || arch.id})</span>
+                                                        <span className="font-mono text-slate-500">Config {arch.caWeight ?? '?'}/{arch.examWeight ?? '?'} ({arch.configRevisionId || 'legacy'})</span>
+                                                    </div>
+                                                    <div>Issued Average: <strong>{arch.overallAverage ?? '—'}%</strong> · Issued Total: <strong>{arch.overallTotal ?? '—'}</strong> · Position: <strong>{arch.classPosition ?? '—'}</strong></div>
+                                                    <div className="text-amber-900">Unlock Reason: <strong>{arch.archivedReason || '—'}</strong> (by {arch.archivedBy || 'Director'})</div>
+                                                    <div className="text-slate-500 font-mono">Fingerprint: {arch.digitalFingerprint || '—'}</div>
+                                                    <div className="pt-1">
+                                                        <Button size="sm" variant="outline" onClick={() => setSelectedHistoricalVersion({ kind: 'archive', record: arch })}>
+                                                            Inspect / Print Preserved Archive
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {selectedHistoricalVersion && (
+                                    <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <strong className="text-sm text-indigo-950">
+                                                Preserved Historical Record Preview ({selectedHistoricalVersion.kind === 'archive' ? 'Original Issued Archive' : 'Superseded Published Revision'})
+                                            </strong>
+                                            <Button size="sm" variant="secondary" onClick={() => window.print()}>
+                                                <Printer className="h-3.5 w-3.5 mr-1" /> Print Preserved View
+                                            </Button>
+                                        </div>
+                                        <pre className="text-[11px] bg-white p-3 rounded border overflow-x-auto max-h-48">
+                                            {JSON.stringify(selectedHistoricalVersion.record, null, 2)}
+                                        </pre>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
 
             <style jsx global>{`
                 @media print {

@@ -3,6 +3,8 @@
 import { getAdminAuth, getAdminDb } from '@/lib/firebaseAdmin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { currentTermFromProfile } from '@/lib/term';
+import { validateAssessmentInput } from '@/lib/assessment-validation';
+import { roundHalfUpScore } from '@/lib/academic-series';
 
 /**
  * Grades a quiz ON THE SERVER and records the attempt (and, for gradable quizzes, the gradebook mark).
@@ -101,25 +103,46 @@ export async function submitQuizAttemptAction(
       const stamp = currentTermFromProfile(schoolProfileSnap.data()) || currentTermFromProfile(settingsSnap.data());
       const s: any = studentDoc?.data() || {};
       const studentName = `${s.firstName || ''} ${s.lastName || ''}`.trim() || displayName || 'Student';
-      batch.set(db.collection('assessments').doc(), {
-        studentId: uid,
-        studentName,
-        classId: quiz.classId || '',
-        subjectId: quiz.subjectId,
+      const pctScore = total > 0 ? roundHalfUpScore((score / total) * 100) : 0;
+      const quizTerm = stamp?.term || (settingsSnap.data() as any)?.term || 'First Term';
+      const quizYear = stamp?.academicYear || (settingsSnap.data() as any)?.academicYear || '';
+      const quizType = quiz.assessmentType || 'Class Exercise (CA)';
+      const quizValidation = validateAssessmentInput({
         schoolId: effectiveSchoolId,
-        teacherId: quiz.teacherId || '',
-        term: stamp?.term || (settingsSnap.data() as any)?.term || 'First Term',
-        academicYear: stamp?.academicYear || (settingsSnap.data() as any)?.academicYear || '',
-        ...(stamp ? { termId: stamp.termId } : {}),
-        assessmentType: quiz.assessmentType || 'Class Exercise (CA)',
-        score: total > 0 ? Math.round((score / total) * 100) : 0,
+        studentId: uid,
+        classId: quiz.classId || (s.classId || 'unassigned'),
+        subjectId: quiz.subjectId,
+        academicYear: quizYear || 'Current',
+        term: quizTerm,
+        assessmentType: quizType,
+        assessmentName: quiz.title || 'AI Quiz',
+        score: pctScore,
         maxScore: 100,
-        teacherRemark: `AI Quiz completed: ${score}/${total} questions correct.`,
-        createdAt: FieldValue.serverTimestamp(),
-        assessmentDate: FieldValue.serverTimestamp(),
-        quizId,
-        gradedOnServer: true,
-      });
+        status: 'recorded',
+      }, { expectedSchoolId: effectiveSchoolId });
+
+      if (quizValidation.valid && quizValidation.normalizedScore !== null && quizValidation.normalizedMaxScore !== null) {
+        batch.set(db.collection('assessments').doc(), {
+          studentId: uid,
+          studentName,
+          classId: quiz.classId || '',
+          subjectId: quiz.subjectId,
+          schoolId: effectiveSchoolId,
+          teacherId: quiz.teacherId || '',
+          term: quizTerm,
+          academicYear: quizYear,
+          ...(stamp ? { termId: stamp.termId } : {}),
+          assessmentType: quizType,
+          score: quizValidation.normalizedScore,
+          maxScore: quizValidation.normalizedMaxScore,
+          status: 'recorded',
+          teacherRemark: `AI Quiz completed: ${score}/${total} questions correct.`,
+          createdAt: FieldValue.serverTimestamp(),
+          assessmentDate: FieldValue.serverTimestamp(),
+          quizId,
+          gradedOnServer: true,
+        });
+      }
     }
 
     await batch.commit();

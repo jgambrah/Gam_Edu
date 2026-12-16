@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useFirestore, useDoc, useMemoFirebase, useUser } from '@/firebase';
-import { doc, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, Timestamp, increment } from 'firebase/firestore';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
@@ -433,7 +433,13 @@ export default function SchoolProfilePage() {
         // PAY-F01: Paystack charge policy and the Accountant-MoMo pilot switch are written only by the server policy API
         // (Director/Administrator, audited). The rules refuse a browser write of these fields to schoolSettings.
         const SERVER_ONLY_POLICY_KEYS = ['paystackFeePolicy', 'paystackFeeRatePercent', 'paystackAlreadyChargesCustomer', 'paystackSettlementDelayDays', 'paystackPayoutThresholdGhs', 'paystackAutoSmsReceipt', 'enableAccountantMoMo'];
-        const settingsData: Record<string, any> = { ...brandingData, caWeight, examWeight };
+        const settingsData: Record<string, any> = {
+            ...brandingData,
+            caWeight,
+            examWeight,
+            // ACAD-18: Bump academicConfigVersion on every academic settings save so active snapshots invalidate cleanly.
+            academicConfigVersion: increment(1),
+        };
         for (const k of SERVER_ONLY_POLICY_KEYS) delete settingsData[k];
         await setDoc(doc(firestore, 'schoolSettings', schoolId), settingsData, { merge: true });
         

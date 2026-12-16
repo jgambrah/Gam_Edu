@@ -1,4 +1,5 @@
 import { DEFAULT_GRADING_SYSTEM, getGradeFromScale, type GradeBracket } from '@/lib/utils';
+import { isRawAssessmentRecordValid, type AssessmentEntryStatus } from '@/lib/assessment-validation';
 
 export type AcademicSeriesId = 'end_of_term' | 'mid_term' | `mock_${string}`;
 
@@ -386,6 +387,18 @@ export function resolveEndOfTermSlot(a: any): 'exam' | 'mid' | 'project' | 'hw' 
     return 'test';
 }
 
+export interface SubjectScoreBreakdown {
+    caWeight: number;
+    examWeight: number;
+    caRawObtained?: number;
+    caRawMax?: number;
+    examRawObtained?: number;
+    examRawMax?: number;
+    caWeighted: number;
+    examWeighted: number;
+    total: number;
+}
+
 export interface UnifiedSubjectScoreResult {
     ca: number;
     exam: number;
@@ -396,6 +409,24 @@ export interface UnifiedSubjectScoreResult {
     rawMax?: number;
     hasCa?: boolean;
     hasExam?: boolean;
+    /** Count of invalid legacy records (e.g. negative score or maxScore <= 0) defensively excluded from scoring. */
+    invalidRecordCount?: number;
+    /** True when one or more invalid legacy records were flagged for review. */
+    hasInvalidRecords?: boolean;
+    /** Explicit data-quality warnings (e.g. 'score_exceeds_max', 'invalid_legacy_record'). */
+    dataQualityFlags?: string[];
+    /** Expected components that have no recorded mark (e.g. ['exam'] or ['ca']). */
+    missingComponents?: Array<'ca' | 'exam'>;
+    /** True when at least one expected component is missing or deferred (subject result is partial/incomplete). */
+    isIncomplete?: boolean;
+    /** True when the student has an authorised exemption for this subject. */
+    isSubjectExempt?: boolean;
+    /** True when the student's assessment is deferred. */
+    isSubjectDeferred?: boolean;
+    /** Resolved status per major component when non-recorded statuses are present. */
+    componentStatuses?: { ca?: AssessmentEntryStatus; exam?: AssessmentEntryStatus };
+    /** Authoritative calculation breakdown for UI inspection and audit traceability. */
+    breakdown?: SubjectScoreBreakdown;
 }
 
 export interface SubjectCaProfile {
@@ -440,14 +471,70 @@ export function computeMidTermSubjectScore(params: {
     classCaProfile?: SubjectCaProfile | null;
     caWeight: number;
     examWeight: number;
+    absencePolicy?: 'zero' | 'exclude_from_denominator' | 'deferred';
+    allowBonusMarks?: boolean;
 }): UnifiedSubjectScoreResult | null {
     const num = (v: any, d: number) => {
         const n = Number(v);
         return isFinite(n) ? n : d;
     };
-    const rawStudentItems = (params.studentItems || []).filter(a => !isSummaryOrPreAggregatedRecord(a));
+    const absencePolicy = params.absencePolicy || 'zero';
+    const allowBonus = Boolean(params.allowBonusMarks);
+    const nonSummaryStudent = (params.studentItems || []).filter(a => !isSummaryOrPreAggregatedRecord(a));
+    let invalidRecordCount = 0;
+    const dataQualityFlags: string[] = [];
+    let isSubjectExempt = false;
+    let isSubjectDeferred = false;
+    const componentStatuses: { ca?: AssessmentEntryStatus; exam?: AssessmentEntryStatus } = {};
+
+    const rawStudentItems = nonSummaryStudent.filter(a => {
+        const status = String(a?.status || '').trim().toLowerCase() as AssessmentEntryStatus | '';
+        const slot = resolveMidTermSlot(a);
+        if (status === 'exempt') {
+            isSubjectExempt = true;
+            if (slot === 'exam') componentStatuses.exam = 'exempt'; else componentStatuses.ca = 'exempt';
+            return false;
+        }
+        if (status === 'deferred') {
+            isSubjectDeferred = true;
+            if (slot === 'exam') componentStatuses.exam = 'deferred'; else componentStatuses.ca = 'deferred';
+            return false;
+        }
+        if (status === 'absent') {
+            if (slot === 'exam') componentStatuses.exam = 'absent'; else componentStatuses.ca = 'absent';
+            if (absencePolicy === 'deferred') {
+                isSubjectDeferred = true;
+                return false;
+            }
+            if (absencePolicy === 'exclude_from_denominator') {
+                return false;
+            }
+            // absencePolicy === 'zero': keep as 0
+            return true;
+        }
+        const chk = isRawAssessmentRecordValid(a);
+        if (!chk.valid) {
+            if (!chk.reason?.startsWith('Non-scored status')) {
+                invalidRecordCount++;
+                if (!dataQualityFlags.includes('invalid_legacy_record')) dataQualityFlags.push('invalid_legacy_record');
+            }
+            return false;
+        }
+        const s = Number(a.score);
+        const m = Number(a.maxScore);
+        if (!allowBonus && Number.isFinite(s) && Number.isFinite(m) && m > 0 && s > m) {
+            if (!dataQualityFlags.includes('score_exceeds_max')) dataQualityFlags.push('score_exceeds_max');
+        }
+        return true;
+    }).map(a => {
+        const status = String(a?.status || '').trim().toLowerCase();
+        if (status === 'absent' && absencePolicy === 'zero' && (a.score === undefined || a.score === null || a.score === '')) {
+            return { ...a, score: 0 };
+        }
+        return a;
+    });
     const rawClassItems = params.classSubjectItems
-        ? params.classSubjectItems.filter(a => !isSummaryOrPreAggregatedRecord(a))
+        ? params.classSubjectItems.filter(a => !isSummaryOrPreAggregatedRecord(a) && isRawAssessmentRecordValid(a).valid)
         : undefined;
     const prof = extractCaProfileMetrics(params.classCaProfile);
     const effectivePool = prof?.hasDedicatedMidTerm
@@ -539,17 +626,44 @@ export function computeMidTermSubjectScore(params: {
     const exMax = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
     const rawExam = exMax > 0 ? Math.min((exObt / exMax) * params.examWeight, params.examWeight) : 0;
 
-    const ca = roundHalfUpScore(rawCA);
-    const exam = roundHalfUpScore(rawExam);
+    const ca = Math.max(0, roundHalfUpScore(rawCA));
+    const exam = Math.max(0, roundHalfUpScore(rawExam));
     const hasCa = myTests.length > 0 || myHws.length > 0 || myProjs.length > 0;
     const hasExam = myExams.length > 0;
+    const missingComponents: Array<'ca' | 'exam'> = [];
+    if (params.caWeight > 0 && activeCaMax > 0 && !hasCa && componentStatuses.ca !== 'exempt') {
+        missingComponents.push('ca');
+    }
+    if (params.examWeight > 0 && !hasExam && componentStatuses.exam !== 'exempt') {
+        missingComponents.push('exam');
+    }
+    const isIncomplete = (!isSubjectExempt) && (missingComponents.length > 0 || isSubjectDeferred);
+    const total = Math.min(100, Math.max(0, ca + exam));
     return {
         ca,
         exam,
-        total: Math.min(100, ca + exam),
+        total,
         isSingleExamOnly: false,
         hasCa,
         hasExam,
+        ...(invalidRecordCount > 0 ? { invalidRecordCount, hasInvalidRecords: true } : {}),
+        ...(dataQualityFlags.length > 0 ? { dataQualityFlags } : {}),
+        missingComponents,
+        ...(isIncomplete ? { isIncomplete: true } : {}),
+        ...(isSubjectExempt ? { isSubjectExempt: true } : {}),
+        ...(isSubjectDeferred ? { isSubjectDeferred: true } : {}),
+        ...(Object.keys(componentStatuses).length > 0 ? { componentStatuses } : {}),
+        breakdown: {
+            caWeight: params.caWeight,
+            examWeight: params.examWeight,
+            caRawObtained: Math.round(caObt * 100) / 100,
+            caRawMax: Math.round(activeCaMax * 100) / 100,
+            examRawObtained: Math.round(exObt * 100) / 100,
+            examRawMax: Math.round(exMax * 100) / 100,
+            caWeighted: ca,
+            examWeighted: exam,
+            total,
+        },
     };
 }
 
@@ -564,23 +678,53 @@ export function computeUnifiedSubjectScore(params: {
     classCaProfile?: SubjectCaProfile | null;
     caWeight: number;
     examWeight: number;
+    absencePolicy?: 'zero' | 'exclude_from_denominator' | 'deferred';
+    allowBonusMarks?: boolean;
 }): UnifiedSubjectScoreResult | null {
     const num = (v: any, d: number) => {
         const n = Number(v);
         return isFinite(n) ? n : d;
     };
     const series = (params.series || 'end_of_term') as AcademicSeriesId;
+    const absencePolicy = params.absencePolicy || 'zero';
+    const allowBonus = Boolean(params.allowBonusMarks);
 
     // 1. Mock Exam series (100% single paper)
     if (series.startsWith('mock_')) {
-        const mockItems = (params.studentItems || []).filter(
-            a => !isSummaryOrPreAggregatedRecord(a) && resolveMockSeriesFromAssessment(a)?.id === series
-        );
+        let mockInvalid = 0;
+        const mockFlags: string[] = [];
+        const mockItems = (params.studentItems || []).filter(a => {
+            if (isSummaryOrPreAggregatedRecord(a) || resolveMockSeriesFromAssessment(a)?.id !== series) return false;
+            const status = String(a?.status || '').trim().toLowerCase();
+            if (status === 'absent') {
+                return absencePolicy === 'zero';
+            }
+            const chk = isRawAssessmentRecordValid(a);
+            if (!chk.valid) {
+                if (!chk.reason?.startsWith('Non-scored status')) {
+                    mockInvalid++;
+                    if (!mockFlags.includes('invalid_legacy_record')) mockFlags.push('invalid_legacy_record');
+                }
+                return false;
+            }
+            const s = Number(a.score);
+            const m = Number(a.maxScore);
+            if (!allowBonus && Number.isFinite(s) && Number.isFinite(m) && m > 0 && s > m) {
+                if (!mockFlags.includes('score_exceeds_max')) mockFlags.push('score_exceeds_max');
+            }
+            return true;
+        }).map(a => {
+            const status = String(a?.status || '').trim().toLowerCase();
+            if (status === 'absent' && absencePolicy === 'zero' && (a.score === undefined || a.score === null || a.score === '')) {
+                return { ...a, score: 0 };
+            }
+            return a;
+        });
         if (mockItems.length === 0) return null;
         const obtained = mockItems.reduce((sum, a) => sum + num(a.score, 0), 0);
         const max = mockItems.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
         if (max <= 0) return null;
-        const pct = Math.min(100, roundHalfUpScore((obtained / max) * 100));
+        const pct = Math.min(100, Math.max(0, roundHalfUpScore((obtained / max) * 100)));
         const cleanObt = Math.round(obtained * 10) / 10;
         const cleanMax = Math.round(max * 10) / 10;
         return {
@@ -593,6 +737,17 @@ export function computeUnifiedSubjectScore(params: {
             rawDisplay: `${cleanObt}/${cleanMax}`,
             hasCa: false,
             hasExam: true,
+            ...(mockInvalid > 0 ? { invalidRecordCount: mockInvalid, hasInvalidRecords: true } : {}),
+            ...(mockFlags.length > 0 ? { dataQualityFlags: mockFlags } : {}),
+            breakdown: {
+                caWeight: 0,
+                examWeight: 100,
+                examRawObtained: cleanObt,
+                examRawMax: cleanMax,
+                caWeighted: 0,
+                examWeighted: pct,
+                total: pct,
+            },
         };
     }
 
@@ -604,6 +759,8 @@ export function computeUnifiedSubjectScore(params: {
             classCaProfile: params.classCaProfile,
             caWeight: params.caWeight,
             examWeight: params.examWeight,
+            absencePolicy,
+            allowBonusMarks: allowBonus,
         });
     }
 
@@ -611,9 +768,84 @@ export function computeUnifiedSubjectScore(params: {
     const rawPool = params.classSubjectItems && params.classSubjectItems.length > 0
         ? params.classSubjectItems
         : params.studentItems;
-    const pool = (rawPool || []).filter(a => resolveEndOfTermSlot(a) !== null);
-    const myItems = (params.studentItems || []).filter(a => resolveEndOfTermSlot(a) !== null);
-    if (myItems.length === 0) return null;
+    const pool = (rawPool || []).filter(a => resolveEndOfTermSlot(a) !== null && isRawAssessmentRecordValid(a).valid);
+    let invalidRecordCount = 0;
+    const dataQualityFlags: string[] = [];
+    let isSubjectExempt = false;
+    let isSubjectDeferred = false;
+    const componentStatuses: { ca?: AssessmentEntryStatus; exam?: AssessmentEntryStatus } = {};
+
+    const myItems = (params.studentItems || []).filter(a => {
+        const slot = resolveEndOfTermSlot(a);
+        if (slot === null) return false;
+        const status = String(a?.status || '').trim().toLowerCase() as AssessmentEntryStatus | '';
+        if (status === 'exempt') {
+            isSubjectExempt = true;
+            if (slot === 'exam') componentStatuses.exam = 'exempt'; else componentStatuses.ca = 'exempt';
+            return false;
+        }
+        if (status === 'deferred') {
+            isSubjectDeferred = true;
+            if (slot === 'exam') componentStatuses.exam = 'deferred'; else componentStatuses.ca = 'deferred';
+            return false;
+        }
+        if (status === 'absent') {
+            if (slot === 'exam') componentStatuses.exam = 'absent'; else componentStatuses.ca = 'absent';
+            if (absencePolicy === 'deferred') {
+                isSubjectDeferred = true;
+                return false;
+            }
+            if (absencePolicy === 'exclude_from_denominator') {
+                return false;
+            }
+            return true;
+        }
+        const chk = isRawAssessmentRecordValid(a);
+        if (!chk.valid) {
+            if (!chk.reason?.startsWith('Non-scored status')) {
+                invalidRecordCount++;
+                if (!dataQualityFlags.includes('invalid_legacy_record')) dataQualityFlags.push('invalid_legacy_record');
+            }
+            return false;
+        }
+        const s = Number(a.score);
+        const m = Number(a.maxScore);
+        if (Number.isFinite(s) && Number.isFinite(m) && m > 0 && s > m) {
+            if (!dataQualityFlags.includes('score_exceeds_max')) dataQualityFlags.push('score_exceeds_max');
+        }
+        return true;
+    }).map(a => {
+        const status = String(a?.status || '').trim().toLowerCase();
+        if (status === 'absent' && absencePolicy === 'zero' && (a.score === undefined || a.score === null || a.score === '')) {
+            return { ...a, score: 0 };
+        }
+        return a;
+    });
+    if (myItems.length === 0) {
+        if (isSubjectExempt || isSubjectDeferred) {
+            return {
+                ca: 0,
+                exam: 0,
+                total: 0,
+                isSingleExamOnly: false,
+                hasCa: false,
+                hasExam: false,
+                missingComponents: [],
+                ...(isSubjectDeferred && !isSubjectExempt ? { isIncomplete: true } : {}),
+                ...(isSubjectExempt ? { isSubjectExempt: true } : {}),
+                ...(isSubjectDeferred ? { isSubjectDeferred: true } : {}),
+                ...(Object.keys(componentStatuses).length > 0 ? { componentStatuses } : {}),
+                breakdown: {
+                    caWeight: params.caWeight,
+                    examWeight: params.examWeight,
+                    caWeighted: 0,
+                    examWeighted: 0,
+                    total: 0,
+                },
+            };
+        }
+        return null;
+    }
 
     const distinctClassTests = new Map<string, number>();
     let classHwMax = 0;
@@ -701,18 +933,45 @@ export function computeUnifiedSubjectScore(params: {
     const exMax = myExams.reduce((sum, a) => sum + (num(a.maxScore, 100) || 100), 0);
     const rawExam = exMax > 0 ? Math.min((exObt / exMax) * params.examWeight, params.examWeight) : 0;
 
-    const ca = roundHalfUpScore(rawCA);
-    const exam = roundHalfUpScore(rawExam);
+    const ca = Math.max(0, roundHalfUpScore(rawCA));
+    const exam = Math.max(0, roundHalfUpScore(rawExam));
     const hasCa = myTests.length > 0 || myHws.length > 0 || myProjs.length > 0 || myMids.length > 0;
     const hasExam = myExams.length > 0;
+    const missingComponents: Array<'ca' | 'exam'> = [];
+    if (params.caWeight > 0 && activeCaMax > 0 && !hasCa && componentStatuses.ca !== 'exempt') {
+        missingComponents.push('ca');
+    }
+    if (params.examWeight > 0 && !hasExam && componentStatuses.exam !== 'exempt') {
+        missingComponents.push('exam');
+    }
+    const isIncomplete = (!isSubjectExempt) && (missingComponents.length > 0 || isSubjectDeferred);
+    const total = Math.min(100, Math.max(0, ca + exam));
 
     return {
         ca,
         exam,
-        total: Math.min(100, ca + exam),
+        total,
         isSingleExamOnly: false,
         hasCa,
         hasExam,
+        ...(invalidRecordCount > 0 ? { invalidRecordCount, hasInvalidRecords: true } : {}),
+        ...(dataQualityFlags.length > 0 ? { dataQualityFlags } : {}),
+        missingComponents,
+        ...(isIncomplete ? { isIncomplete: true } : {}),
+        ...(isSubjectExempt ? { isSubjectExempt: true } : {}),
+        ...(isSubjectDeferred ? { isSubjectDeferred: true } : {}),
+        ...(Object.keys(componentStatuses).length > 0 ? { componentStatuses } : {}),
+        breakdown: {
+            caWeight: params.caWeight,
+            examWeight: params.examWeight,
+            caRawObtained: Math.round(caObt * 100) / 100,
+            caRawMax: Math.round(activeCaMax * 100) / 100,
+            examRawObtained: Math.round(exObt * 100) / 100,
+            examRawMax: Math.round(exMax * 100) / 100,
+            caWeighted: ca,
+            examWeighted: exam,
+            total,
+        },
     };
 }
 
