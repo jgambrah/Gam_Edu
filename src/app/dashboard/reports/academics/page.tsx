@@ -329,7 +329,7 @@ export default function AcademicReportsPage() {
     }, []);
 
     // One-time cached reads (10 min TTL) for Classes, Subjects & School Settings (replaces live onSnapshot listeners)
-    const { data: rawClasses, isLoading: isLoadingClasses } = useOnceQuery<Class>(
+    const { data: rawClasses, isLoading: isLoadingClasses, error: classesError } = useOnceQuery<Class>(
         (user && firestore && schoolId && !isRoleLoading && canAccess)
             ? `ml:classes:${schoolId}:${role === 'Teacher' ? user.uid : 'all'}`
             : null,
@@ -351,7 +351,7 @@ export default function AcademicReportsPage() {
 
     const selectedClass = classes?.find(c => c.id === selectedClassId);
 
-    const { data: subjects, isLoading: isLoadingSubjects } = useOnceQuery<Subject>(
+    const { data: subjects, isLoading: isLoadingSubjects, error: subjectsError } = useOnceQuery<Subject>(
         (firestore && schoolId && !isRoleLoading && canAccess) ? `ml:subjects:${schoolId}` : null,
         () => readAll<Subject>(query(collection(firestore!, 'subjects'), where('schoolId', '==', schoolId))),
         { ttlMs: MASTER_LIST_TTL_MS }
@@ -388,6 +388,7 @@ export default function AcademicReportsPage() {
     const {
         data: rawStudents,
         isLoading: isLoadingStudents,
+        error: studentsError,
         refresh: refreshStudents,
     } = useOnceQuery<Student>(
         liveCompileReady ? `ml:students:${schoolId}:${classScopeKey}` : null,
@@ -449,6 +450,7 @@ export default function AcademicReportsPage() {
     const {
         data: rawAssessments,
         isLoading: isLoadingAssessments,
+        error: assessmentsError,
         refresh: refreshAssessments,
     } = useOnceQuery<Assessment>(
         liveCompileReady ? assessmentsCacheKey : null,
@@ -457,18 +459,9 @@ export default function AcademicReportsPage() {
     );
 
     const {
-        data: rawGrades,
-        isLoading: isLoadingGrades,
-        refresh: refreshGrades,
-    } = useOnceQuery<any>(
-        liveCompileReady ? `ml:grades:${schoolId}:${classScopeKey}:${yearKey}` : null,
-        () => readScopedByClassAndYear<any>('grades'),
-        { ttlMs: MASTER_LIST_TTL_MS }
-    );
-
-    const {
         data: rawReportCards,
         isLoading: isLoadingReportCards,
+        error: reportCardsError,
         refresh: refreshReportCards,
     } = useOnceQuery<any>(
         liveCompileReady ? `ml:report-cards:${schoolId}:${classScopeKey}:${yearKey}` : null,
@@ -477,32 +470,13 @@ export default function AcademicReportsPage() {
     );
 
     const {
-        data: rawReportCardsAlt,
-        isLoading: isLoadingReportCardsAlt,
-        refresh: refreshReportCardsAlt,
-    } = useOnceQuery<any>(
-        liveCompileReady ? `ml:reportCards:${schoolId}:${classScopeKey}:${yearKey}` : null,
-        () => readScopedByClassAndYear<any>('reportCards'),
-        { ttlMs: MASTER_LIST_TTL_MS }
-    );
-
-    const {
         data: rawTermReportCards,
         isLoading: isLoadingTermReportCards,
+        error: termReportCardsError,
         refresh: refreshTermReportCards,
     } = useOnceQuery<any>(
         liveCompileReady ? `ml:term_report_cards:${schoolId}:${classScopeKey}:${yearKey}` : null,
         () => readScopedByClassAndYear<any>('term_report_cards'),
-        { ttlMs: MASTER_LIST_TTL_MS }
-    );
-
-    const {
-        data: rawMarks,
-        isLoading: isLoadingMarks,
-        refresh: refreshMarks,
-    } = useOnceQuery<any>(
-        liveCompileReady ? `ml:marks:${schoolId}:${classScopeKey}:${yearKey}` : null,
-        () => readScopedByClassAndYear<any>('marks'),
         { ttlMs: MASTER_LIST_TTL_MS }
     );
 
@@ -546,7 +520,6 @@ export default function AcademicReportsPage() {
         const cards = [
             ...(rawTermReportCards || []),
             ...(rawReportCards || []),
-            ...(rawReportCardsAlt || []),
         ].filter((rc: any) => {
             if (!rc) return false;
             const rcTerm = rc.term || rc.termId;
@@ -555,7 +528,7 @@ export default function AcademicReportsPage() {
             return true;
         });
         return extractConsensusEmbeddedProvenance(cards);
-    }, [isCurrentSession, rawTermReportCards, rawReportCards, rawReportCardsAlt, selectedTerm, selectedClassId]);
+    }, [isCurrentSession, rawTermReportCards, rawReportCards, selectedTerm, selectedClassId]);
 
     const resolvedPeriodConfig = useMemo(
         () => resolveAcademicPeriodConfig({
@@ -648,11 +621,11 @@ export default function AcademicReportsPage() {
         return null;
     }, [studentLookup]);
 
-    // Unify candidate records from all sources: assessments, grades, marks, report-cards, and student embeds
+    // Unify candidate records from authoritative sources: assessments, report-cards, term_report_cards, and student embeds
     const candidateRecords = useMemo(() => {
         const list: any[] = [];
 
-        // 1. From assessments collection
+        // 1. From authoritative assessments collection
         if (rawAssessments && rawAssessments.length > 0) {
             rawAssessments.forEach((a: any) => {
                 if (a) {
@@ -665,52 +638,7 @@ export default function AcademicReportsPage() {
             });
         }
 
-        // 2. From grades collection
-        if (rawGrades && rawGrades.length > 0) {
-            rawGrades.forEach((g: any) => {
-                if (g) {
-                    list.push({
-                        id: g.id || `grade_${Math.random()}`,
-                        studentId: g.studentId || g.studentDocId || g.studentRef || g.studentUid || g.uid || g.admissionNumber,
-                        studentDocId: g.studentDocId,
-                        studentRef: g.studentRef,
-                        classId: g.classId,
-                        subjectId: g.subjectId,
-                        subjectName: g.subjectName,
-                        academicYear: g.academicYear || g.year || g.academic_year,
-                        term: g.term || g.termId || g.term_id,
-                        assessmentType: g.assessmentType || (g.assessmentName?.toLowerCase().includes('exam') ? 'Exam' : 'Class Exercise'),
-                        assessmentName: g.assessmentName || 'Assessment',
-                        score: g.score !== undefined ? Number(g.score) : undefined,
-                        maxScore: g.maxScore !== undefined ? Number(g.maxScore) : 100,
-                        classExercise: g.classExercise ?? g.classEx ?? g.exercises,
-                        homework: g.homework ?? g.hw,
-                        midSem: g.midSem ?? g.midTerm,
-                        project: g.project ?? g.proj,
-                        caScore: g.caScore ?? g.ca ?? g.classScore,
-                        examScore: g.examScore ?? g.exam ?? g.terminalExam,
-                        totalScore: g.totalScore ?? g.finalScore ?? g.percentage ?? g.total,
-                        isArchived: g.isArchived === true,
-                        _source: 'grades'
-                    });
-                }
-            });
-        }
-
-        // 3. From marks collection
-        if (rawMarks && rawMarks.length > 0) {
-            rawMarks.forEach((m: any) => {
-                if (m) {
-                    list.push({
-                        ...m,
-                        studentId: m.studentId || m.studentDocId || m.studentRef || m.studentUid || m.uid || m.admissionNumber,
-                        _source: 'marks'
-                    });
-                }
-            });
-        }
-
-        // 4. From report-cards, reportCards, and term_report_cards collections
+        // 2. From authoritative report-cards and term_report_cards collections
         const processReportCards = (rcArray: any[] | null | undefined, sourceLabel: string) => {
             if (!rcArray || rcArray.length === 0) return;
             rcArray.forEach((rc: any) => {
@@ -771,10 +699,9 @@ export default function AcademicReportsPage() {
         };
 
         processReportCards(rawReportCards, 'report-cards');
-        processReportCards(rawReportCardsAlt, 'reportCards');
         processReportCards(rawTermReportCards, 'term_report_cards');
 
-        // 5. From student documents (if grades/assessments/terminalReports are embedded)
+        // 3. From student documents (if grades/assessments/terminalReports are embedded)
         if (rawStudents && rawStudents.length > 0) {
             rawStudents.forEach((stu: any) => {
                 const primaryId = getStudentId(stu);
@@ -793,7 +720,7 @@ export default function AcademicReportsPage() {
         }
 
         return list;
-    }, [rawAssessments, rawGrades, rawMarks, rawReportCards, rawReportCardsAlt, rawTermReportCards, rawStudents]);
+    }, [rawAssessments, rawReportCards, rawTermReportCards, rawStudents]);
 
     // Filter candidate assessments by Selected Term, Academic Year, and Class using robust normalization
     const classAssessments = useMemo(() => {
@@ -1061,11 +988,32 @@ export default function AcademicReportsPage() {
     const isAnyCollectionLoading =
         isLoadingStudents ||
         isLoadingAssessments ||
-        isLoadingGrades ||
-        isLoadingMarks ||
         isLoadingReportCards ||
-        isLoadingReportCardsAlt ||
         isLoadingTermReportCards;
+
+    // Explicit retrieval failure detection: never silently treat a failed authoritative query as zero scores or an empty dataset
+    const dataRetrievalErrors = useMemo(() => {
+        if (activeSnapshot) return [];
+        const entries: Array<{ source: string; message: string; isPermissionDenied: boolean }> = [];
+        const candidates: Array<{ source: string; error: Error | null }> = [
+            { source: 'classes', error: classesError },
+            { source: 'subjects', error: subjectsError },
+            { source: 'students', error: studentsError },
+            { source: 'assessments', error: assessmentsError },
+            { source: 'report-cards', error: reportCardsError },
+            { source: 'term_report_cards', error: termReportCardsError },
+        ];
+        for (const item of candidates) {
+            if (!item.error) continue;
+            const code = String((item.error as any)?.code || '').toLowerCase();
+            const msg = String(item.error.message || 'Unknown retrieval error');
+            const isPermissionDenied = code === 'permission-denied' || /permission[- ]denied|missing or insufficient permissions/i.test(msg);
+            entries.push({ source: item.source, message: msg, isPermissionDenied });
+        }
+        return entries;
+    }, [activeSnapshot, classesError, subjectsError, studentsError, assessmentsError, reportCardsError, termReportCardsError]);
+
+    const hasRetrievalError = dataRetrievalErrors.length > 0;
 
     useEffect(() => {
         let timer: any;
@@ -1210,10 +1158,7 @@ export default function AcademicReportsPage() {
             invalidateOnceCache(`ml:classAvg:${schoolId}`);
             invalidateOnceCache(`ml:students:${schoolId}:${classScopeKey}`);
             invalidateOnceCache(`ml:assessments:${schoolId}:${classScopeKey}`);
-            invalidateOnceCache(`ml:grades:${schoolId}:${classScopeKey}`);
-            invalidateOnceCache(`ml:marks:${schoolId}:${classScopeKey}`);
             invalidateOnceCache(`ml:report-cards:${schoolId}:${classScopeKey}`);
-            invalidateOnceCache(`ml:reportCards:${schoolId}:${classScopeKey}`);
             invalidateOnceCache(`ml:term_report_cards:${schoolId}:${classScopeKey}`);
 
             if (canonicalTermId && selectedClassId !== 'all') {
@@ -1233,10 +1178,7 @@ export default function AcademicReportsPage() {
             setIsReportRequested(true);
             refreshStudents();
             refreshAssessments();
-            refreshGrades();
-            refreshMarks();
             refreshReportCards();
-            refreshReportCardsAlt();
             refreshTermReportCards();
             return;
         }
@@ -1257,10 +1199,7 @@ export default function AcademicReportsPage() {
         classScopeKey,
         refreshStudents,
         refreshAssessments,
-        refreshGrades,
-        refreshMarks,
         refreshReportCards,
-        refreshReportCardsAlt,
         refreshTermReportCards,
     ]);
 
@@ -1279,10 +1218,7 @@ export default function AcademicReportsPage() {
         if (isReportRequested) {
             const marksDocs = [
                 ...(rawAssessments || []),
-                ...(rawGrades || []),
-                ...(rawMarks || []),
                 ...(rawReportCards || []),
-                ...(rawReportCardsAlt || []),
                 ...(rawTermReportCards || [])
             ];
             console.log("Query filters:", { academicYear: selectedYear, term: selectedTerm, classId: selectedClassId });
@@ -1305,7 +1241,7 @@ export default function AcademicReportsPage() {
             }
             console.log("Filtered classAssessments count:", classAssessments.length);
         }
-    }, [isReportRequested, selectedYear, selectedTerm, selectedClassId, rawAssessments, rawGrades, rawMarks, rawReportCards, rawReportCardsAlt, rawTermReportCards, classAssessments.length]);
+    }, [isReportRequested, selectedYear, selectedTerm, selectedClassId, rawAssessments, rawReportCards, rawTermReportCards, classAssessments.length]);
 
     // Data Aggregation Engine (Aggregates assessments by student & subject)
     const getCategoryKey = (type: string, name?: string, record?: any) => {
@@ -1910,6 +1846,7 @@ export default function AcademicReportsPage() {
             rawActiveSubjects.length > 0 &&
             rawRankedStudents.length > 0 && 
             !isAnyCollectionLoading &&
+            !hasRetrievalError &&
             firestore && 
             schoolId
         ) {
@@ -2465,6 +2402,41 @@ export default function AcademicReportsPage() {
                          </div>
                      )}
                  </div>
+            ) : hasRetrievalError ? (
+                <Card role="alert" className="border-2 border-rose-300 bg-rose-50/70 p-8 text-center rounded-2xl shadow-sm max-w-xl mx-auto space-y-4 my-8 print:hidden">
+                    <div className="p-3.5 bg-rose-600 text-white rounded-2xl w-fit mx-auto shadow-sm">
+                        <AlertTriangle className="h-7 w-7" />
+                    </div>
+                    <div className="space-y-2">
+                        <h3 className="text-lg font-black text-rose-950">
+                            Academic Data Retrieval Failed
+                        </h3>
+                        <p className="text-xs text-rose-900 leading-relaxed">
+                            One or more required academic collections could not be loaded. To protect calculation integrity, incomplete data is not shown as zero scores or an empty class.
+                        </p>
+                        <ul className="text-left text-xs bg-white/80 border border-rose-200 rounded-xl p-3 space-y-1.5 text-rose-900">
+                            {dataRetrievalErrors.map((errItem) => (
+                                <li key={errItem.source} className="flex items-start gap-2">
+                                    <span className="font-mono font-bold text-rose-700 shrink-0">{errItem.source}:</span>
+                                    <span>
+                                        {errItem.isPermissionDenied
+                                            ? 'Permission denied for your current role or school scope.'
+                                            : errItem.message}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div className="flex items-center justify-center gap-3 pt-1">
+                        <Button
+                            onClick={() => handleGenerateAnalytics(true)}
+                            className="bg-rose-700 hover:bg-rose-800 text-white font-bold gap-2"
+                            size="sm"
+                        >
+                            <RefreshCw className="h-4 w-4" /> Retry Retrieval
+                        </Button>
+                    </div>
+                </Card>
             ) : !academicData ? (
                 renderEmptyOrArchivedCard()
             ) : selectedSubjectId === 'all' ? (

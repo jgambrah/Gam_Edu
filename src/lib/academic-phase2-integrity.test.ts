@@ -1077,5 +1077,25 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
             expect(rcManager).toContain('permission_denied');
             expect(rcManager).toContain('Retry Archive Retrieval');
         });
+
+        it('Master Sheet pre-release check: queries only authoritative ruled collections and surfaces retrieval failures explicitly', () => {
+            const masterSheet = fs.readFileSync(path.resolve(process.cwd(), 'src/app/dashboard/reports/academics/page.tsx'), 'utf8');
+            // Redundant unruled legacy collection queries must NOT be issued by Master Sheet
+            expect(masterSheet).not.toContain("readScopedByClassAndYear<any>('grades')");
+            expect(masterSheet).not.toContain("readScopedByClassAndYear<any>('reportCards')");
+            expect(masterSheet).not.toContain("readScopedByClassAndYear<any>('marks')");
+            // Authoritative ruled collections remain queried
+            expect(masterSheet).toContain("readScopedByClassAndYear<Assessment>('assessments')");
+            expect(masterSheet).toContain("readScopedByClassAndYear<any>('report-cards')");
+            expect(masterSheet).toContain("readScopedByClassAndYear<any>('term_report_cards')");
+            // Failed authoritative retrievals must never silently degrade to zero/empty data or poison snapshots
+            expect(masterSheet).toContain('error: assessmentsError');
+            expect(masterSheet).toContain('error: studentsError');
+            expect(masterSheet).toContain('error: reportCardsError');
+            expect(masterSheet).toContain('error: termReportCardsError');
+            expect(masterSheet).toContain('!hasRetrievalError');
+            expect(masterSheet).toContain('Academic Data Retrieval Failed');
+            expect(masterSheet).toContain('Retry Retrieval');
+        });
     });
 });

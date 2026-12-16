@@ -339,8 +339,15 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
   test('SIGNED-IN Master Sheet: generate analytics through the UI, then download the real CSV and compare with the synthetic records', async ({ page }) => {
     test.setTimeout(200_000);
     const pageErrors: string[] = [];
+    const masterSheetConsoleErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        masterSheetConsoleErrors.push(msg.text());
+      }
+    });
     await loginThroughUi(page, DIRECTOR_EMAIL, PASSWORD);
+    masterSheetConsoleErrors.length = 0; // scope console-error audit strictly to the Master Sheet workflow
     await step('open Master Sheet and generate', async () => {
       await page.goto('/dashboard/reports/academics', { waitUntil: 'domcontentloaded' });
       await chooseOption(page, /Choose a Class/i, /Basic 4A/);
@@ -348,6 +355,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await expect(gen, 'Generate Analytics control unavailable').toBeEnabled({ timeout: 30_000 });
       await gen.click();
       await expect(page.getByText('Ama Mensah').first(), 'pupil not shown in Master Sheet').toBeVisible({ timeout: 45_000 });
+      await expect(page.getByText('Academic Data Retrieval Failed'), 'Master Sheet reported a data retrieval failure').toHaveCount(0);
     }, page);
     const csv = await step('download CSV', async () => {
       const listTab = page.getByRole('button', { name: /Master List/i }).first();
@@ -372,6 +380,13 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       expect(nums(kofi!)).toEqual(expect.arrayContaining([65, 30, 35]));
       expect(rows.indexOf(ama!)).toBeLessThan(rows.indexOf(kofi!));   // 71 ranks above 65
     });
+    const permissionOrQueryErrors = masterSheetConsoleErrors.filter((m) =>
+      /permission[- ]denied|missing or insufficient permissions|useOnceQuery failed for/i.test(m)
+    );
+    expect(
+      permissionOrQueryErrors,
+      'Master Sheet produced unexpected permission-denied or query errors: ' + permissionOrQueryErrors.join(' | ')
+    ).toEqual([]);
     expect(pageErrors, 'uncaught page errors: ' + pageErrors.join('; ')).toEqual([]);
   });
 
