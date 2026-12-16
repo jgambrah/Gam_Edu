@@ -186,10 +186,14 @@ export function ExecutiveDirectorCockpit({
       // This academic year's bills, the same basis as Accounts > Student Billing and the Accountant dashboard.
       const yp = summaryYearPerformance(dashboardSummary, currentTermFromProfile(schoolProfile)?.academicYear);
       const totalBilled = yp ? yp.billed : (f.totalBilled || unifiedMetrics.totalBilled || 0);
+      const totalWaived = yp ? yp.waived : (Number((f as any).totalWaived ?? (f as any).billWaivedTotal ?? 0) || 0);
+      const netTarget = Math.max(0, totalBilled - totalWaived);
       const totalRevenue = yp ? yp.paid : (f.totalRevenue || f.totalCollectedThisTerm || unifiedMetrics.collectedThisTerm || unifiedMetrics.totalRevenue || 0);
-      const collectionRate = yp ? yp.rate : (f.collectionRate !== undefined ? f.collectionRate : (totalBilled > 0 ? Math.round((totalRevenue / totalBilled) * 100) : 0));
+      const collectionRate = yp ? yp.rate : (f.collectionRate !== undefined ? f.collectionRate : (netTarget > 0 ? Math.round((totalRevenue / netTarget) * 1000) / 10 : 0));
       return {
         totalBilled,
+        totalWaived,
+        netTarget,
         totalRevenue,
         collectionRate,
         collectedToday: validSummaryCollectedToday > 0 ? validSummaryCollectedToday : (unifiedMetrics.collectedToday || 0),
@@ -197,6 +201,8 @@ export function ExecutiveDirectorCockpit({
     }
     return {
       totalBilled: unifiedMetrics.totalBilled,
+      totalWaived: 0,
+      netTarget: unifiedMetrics.totalBilled,
       totalRevenue: unifiedMetrics.collectedThisTerm || unifiedMetrics.totalRevenue,
       collectionRate: unifiedMetrics.collectionRate,
       collectedToday: unifiedMetrics.collectedToday,
@@ -1387,6 +1393,18 @@ export function ExecutiveDirectorCockpit({
                       <span>Billed Target:</span>
                       <span className="font-semibold text-slate-800">GH₵ {Math.round(financialSummary.totalBilled).toLocaleString()}</span>
                     </div>
+                    {financialSummary.totalWaived > 0 && (
+                      <>
+                        <div className="flex items-center justify-between font-medium text-amber-700">
+                          <span>Less Waivers:</span>
+                          <span className="font-semibold">-GH₵ {Math.round(financialSummary.totalWaived).toLocaleString()}</span>
+                        </div>
+                        <div className="flex items-center justify-between font-medium text-slate-600">
+                          <span>Net Collectible:</span>
+                          <span className="font-semibold text-slate-800">GH₵ {Math.round(financialSummary.netTarget).toLocaleString()}</span>
+                        </div>
+                      </>
+                    )}
                     <div className="flex items-center justify-between font-medium text-slate-600">
                       <span>Collected Revenue:</span>
                       <span className="font-semibold text-emerald-700">GH₵ {Math.round(financialSummary.totalRevenue).toLocaleString()}</span>
