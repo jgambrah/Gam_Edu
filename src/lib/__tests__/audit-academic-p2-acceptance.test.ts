@@ -523,6 +523,11 @@ describe('K. ACAD-22 (bonus authority) and remaining acceptance requirements', (
         expect(src('src/app/dashboard/reports/academics/page.tsx')).toContain('flattenRankedStandings(ranked)');
         expect(src('src/lib/__tests__/audit-academic-p2-ranked-rows.test.ts')).toContain('Master Sheet ranked rows keep the student fields');
     });
+    it('ACAD-13 (found by the browser workflow): the Version History revision list carries the schoolId constraint the rules authorise it by', () => {
+        const ui = src('src/app/dashboard/report-cards/report-card-manager.tsx');
+        expect(ui).toMatch(/collection\(firestore, 'report-cards', cardId, 'revisions'\), where\('schoolId', '==', schoolId\)/);
+        expect(rules).toMatch(/match \/revisions\/\{revId\} \{\s*allow get, list: if isSuperAdmin\(\) \|\| \(isAdmin\(\) && inMySchool\(\)\)/);
+    });
     it('ACAD-14: the REST rules tests are retained as supplementary evidence', () => {
         const spec = src('tests/e2e/academics-app-routes.spec.ts');
         expect(spec).toMatch(/fsWrite\(/);
