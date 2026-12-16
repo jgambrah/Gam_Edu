@@ -146,3 +146,9 @@ Student Enrichment Phase II not started.
 - **Verdict:** Checkpoint 2 NOT ACCEPTED as complete. Mathematics accepted (21,256 oracle comparisons, no regression). ACAD-13 core fixed, residual ACAD-16 (High). ACAD-03 remains High and unwired (no production caller of the period-config library).
 - **New:** ACAD-16 (High), ACAD-17 (Medium), ACAD-18 (Medium) added to the register. ACAD-04, 06, 08, 09, 10, 11 and 15 are each partly integrated; see the report tables.
 - **Tests:** `audit-academic-p2-cp2.test.ts` (64 tests, 22 of them `it.fails` requirements). The 7 Checkpoint 1 expected-failure flips are the proof of the fixes and are re-asserted in the Checkpoint 2 file.
+
+## Academic Phase 2, Checkpoint 3 acceptance audit (candidate 1637e096)
+- **Verdict:** NOT ACCEPTED. Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_CHECKPOINT3_ACCEPTANCE.md`.
+- **Fixed and verified:** ACAD-16 (archive failure now aborts unlock), archive preservation, transactional revisions, validator wiring, shared ranking.
+- **New:** ACAD-19 (High: snapshot invalidation matches nothing with production ids), ACAD-20, ACAD-21. ACAD-03, 08, 09, 11, 13, 14, 15, 17, 18 PARTIAL.
+- **Tests:** `audit-academic-p2-cp3.test.ts` (41 tests, 12 `it.fails`). Clean regression: 4,644 tests pass, process exit 1 (unexplained). TypeScript ratchet 407 > 351 (red). Functions build matches committed lib. Rules emulator and browser checks not run.
