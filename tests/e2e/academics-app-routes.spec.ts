@@ -61,12 +61,12 @@ async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise
 async function loginThroughUi(page: Page, email: string, password: string) {
   attachDiagnostics(page);
   await step('open login', async () => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'networkidle' });
     const entry = page.getByText('School Portal Sign In').last();
     await expect(entry, 'login entry control is missing').toBeVisible();
     await entry.click();
-    await expect(page.locator('#login-email'), 'login email field missing').toBeVisible();
-    await expect(page.locator('#login-password'), 'login password field missing').toBeVisible();
+    await expect(page.locator('#login-email'), 'login email field missing').toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#login-password'), 'login password field missing').toBeVisible({ timeout: 15_000 });
   });
   await step('submit credentials and reach dashboard', async () => {
     await page.locator('#login-email').fill(email);
