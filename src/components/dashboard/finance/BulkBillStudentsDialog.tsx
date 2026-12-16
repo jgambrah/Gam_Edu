@@ -266,8 +266,9 @@ export function BulkBillStudentsDialog({
       });
       onPosted?.();
     } catch (e: any) {
-      setPreviewError(e?.message || 'Posting failed.');
-      toast({ variant: 'destructive', title: 'Posting Error', description: e?.message || 'Posting failed.' });
+      const hint = String(e?.message || '').includes('GAM_EDU_ENABLE') ? '' : ' Charges already posted are never billed twice: run a fresh preview to see what remains, then post again.';
+      setPreviewError((e?.message || 'Posting failed.') + hint);
+      toast({ variant: 'destructive', title: 'Posting Error', description: (e?.message || 'Posting failed.') + hint });
     } finally {
       setPostBusy(false);
     }
@@ -693,8 +694,13 @@ export function BulkBillStudentsDialog({
                   Batch Posted &amp; Reconciled ({postResult.status})
                 </p>
                 <p className="text-emerald-800">
-                  Batch ID: <code className="font-mono font-semibold">{postResult.batchId}</code> · Posted <strong>{postResult.postedCount}</strong> charges totaling <strong>{cedi(postResult.postedTotal)}</strong> · Skipped duplicates: <strong>{postResult.skippedCount}</strong> · Reconciliation delta: <strong>{cedi(postResult.reconciliation.delta)}</strong>.
+                  Batch ID: <code className="font-mono font-semibold">{postResult.batchId}</code> · Posted <strong>{postResult.postedCount}</strong> charges totaling <strong>{cedi(postResult.postedTotal)}</strong> · Skipped duplicates: <strong>{postResult.skippedCount}</strong> · Not yet posted: <strong>{Math.max(0, postResult.proposedCount - postResult.postedCount - postResult.skippedCount)}</strong> · Reconciliation delta: <strong>{cedi(postResult.reconciliation.delta)}</strong>.
                 </p>
+                {postResult.status === 'partial' && (
+                  <p className="text-[11px] font-semibold text-amber-800" data-testid="bulk-bill-partial-note">
+                    This batch is only partly posted. Nothing was duplicated. Close this window, open Bulk Bill Students again and run a fresh preview: the charges already posted are shown as &ldquo;already billed&rdquo; and only the remaining charges will be posted.
+                  </p>
+                )}
                 <p className="text-[11px] text-emerald-700">
                   You can now use &ldquo;Print / Download Term Bills (Bulk)&rdquo; on the Accounts toolbar to print statements for the posted term.
                 </p>

@@ -402,6 +402,10 @@ export interface ResolvedFeeLine {
   exempt: boolean;
   needsReview: boolean;
   reviewReason?: string;
+  /** No applicable rate is configured (no class/category/section match and no positive default). Never billed as GH₵0. */
+  rateNotConfigured?: boolean;
+  /** An explicit class/category/section rate of GH₵0: the fee does not apply to this student. */
+  notApplicable?: boolean;
   source: 'schedule_class' | 'schedule_category' | 'schedule_section' | 'schedule_default' | 'concession_custom';
   /** Human-readable pricing basis for UI & audit disclosure (e.g. 'Class Rate — KG 1', 'Boarding Rate', 'Default Rate') */
   pricingBasis: string;
@@ -422,6 +426,25 @@ export interface ResolvedFeeLine {
  *  - Negative amounts are rejected (net is clamped >= 0 with review flag if concession > gross).
  */
 export function resolveScheduledFeeAmount(params: {
+  schedule: FeeScheduleEntry;
+  student: { classId?: string; className?: string; boardingStatus?: string; section?: string; isSponsored?: boolean };
+  concessions?: StudentConcession[];
+}): ResolvedFeeLine {
+  const res = resolveScheduledFeeAmountCore(params);
+  // Bulk-billing activation guard: a rate that resolves to GH₵0 is never silently billed.
+  //  - No class/category/section rate matched and no positive default: the rate is NOT CONFIGURED (needs review,
+  //    never treated as zero).
+  //  - An explicit class/category/section rate of exactly 0: the fee is NOT APPLICABLE to this student (skipped).
+  // Exemptions, review states and approved custom concession amounts keep their own meaning.
+  if (!res.exempt && !res.needsReview && res.source !== 'concession_custom' && res.grossAmount <= 0) {
+    return res.source === 'schedule_default'
+      ? { ...res, rateNotConfigured: true }
+      : { ...res, notApplicable: true };
+  }
+  return res;
+}
+
+function resolveScheduledFeeAmountCore(params: {
   schedule: FeeScheduleEntry;
   student: { classId?: string; className?: string; boardingStatus?: string; section?: string; isSponsored?: boolean };
   concessions?: StudentConcession[];

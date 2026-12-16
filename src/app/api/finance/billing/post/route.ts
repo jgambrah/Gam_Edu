@@ -23,6 +23,9 @@ import {
  * - Request-level `isOpeningBalance` is ignored; opening-balance classification is derived
  *   solely from validated opening-balance fee items.
  */
+// Large schools post in many chunked transactions; allow the same ceiling as the term rollover routes.
+export const maxDuration = 300;
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as PostBillingInput;

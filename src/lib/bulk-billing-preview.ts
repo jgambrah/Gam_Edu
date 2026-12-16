@@ -150,12 +150,19 @@ export function computePreviewHash(payload: {
 }
 
 function previewSigningSecret(): string {
-  return (
+  const configured =
     process.env.BILLING_PREVIEW_SIGNING_SECRET ||
     process.env.FIREBASE_SERVICE_ACCOUNT ||
-    process.env.FIREBASE_PRIVATE_KEY ||
-    'gam-edu-preview-signing-fallback-key'
-  );
+    process.env.FIREBASE_PRIVATE_KEY;
+  if (configured) return configured;
+  // Fail closed in production: a publicly known constant would make signed preview tokens forgeable.
+  // The constant is retained for local development and automated tests only.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Billing preview signing is not configured on the server (set BILLING_PREVIEW_SIGNING_SECRET). Billing was not performed.',
+    );
+  }
+  return 'gam-edu-preview-signing-fallback-key';
 }
 
 /**
@@ -530,6 +537,8 @@ export function computeAuthoritativeBulkPreview(params: {
       let exempt = false;
       let needsReview = false;
       let reviewReason: string | undefined;
+      let rateNotConfigured = false;
+      let notApplicable = false;
       let pricingSource: PreviewChargeLine['pricingSource'] = 'custom';
       let pricingBasis = 'Custom Charge';
       const isOverride = fee.overrideAmount !== null;
@@ -577,6 +586,8 @@ export function computeAuthoritativeBulkPreview(params: {
         exempt = res.exempt;
         needsReview = res.needsReview;
         reviewReason = res.reviewReason;
+        rateNotConfigured = Boolean(res.rateNotConfigured);
+        notApplicable = Boolean(res.notApplicable);
         pricingSource = res.source;
         pricingBasis = res.pricingBasis;
       } else {
@@ -595,6 +606,30 @@ export function computeAuthoritativeBulkPreview(params: {
           isOverride: false, status: 'exempt', reason: 'Approved fee exemption',
         });
         continue;
+      }
+
+      if (!isOverride && fee.schedule) {
+        if (rateNotConfigured) {
+          needsReviewCount++;
+          lines.push({
+            studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+            feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+            occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
+            isOverride: false, status: 'needs_review',
+            reason: `Rate Not Configured: no class, category, section or positive default rate applies to ${className} in "${fee.label}". Configure the rate in Fees Settings; it is never billed as GH₵0.`,
+          });
+          continue;
+        }
+        if (notApplicable) {
+          excludedCount++;
+          lines.push({
+            studentUid: uid, studentCode, studentName, classId: classCheck.classId, className,
+            feeType: fee.feeType, label: fee.label, scheduleId: fee.schedule?.id, scheduleVersion: fee.schedule?.version,
+            occurrenceKey: fee.occurrenceKey, billingKey, grossAmount: 0, discountAmount: 0, netAmount: 0,
+            isOverride: false, status: 'excluded', reason: `Not applicable: the configured rate is GH₵0 (${pricingBasis})`,
+          });
+          continue;
+        }
       }
 
       if (needsReview) {
