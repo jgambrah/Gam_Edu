@@ -1099,5 +1099,36 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
             expect(masterSheet).toContain('Academic Data Retrieval Failed');
             expect(masterSheet).toContain('Retry Retrieval');
         });
+
+        it('Pre-release residual check (B.1 & B.2): status-only transitions and studentId reassignment invalidate freshness while pure archival toggles remain no-ops', async () => {
+            const { isNoOpForProfileAndVersion } = await import('../../functions/src/academic-summary');
+            const base = {
+                schoolId: 'sch-1',
+                classId: 'cls-4a',
+                subjectId: 'math',
+                studentId: 'stu-1',
+                academicYear: '2026-2027',
+                term: 'First Term',
+                termId: '2026-2027_T1',
+                assessmentType: 'Class Exercise (CA)',
+                assessmentName: 'Test 1',
+                score: 0,
+                maxScore: 20,
+                status: 'recorded',
+                isArchived: false,
+            };
+
+            // B.1: status-only transitions MUST invalidate freshness (not no-op)
+            expect(isNoOpForProfileAndVersion(base, { ...base, status: 'absent' })).toBe(false);
+            expect(isNoOpForProfileAndVersion(base, { ...base, status: 'exempt' })).toBe(false);
+            expect(isNoOpForProfileAndVersion(base, { ...base, status: 'missing' })).toBe(false);
+            expect(isNoOpForProfileAndVersion({ ...base, status: 'absent' }, { ...base, status: 'recorded' })).toBe(false);
+
+            // B.2: student reassignment MUST invalidate freshness (not no-op)
+            expect(isNoOpForProfileAndVersion(base, { ...base, studentId: 'stu-2' })).toBe(false);
+
+            // Pure archival toggle during term close/unlock remains a 0-scan no-op
+            expect(isNoOpForProfileAndVersion(base, { ...base, isArchived: true })).toBe(true);
+        });
     });
 });

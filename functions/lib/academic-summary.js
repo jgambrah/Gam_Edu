@@ -100,6 +100,8 @@ function isNoOpForProfileAndVersion(rawBefore, rawAfter) {
         return false;
     const contentSame = rawBefore.score === rawAfter.score &&
         rawBefore.maxScore === rawAfter.maxScore &&
+        String(rawBefore.status || 'recorded').trim().toLowerCase() === String(rawAfter.status || 'recorded').trim().toLowerCase() &&
+        String(rawBefore.studentId || rawBefore.studentDocId || '').trim() === String(rawAfter.studentId || rawAfter.studentDocId || '').trim() &&
         rawBefore.assessmentType === rawAfter.assessmentType &&
         rawBefore.assessmentName === rawAfter.assessmentName &&
         rawBefore.reportScope === rawAfter.reportScope &&
