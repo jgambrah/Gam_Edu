@@ -34,8 +34,10 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import {
   UserCog, UserPlus, Trash2, Loader2, Search, Phone,
-  RefreshCw, Edit, Globe, GraduationCap, Heart, FileText, Save, KeyRound, BookOpen
+  RefreshCw, Edit, Globe, GraduationCap, Heart, FileText, Save, KeyRound, BookOpen, PenTool
 } from 'lucide-react';
+import { StaffSignatureAdminDialog } from '@/components/profile/StaffSignatureAdminDialog';
+import { isStaffSignatureManagerRole } from '@/lib/staff-signature';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
@@ -57,6 +59,8 @@ type StaffMember = {
   qualifications?: string;
   interests?: string;
   showOnWebsite?: boolean;
+  signatureUrl?: string | null;
+  signatureBase64?: string | null;
 };
 
 type Subject = {
@@ -77,7 +81,9 @@ export default function StaffManagementPage() {
   const auth = useAuth();
   const firestore = useFirestore();
   const { user } = useUser();
-  const { profile } = useRole();
+  const { profile, role } = useRole();
+  const canManageStaffSignatures = isStaffSignatureManagerRole(role);
+  const [isSignaturesOpen, setIsSignaturesOpen] = useState(false);
   const { toast } = useToast();
   const { schoolId: adminSchoolId, loading: isLoadingSchoolId } = useCurrentSchool();
   const schoolName = profile?.schoolName || '';
@@ -358,6 +364,18 @@ export default function StaffManagementPage() {
               <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', overallLoading && 'animate-spin')} />
               <span>Refresh</span>
             </Button>
+            {canManageStaffSignatures && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsSignaturesOpen(true)}
+                disabled={overallLoading || !adminSchoolId || staff.length === 0}
+                className="bg-white/10 text-white border-white/20 hover:bg-white/20 hover:text-white rounded-xl h-9 px-3.5 text-xs font-bold transition-all"
+              >
+                <PenTool className="h-3.5 w-3.5 mr-1.5" />
+                <span>Staff Signatures</span>
+              </Button>
+            )}
             <Button 
               onClick={() => setIsAddOpen(true)} 
               className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl h-9 px-4 gap-1.5 shadow-sm cursor-pointer shrink-0 transition-all hover:scale-[1.02] active:scale-[0.98]" 
@@ -685,6 +703,14 @@ export default function StaffManagementPage() {
       </Dialog>
       {/* Right after an account is created: give the temporary password now, or note where to get it later */}
       <NewAccountPasswordDialog credentials={createdCredentials} onClose={() => setCreatedCredentials(null)} />
+      {canManageStaffSignatures && (
+        <StaffSignatureAdminDialog
+          open={isSignaturesOpen}
+          onOpenChange={setIsSignaturesOpen}
+          staffList={staff}
+          onUpdated={loadData}
+        />
+      )}
     </div>
   );
 }

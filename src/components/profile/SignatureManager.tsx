@@ -7,6 +7,7 @@ import { PenTool, UploadCloud, Trash2, CheckCircle2, Loader2, ShieldCheck, Alert
 import { useToast } from '@/hooks/use-toast';
 import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
+import { compressSignatureImageFile } from '@/lib/staff-signature';
 
 export default function SignatureManager() {
   const { user } = useUser();
@@ -32,46 +33,36 @@ export default function SignatureManager() {
     const file = e.target.files?.[0];
     if (!file || !user?.uid || !schoolId || !firestore || !app) return;
 
-    if (file.size > 1024 * 1024) {
-        toast({ variant: 'destructive', title: "File Too Large", description: "Signature must be smaller than 1MB." });
-        return;
-    }
-
     setUploading(true);
-    
-    // STEP 3: Ensure Teachers save as Base64 for Solid PDF Rendering
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-        try {
-            const base64String = reader.result as string;
-            
-            // Backup to Storage for permanent URL access
-            const storage = getStorage(app);
-            const storageRef = ref(storage, `signatures/${schoolId}/${user.uid}/signature.png`);
-            const snapshot = await uploadBytes(storageRef, file);
-            const downloadURL = await getDownloadURL(snapshot.ref);
+    try {
+      // Automatically resize & compress large phone photos so uploads never hit the 1MB Firestore limit
+      const { dataUrl: base64String, blob } = await compressSignatureImageFile(file);
 
-            const collectionName = role === 'Student' ? 'students' : (role === 'Parent' ? 'parents' : 'staff');
-            
-            await updateDoc(doc(firestore, collectionName, user.uid), {
-                signatureUrl: downloadURL,
-                signatureBase64: base64String, // The "Solid" field for PDFs
-                updatedAt: serverTimestamp()
-            });
+      // Backup to Storage for permanent URL access (explicit image contentType for Storage rules)
+      const storage = getStorage(app);
+      const storageRef = ref(storage, `signatures/${schoolId}/${user.uid}/signature.png`);
+      const snapshot = await uploadBytes(storageRef, blob, { contentType: blob.type || 'image/png' });
+      const downloadURL = await getDownloadURL(snapshot.ref);
 
-            setSignatureUrl(base64String);
-            refreshRole();
-            toast({ 
-                title: "Electronic Signature Locked", 
-                description: "Your signature is now ready for digital signing." 
-            });
-        } catch (e: any) {
-            toast({ variant: 'destructive', title: "Upload Failed", description: e.message });
-        } finally {
-            setUploading(false);
-        }
-    };
-    reader.readAsDataURL(file);
+      const collectionName = role === 'Student' ? 'students' : (role === 'Parent' ? 'parents' : 'staff');
+
+      await updateDoc(doc(firestore, collectionName, user.uid), {
+        signatureUrl: downloadURL,
+        signatureBase64: base64String, // The "Solid" field for PDFs
+        updatedAt: serverTimestamp()
+      });
+
+      setSignatureUrl(base64String);
+      refreshRole();
+      toast({
+        title: "Electronic Signature Locked",
+        description: "Your signature is now ready for digital signing."
+      });
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: "Upload Failed", description: e?.message || 'Could not upload signature.' });
+    } finally {
+      setUploading(false);
+    }
   };
 
   const removeSignature = async () => {
@@ -134,7 +125,7 @@ export default function SignatureManager() {
                 <UploadCloud size={40} className="text-slate-300 hover:text-blue-600 transition-colors" />
                 <div className="text-center">
                    <p className="text-xs font-black uppercase text-black">Upload Scanned Signature</p>
-                   <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">Recommended: Transparent PNG (Max 1MB)</p>
+                   <p className="text-[9px] font-bold text-slate-400 uppercase mt-1">PNG, JPG or WebP — large photos auto-compressed</p>
                 </div>
                </>
              )}
