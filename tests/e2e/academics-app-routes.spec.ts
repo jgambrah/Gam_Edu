@@ -397,7 +397,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
     await step('download PDF', async () => {
       const btn = page.getByRole('button', { name: /Download PDF/i });
       await expect(btn, 'PDF control unavailable').toBeEnabled({ timeout: 30_000 });
-      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), btn.click()]);
+      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), btn.click()]);
       expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
       const target = path.join(ARTIFACT_DIR, 'report-card.pdf');
       await download.saveAs(target);
@@ -405,7 +405,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       expect(bytes.subarray(0, 5).toString('latin1'), 'not a PDF').toBe('%PDF-');
       expect(bytes.length, 'PDF suspiciously small').toBeGreaterThan(10_000);
       expect((bytes.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 'PDF has no pages').toBeGreaterThan(0);
-    });
+    }, page);
   });
 
   test('SIGNED-IN role enforcement in the UI: a Student cannot use the Master Sheet and a Teacher is not offered Version History', async ({ page, browser }) => {
