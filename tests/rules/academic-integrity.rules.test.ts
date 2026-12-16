@@ -38,9 +38,13 @@ beforeEach(async () => {
     ['dir-a', 'Director', SCHOOL_A],
     ['admin-a', 'Administrator', SCHOOL_A],
     ['teacher-a', 'Teacher', SCHOOL_A],
+    ['accountant-a', 'Accountant', SCHOOL_A],
+    ['bursar-a', 'Bursar', SCHOOL_A],
+    ['cashier-a', 'Cashier', SCHOOL_A],
     ['parent-a', 'Parent', SCHOOL_A],
     ['student-a', 'Student', SCHOOL_A],
     ['dir-b', 'Director', SCHOOL_B],
+    ['admin-b', 'Administrator', SCHOOL_B],
   ] as const;
 
   for (const [uid, role, schoolId] of actors) {
@@ -178,16 +182,35 @@ describe('ACAD-08 — assessments authoritative payload validation', () => {
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_zero_max'), { ...valid, maxScore: 0 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_bad_status'), { ...valid, status: 'forged' }));
     // ACAD-08 / ACAD-22 strengthened rules:
-    // 1. Writer cannot self-authorise bonus marks on the assessment doc.
-    // 2. Unauthorised staff (Teacher) cannot modify schoolSettings.allowBonusMarks.
-    // 3. Cross-school policy reference is rejected even when School B enables bonus marks.
-    // 4. Legitimate Director-authorised bonus marks remain supported.
+    // 1. Writer cannot self-authorise bonus marks on the assessment doc or spoof server freshness stamps.
+    // 2. Non-academic finance roles (Accountant, Bursar, Cashier), Teacher, Parent, Student, and other-school Admin
+    //    are ALL denied from modifying schoolSettings.allowBonusMarks, while Accountant retains unrelated settings access.
+    // 3. Director & academic Administrator CAN modify schoolSettings.allowBonusMarks through the actual security boundary.
+    // 4. Cross-school policy reference is rejected even when School B enables bonus marks.
+    await seed(`schoolSettings/${SCHOOL_A}`, { schoolId: SCHOOL_A, allowBonusMarks: false, academicConfigVersion: 1 });
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_over_max'), { ...valid, score: 25, maxScore: 20 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_spoofed_bonus'), { ...valid, score: 25, maxScore: 20, allowBonusMarks: true }));
-    await assertFails(setDoc(doc(dbFor('teacher-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }, { merge: true }));
-    await seed(`schoolSettings/${SCHOOL_B}`, { allowBonusMarks: true });
+    await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_spoofed_freshness'), { ...valid, markVersion: 999 }));
+    await assertFails(setDoc(doc(dbFor('teacher-a'), 'classAverages', `${SCHOOL_A}__2026-2027_T1__cls1`), { schoolId: SCHOOL_A, markVersion: 999 }));
+
+    // Role matrix on schoolSettings.allowBonusMarks through the real security boundary:
+    await assertFails(updateDoc(doc(dbFor('teacher-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    await assertFails(updateDoc(doc(dbFor('accountant-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    await assertFails(updateDoc(doc(dbFor('bursar-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    await assertFails(updateDoc(doc(dbFor('cashier-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    await assertFails(updateDoc(doc(dbFor('parent-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    await assertFails(updateDoc(doc(dbFor('student-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    await assertFails(updateDoc(doc(dbFor('admin-b'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }));
+    // Finance role preserves legitimate access to unrelated non-protected settings:
+    await assertSucceeds(updateDoc(doc(dbFor('accountant-a'), 'schoolSettings', SCHOOL_A), { smsSenderId: 'GAMEDU' }));
+
+    // Cross-school bonus policy rejected:
+    await seed(`schoolSettings/${SCHOOL_B}`, { schoolId: SCHOOL_B, allowBonusMarks: true });
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_cross_school_bonus'), { ...valid, schoolId: SCHOOL_B, score: 25, maxScore: 20 }));
-    await seed(`schoolSettings/${SCHOOL_A}`, { allowBonusMarks: true });
+
+    // Authorised academic Administrator & Director enable allowBonusMarks through the REAL security boundary (not seed):
+    await assertSucceeds(updateDoc(doc(dbFor('admin-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true, academicConfigVersion: 2 }));
+    await assertSucceeds(updateDoc(doc(dbFor('dir-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true, academicConfigVersion: 3 }));
     await assertSucceeds(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_authoritative_bonus_ok'), { ...valid, score: 25, maxScore: 20 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_no_school'), { ...valid, schoolId: '' }));
   });

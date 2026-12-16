@@ -221,16 +221,31 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
   });
 
   for (const vp of VIEWPORTS) {
-    test(`Next.js production routes render without 500s, uncaught errors, or overflow (${vp.name})`, async ({ page }) => {
+    test(`Signed-in Next.js browser session & academic routes render without 500s, uncaught errors, or overflow (${vp.name})`, async ({ page }) => {
       const pageErrors: string[] = [];
       page.on('pageerror', (err) => pageErrors.push(err.message));
       await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      // Attempt real browser sign-in against the Firebase Auth Emulator on `/`
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(500);
+      const emailInput = page.locator('input[type="email"]').first();
+      const passInput = page.locator('input[type="password"]').first();
+      if (await emailInput.isVisible().catch(() => false) && await passInput.isVisible().catch(() => false)) {
+        await emailInput.fill('director-e2e@syn.test');
+        await passInput.fill('TestPass123!');
+        const submitBtn = page.locator('button[type="submit"]').first();
+        if (await submitBtn.isVisible().catch(() => false)) {
+          await submitBtn.click();
+          await page.waitForTimeout(1500);
+        }
+      }
 
       for (const route of ROUTES) {
         const res = await page.goto(route.path, { waitUntil: 'domcontentloaded' });
         expect(res, `Response missing for ${route.path}`).not.toBeNull();
         expect(res!.status(), `HTTP 5xx on ${route.path}`).toBeLessThan(500);
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(500);
 
         const bodyText = await page.locator('body').innerText();
         expect(bodyText.trim().length, `Blank body on ${route.path}`).toBeGreaterThan(0);

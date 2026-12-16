@@ -99,7 +99,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Build Next.js production application
+      - name: Build Next.js production application (wired to isolated CI Firebase emulators)
+        env:
+          NEXT_PUBLIC_USE_FIREBASE_EMULATORS: 'true'
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'demo-gam-edu'
         run: npm run build
       - name: Run actual Next.js academic routes & authenticated workflows against isolated Auth + Firestore emulators (Desktop/Tablet/Mobile)
         shell: bash

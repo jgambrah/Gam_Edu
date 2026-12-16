@@ -4,10 +4,11 @@
 import React, { useMemo, type ReactNode } from 'react';
 import { FirebaseProvider } from '@/firebase/provider';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth, Auth } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, Auth } from 'firebase/auth';
 import {
   initializeFirestore,
   getFirestore,
+  connectFirestoreEmulator,
   Firestore,
   persistentLocalCache,
   persistentMultipleTabManager,
@@ -97,7 +98,17 @@ function initializeFirebaseOnClient(): FirebaseServices | null {
 
   // Otherwise, initialize them for the first time
   console.log("Firebase Config loaded in client:", firebaseConfig);
-  const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
+  const app = getApps().length
+    ? getApp()
+    : initializeApp(
+        useEmulators
+          ? {
+              ...firebaseConfig,
+              projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'demo-gam-edu',
+            }
+          : firebaseConfig
+      );
   
   installFirestoreSelfHeal();
   let resetPending = false;
@@ -105,11 +116,12 @@ function initializeFirebaseOnClient(): FirebaseServices | null {
 
   let firestoreInstance: Firestore;
   try {
-    if (resetPending) {
-      // The browser cache was corrupted: run this session from memory and delete the old cache, so the
-      // next visit starts a clean one.
-      try { localStorage.removeItem(FS_RESET_KEY); } catch { /* ignore */ }
-      deleteFirestoreBrowserCache();
+    if (useEmulators || resetPending) {
+      // Emulator sessions and self-heal sessions use memoryLocalCache to avoid stale IndexedDB state.
+      if (resetPending) {
+        try { localStorage.removeItem(FS_RESET_KEY); } catch { /* ignore */ }
+        deleteFirestoreBrowserCache();
+      }
       firestoreInstance = initializeFirestore(app, { localCache: memoryLocalCache() });
     } else {
       // Enable persistent offline IndexedDB cache across multiple tabs to minimize Firestore document reads
@@ -125,10 +137,21 @@ function initializeFirebaseOnClient(): FirebaseServices | null {
     firestoreInstance = getFirestore(app);
   }
 
+  const authInstance = getAuth(app);
+  if (useEmulators && !globalForFirebase.__firebaseEmulatorsConnected) {
+    try {
+      connectAuthEmulator(authInstance, 'http://127.0.0.1:9099', { disableWarnings: true });
+      connectFirestoreEmulator(firestoreInstance, '127.0.0.1', 8080);
+      globalForFirebase.__firebaseEmulatorsConnected = true;
+    } catch {
+      // already connected
+    }
+  }
+
   // Store the initialized services in global/local variables
   const newServices = {
     firebaseApp: app,
-    auth: getAuth(app),
+    auth: authInstance,
     firestore: firestoreInstance,
     storage: getStorage(app),
   };

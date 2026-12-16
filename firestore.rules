@@ -313,7 +313,10 @@ service cloud.firestore {
       let maxOk = !('maxScore' in data) || data.maxScore == null || (data.maxScore is number && data.maxScore > 0);
       let scoreOk = !('score' in data) || data.score == null || (data.score is number && data.score >= 0);
       let upperBoundOk = !('score' in data) || data.score == null || !('maxScore' in data) || data.maxScore == null || (data.score <= data.maxScore) || (schoolOk && schoolAllowsBonusMarks(data.schoolId));
-      return schoolOk && statusOk && maxOk && scoreOk && upperBoundOk;
+      // ACAD-08: Freshness stamps (markVersion / lastMarkWriteAt) are authoritative server-side metadata
+      // maintained by Cloud Functions (`onAssessmentWriteForSummary` -> `classAverages`), never spoofable by clients.
+      let freshnessNotSpoofed = !('markVersion' in data) && !('lastMarkWriteAt' in data);
+      return schoolOk && statusOk && maxOk && scoreOk && upperBoundOk && freshnessNotSpoofed;
     }
 
     function canCreateAssessment() {
@@ -692,16 +695,28 @@ service cloud.firestore {
         : !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedFields);
     }
 
+    // ACAD-22: Bonus-mark policy (`allowBonusMarks`) on schoolSettings is restricted strictly to
+    // authorised academic managers (Director/Administrator/Owner/SuperAdmin). Non-academic finance roles
+    // (Accountant, Bursar, Cashier, Finance Officer) may still update unrelated finance settings,
+    // but CANNOT enable or modify `allowBonusMarks`.
+    function academicBonusPolicyFieldsUnchanged() {
+      let bonusFields = ['allowBonusMarks'];
+      return resource == null
+        ? !request.resource.data.keys().hasAny(bonusFields)
+        : !request.resource.data.diff(resource.data).affectedKeys().hasAny(bonusFields);
+    }
+
     match /schoolSettings/{docId} {
       allow read, get, list: if isSignedIn();
       // Finance staff (Administrators included) maintain the school's finance settings. The Term Bill billing
       // fields (payment instructions, notes, billing enquiries contact) are SERVER-ONLY: they change only through
       // /api/finance/billing-contact, which checks the administrator and writes the audit entry in the same
       // batch, so every change is attributable whatever the pathway (audit AUD-FIN-07). No client role,
-      // super admin included, writes them directly. Deleting the whole settings document is super admin only.
+      // super admin included, writes them directly. `allowBonusMarks` is restricted to academic managers (ACAD-22).
       allow create, update: if (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId))
         && billingContactFieldsUnchanged()
-        && (isSuperAdmin() || paystackPolicyFieldsUnchanged());
+        && (isSuperAdmin() || paystackPolicyFieldsUnchanged())
+        && (isSuperAdmin() || isSchoolRoleManager() || academicBonusPolicyFieldsUnchanged());
       allow delete: if isSuperAdmin();
 
       // Workstream B (BILL-36 / BILL-41): Fee schedules are managed strictly via server-side
