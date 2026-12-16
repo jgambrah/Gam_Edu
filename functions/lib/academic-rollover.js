@@ -318,15 +318,29 @@ async function executeAcademicClose(schoolId, termId, performedBy = 'Admin', opt
                 : (typeof (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.completenessThresholdRatio) === 'number' ? existingCfg.completenessThresholdRatio : 1), allowBonusMarks: Boolean((_c = existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.allowBonusMarks) !== null && _c !== void 0 ? _c : profile === null || profile === void 0 ? void 0 : profile.allowBonusMarks), rosterBasis: cardRosterBasis || (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.rosterBasis) || 'period_snapshot', defaultWeights: Object.assign(Object.assign({ caWeight: defaultCa, examWeight: defaultExam }, (typeof (profile === null || profile === void 0 ? void 0 : profile.midTermCaWeight) === 'number' ? { midTermCaWeight: profile.midTermCaWeight } : {})), (typeof (profile === null || profile === void 0 ? void 0 : profile.midTermExamWeight) === 'number' ? { midTermExamWeight: profile.midTermExamWeight } : {})) }, (Object.keys(classOverrides).length > 0 ? { classOverrides } : {})), { gradingSystem: resolvedGradingSystem, changeReason: prevVersion > 0 ? 'Term re-closed after correction window; new immutable configuration revision locked.' : 'Term closed; academic configuration locked.', approvedBy: performedBy, approvedAt: nowIso, lockedAt: (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.lockedAt) || nowIso, lockedBy: (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.lockedBy) || performedBy, updatedAt: nowIso, updatedBy: performedBy });
         const revisionRef = periodConfigRef.collection('revisions').doc(periodConfigRevisionId);
         ops.push(b => b.set(revisionRef, Object.assign(Object.assign({}, lockedConfigPayload), { revisionId: periodConfigRevisionId, parentConfigId: periodConfigId, immutable: true, createdAt: nowIso, createdBy: performedBy })));
-        // ACAD-20: If root is already historical_locked, preserve original root weights/metadata and only advance revision pointer!
+        // ACAD-20: If root is already historical_locked:
+        // - Preserve original immutable initialLockedRevisionId & initialLockedWeights (and revisions/rev_0001 untouched).
+        // - If cards were deliberately re-issued under unanimous new approved weights (`provenanceSource === 'frozen_cards'`),
+        //   advance the root's current official `defaultWeights`, `gradingSystem`, `rankingPolicy`, `latestRevisionId`, and
+        //   `configVersion` so newly issued reports and the Master Sheet agree 100%, while original 50/50 remains in rev_0001.
+        // - If only live schoolSettings drifted (no new frozen-card weights), leave root weights unchanged.
         if ((existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.state) === 'historical_locked') {
-            ops.push(b => b.set(periodConfigRef, {
+            const rootUpdate = {
                 configVersion: nextConfigVersion,
                 latestRevisionId: periodConfigRevisionId,
+                initialLockedRevisionId: existingCfg.initialLockedRevisionId || 'rev_0001',
+                initialLockedWeights: existingCfg.initialLockedWeights || existingCfg.defaultWeights,
                 hasProvenanceConflict: existingCfg.hasProvenanceConflict || hasProvenanceConflict,
                 updatedAt: nowIso,
                 updatedBy: performedBy,
-            }, { merge: true }));
+            };
+            if (provenanceSource === 'frozen_cards' && !hasProvenanceConflict) {
+                rootUpdate.defaultWeights = lockedConfigPayload.defaultWeights;
+                rootUpdate.gradingSystem = lockedConfigPayload.gradingSystem;
+                rootUpdate.rankingPolicy = lockedConfigPayload.rankingPolicy;
+                rootUpdate.provenanceSource = 'frozen_cards';
+            }
+            ops.push(b => b.set(periodConfigRef, rootUpdate, { merge: true }));
         }
         else {
             ops.push(b => b.set(periodConfigRef, lockedConfigPayload, { merge: true }));

@@ -469,14 +469,17 @@ export default function AcademicsPageContent() {
         };
 
         if (editingClass) {
-            await updateDoc(doc(firestore, 'classes', editingClass.id), {
+            // ACAD-18: Atomically update class weight overrides and bump schoolSettings.academicConfigVersion
+            // in a single Firestore batch so a weight change can NEVER succeed while leaving configVersion stale.
+            const batch = writeBatch(firestore);
+            batch.update(doc(firestore, 'classes', editingClass.id), {
                 ...normalizedValues,
                 updatedAt: serverTimestamp(),
             });
-            // ACAD-18: Bump school academicConfigVersion when class weight overrides change so active snapshots invalidate.
-            await setDoc(doc(firestore, 'schoolSettings', schoolId), {
+            batch.set(doc(firestore, 'schoolSettings', schoolId), {
                 academicConfigVersion: increment(1),
-            }, { merge: true }).catch(() => undefined);
+            }, { merge: true });
+            await batch.commit();
             toast({ title: "Class Updated", description: `"${values.name}" has been modified.` });
         } else {
             await addDoc(collection(firestore, 'classes'), {

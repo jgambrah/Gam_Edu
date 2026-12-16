@@ -101,14 +101,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build Next.js production application
         run: npm run build
-      - name: Run actual Next.js academic routes against isolated Firestore emulator (Desktop/Tablet/Mobile)
+      - name: Run actual Next.js academic routes & authenticated workflows against isolated Auth + Firestore emulators (Desktop/Tablet/Mobile)
         shell: bash
         run: |
           set -euo pipefail
           npx --yes firebase-tools@15.35.0 emulators:exec \
-            --only firestore \
+            --only auth,firestore \
             --project demo-gam-edu \
-            --config firebase.emulators.json \
+            --config firebase.emulators.auth.json \
             "npx next start -H 127.0.0.1 -p 3000 & SERVER_PID=\$!; trap 'kill \$SERVER_PID 2>/dev/null || true' EXIT; for i in \$(seq 1 45); do curl -sf http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done; E2E_BASE_URL=http://127.0.0.1:3000 npx playwright test -c playwright.academics-app.config.ts"
       - uses: actions/upload-artifact@v4
         if: always()

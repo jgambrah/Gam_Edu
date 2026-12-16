@@ -412,15 +412,29 @@ export async function executeAcademicClose(
       createdAt: nowIso,
       createdBy: performedBy,
     }));
-    // ACAD-20: If root is already historical_locked, preserve original root weights/metadata and only advance revision pointer!
+    // ACAD-20: If root is already historical_locked:
+    // - Preserve original immutable initialLockedRevisionId & initialLockedWeights (and revisions/rev_0001 untouched).
+    // - If cards were deliberately re-issued under unanimous new approved weights (`provenanceSource === 'frozen_cards'`),
+    //   advance the root's current official `defaultWeights`, `gradingSystem`, `rankingPolicy`, `latestRevisionId`, and
+    //   `configVersion` so newly issued reports and the Master Sheet agree 100%, while original 50/50 remains in rev_0001.
+    // - If only live schoolSettings drifted (no new frozen-card weights), leave root weights unchanged.
     if (existingCfg?.state === 'historical_locked') {
-      ops.push(b => b.set(periodConfigRef, {
+      const rootUpdate: Record<string, any> = {
         configVersion: nextConfigVersion,
         latestRevisionId: periodConfigRevisionId,
+        initialLockedRevisionId: existingCfg.initialLockedRevisionId || 'rev_0001',
+        initialLockedWeights: existingCfg.initialLockedWeights || existingCfg.defaultWeights,
         hasProvenanceConflict: existingCfg.hasProvenanceConflict || hasProvenanceConflict,
         updatedAt: nowIso,
         updatedBy: performedBy,
-      }, { merge: true }));
+      };
+      if (provenanceSource === 'frozen_cards' && !hasProvenanceConflict) {
+        rootUpdate.defaultWeights = lockedConfigPayload.defaultWeights;
+        rootUpdate.gradingSystem = lockedConfigPayload.gradingSystem;
+        rootUpdate.rankingPolicy = lockedConfigPayload.rankingPolicy;
+        rootUpdate.provenanceSource = 'frozen_cards';
+      }
+      ops.push(b => b.set(periodConfigRef, rootUpdate, { merge: true }));
     } else {
       ops.push(b => b.set(periodConfigRef, lockedConfigPayload, { merge: true }));
     }

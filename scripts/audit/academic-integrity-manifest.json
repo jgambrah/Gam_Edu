@@ -1,12 +1,12 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "gateName": "GAM EDU Permanent Academic Calculation Integrity Gate (ACAD-12)",
-  "minExecutedTests": 94,
+  "minExecutedTests": 96,
   "perSuiteMinTests": {
     "src/lib/__tests__/audit-academic-oracle-p2.test.ts": 23,
     "src/lib/__tests__/audit-academic-report-integrity.test.ts": 19,
     "src/lib/academic-source-selection.test.ts": 25,
-    "src/lib/academic-phase2-integrity.test.ts": 28
+    "src/lib/academic-phase2-integrity.test.ts": 29
   },
   "mandatoryVitestSuites": [
     "src/lib/__tests__/audit-academic-oracle-p2.test.ts",
@@ -18,9 +18,21 @@
     "tests/rules/academic-integrity.rules.test.ts"
   ],
   "coordinatedAuditSuitesPendingReconciliation": [
+    "src/lib/__tests__/audit-academic-p2-cp5.test.ts"
+  ],
+  "historicalAuditReferenceSuites": [
     "src/lib/__tests__/audit-academic-p2-cp1.test.ts",
     "src/lib/__tests__/audit-academic-p2-cp2.test.ts",
     "src/lib/__tests__/audit-academic-p2-cp3.test.ts"
+  ],
+  "expectedFailureLedger": [
+    {
+      "suite": "src/lib/__tests__/audit-academic-p2-cp5.test.ts",
+      "owner": "Claude (independent audit)",
+      "status": "PENDING_CONVERSION_BY_CLAUDE",
+      "registerIds": ["ACAD-20", "ACAD-22", "ACAD-08"],
+      "notes": "Three residual it.fails proofs from 355d13eb; code fixes landed on feat/academic-integrity-phase-2-cp4. Claude converts to positive assertions and promotes cp5 into mandatoryVitestSuites upon independent verification."
+    }
   ],
   "forbiddenTestTokens": [
     "\\.skip\\s*\\(",

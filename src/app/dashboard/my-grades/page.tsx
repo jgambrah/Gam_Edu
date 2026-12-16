@@ -374,7 +374,12 @@ export default function MyGradesPage() {
     }, [schoolId, parsedTermStamp, activeSeriesId, periodConfigDoc, activePublishedCard, schoolSettings, classDoc, isCurrentTermView]);
 
     const { caWeight, examWeight } = useMemo(() => {
-        if (!isCurrentTermView && activeSeriesId === 'end_of_term' && (resolvedPeriodConfig.resolvedFrom === 'period_config' || resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance')) {
+        if (
+            !isCurrentTermView &&
+            (resolvedPeriodConfig.resolvedFrom === 'period_config' ||
+                resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance' ||
+                isMockActive)
+        ) {
             return { caWeight: resolvedPeriodConfig.caWeight, examWeight: resolvedPeriodConfig.examWeight };
         }
         return resolveSeriesWeights({
@@ -382,7 +387,7 @@ export default function MyGradesPage() {
             classDoc,
             schoolSettings,
         });
-    }, [isCurrentTermView, activeSeriesId, resolvedPeriodConfig, classDoc, schoolSettings]);
+    }, [isCurrentTermView, activeSeriesId, isMockActive, resolvedPeriodConfig, classDoc, schoolSettings]);
 
     const safeDocKey = (v: any) => String(v || '').replace(/[.\/\[\]#$*`~]/g, '_').slice(0, 120);
 

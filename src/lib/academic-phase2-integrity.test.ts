@@ -1004,5 +1004,78 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
             expect(masterSheet).toContain('resolveEffectiveRankingPolicy');
             expect(masterSheet).toContain('termId: buildTermId(selectedYear, selectedTerm)');
         });
+
+        it('ACAD-20 deliberate 50/50 -> 40/60 re-issue updates current official root while preserving immutable rev_0001, plus ACAD-18 atomic batch & ACAD-13 error states', async () => {
+            const { executeAcademicClose } = await import('../../functions/src/academic-rollover');
+            const fs = await import('node:fs');
+            const path = await import('node:path');
+
+            const store = new Map<string, Record<string, any>>([
+                ['schoolSettings/sch-1', { currentAcademicYear: '2026-2027', currentTerm: 'First Term', caWeight: 30, examWeight: 70 }],
+                ['schoolSettings/sch-1/terms/2025-2026_T1', { termId: '2025-2026_T1', academicYear: '2025-2026', term: 'First Term' }],
+                ['report-cards/rc_st1', { schoolId: 'sch-1', studentId: 'st1', academicYear: '2025-2026', term: 'First Term', caWeight: 50, examWeight: 50, overallTotal: 78 }],
+            ]);
+            const mkRef = (p: string): any => ({
+                path: p,
+                id: p.split('/').pop(),
+                collection: (name: string) => mkCol(`${p}/${name}`),
+                get: async () => {
+                    const data = store.get(p);
+                    return { exists: data !== undefined, id: p.split('/').pop(), data: () => data };
+                },
+                set: async (d: any, o?: any) => { store.set(p, o?.merge ? { ...(store.get(p) || {}), ...d } : d); },
+            });
+            const mkCol = (colPath: string, filters: Array<[string, any]> = []): any => ({
+                doc: (id: string) => mkRef(`${colPath}/${id}`),
+                add: async (d: any) => { store.set(`${colPath}/auto_${store.size}`, d); },
+                where: (f: string, _op: string, v: any) => mkCol(colPath, [...filters, [f, v]]),
+                get: async () => {
+                    const docs = [...store.entries()]
+                        .filter(([p]) => p.startsWith(colPath + '/') && !p.slice(colPath.length + 1).includes('/'))
+                        .filter(([, d]) => filters.every(([f, v]) => d[f] === v))
+                        .map(([p, d]) => ({ id: p.split('/').pop()!, ref: mkRef(p), data: () => d }));
+                    return { docs, forEach: (cb: any) => docs.forEach(cb), empty: docs.length === 0, size: docs.length };
+                },
+            });
+            const db: any = {
+                collection: (name: string) => mkCol(name),
+                runTransaction: async (fn: any) => fn({
+                    get: async (ref: any) => ref.get(),
+                    set: (ref: any, d: any, o?: any) => { store.set(ref.path, o?.merge ? { ...(store.get(ref.path) || {}), ...d } : d); },
+                }),
+                batch: () => {
+                    const ops: Array<() => void> = [];
+                    return {
+                        set: (ref: any, d: any, o?: any) => ops.push(() => store.set(ref.path, o?.merge ? { ...(store.get(ref.path) || {}), ...d } : d)),
+                        update: (ref: any, d: any) => ops.push(() => store.set(ref.path, { ...(store.get(ref.path) || {}), ...d })),
+                        delete: (ref: any) => ops.push(() => { store.delete(ref.path); }),
+                        commit: async () => { ops.forEach(fn => fn()); },
+                    };
+                },
+            };
+
+            // Initial close at 50/50
+            await executeAcademicClose('sch-1', '2025-2026_T1', 'dir-1', { db });
+            expect(store.get('academicPeriodConfigs/sch-1__2025-2026_T1')?.defaultWeights).toEqual({ caWeight: 50, examWeight: 50 });
+
+            // Deliberate correction: re-issue card at 40/60 and re-close
+            store.set('report-cards/rc_st1', { schoolId: 'sch-1', studentId: 'st1', academicYear: '2025-2026', term: 'First Term', caWeight: 40, examWeight: 60, overallTotal: 80 });
+            await executeAcademicClose('sch-1', '2025-2026_T1', 'dir-1', { db });
+
+            // Original immutable rev_0001 and initialLockedWeights stay 50/50; current official root and rev_0002 advance to 40/60
+            expect(store.get('academicPeriodConfigs/sch-1__2025-2026_T1/revisions/rev_0001')?.defaultWeights).toEqual({ caWeight: 50, examWeight: 50 });
+            expect(store.get('academicPeriodConfigs/sch-1__2025-2026_T1/revisions/rev_0002')?.defaultWeights).toEqual({ caWeight: 40, examWeight: 60 });
+            expect(store.get('academicPeriodConfigs/sch-1__2025-2026_T1')?.initialLockedWeights).toEqual({ caWeight: 50, examWeight: 50 });
+            expect(store.get('academicPeriodConfigs/sch-1__2025-2026_T1')?.defaultWeights).toEqual({ caWeight: 40, examWeight: 60 });
+            expect(store.get('academicPeriodConfigs/sch-1__2025-2026_T1')?.latestRevisionId).toBe('rev_0002');
+
+            // ACAD-18 atomic writeBatch & ACAD-13 Version History error states
+            const academicsClient = fs.readFileSync(path.resolve(process.cwd(), 'src/app/dashboard/academics/academics-client.tsx'), 'utf8');
+            const rcManager = fs.readFileSync(path.resolve(process.cwd(), 'src/app/dashboard/report-cards/report-card-manager.tsx'), 'utf8');
+            expect(academicsClient).toContain('const batch = writeBatch(firestore)');
+            expect(academicsClient).toContain('await batch.commit()');
+            expect(rcManager).toContain('permission_denied');
+            expect(rcManager).toContain('Retry Archive Retrieval');
+        });
     });
 });

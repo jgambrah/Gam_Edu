@@ -177,10 +177,16 @@ describe('ACAD-08 — assessments authoritative payload validation', () => {
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_neg'), { ...valid, score: -5 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_zero_max'), { ...valid, maxScore: 0 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_bad_status'), { ...valid, status: 'forged' }));
-    // ACAD-08 strengthened rules: score > maxScore rejected even if client spoofs allowBonusMarks:true,
-    // and allowed ONLY when authoritative schoolSettings/{schoolId}.allowBonusMarks == true; missing schoolId rejected.
+    // ACAD-08 / ACAD-22 strengthened rules:
+    // 1. Writer cannot self-authorise bonus marks on the assessment doc.
+    // 2. Unauthorised staff (Teacher) cannot modify schoolSettings.allowBonusMarks.
+    // 3. Cross-school policy reference is rejected even when School B enables bonus marks.
+    // 4. Legitimate Director-authorised bonus marks remain supported.
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_over_max'), { ...valid, score: 25, maxScore: 20 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_spoofed_bonus'), { ...valid, score: 25, maxScore: 20, allowBonusMarks: true }));
+    await assertFails(setDoc(doc(dbFor('teacher-a'), 'schoolSettings', SCHOOL_A), { allowBonusMarks: true }, { merge: true }));
+    await seed(`schoolSettings/${SCHOOL_B}`, { allowBonusMarks: true });
+    await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_cross_school_bonus'), { ...valid, schoolId: SCHOOL_B, score: 25, maxScore: 20 }));
     await seed(`schoolSettings/${SCHOOL_A}`, { allowBonusMarks: true });
     await assertSucceeds(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_authoritative_bonus_ok'), { ...valid, score: 25, maxScore: 20 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_no_school'), { ...valid, schoolId: '' }));

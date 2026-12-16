@@ -573,9 +573,15 @@ export default function AcademicReportsPage() {
     const effectiveGradingSystem = resolvedPeriodConfig.gradingSystem ?? schoolProfile?.gradingSystem ?? null;
 
     // Unified CA / Exam weighting across Gradebook, Report Cards, Master List, and Ward Grades.
-    // For historical end-of-term periods with locked/embedded config, honour the resolved historical weights!
+    // ACAD-03: For historical periods (End of Term, Mid-Term, and Mock — where Mock preserves 0/100),
+    // honour the resolved historical period/embedded configuration rather than live school settings!
     const { caWeight: currentCaWeight, examWeight: currentExamWeight } = useMemo(() => {
-        if (!isCurrentSession && selectedSeries === 'end_of_term' && (resolvedPeriodConfig.resolvedFrom === 'period_config' || resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance')) {
+        if (
+            !isCurrentSession &&
+            (resolvedPeriodConfig.resolvedFrom === 'period_config' ||
+                resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance' ||
+                String(selectedSeries).startsWith('mock_'))
+        ) {
             return { caWeight: resolvedPeriodConfig.caWeight, examWeight: resolvedPeriodConfig.examWeight };
         }
         return resolveSeriesWeights({

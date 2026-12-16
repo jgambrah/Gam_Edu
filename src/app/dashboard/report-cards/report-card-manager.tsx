@@ -296,10 +296,50 @@ export default function ReportCardManager() {
 
     // ACAD-13: Lightweight Authorised Version History & Preserved Archive Retrieval modal state
     const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
-    const [isLoadingVersionHistory, setIsLoadingVersionHistory] = useState(false);
+    const [versionHistoryStatus, setVersionHistoryStatus] = useState<'idle' | 'loading' | 'success' | 'permission_denied' | 'error'>('idle');
+    const [versionHistoryError, setVersionHistoryError] = useState<string | null>(null);
     const [cardRevisions, setCardRevisions] = useState<any[]>([]);
     const [preservedArchives, setPreservedArchives] = useState<any[]>([]);
     const [selectedHistoricalVersion, setSelectedHistoricalVersion] = useState<any | null>(null);
+
+    const loadVersionHistory = async () => {
+        if (!firestore || !schoolId || !selectedStudentId) return;
+        setVersionHistoryStatus('loading');
+        setVersionHistoryError(null);
+        try {
+            const cardId = processedReport?.id;
+            const [revSnap, archSnap] = await Promise.all([
+                cardId
+                    ? getDocs(collection(firestore, 'report-cards', cardId, 'revisions'))
+                    : Promise.resolve(null),
+                getDocs(
+                    query(
+                        collection(firestore, 'term_report_cards_archive'),
+                        where('schoolId', '==', schoolId),
+                        where('studentId', '==', selectedStudentId)
+                    )
+                ),
+            ]);
+            setCardRevisions(
+                (revSnap?.docs || [])
+                    .map(d => ({ id: d.id, ...d.data() }))
+                    .sort((a: any, b: any) => Number(b.revisionNumber || 0) - Number(a.revisionNumber || 0))
+            );
+            setPreservedArchives(
+                (archSnap?.docs || []).map(d => ({ id: d.id, ...d.data() }))
+            );
+            setVersionHistoryStatus('success');
+        } catch (err: any) {
+            const code = String(err?.code || '').toLowerCase();
+            if (code.includes('permission-denied') || code.includes('unauthenticated')) {
+                setVersionHistoryStatus('permission_denied');
+                setVersionHistoryError('Permission denied: your account does not have authorised school-manager access to retrieve preserved official archives.');
+            } else {
+                setVersionHistoryStatus('error');
+                setVersionHistoryError(err?.message || 'Temporary retrieval failure while loading preserved official archives. Please retry.');
+            }
+        }
+    };
     const [isBulkPublishing, setIsBulkPublishing] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const [isPrintingAll, setIsPrintingAll] = useState(false);
@@ -952,10 +992,10 @@ export default function ReportCardManager() {
                 classDoc: targetClass,
                 schoolSettings: schoolProfile,
             });
-            const currentCaWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && resolvedPeriodCfg.resolvedFrom === 'period_config')
+            const currentCaWeight = (!isSelectedCurrentTerm && (resolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
                 ? resolvedPeriodCfg.caWeight
                 : seriesWeights.caWeight;
-            const currentExamWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && resolvedPeriodCfg.resolvedFrom === 'period_config')
+            const currentExamWeight = (!isSelectedCurrentTerm && (resolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
                 ? resolvedPeriodCfg.examWeight
                 : seriesWeights.examWeight;
             const currentClassName = targetClass?.name || '';
@@ -1283,10 +1323,10 @@ export default function ReportCardManager() {
                 classDoc: targetClass,
                 schoolSettings: schoolProfile,
             });
-            const currentCaWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && batchResolvedPeriodCfg.resolvedFrom === 'period_config')
+            const currentCaWeight = (!isSelectedCurrentTerm && (batchResolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
                 ? batchResolvedPeriodCfg.caWeight
                 : batchSeriesWeights.caWeight;
-            const currentExamWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && batchResolvedPeriodCfg.resolvedFrom === 'period_config')
+            const currentExamWeight = (!isSelectedCurrentTerm && (batchResolvedPeriodCfg.resolvedFrom === 'period_config' || isMockSeries))
                 ? batchResolvedPeriodCfg.examWeight
                 : batchSeriesWeights.examWeight;
             const currentClassName = targetClass?.name || '';
@@ -2546,37 +2586,10 @@ export default function ReportCardManager() {
                                     type="button"
                                     variant="outline"
                                     className="rounded-xl font-bold h-10"
-                                    onClick={async () => {
+                                    onClick={() => {
                                         setIsVersionHistoryOpen(true);
                                         setSelectedHistoricalVersion(null);
-                                        if (!firestore || !schoolId || !selectedStudentId) return;
-                                        setIsLoadingVersionHistory(true);
-                                        try {
-                                            const cardId = processedReport?.id;
-                                            const [revSnap, archSnap] = await Promise.all([
-                                                cardId
-                                                    ? getDocs(collection(firestore, 'report-cards', cardId, 'revisions')).catch(() => null)
-                                                    : Promise.resolve(null),
-                                                getDocs(
-                                                    query(
-                                                        collection(firestore, 'term_report_cards_archive'),
-                                                        where('schoolId', '==', schoolId),
-                                                        where('studentId', '==', selectedStudentId)
-                                                    )
-                                                ).catch(() => null),
-                                            ]);
-                                            setCardRevisions(
-                                                (revSnap?.docs || [])
-                                                    .map(d => ({ id: d.id, ...d.data() }))
-                                                    .sort((a: any, b: any) => Number(b.revisionNumber || 0) - Number(a.revisionNumber || 0))
-                                            );
-                                            setPreservedArchives(
-                                                (archSnap?.docs || [])
-                                                    .map(d => ({ id: d.id, ...d.data() }))
-                                            );
-                                        } finally {
-                                            setIsLoadingVersionHistory(false);
-                                        }
+                                        void loadVersionHistory();
                                     }}
                                 >
                                     <History className="mr-2 h-4 w-4" /> Version History
@@ -2723,9 +2736,22 @@ export default function ReportCardManager() {
                             </div>
                         )}
 
-                        {isLoadingVersionHistory ? (
+                        {versionHistoryStatus === 'loading' ? (
                             <div className="flex items-center justify-center py-8 text-slate-500">
                                 <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading immutable history...
+                            </div>
+                        ) : versionHistoryStatus === 'permission_denied' ? (
+                            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 space-y-2" role="alert">
+                                <div className="font-bold">Access Denied</div>
+                                <p>{versionHistoryError}</p>
+                            </div>
+                        ) : versionHistoryStatus === 'error' ? (
+                            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-3" role="alert">
+                                <div className="font-bold">Temporary Retrieval Failure</div>
+                                <p>{versionHistoryError}</p>
+                                <Button size="sm" variant="outline" onClick={() => void loadVersionHistory()}>
+                                    Retry Archive Retrieval
+                                </Button>
                             </div>
                         ) : (
                             <div className="space-y-4">
