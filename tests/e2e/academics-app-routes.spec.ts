@@ -31,6 +31,13 @@ const STUDENT_EMAIL = 'ui-student@syn.test';
 const UI_SCHOOL = 'syn-school-ui';
 
 /** Emit a GitHub Actions error annotation (readable without log access) then rethrow, so a failing step is always identifiable. */
+const DIAG: string[] = [];
+function attachDiagnostics(page: Page) {
+  page.on('console', (m) => { if (m.type() === 'error') DIAG.push('console:' + m.text().slice(0, 220)); });
+  page.on('response', (r) => { if (r.status() >= 400) DIAG.push(`http${r.status()}:${r.url().slice(0, 140)}`); });
+  page.on('requestfailed', (r) => DIAG.push('reqfailed:' + r.url().slice(0, 140)));
+}
+
 async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise<T> {
   try {
     return await fn();
@@ -38,6 +45,7 @@ async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise
     if (page) {
       const txt = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 700)).catch(() => '(page text unavailable)');
       console.log(`::error title=ACAD-14 page state at failure of ${name}::${page.url()} :: ${txt}`);
+      console.log(`::error title=ACAD-14 diagnostics for ${name}::${DIAG.slice(-12).join(' ## ').replace(/[\r\n]+/g, ' ')}`);
     }
     const msg = String(e?.message || e).split('\n').slice(0, 4).join(' | ').slice(0, 400);
     console.log(`::error title=ACAD-14 step failed: ${name}::${msg}`);
@@ -50,6 +58,7 @@ async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise
  * missing, when authentication fails, or when the authenticated dashboard is not reached.
  */
 async function loginThroughUi(page: Page, email: string, password: string) {
+  attachDiagnostics(page);
   await step('open login', async () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const entry = page.getByText('School Portal Sign In').last();
@@ -327,6 +336,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
   }
 
   test('SIGNED-IN Master Sheet: generate analytics through the UI, then download the real CSV and compare with the synthetic records', async ({ page }) => {
+    test.setTimeout(200_000);
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
     await loginThroughUi(page, DIRECTOR_EMAIL, PASSWORD);
@@ -336,7 +346,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       const gen = page.getByRole('button', { name: /Generate Analytics/i });
       await expect(gen, 'Generate Analytics control unavailable').toBeEnabled({ timeout: 30_000 });
       await gen.click();
-      await expect(page.getByText('Ama Mensah').first(), 'pupil not shown in Master Sheet').toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText('Ama Mensah').first(), 'pupil not shown in Master Sheet').toBeVisible({ timeout: 45_000 });
     }, page);
     const csv = await step('download CSV', async () => {
       const exportBtn = page.getByRole('button', { name: /Export Excel \/ CSV/i });
@@ -362,10 +372,11 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
   });
 
   test('SIGNED-IN Report Card: compile through the UI, see the expected total, open Version History, and download the real PDF', async ({ page }) => {
+    test.setTimeout(200_000);
     await loginThroughUi(page, DIRECTOR_EMAIL, PASSWORD);
     await step('compile report card', async () => {
       await openReportCard(page);
-      await expect(page.locator('.print-page-break').first(), 'report card did not render').toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('.print-page-break').first(), 'report card did not render').toBeVisible({ timeout: 45_000 });
       await expect(page.locator('.print-page-break').first()).toContainText('71');
     }, page);
     await step('Version History (authorised role, archive retrieved)', async () => {
@@ -392,6 +403,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
   });
 
   test('SIGNED-IN role enforcement in the UI: a Student cannot use the Master Sheet and a Teacher is not offered Version History', async ({ page, browser }) => {
+    test.setTimeout(200_000);
     await loginThroughUi(page, STUDENT_EMAIL, PASSWORD);
     await step('student blocked from Master Sheet', async () => {
       await page.goto('/dashboard/reports/academics', { waitUntil: 'domcontentloaded' });
@@ -403,7 +415,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
     await loginThroughUi(tpage, TEACHER_EMAIL, PASSWORD);
     await step('teacher has no Version History', async () => {
       await openReportCard(tpage);
-      await expect(tpage.locator('.print-page-break').first()).toBeVisible({ timeout: 60_000 });
+      await expect(tpage.locator('.print-page-break').first()).toBeVisible({ timeout: 45_000 });
       await expect(tpage.getByRole('button', { name: /Version History/i })).toHaveCount(0);
     });
     await ctx.close();
