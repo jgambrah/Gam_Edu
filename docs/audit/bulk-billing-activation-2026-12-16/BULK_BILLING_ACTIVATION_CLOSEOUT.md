@@ -72,3 +72,11 @@ Needs its own review before any push; it changes the live behaviour (a school wo
 Other deferred items: add a Preview-scope signing secret if finance previews on preview deployments are needed; add a resume
 button in the dialog (recovery today is a fresh preview); measure real production timings for a 1,000-student school
 (Vercel Pro supports the 300 s limit; Fluid compute status was not verified).
+
+## 8. Formal limitations and freeze (owner-accepted closeout, 16 Dec 2026)
+1. The 1,270 passing rules tests were run on a local tree that **included unreviewed local changes** (commit 727caad8 content). They are **not exact-production-SHA acceptance evidence** for 29d3a7e7. Exact-SHA evidence is the remote Foundation verification run 49882908534 (which includes the emulator rules job) and the acceptance suites run on 29d3a7e7.
+2. Successful production Bulk Billing is **owner-confirmed**, not independently verified.
+3. **Batch Reversal shares the Bulk Billing activation flag** (GAM_EDU_ENABLE_BULK_BILLING_POST) and is **not independently disabled**: it cannot be switched off without also stopping new bulk posting.
+4. Independent Batch Reversal activation and instant suspension remain **deferred control improvements** (unreviewed work preserved locally as 727caad8, never pushed to ixed-version, never deployed).
+5. **Schools should not undertake Batch Reversal** pending separate acceptance.
+6. The Finance workstream is **frozen** unless a genuine operational defect is reported. PRs #4, #5 and #6 were left unchanged.
