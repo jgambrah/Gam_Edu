@@ -391,8 +391,11 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await vh.click();
       const dialog = page.getByRole('dialog', { name: /Version History/i });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText(/Access Denied|Temporary Retrieval Failure/i), 'archive retrieval reported an error').toHaveCount(0);
+      await expect(dialog, 'Version History still loading').not.toContainText(/Loading|Retrieving/i, { timeout: 20_000 });
+      await page.waitForTimeout(1500);
+      await expect(dialog.getByText(/Access Denied|Permission denied|Temporary Retrieval Failure/i), 'archive/revision retrieval reported an error').toHaveCount(0);
       await page.keyboard.press('Escape');
+      await expect(dialog, 'Version History dialog did not close').toBeHidden();
     });
     await step('download PDF', async () => {
       const btn = page.getByRole('button', { name: /Download PDF/i });
@@ -401,7 +404,12 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
         (window as any).__toastLog = [];
         new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { const t = (n as HTMLElement).innerText; if (t && t.trim()) (window as any).__toastLog.push(t.trim().slice(0, 160)); }))).observe(document.body, { childList: true, subtree: true });
       });
+      const t0 = Date.now();
       const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), btn.click()]);
+      const pdfMs = Date.now() - t0;
+      console.log(`::notice title=ACAD-14 PDF generation time::${pdfMs} ms for one report card`);
+      // the longer wait above is only a diagnostic ceiling: one card must export within the performance budget
+      expect(pdfMs, 'PDF export exceeded the 40 s performance budget for a single report card').toBeLessThan(40_000);
       expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
       const target = path.join(ARTIFACT_DIR, 'report-card.pdf');
       await download.saveAs(target);
