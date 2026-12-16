@@ -311,7 +311,9 @@ export default function ReportCardManager() {
             const cardId = processedReport?.id;
             const [revSnap, archSnap] = await Promise.all([
                 cardId
-                    ? getDocs(collection(firestore, 'report-cards', cardId, 'revisions'))
+                    // The rules authorise this list by revision.schoolId, so the query MUST carry that constraint (an unconstrained
+                    // list is rejected even for a Director and Version History would always report Access Denied).
+                    ? getDocs(query(collection(firestore, 'report-cards', cardId, 'revisions'), where('schoolId', '==', schoolId)))
                     : Promise.resolve(null),
                 getDocs(
                     query(
