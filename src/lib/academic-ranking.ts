@@ -209,3 +209,19 @@ export function rankAcademicStandings<T extends RankableStudentStanding>(
 
     return results;
 }
+
+/**
+ * Flatten the ranker's wrapper objects ({ item, rank, ... }) into the row shape the Master Sheet renders and exports:
+ * the student's own fields plus the rank fields (the display rank is the label for provisional standings).
+ * Spreading the wrapper instead of `item` drops every student field (name, subject scores) and crashes the sheet.
+ */
+export function flattenRankedStandings<T extends RankableStudentStanding>(ranked: Array<RankedStudentResult<T>>) {
+    return ranked.map(r => ({
+        ...r.item,
+        rank: r.isProvisionalRank ? r.rankLabel : r.rank,
+        officialRank: r.officialRank,
+        provisionalRank: r.provisionalRank,
+        isProvisionalRank: r.isProvisionalRank,
+        rankLabel: r.rankLabel,
+    }));
+}

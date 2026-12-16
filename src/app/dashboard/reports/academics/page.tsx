@@ -188,7 +188,7 @@ import {
     type AcademicPeriodConfigDoc,
     type AcademicRankingPolicy,
 } from '@/lib/academic-period-config';
-import { compareAcademicStanding, rankAcademicStandings, resolveEffectiveRankingPolicy } from '@/lib/academic-ranking';
+import { compareAcademicStanding, rankAcademicStandings, flattenRankedStandings, resolveEffectiveRankingPolicy } from '@/lib/academic-ranking';
 import { buildMasterSheetCsv } from '@/lib/academic-csv-export';
 
 interface AcademicReportSnapshotDoc {
@@ -1890,10 +1890,7 @@ export default function AcademicReportsPage() {
             completenessThresholdRatio: resolvedPeriodConfig.completenessThresholdRatio,
         });
 
-        return ranked.map(item => ({
-            ...item,
-            rank: item.isProvisionalRank ? item.rankLabel : item.rank,
-        }));
+        return flattenRankedStandings(ranked);
     }, [academicData, effectiveRankingPolicy, rawActiveSubjects.length, resolvedPeriodConfig.completenessThresholdRatio]);
 
     const rankedStudents = activeSnapshot ? activeSnapshot.rankedStudents : rawRankedStudents;
