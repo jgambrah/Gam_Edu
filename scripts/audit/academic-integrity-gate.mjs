@@ -143,6 +143,7 @@ if (numPassed < Number(manifest.minExecutedTests || 1)) {
   fail(`Executed passing tests (${numPassed}) fell below mandatory floor (${manifest.minExecutedTests}).`);
 }
 
+const perSuiteMinTests = manifest.perSuiteMinTests || {};
 for (const relPath of manifest.mandatoryVitestSuites) {
   const expectedAbs = path.resolve(ROOT, relPath);
   const matched = (report.testResults || []).find((r) => path.resolve(r.name) === expectedAbs);
@@ -150,8 +151,9 @@ for (const relPath of manifest.mandatoryVitestSuites) {
     fail(`Mandatory suite did not execute in Vitest run: ${relPath}`);
   }
   const suitePassed = (matched.assertionResults || []).filter((a) => a.status === 'passed').length;
-  if (suitePassed < 1) {
-    fail(`Mandatory suite executed 0 passing assertions: ${relPath}`);
+  const requiredFloor = Number(perSuiteMinTests[relPath] || 1);
+  if (suitePassed < requiredFloor) {
+    fail(`Mandatory suite ${relPath} passed ${suitePassed} assertions, below required per-suite floor ${requiredFloor}.`);
   }
 }
 
@@ -168,17 +170,21 @@ runCmd(
 );
 
 // 6. Optional Firestore emulator rules suite (mandatory in CI via --with-rules)
+// Uses pinned firebase-tools@15.35.0 and firebase.emulators.json matching package.json `test:rules`.
 if (WITH_RULES) {
   runCmd(
     'npx',
     [
-      'firebase',
+      '--yes',
+      'firebase-tools@15.35.0',
       'emulators:exec',
       '--only',
       'firestore',
       '--project',
-      'demo-gam-edu-academic-gate',
-      'npx vitest run -c vitest.rules.config.ts tests/rules/academic-integrity.rules.test.ts',
+      'demo-gam-edu',
+      '--config',
+      'firebase.emulators.json',
+      'npx vitest run --config vitest.rules.config.ts tests/rules/academic-integrity.rules.test.ts',
     ],
     'ACAD-12 Firestore Emulator Security Rules Suite'
   );

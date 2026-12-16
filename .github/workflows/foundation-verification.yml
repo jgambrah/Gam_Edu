@@ -80,6 +80,43 @@ jobs:
           npm --prefix functions ci --no-audit --no-fund
           npm --prefix functions run build
 
+  e2e-academics-app-emulator:
+    # Actual Next.js production app + Firebase Firestore emulator route verification (Desktop/Tablet/Mobile).
+    if: github.ref == 'refs/heads/feat/academic-integrity-phase-2-cp4' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Reproducible install
+        run: npm ci --no-audit --no-fund
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build Next.js production application
+        run: npm run build
+      - name: Run actual Next.js academic routes against isolated Firestore emulator (Desktop/Tablet/Mobile)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes firebase-tools@15.35.0 emulators:exec \
+            --only firestore \
+            --project demo-gam-edu \
+            --config firebase.emulators.json \
+            "npx next start -H 127.0.0.1 -p 3000 & SERVER_PID=\$!; trap 'kill \$SERVER_PID 2>/dev/null || true' EXIT; for i in \$(seq 1 45); do curl -sf http://127.0.0.1:3000/ >/dev/null && break; sleep 1; done; E2E_BASE_URL=http://127.0.0.1:3000 npx playwright test -c playwright.academics-app.config.ts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: academics-app-emulator-e2e-evidence
+          path: test-results/academics-app-e2e/
+          if-no-files-found: ignore
+
   e2e-physics-workbench:
     # Real-browser functional verification of all 6 Step 5G Physics Workbench modes in Chromium.
     runs-on: ubuntu-latest

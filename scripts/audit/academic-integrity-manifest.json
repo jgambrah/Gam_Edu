@@ -1,7 +1,13 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "gateName": "GAM EDU Permanent Academic Calculation Integrity Gate (ACAD-12)",
   "minExecutedTests": 94,
+  "perSuiteMinTests": {
+    "src/lib/__tests__/audit-academic-oracle-p2.test.ts": 23,
+    "src/lib/__tests__/audit-academic-report-integrity.test.ts": 19,
+    "src/lib/academic-source-selection.test.ts": 25,
+    "src/lib/academic-phase2-integrity.test.ts": 28
+  },
   "mandatoryVitestSuites": [
     "src/lib/__tests__/audit-academic-oracle-p2.test.ts",
     "src/lib/__tests__/audit-academic-report-integrity.test.ts",
