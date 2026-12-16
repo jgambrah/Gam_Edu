@@ -27,7 +27,7 @@ import os from 'os';
 import http from 'http';
 import { spawn } from 'child_process';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const SAMPLE_RATE = 22050;
 const BUILT_IN_IDS = [
   'traditional-bell',
@@ -634,14 +634,23 @@ async function runDaemon(args) {
     }
   }
 
-  // Localhost-only control & status endpoint (127.0.0.1:47821)
+  // Localhost-only control & status endpoint (127.0.0.1:47821) + single-instance guard
   const localPort = Number(args.port) || 47821;
-  http
-    .createServer(async (req, res) => {
+  const pidFile = path.join(dataDir, 'controller.pid');
+  const server = http.createServer(async (req, res) => {
       res.setHeader('Content-Type', 'application/json');
       if (req.method === 'POST' && req.url === '/stop') {
         await adapter.stop();
         res.end(JSON.stringify({ ok: true, stopped: true }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/shutdown') {
+        await adapter.stop();
+        res.end(JSON.stringify({ ok: true, shuttingDown: true }));
+        setTimeout(() => {
+          try { if (fs.existsSync(pidFile)) fs.unlinkSync(pidFile); } catch {}
+          process.exit(0);
+        }, 150);
         return;
       }
       if (req.method === 'POST' && req.url === '/pause') {
@@ -661,6 +670,7 @@ async function runDaemon(args) {
         JSON.stringify({
           ok: true,
           appVersion: APP_VERSION,
+          pid: process.pid,
           schoolId: pairing.schoolId,
           deviceId: pairing.deviceId,
           deviceName: pairing.deviceName,
@@ -673,10 +683,29 @@ async function runDaemon(args) {
           pendingEventsCount: state.pendingEvents.length,
         })
       );
-    })
-    .listen(localPort, '127.0.0.1', () => {
-      console.log(`[SmartBell] Local controller ready on http://127.0.0.1:${localPort} (school: ${pairing.schoolId})`);
     });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', (err) => {
+      if (err && err.code === 'EADDRINUSE') {
+        console.log(`[SmartBell] Another Smart School Bell Controller instance is already running on 127.0.0.1:${localPort}. Exiting cleanly to prevent duplicate bells.`);
+        process.exit(0);
+      }
+      reject(err);
+    });
+    server.listen(localPort, '127.0.0.1', () => {
+      try { fs.writeFileSync(pidFile, String(process.pid), 'utf8'); } catch {}
+      console.log(`[SmartBell] Local controller v${APP_VERSION} ready on http://127.0.0.1:${localPort} (school: ${pairing.schoolId}, pid: ${process.pid})`);
+      resolve();
+    });
+  });
+
+  const cleanupPid = () => {
+    try { if (fs.existsSync(pidFile)) fs.unlinkSync(pidFile); } catch {}
+    process.exit(0);
+  };
+  process.on('SIGINT', cleanupPid);
+  process.on('SIGTERM', cleanupPid);
 
   await syncWithCloud();
   setInterval(syncWithCloud, 60_000);

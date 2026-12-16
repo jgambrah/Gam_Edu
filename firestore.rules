@@ -2988,27 +2988,48 @@ service cloud.firestore {
       return collectionId in ['library_meta', 'story_catalogue', 'story_library_admin', 'library_seed_jobs'];
     }
 
+    // Smart School Bell collections are strictly server-only (accessed exclusively via authenticated,
+    // role-checked, tenant-scoped Admin SDK routes under /api/smart-bell/*). No client SDK role—including
+    // SuperAdmin—may read stored device token hashes (schoolBellDevices) or mutate bell state directly.
+    match /schoolBellConfigs/{docId} {
+      allow read, write: if false;
+    }
+    match /schoolBellDevices/{docId} {
+      allow read, write: if false;
+    }
+    match /schoolBellLogs/{docId} {
+      allow read, write: if false;
+    }
+
     function isImmutableAcademicCollection(collectionId) {
       return collectionId in ['term_report_cards_archive', 'academicPeriodConfigs'];
+    }
+
+    function isServerOnlySmartBellCollection(collectionId) {
+      return collectionId in ['schoolBellConfigs', 'schoolBellDevices', 'schoolBellLogs'];
     }
 
     match /{collectionId}/{documentId} {
       allow read: if isSuperAdmin()
         && !isProtectedThinkTankCollection(collectionId)
+        && !isServerOnlySmartBellCollection(collectionId)
         && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId));
       allow write: if isSuperAdmin()
         && !isProtectedThinkTankCollection(collectionId)
         && !isCentralLibraryCollection(collectionId)
-        && !isImmutableAcademicCollection(collectionId);
+        && !isImmutableAcademicCollection(collectionId)
+        && !isServerOnlySmartBellCollection(collectionId);
 
       match /{subcollection}/{subDocId}/{rest=**} {
         allow read: if isSuperAdmin()
           && !isProtectedThinkTankCollection(collectionId)
+          && !isServerOnlySmartBellCollection(collectionId)
           && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId));
         allow write: if isSuperAdmin()
           && !isProtectedThinkTankCollection(collectionId)
           && !(collectionId == 'global_curriculum' && isLegacyThinkTankDocument(documentId))
           && !isCentralLibraryCollection(collectionId)
+          && !isServerOnlySmartBellCollection(collectionId)
           && !(collectionId == 'financialRecords' && subcollection == 'payments')
           && !(collectionId == 'academicPeriodConfigs' && subcollection == 'revisions')
           && !(collectionId == 'report-cards' && subcollection == 'revisions');

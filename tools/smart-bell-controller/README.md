@@ -1,32 +1,35 @@
-# GAM EDU Smart School Bell — Local Controller (Windows / Desktop)
+# GAM EDU Smart School Bell — Windows Local Controller (v1.1.0)
 
-Lightweight, zero-dependency local runtime that executes your school's approved GAM EDU bell schedules reliably on a designated school computer connected to speakers or a PA amplifier.
+Lightweight, zero-dependency local controller for a designated Windows school computer connected to speakers or a PA amplifier (**Pathway A**).
 
-## Quick Start (Windows)
+- **Compatibility:** Windows 10 / Windows 11 (64-bit), Node.js 18 LTS or newer (recommended: Node.js 20/22 LTS).
+- **Security:** Contains **no** production credentials, school secrets, or embedded device tokens. Each school generates its own single-school `pairing-config.json` inside GAM EDU.
+- **Safety Notice:** Designed strictly for **routine school bells** (assembly, lessons, breaks, closing, prep). It is **not** a certified fire alarm, emergency evacuation system, or life-safety device.
 
-1. Ensure **Node.js LTS** (v18+) is installed on the school bell computer (`node -v`).
-2. In GAM EDU, go to **System & Administration → Smart School Bell → Controller & Pairing**.
-3. Click **Generate Secure Pairing Bundle** and download `pairing-config.json`.
-4. Copy `pairing-config.json` into a folder on the school PC (e.g. `C:\SmartBell\pairing-config.json`).
-5. Run an immediate sound check:
-   ```powershell
-   node controller.mjs --accelerated-test
-   ```
-6. Start the controller:
-   ```powershell
-   node controller.mjs --config "C:\SmartBell\pairing-config.json" --server "https://gam-it-service.app"
-   ```
-7. Register automatic startup on Windows logon:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install-windows-startup.ps1 -ConfigPath "C:\SmartBell\pairing-config.json"
-   ```
+## Quick Guided Installation (No Administrator Rights Required)
 
-## Local Emergency Stop & Status
+1. Install **Node.js LTS** (v18+) from `https://nodejs.org` (one-time setup).
+2. Extract this ZIP into a permanent folder on the school bell PC (e.g., `C:\SmartBell\`).
+3. In GAM EDU, sign in as **Director** or **Administrator** → **System & Administration → Smart School Bell → Controller & Pairing**.
+4. Click **Generate Secure Pairing Bundle**, download `pairing-config.json`, and copy it into `C:\SmartBell\`.
+5. Double-click **`setup.bat`**.
+   - Checks Node.js version (`v18+`) and validates `pairing-config.json`.
+   - Plays a 2-second speaker test chime.
+   - Configures silent background startup (no open terminal window) via Windows Scheduled Task, automatically falling back to the per-user Windows Startup Folder if you are not an administrator.
+   - Creates a **GAM EDU Smart Bell Controls** shortcut on the Desktop for status, **Stop Sound**, **Pause/Resume**, **Test Chime**, **Restart**, and troubleshooting (works offline).
 
-While running, the controller exposes a localhost-only endpoint at `http://127.0.0.1:47821`:
-- `GET http://127.0.0.1:47821/` — returns current controller status, last sync time, and cached config version.
-- `POST http://127.0.0.1:47821/stop` — immediately stops any active bell playback even when offline.
+## Startup Behaviour & Power/Speaker Guidance
+- **After Windows Sign-In vs. Before Sign-In:** By default, the controller starts automatically **after Windows sign-in**. If your school computer restarts unattended before anyone signs in, configure Windows automatic sign-in on that dedicated bell PC or ask IT to set the `GAM_EDU_SmartSchoolBell_Controller` Scheduled Task to run before sign-in.
+- **Keep PC Awake:** Set *Windows Settings → System → Power & battery → Screen and sleep* to **Never** sleep when plugged in.
+- **Keep Audio Connected:** Plug a 3.5 mm cable from the PC headphone/line-out jack to the PA amplifier AUX/Line-In. Set Windows volume to 75–85% and control room loudness on the amplifier.
+- **Power Outages:** Connect the PC and amplifier to a UPS/inverter (or use a laptop with powered speakers).
 
-## Safety Notice
+## Upgrading or Reinstalling
+- Extract the new ZIP into `C:\SmartBell\` (keeping your existing `pairing-config.json`) and double-click **`setup.bat`**. Your pairing and offline cache are preserved automatically, and duplicate controller instances are prevented.
 
-This software is for **routine school bells only** (assembly, lessons, breaks, closing, prep). It is **not** a certified fire alarm, emergency evacuation system, or life-safety device.
+## Clean Uninstallation
+Run from PowerShell in `C:\SmartBell\`:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall-windows-startup.ps1 -RemoveLocalCache
+```
+This stops the controller, removes Scheduled Task / Startup Folder entries, removes the Desktop shortcut, and clears the local cache.
