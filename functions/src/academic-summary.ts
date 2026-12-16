@@ -497,7 +497,46 @@ export async function processAssessmentWriteEvent(
   const after = markPart(rawAfter);
   const inc = (n: number) => FieldValue.increment(n);
   const writes: Promise<any>[] = [];
-  const versionStampedClassTerms = new Set<string>();
+  // ACAD-08: freshness stamps are applied FIRST (before any aggregate write is even started) and their failure is NOT
+  // swallowed, so a failed stamp fails the invocation and is retried instead of leaving a stale Master Sheet snapshot
+  // looking fresh. Stamps are monotonic (markVersion/lastMarkWriteAt only advance), so a retry is safe, and nothing has
+  // been aggregated yet at that point (no double counting).
+  const freshnessStamps: Array<{ schoolId: string; termId: string; classId: string }> = [];
+  const stampSeen = new Set<string>();
+  const addStamp = (sid: string, tid: string, cid: string) => {
+    const k = `${sid}__${tid}__${cid}`;
+    if (stampSeen.has(k)) return;
+    stampSeen.add(k);
+    freshnessStamps.push({ schoolId: String(sid), termId: tid, classId: cid });
+  };
+  if ((before || after) && !(before && after && JSON.stringify(before) === JSON.stringify(after))) {
+    if (before?.classId && before.subjectId) addStamp(before.schoolId, before.termId, before.classId);
+    if (after?.classId && after.subjectId) addStamp(after.schoolId, after.termId, after.classId);
+  }
+  if (!noOp) {
+    [rawBefore, rawAfter].forEach((r: any) => {
+      if (!r || !r.schoolId || !r.classId) return;
+      const termId = termStampOfRecord(r)?.termId || 'unknown';
+      if (termId === 'unknown') return;
+      addStamp(r.schoolId, termId, safeKey(r.classId));
+    });
+  }
+  // The stamp write is awaited here, before the aggregate writes below are constructed (a Firestore write starts the moment .set() is called).
+  await Promise.all(
+    freshnessStamps.map(t =>
+      CLASS_AVERAGES(t.schoolId, t.termId, t.classId, store).set(
+        {
+          schoolId: t.schoolId,
+          termId: t.termId,
+          classId: t.classId,
+          lastMarkWriteAt: FieldValue.serverTimestamp(),
+          markVersion: inc(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      )
+    )
+  );
 
   if (before || after) {
     if (!(before && after && JSON.stringify(before) === JSON.stringify(after))) {
@@ -518,13 +557,10 @@ export async function processAssessmentWriteEvent(
         );
       }
       if (before?.classId && before.subjectId) {
-        versionStampedClassTerms.add(`${before.schoolId}__${before.termId}__${before.classId}`);
         writes.push(
           CLASS_AVERAGES(before.schoolId, before.termId, before.classId, store).set(
             {
               ...classContribution(before, -1, inc),
-              lastMarkWriteAt: FieldValue.serverTimestamp(),
-              markVersion: inc(1),
               updatedAt: FieldValue.serverTimestamp(),
             },
             { merge: true }
@@ -532,19 +568,10 @@ export async function processAssessmentWriteEvent(
         );
       }
       if (after?.classId && after.subjectId) {
-        const sameClassTermAsBefore =
-          before?.schoolId === after.schoolId &&
-          before?.termId === after.termId &&
-          before?.classId === after.classId &&
-          Boolean(before?.subjectId);
-        versionStampedClassTerms.add(`${after.schoolId}__${after.termId}__${after.classId}`);
         writes.push(
           CLASS_AVERAGES(after.schoolId, after.termId, after.classId, store).set(
             {
               ...classContribution(after, 1, inc),
-              ...(sameClassTermAsBefore
-                ? {}
-                : { lastMarkWriteAt: FieldValue.serverTimestamp(), markVersion: inc(1) }),
               updatedAt: FieldValue.serverTimestamp(),
             },
             { merge: true }
@@ -552,33 +579,6 @@ export async function processAssessmentWriteEvent(
         );
       }
     }
-  }
-
-  // Also bump `lastMarkWriteAt` & `markVersion` on `classAverages` for non-End-of-Term mark writes
-  // (Dedicated Mid-Term & Mock marks) so active-term Master List snapshots invalidate immediately!
-  if (!noOp) {
-    [rawBefore, rawAfter].forEach((r: any) => {
-      if (!r || !r.schoolId || !r.classId) return;
-      const termId = termStampOfRecord(r)?.termId || 'unknown';
-      if (termId === 'unknown') return;
-      const safeClassId = safeKey(r.classId);
-      const ctKey = `${r.schoolId}__${termId}__${safeClassId}`;
-      if (versionStampedClassTerms.has(ctKey)) return;
-      versionStampedClassTerms.add(ctKey);
-      writes.push(
-        CLASS_AVERAGES(String(r.schoolId), termId, safeClassId, store).set(
-          {
-            schoolId: String(r.schoolId),
-            termId,
-            classId: safeClassId,
-            lastMarkWriteAt: FieldValue.serverTimestamp(),
-            markVersion: inc(1),
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        )
-      );
-    });
   }
 
   // Build CA profile recompute targets
@@ -848,7 +848,7 @@ export async function runFlushDirtyProfiles(
   return { reads: totalReads, recomputed };
 }
 
-export const onAssessmentWriteForSummary = onDocumentWritten('assessments/{assessmentId}', async (event) => {
+export const onAssessmentWriteForSummary = onDocumentWritten({ document: 'assessments/{assessmentId}', retry: true }, async (event) => {
   const rawBefore = event.data?.before?.exists ? event.data.before.data() : null;
   const rawAfter = event.data?.after?.exists ? event.data.after.data() : null;
   const eventTimeMs = (event.time ? Date.parse(event.time) : 0) || Date.now();

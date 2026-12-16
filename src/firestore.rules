@@ -699,6 +699,16 @@ service cloud.firestore {
     // authorised academic managers (Director/Administrator/Owner/SuperAdmin). Non-academic finance roles
     // (Accountant, Bursar, Cashier, Finance Officer) may still update unrelated finance settings,
     // but CANNOT enable or modify `allowBonusMarks`.
+    // ACAD-22: any change to the bonus policy MUST advance schoolSettings.academicConfigVersion (strictly), so cached
+    // Master Sheet snapshots built under the previous policy are invalidated. Enforced for every writer, super admin included.
+    function bonusPolicyChangeAdvancesVersion() {
+      let newV = request.resource.data.get('academicConfigVersion', 0);
+      return resource == null
+        ? (!request.resource.data.keys().hasAny(['allowBonusMarks']) || (newV is number && newV >= 1))
+        : (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['allowBonusMarks'])
+            || (newV is number && resource.data.get('academicConfigVersion', 0) is number && newV > resource.data.get('academicConfigVersion', 0)));
+    }
+
     function academicBonusPolicyFieldsUnchanged() {
       let bonusFields = ['allowBonusMarks'];
       return resource == null
@@ -716,7 +726,8 @@ service cloud.firestore {
       allow create, update: if (isSuperAdmin() || (isFinanceRole() && getUserSchoolId() == docId))
         && billingContactFieldsUnchanged()
         && (isSuperAdmin() || paystackPolicyFieldsUnchanged())
-        && (isSuperAdmin() || isSchoolRoleManager() || academicBonusPolicyFieldsUnchanged());
+        && (isSuperAdmin() || isSchoolRoleManager() || academicBonusPolicyFieldsUnchanged())
+        && bonusPolicyChangeAdvancesVersion();
       allow delete: if isSuperAdmin();
 
       // Workstream B (BILL-36 / BILL-41): Fee schedules are managed strictly via server-side
