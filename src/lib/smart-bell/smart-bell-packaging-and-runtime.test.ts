@@ -103,7 +103,7 @@ describe('Smart School Bell — Deterministic Windows Package, Installer & Live 
         res.end(
           JSON.stringify({
             unchanged: false,
-            device: { id: 'dev_rt_1', isPrimary: true, status: 'active' },
+            controller: { id: 'dev_rt_1', isPrimary: true, status: 'active' },
             config: {
               schoolId: 'sch_rt',
               enabled: true,
