@@ -35,7 +35,8 @@ const DIAG: string[] = [];
 function attachDiagnostics(page: Page) {
   page.on('console', (m) => { if (m.type() === 'error') DIAG.push('console:' + m.text().slice(0, 220)); });
   page.on('response', (r) => { if (r.status() >= 400) DIAG.push(`http${r.status()}:${r.url().slice(0, 140)}`); });
-  page.on('requestfailed', (r) => DIAG.push('reqfailed:' + r.url().slice(0, 140)));
+  page.on('requestfailed', (r) => { if (!/_next\/static|Listen\/channel/.test(r.url())) DIAG.push('reqfailed:' + r.url().slice(0, 140)); });
+  page.on('pageerror', (e) => DIAG.push('pageerror:' + String(e.message).slice(0, 200)));
 }
 
 async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise<T> {
@@ -100,7 +101,7 @@ async function seedUiSchool() {
     if (role !== 'Student') await seed(`staff/${acct.uid}`, { uid: acct.uid, role, schoolId: UI_SCHOOL, email, isActive: true, firstName: role, lastName: 'E2E' });
   }
   await seed(`schools/${UI_SCHOOL}`, { name: 'Synthetic E2E Academy', isSetupComplete: true, plan: 'Premium', academicYear: '2026-2027', term: 'First Term', activeAcademicYear: '2026-2027', activeTerm: 'First Term', caWeight: 30, examWeight: 70 });
-  await seed(`schoolSettings/${UI_SCHOOL}`, { schoolId: UI_SCHOOL, academicYear: '2026-2027', term: 'First Term', caWeight: 30, examWeight: 70, academicConfigVersion: 1, allowBonusMarks: false });
+  await seed(`schoolSettings/${UI_SCHOOL}`, { schoolId: UI_SCHOOL, academicYear: '2026-2027', term: 'First Term', caWeight: 30, examWeight: 70, academicConfigVersion: 1, allowBonusMarks: false, termStartDate: '2026-09-07', termEndDate: '2026-12-18' });
   await seed('classes/cls_ui', { schoolId: UI_SCHOOL, name: 'Basic 4A', teacherId: teacher.uid });
   await seed('subjects/sub_math', { schoolId: UI_SCHOOL, name: 'Mathematics' });
   const pupils = [
@@ -349,6 +350,9 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await expect(page.getByText('Ama Mensah').first(), 'pupil not shown in Master Sheet').toBeVisible({ timeout: 45_000 });
     }, page);
     const csv = await step('download CSV', async () => {
+      const listTab = page.getByRole('button', { name: /Master List/i }).first();
+      await expect(listTab, 'Master List view control unavailable').toBeVisible({ timeout: 30_000 });
+      await listTab.click();
       const exportBtn = page.getByRole('button', { name: /Export Excel \/ CSV/i });
       await expect(exportBtn, 'CSV export control unavailable').toBeVisible({ timeout: 30_000 });
       const [download] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), exportBtn.click()]);
@@ -356,7 +360,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       const target = path.join(ARTIFACT_DIR, 'master-sheet-export.csv');
       await download.saveAs(target);
       return fs.readFileSync(target, 'utf8');
-    });
+    }, page);
     await step('CSV figures equal the synthetic records', async () => {
       const rows = csv.split(/\r?\n/).filter((l) => l.trim().length > 0);
       const ama = rows.find((r) => /Mensah/.test(r));
