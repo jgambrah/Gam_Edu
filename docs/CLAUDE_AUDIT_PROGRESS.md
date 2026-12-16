@@ -161,3 +161,7 @@ Student Enrichment Phase II not started.
 ## Academic Phase 2: acceptance preparation (candidate ba13dff7)
 - ACAD-22 mechanism fixed (settings-authoritative bonus), not closed: finance roles can change the policy field; no emulator proof. Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_ACCEPTANCE_PREPARATION.md`.
 - New authoritative suite `audit-academic-p2-acceptance.test.ts` (50 tests: 41 positive, 9 ledgered `it.fails`) and `ACADEMIC_ACCEPTANCE_LEDGER.json`. CP1-CP5 kept as unmodified evidence.
+
+## Academic Phase 2: coordinated acceptance (candidate e739fd85)
+- ACAD-20 fixed and behaviourally verified. ACAD-03/13/18 source-verified (partial). ACAD-22 open: rules unchanged, finance roles can still change `allowBonusMarks`. ACAD-14 is REST-level, not interactive.
+- Acceptance suite 48/48 (43 positive, 5 ledgered it.fails). Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_COORDINATED_ACCEPTANCE.md`.

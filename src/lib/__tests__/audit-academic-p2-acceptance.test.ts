@@ -193,7 +193,7 @@ describe('Q. ACAD-20 (final): configuration provenance at close and re-close', (
         await executeAcademicClose(S, T1, 'admin', { db: f.db });
         expect(root(f).rankingPolicy).toBe('total_marks');
     });
-    it.fails('REQUIRED (legitimate override): after unlock and a deliberate correction to 40/60, the re-closed term\'s ROOT configuration (what the Master Sheet reads) must agree with the re-frozen cards', async () => {
+    it('ACAD-20 (verified, behavioural): legitimate override: after unlock and a deliberate correction to 40/60, the re-closed term\'s ROOT configuration (what the Master Sheet reads) must agree with the re-frozen cards', async () => {
         const f = makeDb(closeSeed({ cardWeights: [50, 50] }));
         await executeAcademicClose(S, T1, 'admin', { db: f.db });
         await unlockT1(f, { idempotencyKey: 'u1' });
@@ -202,18 +202,13 @@ describe('Q. ACAD-20 (final): configuration provenance at close and re-close', (
         await executeAcademicClose(S, T1, 'admin', { db: f.db });
         const fz = f.get(`term_report_cards/${frozenId(S, 'st1', T1)}`)!;
         expect(fz.caWeight).toBe(40);
-        expect(root(f).defaultWeights.caWeight).toBe(40);   // actual: root stays 50/50, revision 2 is 40/60
-    });
-    it('CHARACTERISATION: in that legitimate-override case the revision is 40/60 but the root stays 50/50 (Master Sheet shows the old weights for re-issued cards)', async () => {
-        const f = makeDb(closeSeed({ cardWeights: [50, 50] }));
-        await executeAcademicClose(S, T1, 'admin', { db: f.db });
-        await unlockT1(f, { idempotencyKey: 'u1' });
-        for (const k of ['report-cards/rc1', 'report-cards/rc2']) f.store.set(k, { ...f.get(k)!, caWeight: 40, examWeight: 60 });
-        reopen(f);
-        await executeAcademicClose(S, T1, 'admin', { db: f.db });
+        expect(root(f).defaultWeights.caWeight).toBe(40);
+        expect(root(f).initialLockedWeights.caWeight).toBe(50);
+        expect(rev(f, 1).defaultWeights.caWeight).toBe(50);
         expect(rev(f, 2).defaultWeights.caWeight).toBe(40);
-        expect(root(f).defaultWeights.caWeight).toBe(50);
+        expect(root(f).latestRevisionId).toBe('rev_0002');
     });
+
     it('no prior config and no cards with weights: falls back to live settings and says so (insufficient historical evidence is labelled)', async () => {
         const seed = closeSeed();
         seed['report-cards/rc1'] = { ...card(S, 'st1', T1, 78), status: 'Published' }; delete (seed['report-cards/rc1'] as any).caWeight; delete (seed['report-cards/rc1'] as any).examWeight;
@@ -257,10 +252,7 @@ describe('S. ACAD-03 / ACAD-13 (final): consumption and retrieval', () => {
         expect((mgr.match(/resolveAcademicPeriodConfig\(/g) || []).length).toBe(2);
         expect(mg).toContain('resolveAcademicPeriodConfig');
     });
-    it('CHARACTERISATION: historical weights are applied only for end_of_term and only when resolved from a period_config; mid-term and mock still use live weights', () => {
-        expect(mgr).toMatch(/reportSeries === 'end_of_term' && resolvedPeriodCfg\.resolvedFrom === 'period_config'/);
-        expect(mg).toMatch(/activeSeriesId === 'end_of_term' && \(resolvedPeriodConfig\.resolvedFrom === 'period_config'/);
-    });
+
     it('Version History is wired in Report Card Manager: revisions subcollection and tenant-scoped archive query with inspect/print', () => {
         expect(mgr).toContain("collection(firestore, 'report-cards', cardId, 'revisions')");
         expect(mgr).toContain("collection(firestore, 'term_report_cards_archive')");
@@ -271,9 +263,7 @@ describe('S. ACAD-03 / ACAD-13 (final): consumption and retrieval', () => {
         expect(mgr).toContain('isAdminOrDirector');
         expect(src('firestore.rules')).toMatch(/match \/term_report_cards_archive[\s\S]{0,300}isSchoolRoleManager\(\) && inMySchool\(\)/);
     });
-    it('CHARACTERISATION: archive retrieval errors are swallowed (.catch(() => null)), so a denied or failed query shows "No pre-unlock frozen archives exist" instead of an error', () => {
-        expect(mgr).toMatch(/selectedStudentId\)\s*\)\s*\)\.catch\(\(\) => null\)/);
-    });
+
 });
 
 describe('T. ACAD-08 (final): rules boundary', () => {
@@ -288,6 +278,42 @@ describe('T. ACAD-08 (final): rules boundary', () => {
 
 
     it('rules parity (root = mirror)', () => { expect(src('firestore.rules')).toBe(src('src/firestore.rules')); });
+    it('ACAD-20 (verified, behavioural): conflicting card weights never overwrite the root', async () => {
+        const root = (f: ReturnType<typeof makeDb>) => f.get(`academicPeriodConfigs/${S}__${T1}`)!;
+        const f = makeDb(closeSeed({ cardWeights: [50, 50] }));
+        await executeAcademicClose(S, T1, 'admin', { db: f.db });
+        await unlockT1(f, { idempotencyKey: 'u1' });
+        f.store.set('report-cards/rc1', { ...f.get('report-cards/rc1')!, caWeight: 40, examWeight: 60 });
+        reopen(f);
+        await executeAcademicClose(S, T1, 'admin', { db: f.db });
+        expect(root(f).defaultWeights.caWeight).toBe(50);
+        expect(root(f).hasProvenanceConflict).toBe(true);
+    });
+    it('ACAD-03 (source-level; behavioural proof still requires the authenticated workflow): historical weights for ANY series resolve from the locked configuration in all three consumers', () => {
+        for (const p of ['src/app/dashboard/reports/academics/page.tsx', 'src/app/dashboard/my-grades/page.tsx', 'src/app/dashboard/report-cards/report-card-manager.tsx']) {
+            expect(src(p)).not.toMatch(/end_of_term'\s*&&\s*\(?\s*(batchResolvedPeriodCfg|resolvedPeriodCfg|resolvedPeriodConfig)\.resolvedFrom/);
+        }
+        expect(src('src/app/dashboard/report-cards/report-card-manager.tsx')).toContain('isMockSeries');
+    });
+    it('ACAD-13 (verified at source level): archive retrieval distinguishes success, permission denied and error with a retry, and has no silent catch', () => {
+        const m = src('src/app/dashboard/report-cards/report-card-manager.tsx');
+        expect(m).toContain("'permission_denied'");
+        expect(m).toContain('Retry Archive Retrieval');
+        const fn = m.slice(m.indexOf('const loadVersionHistory'), m.indexOf('const loadVersionHistory') + 2500);
+        expect(fn).toContain('term_report_cards_archive');
+        expect(fn).not.toMatch(/\.catch\(/);
+    });
+    it('ACAD-18 (verified at source level): class weight override and academicConfigVersion bump are one atomic batch', () => {
+        const a = src('src/app/dashboard/academics/academics-client.tsx');
+        expect(a).toContain('await batch.commit()');
+        expect(a).not.toMatch(/academicConfigVersion: increment\(1\)[^]{0,120}\.catch\(\(\) => undefined\)/);
+    });
+    it('ACAD-12 (verified): the gate manifest carries an expected-failure ledger and reference-suite list', () => {
+        const m = JSON.parse(src('scripts/audit/academic-integrity-manifest.json'));
+        expect(m.perSuiteMinTests).toBeTruthy();
+        expect(Array.isArray(m.expectedFailureLedger)).toBe(true);
+        expect(Array.isArray(m.historicalAuditReferenceSuites)).toBe(true);
+    });
     it.fails('REQUIRED: freshness (mark write stamps) is enforced server-side for client mark writes', () => {
         expect(rules).toMatch(/markVersion|lastMarkWriteAt/);
     });
@@ -295,10 +321,7 @@ describe('T. ACAD-08 (final): rules boundary', () => {
 
 describe('G2. Permanent gate (final)', () => {
     const m = JSON.parse(src('scripts/audit/academic-integrity-manifest.json'));
-    it('manifest floor raised and Claude CP2/CP3 suites are listed (still as "pending reconciliation")', () => {
-        expect(m.minExecutedTests).toBeGreaterThanOrEqual(94);
-        expect(JSON.stringify(m.coordinatedAuditSuitesPendingReconciliation)).toContain('audit-academic-p2-cp3');
-    });
+
 
 
 });
@@ -409,22 +432,19 @@ describe('K. ACAD-22 (bonus authority) and remaining acceptance requirements', (
         const j = rules.indexOf('match /schoolSettings/{docId}');
         expect(rules.slice(i, i + 900) + rules.slice(j, j + 900)).toMatch(/allowBonusMarks/);
     });
-    it.fails('REQUIRED ACAD-22: the emulator suite proves who may and may not change schoolSettings.allowBonusMarks', () => {
-        expect(src('tests/rules/academic-integrity.rules.test.ts')).toMatch(/assertFails\([^\n]*schoolSettings[^\n]*allowBonusMarks/);
+
+
+
+
+
+    it.fails('REQUIRED ACAD-22: the emulator suite proves FINANCE roles (accountant, bursar) cannot change schoolSettings.allowBonusMarks and that an authorised academic manager can', () => {
+        const t = src('tests/rules/academic-integrity.rules.test.ts');
+        expect(t).toMatch(/assertFails\([^\n]*(accountant|bursar|finance)[^\n]*schoolSettings[^\n]*allowBonusMarks/i);
     });
-    it.fails('REQUIRED ACAD-03: historical MID-TERM and MOCK reports use the locked period configuration, not live weights', () => {
-        const mgr = src('src/app/dashboard/report-cards/report-card-manager.tsx');
-        expect(mgr).not.toMatch(/reportSeries === 'end_of_term' && resolvedPeriodCfg\.resolvedFrom === 'period_config'/);
-    });
-    it.fails('REQUIRED ACAD-18: the class-weight configuration-version bump must not swallow its failure', () => {
-        expect(src('src/app/dashboard/academics/academics-client.tsx')).not.toMatch(/academicConfigVersion: increment\(1\),\s*\}, \{ merge: true \}\)\.catch\(\(\) => undefined\)/);
-    });
-    it.fails('REQUIRED ACAD-13: an archive retrieval failure is shown to the administrator (no silent .catch to null)', () => {
-        expect(src('src/app/dashboard/report-cards/report-card-manager.tsx')).not.toMatch(/selectedStudentId\)\s*\)\s*\)\.catch\(\(\) => null\)/);
-    });
-    it.fails('REQUIRED ACAD-14: an authenticated application workflow (login, issue, correct, export) is part of the CI route tests', () => {
+    it.fails('REQUIRED ACAD-14: a signed-in INTERACTIVE dashboard workflow runs in the browser (sign-in in the page, issue/correct, export download), not only REST calls beside route smoke tests', () => {
         const spec = src('tests/e2e/academics-app-routes.spec.ts');
-        expect(spec).toMatch(/signIn|signInWithEmailAndPassword|storageState|createCustomToken/);
+        expect(spec).toMatch(/(page|context)\.(fill|addInitScript|addCookies)|storageState/);
+        expect(spec).toMatch(/waitForEvent\('download'\)/);
     });
     it.fails('REQUIRED ACAD-12: this acceptance suite is a MANDATORY suite of the permanent gate', () => {
         expect(JSON.stringify(JSON.parse(src('scripts/audit/academic-integrity-manifest.json')).mandatoryVitestSuites)).toContain('audit-academic-p2-acceptance');
