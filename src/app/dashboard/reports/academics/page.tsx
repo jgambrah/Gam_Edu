@@ -180,6 +180,8 @@ import {
     buildAcademicPeriodConfigDocId,
     computeGradingSystemHash,
     computeIdListSignature,
+    computeClassRosterSignature,
+    computeRegisteredSubjectSignature,
     extractConsensusEmbeddedProvenance,
     isVerifiedHistoricalSnapshot,
     resolveAcademicPeriodConfig,
@@ -1165,20 +1167,9 @@ export default function AcademicReportsPage() {
 
                 const data = snapArr[0];
                 const snapshotHistoricalOk = isCurrentSession || isVerifiedHistoricalSnapshot(data);
-                const targetRosterSignature =
-                    classAvgData?.rosterSignature ||
-                    (rawStudents && rawStudents.length > 0
-                        ? computeIdListSignature(
-                            rawStudents
-                                .filter((s: any) => selectedClassId === 'all' || s.classId === selectedClassId)
-                                .map((s: any) => getStudentId(s))
-                        )
-                        : null);
-                const targetSubjectSignature =
-                    classAvgData?.subjectSignature ||
-                    (rawDistinctSubjectsList && rawDistinctSubjectsList.length > 0
-                        ? computeIdListSignature(rawDistinctSubjectsList.map((s: any) => s.id))
-                        : null);
+                // ACAD-18: the SAME helper functions (and the same source lists) sign the snapshot when it is written.
+                const targetRosterSignature = computeClassRosterSignature(rawStudents, selectedClassId, (s: any) => getStudentId(s));
+                const targetSubjectSignature = computeRegisteredSubjectSignature(subjects);
                 if (
                     snapshotHistoricalOk &&
                     isAcademicSnapshotUsable({
@@ -1959,8 +1950,8 @@ export default function AcademicReportsPage() {
                 aggregationPolicy: resolvedPeriodConfig.aggregationPolicy,
                 rosterBasis: resolvedPeriodConfig.rosterBasis,
                 gradingSystemHash: computeGradingSystemHash(effectiveGradingSystem),
-                rosterSignature: computeIdListSignature(effectiveStudents.map(s => getStudentId(s))),
-                subjectSignature: computeIdListSignature(rawActiveSubjects.map(s => s.id)),
+                rosterSignature: computeClassRosterSignature(rawStudents, selectedClassId, (s: any) => getStudentId(s)) ?? undefined,
+                subjectSignature: computeRegisteredSubjectSignature(subjects) ?? undefined,
                 caWeight: currentCaWeight,
                 examWeight: currentExamWeight,
                 schoolId,
@@ -2004,6 +1995,8 @@ export default function AcademicReportsPage() {
         rawActiveSubjects, 
         rawIsTermArchived,
         isAnyCollectionLoading,
+        rawStudents,
+        subjects,
         firestore, 
         schoolId, 
         selectedClassId, 

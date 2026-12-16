@@ -693,3 +693,27 @@ export function buildLockedPeriodConfigRevision(params: {
         createdBy: params.actorId || null,
     };
 }
+
+/**
+ * ACAD-13: roles allowed to read preserved official archives and report-card revisions. MUST equal the Firestore rule
+ * `isSchoolRoleManager()` (director, owner, administrator, admin); a permanent parity test compares both.
+ */
+export const ARCHIVE_VERSION_HISTORY_ROLES = ['director', 'owner', 'administrator', 'admin'] as const;
+export function canViewArchiveVersionHistory(role: string | null | undefined): boolean {
+    return (ARCHIVE_VERSION_HISTORY_ROLES as readonly string[]).includes(String(role || '').trim().toLowerCase());
+}
+
+/**
+ * ACAD-18: ONE definition of the roster and subject signatures, used by BOTH the snapshot writer and the snapshot
+ * freshness check, so write-side and read-side can never describe different sets.
+ *  - roster: the ids of the class roster rows (all rows of the class, or the whole list for 'all').
+ *  - subject: the ids of the school's registered subjects.
+ */
+export function computeClassRosterSignature(students: any[] | null | undefined, classId: string, getId: (s: any) => string): string | null {
+    if (!students || students.length === 0) return null;
+    return computeIdListSignature(students.filter((s: any) => classId === 'all' || s.classId === classId).map(getId));
+}
+export function computeRegisteredSubjectSignature(subjects: Array<{ id: string }> | null | undefined): string | null {
+    if (!subjects || subjects.length === 0) return null;
+    return computeIdListSignature(subjects.map(s => s.id));
+}

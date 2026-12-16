@@ -46,6 +46,7 @@ import { rankAcademicStandings, resolveEffectiveRankingPolicy } from '@/lib/acad
 import {
     buildAcademicPeriodConfigDocId,
     resolveAcademicPeriodConfig,
+    canViewArchiveVersionHistory,
     type AcademicPeriodConfigDoc,
     type AcademicRankingPolicy,
 } from '@/lib/academic-period-config';
@@ -366,6 +367,8 @@ export default function ReportCardManager() {
         'owner',
     ].includes(role?.toLowerCase() || '');
     const isTeacher = role?.toLowerCase() === 'teacher';
+    // ACAD-13: the Version History / preserved archive UI is offered ONLY to the roles the Firestore rules allow to read them.
+    const canViewVersionHistory = canViewArchiveVersionHistory(role);
 
     // Data Fetching
     // READ COST: everything below is read ONCE per browser session (no live listeners). Switching students,
@@ -2581,7 +2584,7 @@ export default function ReportCardManager() {
                             )}
                         </CardContent>
                         <CardFooter className="justify-end gap-2 bg-slate-50/50 border-t border-slate-100 p-4 flex-wrap">
-                            {isAdminOrDirector && selectedStudentId && (
+                            {canViewVersionHistory && selectedStudentId && (
                                 <Button
                                     type="button"
                                     variant="outline"
