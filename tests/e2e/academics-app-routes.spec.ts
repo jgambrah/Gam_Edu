@@ -361,6 +361,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       const listTab = page.getByRole('button', { name: /Master List/i }).first();
       await expect(listTab, 'Master List view control unavailable').toBeVisible({ timeout: 30_000 });
       await listTab.click();
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'workflow-master-sheet-compiled.png'), fullPage: true });
       const exportBtn = page.getByRole('button', { name: /Export Excel \/ CSV/i });
       await expect(exportBtn, 'CSV export control unavailable').toBeVisible({ timeout: 30_000 });
       const [download] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), exportBtn.click()]);
@@ -399,6 +400,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       // the print area is intentionally display:none (capture host), so assert attachment and content, not visibility
       await expect(page.locator('#print-area .print-page-break').first(), 'report card template not rendered').toBeAttached({ timeout: 30_000 });
       await expect(page.locator('#print-area .print-page-break').first()).toContainText('71');
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'workflow-report-card-compiled.png'), fullPage: true });
     }, page);
     await step('Version History (authorised role, archive retrieved)', async () => {
       const vh = page.getByRole('button', { name: /Version History/i });
@@ -409,6 +411,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await expect(dialog, 'Version History still loading').not.toContainText(/Loading|Retrieving/i, { timeout: 20_000 });
       await page.waitForTimeout(1500);
       await expect(dialog.getByText(/Access Denied|Permission denied|Temporary Retrieval Failure/i), 'archive/revision retrieval reported an error').toHaveCount(0);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'workflow-version-history-dialog.png'), fullPage: true });
       await dialog.getByRole('button', { name: /^Close$/ }).click();
       await expect(dialog, 'Version History dialog did not close').toBeHidden();
     });
