@@ -165,8 +165,9 @@ describe('Smart School Bell — Deterministic Windows Package, Installer & Live 
     expect(statusJson?.isPrimary).toBe(true);
     expect(syncHits).toBeGreaterThanOrEqual(1);
 
-    // Offline cache & 8 synthesized WAVs persisted on disk
-    expect(fs.existsSync(path.join(dataDir, 'cache.json'))).toBe(true);
+    // Offline cache, runtime state & 8 synthesized WAVs persisted on disk
+    expect(fs.existsSync(path.join(dataDir, 'schedule-cache.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dataDir, 'runtime-state.json'))).toBe(true);
     expect(fs.existsSync(path.join(dataDir, 'audio', 'traditional-bell.wav'))).toBe(true);
 
     // Duplicate instance exits cleanly with code 0 (preventing double-ringing!)
