@@ -8,6 +8,7 @@ import { currentTermFromProfile, termStampOfRecord, normalizeYear } from '@/lib/
 import {
   extractAcademicHealthFromSummaryDoc,
   computeAcademicHealthFromAssessments,
+  resolveAcademicHealthSubjectName,
 } from '@/lib/academic-health';
 import { deduplicateAttendanceForDate, schoolDayQueryBoundsUtc, schoolTodayDateStr, schoolTodayLocalDate } from '@/lib/attendance-date';
 
@@ -963,7 +964,7 @@ function AdminDashboard({
         try {
           const sumSnap = await getDoc(doc(firestore, 'academicSummary', `${schoolId}__${currentTermStamp.termId}`));
           if (sumSnap.exists()) {
-            computed = extractAcademicHealthFromSummaryDoc(sumSnap.data());
+            computed = extractAcademicHealthFromSummaryDoc(sumSnap.data(), subjects);
           }
         } catch {
           // Fall through to bounded current-year query if doc doesn't exist yet
@@ -1005,18 +1006,18 @@ function AdminDashboard({
   };
 
   const academicTidbits = useMemo(() => {
-    if (syncedAcademicData) return syncedAcademicData;
-    if (liveTermAcademicHealth) return liveTermAcademicHealth;
+    if (syncedAcademicData) return resolveAcademicHealthSubjectName(syncedAcademicData, subjects);
+    if (liveTermAcademicHealth) return resolveAcademicHealthSubjectName(liveTermAcademicHealth, subjects);
     if (dashboardSummary?.academics?.avgScorePercent !== undefined) {
       const ac: any = dashboardSummary.academics;
-      return {
+      return resolveAcademicHealthSubjectName({
         avgScore: ac.avgScorePercent,
         passingRate: ac.passingRatePercent ?? 0,
         topSubject: ac.topSubject || "",
         topSubjectScore: ac.topSubjectScore ?? 0,
         totalAssessments: ac.pendingAssessments ?? 0,
         syncedAt: ac.syncedAt?.toDate ? ac.syncedAt.toDate().toISOString() : (ac.syncedAt || null),
-      };
+      }, subjects);
     }
     if (!recentAssessments || recentAssessments.length === 0) {
       // No marks yet: show nothing rather than invented results.
@@ -1025,7 +1026,7 @@ function AdminDashboard({
     let totalPct = 0;
     let count = 0;
     let passingCount = 0;
-    const subjects: Record<string, { total: number; count: number }> = {};
+    const subjectTotals: Record<string, { total: number; count: number }> = {};
 
     recentAssessments.forEach((a: any) => {
       const score = Number(a.score) || 0;
@@ -1037,9 +1038,9 @@ function AdminDashboard({
         if (pct >= 50) passingCount++;
         
         if (a.subjectName) {
-          if (!subjects[a.subjectName]) subjects[a.subjectName] = { total: 0, count: 0 };
-          subjects[a.subjectName].total += pct;
-          subjects[a.subjectName].count++;
+          if (!subjectTotals[a.subjectName]) subjectTotals[a.subjectName] = { total: 0, count: 0 };
+          subjectTotals[a.subjectName].total += pct;
+          subjectTotals[a.subjectName].count++;
         }
       }
     });
@@ -1052,7 +1053,7 @@ function AdminDashboard({
     let bestAvg = 0;
     let weakestSubject = "";
     let worstAvg = Infinity;
-    Object.entries(subjects).forEach(([sub, data]) => {
+    Object.entries(subjectTotals).forEach(([sub, data]) => {
       const avg = data.total / data.count;
       if (avg > bestAvg) {
         bestAvg = avg;
@@ -1073,7 +1074,7 @@ function AdminDashboard({
       weakestScore: weakestSubject ? Math.round(worstAvg) : null,
       totalAssessments: count
     };
-  }, [dashboardSummary, syncedAcademicData, liveTermAcademicHealth, recentAssessments]);
+  }, [dashboardSummary, syncedAcademicData, liveTermAcademicHealth, recentAssessments, subjects]);
 
   // Derive active students from students array
   const activeStudents = useMemo(() => {
@@ -3157,7 +3158,7 @@ function DirectorDashboard({
         try {
           const sumSnap = await getDoc(doc(firestore, 'academicSummary', `${schoolId}__${currentTermStamp.termId}`));
           if (sumSnap.exists()) {
-            computed = extractAcademicHealthFromSummaryDoc(sumSnap.data());
+            computed = extractAcademicHealthFromSummaryDoc(sumSnap.data(), subjects);
           }
         } catch {
           // Fall through to bounded current-year query if doc doesn't exist yet
@@ -3199,18 +3200,18 @@ function DirectorDashboard({
   };
 
   const academicTidbits = useMemo(() => {
-    if (syncedAcademicData) return syncedAcademicData;
-    if (liveTermAcademicHealth) return liveTermAcademicHealth;
+    if (syncedAcademicData) return resolveAcademicHealthSubjectName(syncedAcademicData, subjects);
+    if (liveTermAcademicHealth) return resolveAcademicHealthSubjectName(liveTermAcademicHealth, subjects);
     if (dashboardSummary?.academics?.avgScorePercent !== undefined) {
       const ac: any = dashboardSummary.academics;
-      return {
+      return resolveAcademicHealthSubjectName({
         avgScore: ac.avgScorePercent,
         passingRate: ac.passingRatePercent ?? 0,
         topSubject: ac.topSubject || "",
         topSubjectScore: ac.topSubjectScore ?? 0,
         totalAssessments: ac.pendingAssessments ?? 0,
         syncedAt: ac.syncedAt?.toDate ? ac.syncedAt.toDate().toISOString() : (ac.syncedAt || null),
-      };
+      }, subjects);
     }
     if (!recentAssessments || recentAssessments.length === 0) {
       // No marks yet: show nothing rather than invented results.
@@ -3219,7 +3220,7 @@ function DirectorDashboard({
     let totalPct = 0;
     let count = 0;
     let passingCount = 0;
-    const subjects: Record<string, { total: number; count: number }> = {};
+    const subjectTotals: Record<string, { total: number; count: number }> = {};
 
     recentAssessments.forEach((a: any) => {
       const score = Number(a.score) || 0;
@@ -3231,9 +3232,9 @@ function DirectorDashboard({
         if (pct >= 50) passingCount++;
         
         if (a.subjectName) {
-          if (!subjects[a.subjectName]) subjects[a.subjectName] = { total: 0, count: 0 };
-          subjects[a.subjectName].total += pct;
-          subjects[a.subjectName].count++;
+          if (!subjectTotals[a.subjectName]) subjectTotals[a.subjectName] = { total: 0, count: 0 };
+          subjectTotals[a.subjectName].total += pct;
+          subjectTotals[a.subjectName].count++;
         }
       }
     });
@@ -3246,7 +3247,7 @@ function DirectorDashboard({
     let bestAvg = 0;
     let weakestSubject = "";
     let worstAvg = Infinity;
-    Object.entries(subjects).forEach(([sub, data]) => {
+    Object.entries(subjectTotals).forEach(([sub, data]) => {
       const avg = data.total / data.count;
       if (avg > bestAvg) {
         bestAvg = avg;
@@ -3267,7 +3268,7 @@ function DirectorDashboard({
       weakestScore: weakestSubject ? Math.round(worstAvg) : null,
       totalAssessments: count
     };
-  }, [dashboardSummary, syncedAcademicData, liveTermAcademicHealth, recentAssessments]);
+  }, [dashboardSummary, syncedAcademicData, liveTermAcademicHealth, recentAssessments, subjects]);
 
   const banners = useMemo(() => {
     const bannerMap = {

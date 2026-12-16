@@ -4,9 +4,52 @@ export interface AcademicHealthSnapshot {
     avgScore: number;
     passingRate: number;
     topSubject: string;
+    topSubjectId?: string;
     topSubjectScore: number;
     totalAssessments: number;
     syncedAt: string | null;
+}
+
+export interface SubjectRefLike {
+    id?: string;
+    name?: string;
+    subjectName?: string;
+    title?: string;
+}
+
+function buildSubjectNameMap(subjects?: SubjectRefLike[] | null): Map<string, string> {
+    const map = new Map<string, string>();
+    if (!Array.isArray(subjects)) return map;
+    for (const s of subjects) {
+        if (!s || typeof s !== 'object') continue;
+        const id = String(s.id || '').trim();
+        const label = String(s.name || s.subjectName || s.title || '').trim();
+        if (id && label) {
+            map.set(id, label);
+        }
+    }
+    return map;
+}
+
+/**
+ * Resolves a Lead Subject display name using already-loaded school `subjects` (0 extra Firestore reads).
+ * Handles both `topSubjectId` and legacy snapshots where `topSubject` holds a Firestore subject ID.
+ */
+export function resolveAcademicHealthSubjectName<T extends { topSubject?: string; topSubjectId?: string }>(
+    snapshot: T,
+    subjects?: SubjectRefLike[] | null,
+): T {
+    if (!snapshot) return snapshot;
+    const map = buildSubjectNameMap(subjects);
+    if (map.size === 0) return snapshot;
+
+    const byId = snapshot.topSubjectId ? map.get(String(snapshot.topSubjectId).trim()) : undefined;
+    const byCurrent = snapshot.topSubject ? map.get(String(snapshot.topSubject).trim()) : undefined;
+    const resolved = byId || byCurrent;
+    if (resolved && resolved !== snapshot.topSubject) {
+        return { ...snapshot, topSubject: resolved };
+    }
+    return snapshot;
 }
 
 function toIsoStringSafe(v: any): string | null {
@@ -27,7 +70,10 @@ function toIsoStringSafe(v: any): string | null {
  * Extracts live Academic Health metrics from the server-maintained 1-document rollup
  * `academicSummary/{schoolId}__{termId}` (cost: 1 Firestore read, updated automatically on every mark write).
  */
-export function extractAcademicHealthFromSummaryDoc(docData: any): AcademicHealthSnapshot | null {
+export function extractAcademicHealthFromSummaryDoc(
+    docData: any,
+    subjectsList?: SubjectRefLike[] | null,
+): AcademicHealthSnapshot | null {
     if (!docData || typeof docData !== 'object') return null;
     const totals = docData.totals;
     const count = Number(totals?.c) || 0;
@@ -38,7 +84,9 @@ export function extractAcademicHealthFromSummaryDoc(docData: any): AcademicHealt
     const avgScore = Math.min(100, Math.max(0, roundHalfUpScore(sumPct / count)));
     const passingRate = Math.min(100, Math.max(0, roundHalfUpScore((passCount / count) * 100)));
 
+    const subjectNameMap = buildSubjectNameMap(subjectsList);
     let topSubject = '';
+    let topSubjectId = '';
     let bestAvg = -1;
     const subjects = docData.subjects && typeof docData.subjects === 'object' ? docData.subjects : {};
     for (const [subId, entry] of Object.entries(subjects as Record<string, any>)) {
@@ -48,7 +96,13 @@ export function extractAcademicHealthFromSummaryDoc(docData: any): AcademicHealt
         const avg = subSum / subCount;
         if (avg > bestAvg) {
             bestAvg = avg;
-            topSubject = String(entry?.name || subId || '').trim();
+            topSubjectId = String(subId || '').trim();
+            const entryName = String(entry?.name || '').trim();
+            const mappedName = subjectNameMap.get(topSubjectId);
+            // Prefer mapped name if entryName is absent or equals the raw ID
+            topSubject = (entryName && entryName !== topSubjectId)
+                ? entryName
+                : (mappedName || entryName || topSubjectId);
         }
     }
 
@@ -56,6 +110,7 @@ export function extractAcademicHealthFromSummaryDoc(docData: any): AcademicHealt
         avgScore,
         passingRate,
         topSubject,
+        topSubjectId: topSubjectId || undefined,
         topSubjectScore: bestAvg >= 0 ? Math.min(100, Math.max(0, roundHalfUpScore(bestAvg))) : 0,
         totalAssessments: count,
         syncedAt: toIsoStringSafe(docData.updatedAt) || new Date().toISOString(),

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     computeAcademicHealthFromAssessments,
     extractAcademicHealthFromSummaryDoc,
+    resolveAcademicHealthSubjectName,
 } from '@/lib/academic-health';
 
 describe('Academic Health 1-Read Rollup Helper', () => {
@@ -21,10 +22,43 @@ describe('Academic Health 1-Read Rollup Helper', () => {
             avgScore: 87,
             passingRate: 92,
             topSubject: 'English Language',
+            topSubjectId: 'eng',
             topSubjectScore: 91,
             totalAssessments: 100,
             syncedAt: '2026-12-16T15:00:00.000Z',
         });
+    });
+
+    it('resolves raw Firestore subject IDs to human-readable subject names using loaded subjects', () => {
+        const raw = extractAcademicHealthFromSummaryDoc({
+            totals: { s: 830, c: 10, p: 9 },
+            subjects: {
+                prTNvHniSz6TIS9M3ODf: { s: 460, c: 5, p: 5 },
+                otherSubId: { s: 370, c: 5, p: 4 },
+            },
+            updatedAt: '2026-12-16T15:00:00.000Z',
+        });
+        expect(raw?.topSubject).toBe('prTNvHniSz6TIS9M3ODf');
+        expect(raw?.topSubjectId).toBe('prTNvHniSz6TIS9M3ODf');
+
+        const subjects = [
+            { id: 'prTNvHniSz6TIS9M3ODf', name: 'Creative Arts' },
+            { id: 'otherSubId', name: 'Mathematics' },
+        ];
+        const resolved = resolveAcademicHealthSubjectName(raw!, subjects);
+        expect(resolved.topSubject).toBe('Creative Arts');
+        expect(resolved.topSubjectScore).toBe(92);
+
+        const direct = extractAcademicHealthFromSummaryDoc(
+            {
+                totals: { s: 830, c: 10, p: 9 },
+                subjects: {
+                    prTNvHniSz6TIS9M3ODf: { name: 'prTNvHniSz6TIS9M3ODf', s: 460, c: 5, p: 5 },
+                },
+            },
+            subjects,
+        );
+        expect(direct?.topSubject).toBe('Creative Arts');
     });
 
     it('returns null when academicSummary has no recorded marks yet', () => {
