@@ -394,7 +394,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await expect(dialog, 'Version History still loading').not.toContainText(/Loading|Retrieving/i, { timeout: 20_000 });
       await page.waitForTimeout(1500);
       await expect(dialog.getByText(/Access Denied|Permission denied|Temporary Retrieval Failure/i), 'archive/revision retrieval reported an error').toHaveCount(0);
-      await page.keyboard.press('Escape');
+      await dialog.getByRole('button', { name: /^Close$/ }).click();
       await expect(dialog, 'Version History dialog did not close').toBeHidden();
     });
     await step('download PDF', async () => {

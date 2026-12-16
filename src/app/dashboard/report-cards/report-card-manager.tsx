@@ -2711,7 +2711,7 @@ export default function ReportCardManager() {
             </div>
 
             {/* ACAD-13: Lightweight Authorised Version History & Preserved Official Archives Modal */}
-            {isVersionHistoryOpen && isAdminOrDirector && (
+            {isVersionHistoryOpen && canViewVersionHistory && (
                 <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true" aria-label="Report Card Version History and Preserved Archives">
                     <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
                         <div className="flex items-center justify-between border-b pb-3">
