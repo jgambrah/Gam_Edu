@@ -152,3 +152,8 @@ Student Enrichment Phase II not started.
 - **Fixed and verified:** ACAD-16 (archive failure now aborts unlock), archive preservation, transactional revisions, validator wiring, shared ranking.
 - **New:** ACAD-19 (High: snapshot invalidation matches nothing with production ids), ACAD-20, ACAD-21. ACAD-03, 08, 09, 11, 13, 14, 15, 17, 18 PARTIAL.
 - **Tests:** `audit-academic-p2-cp3.test.ts` (41 tests, 12 `it.fails`). Clean regression: 4,644 tests pass, process exit 1 (unexplained). TypeScript ratchet 407 > 351 (red). Functions build matches committed lib. Rules emulator and browser checks not run.
+
+## Academic Phase 2: final successor audit (candidate bade6348)
+- **Verdict:** NOT YET ACCEPTED. Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_FINAL_SUCCESSOR_AUDIT.md`.
+- **Fixed and verified:** ACAD-17, ACAD-19, ACAD-21. **Partial:** ACAD-03, 08, 12, 13, 14, 18, 20. **New:** ACAD-22 (self-asserted bonus flag in rules).
+- **Tests:** `audit-academic-p2-cp5.test.ts` 34/34 on the candidate. Gate local pass (95). Full vitest 4,651 pass, 0 failed, exit 1 unexplained. Emulator and authenticated browser not run.
