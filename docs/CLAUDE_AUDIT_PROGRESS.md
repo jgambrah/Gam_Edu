@@ -157,3 +157,7 @@ Student Enrichment Phase II not started.
 - **Verdict:** NOT YET ACCEPTED. Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_FINAL_SUCCESSOR_AUDIT.md`.
 - **Fixed and verified:** ACAD-17, ACAD-19, ACAD-21. **Partial:** ACAD-03, 08, 12, 13, 14, 18, 20. **New:** ACAD-22 (self-asserted bonus flag in rules).
 - **Tests:** `audit-academic-p2-cp5.test.ts` 34/34 on the candidate. Gate local pass (95). Full vitest 4,651 pass, 0 failed, exit 1 unexplained. Emulator and authenticated browser not run.
+
+## Academic Phase 2: acceptance preparation (candidate ba13dff7)
+- ACAD-22 mechanism fixed (settings-authoritative bonus), not closed: finance roles can change the policy field; no emulator proof. Report: `docs/audit/2026-12-15/ACADEMIC_PHASE2_ACCEPTANCE_PREPARATION.md`.
+- New authoritative suite `audit-academic-p2-acceptance.test.ts` (50 tests: 41 positive, 9 ledgered `it.fails`) and `ACADEMIC_ACCEPTANCE_LEDGER.json`. CP1-CP5 kept as unmodified evidence.

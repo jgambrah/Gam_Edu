@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "candidate": "ba13dff7944b49e62b8292afb043f140987a080f",
+  "suite": "src/lib/__tests__/audit-academic-p2-acceptance.test.ts",
+  "expectedItFailsInAcceptanceSuite": 9,
+  "rule": "An it.fails may only be converted to a plain test when its register row is closed by the auditor. Adding or removing one requires a ledger and register update in the same change.",
+  "open": [
+    { "register": "ACAD-20", "requirement": "root configuration follows the latest legitimately re-issued revision" },
+    { "register": "ACAD-08", "requirement": "authoritative server-side assessment freshness" },
+    { "register": "ACAD-22", "requirement": "allowBonusMarks policy field protected from non-academic roles" },
+    { "register": "ACAD-22", "requirement": "emulator proves who may change allowBonusMarks" },
+    { "register": "ACAD-03", "requirement": "historical mid-term and mock use locked configuration" },
+    { "register": "ACAD-18", "requirement": "config-version bump does not swallow failure" },
+    { "register": "ACAD-13", "requirement": "archive retrieval failures are visible" },
+    { "register": "ACAD-14", "requirement": "authenticated application workflow in CI" },
+    { "register": "ACAD-12", "requirement": "acceptance suite is mandatory in the gate" }
+  ],
+  "suiteInventory": {
+    "mandatoryClaudeSuite": { "file": "src/lib/__tests__/audit-academic-p2-acceptance.test.ts", "expectedPassingAtFreeze": "all non-it.fails tests (count recorded in the final report)" },
+    "retainedGeminiSuites": ["audit-academic-oracle-p2 (accepted copy: three requirements independently satisfied, converted legitimately)", "audit-academic-report-integrity", "academic-source-selection", "academic-phase2-integrity"],
+    "historicalEvidenceNotMandatory": ["audit-academic-p2-cp1", "audit-academic-p2-cp2", "audit-academic-p2-cp3", "audit-academic-p2-cp4", "audit-academic-p2-cp5"],
+    "historicalReason": "They deliberately encode pre-fix characterisations that flip when defects are fixed; kept unmodified as the audit trail. Positive assertions live in the acceptance suite."
+  }
+}
