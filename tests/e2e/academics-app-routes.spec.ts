@@ -44,9 +44,9 @@ async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise
     return await fn();
   } catch (e: any) {
     if (page) {
-      const txt = await page.evaluate(() => (document.querySelector('main')?.textContent || '').replace(/\s+/g, ' ').slice(0, 1200) + ' || TOASTS: ' + Array.from(document.querySelectorAll('[role="status"],[data-state="open"][role="alert"],li[data-state="open"]')).map((e) => (e as HTMLElement).innerText).join(' / ').slice(0, 500)).catch(() => '(page text unavailable)');
+      const txt = await page.evaluate(() => (document.querySelector('main')?.textContent || '').replace(/\s+/g, ' ').slice(0, 1200) + ' || TOASTLOG: ' + ((window as any).__toastLog || []).join(' / ').slice(0, 600) + ' || TOASTS: ' + Array.from(document.querySelectorAll('[role="status"],[data-state="open"][role="alert"],li[data-state="open"]')).map((e) => (e as HTMLElement).innerText).join(' / ').slice(0, 500)).catch(() => '(page text unavailable)');
       console.log(`::error title=ACAD-14 page state at failure of ${name}::${page.url()} :: ${txt}`);
-      console.log(`::error title=ACAD-14 diagnostics for ${name}::${DIAG.slice(-12).join(' ## ').replace(/[\r\n]+/g, ' ')}`);
+      console.log(`::error title=ACAD-14 diagnostics for ${name}::${DIAG.filter((d) => !/^reqfailed:/.test(d)).slice(-20).join(' ## ').replace(/[\r\n]+/g, ' ')}`);
     }
     const msg = String(e?.message || e).split('\n').slice(0, 4).join(' | ').slice(0, 400);
     console.log(`::error title=ACAD-14 step failed: ${name}::${msg}`);
@@ -397,6 +397,10 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
     await step('download PDF', async () => {
       const btn = page.getByRole('button', { name: /Download PDF/i });
       await expect(btn, 'PDF control unavailable').toBeEnabled({ timeout: 30_000 });
+      await page.evaluate(() => {
+        (window as any).__toastLog = [];
+        new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { const t = (n as HTMLElement).innerText; if (t && t.trim()) (window as any).__toastLog.push(t.trim().slice(0, 160)); }))).observe(document.body, { childList: true, subtree: true });
+      });
       const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), btn.click()]);
       expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
       const target = path.join(ARTIFACT_DIR, 'report-card.pdf');
