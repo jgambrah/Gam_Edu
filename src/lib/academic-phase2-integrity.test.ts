@@ -1078,7 +1078,9 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
             expect(rcManager).toContain('Retry Archive Retrieval');
         });
 
-        it('Master Sheet pre-release check: queries only authoritative ruled collections and surfaces retrieval failures explicitly', () => {
+        it('Master Sheet pre-release check: queries only authoritative ruled collections and surfaces retrieval failures explicitly', async () => {
+            const fs = await import('node:fs');
+            const path = await import('node:path');
             const masterSheet = fs.readFileSync(path.resolve(process.cwd(), 'src/app/dashboard/reports/academics/page.tsx'), 'utf8');
             // Redundant unruled legacy collection queries must NOT be issued by Master Sheet
             expect(masterSheet).not.toContain("readScopedByClassAndYear<any>('grades')");
