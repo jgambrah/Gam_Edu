@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "candidate": "d83b8e4541faa236bbc226645d0ef7e296296aa1 + audit/academic-integrity-phase-2-final corrections",
+  "suite": "src/lib/__tests__/audit-academic-p2-acceptance.test.ts",
+  "expectedItFailsInAcceptanceSuite": 0,
+  "rule": "Zero it.fails are permitted in any mandatory suite. The gate fails if an it.fails reappears, if this ledger lists an open item, or if the ledger test did not execute.",
+  "open": [],
+  "suiteInventory": {
+    "mandatoryClaudeSuite": {
+      "file": "src/lib/__tests__/audit-academic-p2-acceptance.test.ts",
+      "expectedPassingAtFreeze": "all tests, zero it.fails (count recorded in the final report)"
+    },
+    "retainedGeminiSuites": [
+      "audit-academic-oracle-p2 (accepted copy: three requirements independently satisfied, converted legitimately)",
+      "audit-academic-report-integrity",
+      "academic-source-selection",
+      "academic-phase2-integrity",
+      "audit-academic-p2-freshness (new, auditor-authored)"
+    ],
+    "historicalEvidenceNotMandatory": [
+      "audit-academic-p2-cp1",
+      "audit-academic-p2-cp2",
+      "audit-academic-p2-cp3",
+      "audit-academic-p2-cp4",
+      "audit-academic-p2-cp5"
+    ],
+    "historicalReason": "They deliberately encode pre-fix characterisations that flip when defects are fixed; kept unmodified as the audit trail. Positive assertions live in the acceptance suite."
+  },
+  "converted": [
+    {
+      "register": "ACAD-20",
+      "how": "behavioural: override re-issue root follows cards, initial weights and rev_0001 preserved, conflicts never overwrite root"
+    },
+    {
+      "register": "ACAD-03",
+      "how": "source-level, all series from locked config"
+    },
+    {
+      "register": "ACAD-13",
+      "how": "source-level: permission_denied/error/retry states, no silent catch"
+    },
+    {
+      "register": "ACAD-18",
+      "how": "source-level: atomic batch for override and version bump"
+    },
+    {
+      "register": "ACAD-08",
+      "how": "rules: freshness fields server-owned; behavioural: functions stamp first, failures not swallowed, trigger retries (audit-academic-p2-freshness.test.ts, 10 tests against the real processAssessmentWriteEvent)"
+    },
+    {
+      "register": "ACAD-22",
+      "how": "rules: allowBonusMarks restricted to director/owner/administrator/admin AND every change must strictly advance academicConfigVersion (bonusPolicyChangeAdvancesVersion); emulator: academic-integrity + academic-bonus-policy rules suites"
+    },
+    {
+      "register": "ACAD-14",
+      "how": "real signed-in Playwright workflow: UI login (hard-fail), Master Sheet CSV download, Report Card PDF download, Version History, role denial; REST rules tests retained as supplementary"
+    },
+    {
+      "register": "ACAD-12",
+      "how": "acceptance and freshness suites mandatory; gate hard-codes suites/floors, forbids it.fails, enforces zero-open ledger, runs all rules suites with a count floor"
+    }
+  ]
+}

@@ -1,25 +1,28 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "gateName": "GAM EDU Permanent Academic Calculation Integrity Gate (ACAD-12)",
-  "minExecutedTests": 96,
+  "minExecutedTests": 140,
   "perSuiteMinTests": {
     "src/lib/__tests__/audit-academic-oracle-p2.test.ts": 23,
     "src/lib/__tests__/audit-academic-report-integrity.test.ts": 19,
     "src/lib/academic-source-selection.test.ts": 25,
-    "src/lib/academic-phase2-integrity.test.ts": 29
+    "src/lib/academic-phase2-integrity.test.ts": 29,
+    "src/lib/__tests__/audit-academic-p2-acceptance.test.ts": 40,
+    "src/lib/__tests__/audit-academic-p2-freshness.test.ts": 10
   },
   "mandatoryVitestSuites": [
     "src/lib/__tests__/audit-academic-oracle-p2.test.ts",
     "src/lib/__tests__/audit-academic-report-integrity.test.ts",
     "src/lib/academic-source-selection.test.ts",
-    "src/lib/academic-phase2-integrity.test.ts"
+    "src/lib/academic-phase2-integrity.test.ts",
+    "src/lib/__tests__/audit-academic-p2-acceptance.test.ts",
+    "src/lib/__tests__/audit-academic-p2-freshness.test.ts"
   ],
   "mandatoryRulesSuites": [
-    "tests/rules/academic-integrity.rules.test.ts"
+    "tests/rules/academic-integrity.rules.test.ts",
+    "tests/rules/academic-bonus-policy.rules.test.ts"
   ],
-  "coordinatedAuditSuitesPendingReconciliation": [
-    "src/lib/__tests__/audit-academic-p2-acceptance.test.ts"
-  ],
+  "coordinatedAuditSuitesPendingReconciliation": [],
   "authoritativeAcceptanceLedger": "docs/audit/2026-12-15/ACADEMIC_ACCEPTANCE_LEDGER.json",
   "historicalAuditReferenceSuites": [
     "src/lib/__tests__/audit-academic-p2-cp1.test.ts",
@@ -28,17 +31,7 @@
     "src/lib/__tests__/audit-academic-p2-cp4.test.ts",
     "src/lib/__tests__/audit-academic-p2-cp5.test.ts"
   ],
-  "expectedFailureLedger": [
-    {
-      "suite": "src/lib/__tests__/audit-academic-p2-acceptance.test.ts",
-      "ledgerPath": "docs/audit/2026-12-15/ACADEMIC_ACCEPTANCE_LEDGER.json",
-      "owner": "Claude (independent audit, 5ad4ca1d)",
-      "status": "READY_FOR_CLAUDE_CONVERSION_AND_PROMOTION",
-      "expectedItFailsBeforeConversion": 9,
-      "registerIds": ["ACAD-20", "ACAD-08", "ACAD-22", "ACAD-03", "ACAD-18", "ACAD-13", "ACAD-14", "ACAD-12"],
-      "notes": "All 9 expected-failure requirements from 5ad4ca1d have code/rules/CI fixes landed on feat/academic-integrity-phase-2-cp4. Claude converts the 9 it.fails proofs to plain assertions (zero unresolved it.fails) and promotes audit-academic-p2-acceptance.test.ts into mandatoryVitestSuites."
-    }
-  ],
+  "expectedFailureLedger": [],
   "forbiddenTestTokens": [
     "\\.skip\\s*\\(",
     "\\.only\\s*\\(",
@@ -48,6 +41,8 @@
     "\\bxdescribe\\s*\\(",
     "\\bfit\\s*\\(",
     "\\bfdescribe\\s*\\(",
-    "\\.skipIf\\s*\\("
-  ]
+    "\\.skipIf\\s*\\(",
+    "\\.fails\\s*\\("
+  ],
+  "minRulesTests": 28
 }

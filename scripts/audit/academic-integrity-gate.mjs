@@ -23,6 +23,26 @@ const ROOT = process.cwd();
 const MANIFEST_PATH = path.resolve(ROOT, 'scripts/audit/academic-integrity-manifest.json');
 const WITH_RULES = process.argv.includes('--with-rules');
 
+// ---- Hard-coded floors: editing the manifest alone can NEVER weaken the gate (ACAD-12). ----
+const REQUIRED_VITEST_SUITES = {
+  'src/lib/__tests__/audit-academic-oracle-p2.test.ts': 23,
+  'src/lib/__tests__/audit-academic-report-integrity.test.ts': 19,
+  'src/lib/academic-source-selection.test.ts': 25,
+  'src/lib/academic-phase2-integrity.test.ts': 29,
+  'src/lib/__tests__/audit-academic-p2-acceptance.test.ts': 40,
+  'src/lib/__tests__/audit-academic-p2-freshness.test.ts': 10,
+};
+const REQUIRED_RULES_SUITES = [
+  'tests/rules/academic-integrity.rules.test.ts',
+  'tests/rules/academic-bonus-policy.rules.test.ts',
+];
+const HARD_MIN_EXECUTED_TESTS = 140;
+const HARD_MIN_RULES_TESTS = 28;
+// An expected-failure proof (it.fails) may never exist in a mandatory suite, whatever the manifest says.
+const HARD_FORBIDDEN_TOKENS = ['\\.fails\\s*\\(', '\\.skip\\s*\\(', '\\.only\\s*\\(', '\\.todo\\s*\\('];
+const LEDGER_PATH = 'docs/audit/2026-12-15/ACADEMIC_ACCEPTANCE_LEDGER.json';
+const LEDGER_TEST_NAME = 'there are ZERO it.fails in this suite and the ledger records zero open items';
+
 function fail(msg) {
   console.error(`\n[ACAD-12 GATE FAIL] ${msg}`);
   process.exit(1);
@@ -67,9 +87,29 @@ const allMandatoryFiles = [
 if (allMandatoryFiles.length === 0) {
   fail('Manifest lists no mandatory test suites.');
 }
+for (const req of Object.keys(REQUIRED_VITEST_SUITES)) {
+  if (!(manifest.mandatoryVitestSuites || []).includes(req)) fail(`Manifest dropped a required Vitest suite: ${req}`);
+}
+for (const req of REQUIRED_RULES_SUITES) {
+  if (!(manifest.mandatoryRulesSuites || []).includes(req)) fail(`Manifest dropped a required rules suite: ${req}`);
+}
+if (Number(manifest.minExecutedTests || 0) < HARD_MIN_EXECUTED_TESTS) {
+  fail(`Manifest floor minExecutedTests=${manifest.minExecutedTests} is below the hard-coded floor ${HARD_MIN_EXECUTED_TESTS}.`);
+}
+if ((manifest.expectedFailureLedger || []).length > 0 || (manifest.coordinatedAuditSuitesPendingReconciliation || []).length > 0) {
+  fail('Unresolved expected-failure proofs or suites pending reconciliation remain in the manifest.');
+}
+// Expected-failure ledger must record ZERO open items.
+const ledgerFile = path.resolve(ROOT, LEDGER_PATH);
+if (!fs.existsSync(ledgerFile)) fail(`Expected-failure ledger missing: ${LEDGER_PATH}`);
+const ledger = JSON.parse(fs.readFileSync(ledgerFile, 'utf8'));
+if (!Array.isArray(ledger.open) || ledger.open.length !== 0 || Number(ledger.expectedItFailsInAcceptanceSuite) !== 0) {
+  fail(`Expected-failure ledger lists unresolved items (open.length=${ledger.open?.length}).`);
+}
+console.log('[OK] Expected-failure ledger records zero open items.');
 
 // 2. Verify existence + scan for test exclusion / focused-test tokens
-const forbiddenRegexes = (manifest.forbiddenTestTokens || []).map((pat) => new RegExp(pat, 'g'));
+const forbiddenRegexes = [...new Set([...HARD_FORBIDDEN_TOKENS, ...(manifest.forbiddenTestTokens || [])])].map((pat) => new RegExp(pat, 'g'));
 const violations = [];
 
 for (const relPath of allMandatoryFiles) {
@@ -139,8 +179,16 @@ if (numFailedSuites > 0 || numFailed > 0) {
 if (numPending > 0 || numTodo > 0) {
   fail(`Skipped/pending/todo tests detected at runtime: pending=${numPending}, todo=${numTodo}`);
 }
-if (numPassed < Number(manifest.minExecutedTests || 1)) {
-  fail(`Executed passing tests (${numPassed}) fell below mandatory floor (${manifest.minExecutedTests}).`);
+if (numPassed < Math.max(Number(manifest.minExecutedTests || 1), HARD_MIN_EXECUTED_TESTS)) {
+  fail(`Executed passing tests (${numPassed}) fell below mandatory floor (${Math.max(Number(manifest.minExecutedTests || 1), HARD_MIN_EXECUTED_TESTS)}).`);
+}
+// The ledger test must have actually EXECUTED and passed (a deleted or skipped ledger test must not pass silently).
+{
+  const accAbs = path.resolve(ROOT, 'src/lib/__tests__/audit-academic-p2-acceptance.test.ts');
+  const acc = (report.testResults || []).find((r) => path.resolve(r.name) === accAbs);
+  const ran = (acc?.assertionResults || []).some((a) => a.status === 'passed' && String(a.title || a.fullName || '').includes(LEDGER_TEST_NAME));
+  if (!ran) fail('Expected-failure ledger test did not execute and pass in the acceptance suite.');
+  console.log('[OK] Expected-failure ledger test executed and passed.');
 }
 
 const perSuiteMinTests = manifest.perSuiteMinTests || {};
@@ -151,7 +199,7 @@ for (const relPath of manifest.mandatoryVitestSuites) {
     fail(`Mandatory suite did not execute in Vitest run: ${relPath}`);
   }
   const suitePassed = (matched.assertionResults || []).filter((a) => a.status === 'passed').length;
-  const requiredFloor = Number(perSuiteMinTests[relPath] || 1);
+  const requiredFloor = Math.max(Number(perSuiteMinTests[relPath] || 1), REQUIRED_VITEST_SUITES[relPath] || 1);
   if (suitePassed < requiredFloor) {
     fail(`Mandatory suite ${relPath} passed ${suitePassed} assertions, below required per-suite floor ${requiredFloor}.`);
   }
@@ -172,6 +220,7 @@ runCmd(
 // 6. Optional Firestore emulator rules suite (mandatory in CI via --with-rules)
 // Uses pinned firebase-tools@15.35.0 and firebase.emulators.json matching package.json `test:rules`.
 if (WITH_RULES) {
+  const rulesReport = path.join(os.tmpdir(), `acad-rules-gate-${Date.now()}.json`);
   runCmd(
     'npx',
     [
@@ -184,10 +233,23 @@ if (WITH_RULES) {
       'demo-gam-edu',
       '--config',
       'firebase.emulators.json',
-      'npx vitest run --config vitest.rules.config.ts tests/rules/academic-integrity.rules.test.ts',
+      `npx vitest run --config vitest.rules.config.ts ${manifest.mandatoryRulesSuites.join(' ')} --reporter=verbose --reporter=json --outputFile=${rulesReport}`,
     ],
-    'ACAD-12 Firestore Emulator Security Rules Suite'
+    'ACAD-12 Firestore Emulator Security Rules Suites (all mandatory rules suites)'
   );
+  if (!fs.existsSync(rulesReport)) fail('Rules emulator JSON report was not generated.');
+  const rr = JSON.parse(fs.readFileSync(rulesReport, 'utf8'));
+  try { fs.unlinkSync(rulesReport); } catch { /* ignore */ }
+  if (Number(rr.numFailedTests || 0) > 0 || Number(rr.numFailedTestSuites || 0) > 0) fail('Rules emulator reported failures.');
+  if (Number(rr.numPendingTests || 0) > 0 || Number(rr.numTodoTests || 0) > 0) fail('Rules emulator reported skipped/todo tests.');
+  if (Number(rr.numPassedTests || 0) < Math.max(Number(manifest.minRulesTests || 1), HARD_MIN_RULES_TESTS)) {
+    fail(`Rules emulator executed ${rr.numPassedTests} passing tests, below the floor ${Math.max(Number(manifest.minRulesTests || 1), HARD_MIN_RULES_TESTS)}.`);
+  }
+  for (const rel of REQUIRED_RULES_SUITES) {
+    const abs = path.resolve(ROOT, rel);
+    if (!(rr.testResults || []).some((r) => path.resolve(r.name) === abs && (r.assertionResults || []).length > 0)) fail(`Rules suite did not execute: ${rel}`);
+  }
+  console.log(`[OK] Rules emulator verified: ${rr.numPassedTests} passed across ${REQUIRED_RULES_SUITES.length} suites.`);
 } else {
   console.log('[INFO] Firestore emulator rules check skipped locally (pass --with-rules or run in CI).');
 }

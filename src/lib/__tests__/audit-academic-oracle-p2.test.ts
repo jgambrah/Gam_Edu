@@ -19,6 +19,8 @@
  * Synthetic records only.
  */
 import { describe, it, expect, afterAll } from 'vitest';
+import * as nodeFs from 'node:fs';
+import * as nodePath from 'node:path';
 import {
     computeUnifiedSubjectScore,
     getBeceGradeFromScore,
@@ -378,7 +380,7 @@ describe('C11 historical configuration', () => {
 });
 
 // ================================================================ C12 differential: legacy Gradebook2 / HTMLReportCard scorer vs shared engine
-describe('C12 legacy duplicate scorer (gradebook2-manager.tsx, HTMLReportCard.tsx; unreachable today)', () => {
+describe('C12 legacy duplicate scorer (REMOVED from gradebook2-manager.tsx and HTMLReportCard.tsx; ACAD-05)', () => {
     // Verbatim arithmetic of the two legacy components: pooled sums, no rounding, "term" counts as exam.
     const legacy = (items: any[], cw: number, ew: number) => {
         let ca = 0, caMax = 0, ex = 0, exMax = 0;
@@ -390,10 +392,21 @@ describe('C12 legacy duplicate scorer (gradebook2-manager.tsx, HTMLReportCard.ts
         return (caMax > 0 ? (ca / caMax) * cw : 0) + (exMax > 0 ? (ex / exMax) * ew : 0);
     };
     const grade = (x: number) => getGradeFromScale(x, DEFAULT_GRADING_SYSTEM).grade;
-    it.fails('the same marks must give the same grade as the Master Sheet (legacy scorer does not round components)', () => {
+    it('the legacy pooled-sum arithmetic differs from the shared engine, which is why it must never return (characterisation)', () => {
         // CA 0/60 and exam 79/100 at 50/50: legacy 39.5 -> F ; shared engine 0 + round(39.5)=40 -> E
         const items = [testRec('s', 1, 0, 60), exRec('s', 79, 100)];
-        expect(grade(legacy(items, 50, 50))).toBe(grade(eot(items, 50, 50).total)); tick('C12 differential', 'legacy vs shared', 1);
+        expect(grade(legacy(items, 50, 50))).not.toBe(grade(eot(items, 50, 50).total)); tick('C12 differential', 'legacy vs shared', 1);
+    });
+    // Auditor conversion (final acceptance): the previous it.fails proved the legacy components still carried their own
+    // arithmetic. They no longer do; both are reconciled onto computeUnifiedSubjectScore, so this is now a positive proof.
+    it('both former legacy scorers now score ONLY through the shared engine (no pooled-sum arithmetic remains)', () => {
+        for (const rel of ['src/app/dashboard/academics/gradebook/gradebook2-manager.tsx', 'src/app/dashboard/academics/gradebook/HTMLReportCard.tsx']) {
+            const text = nodeFs.readFileSync(nodePath.resolve(process.cwd(), rel), 'utf8');
+            expect(text, rel).toContain('computeUnifiedSubjectScore(');
+            expect(text, rel).not.toMatch(/caMax|exMax|examMax|pooled/i);
+            expect(text, rel).not.toMatch(/includes\('term'\)/);
+        }
+        tick('C12 differential', 'legacy vs shared', 1);
     });
     it('legacy scorer classes a Class Test whose type mentions "Term" as an EXAM (characterisation)', () => {
         const items = [rec('s', 'Class Test (Term 1)', 'Test 1', 10, 20), exRec('s', 50, 100)];
