@@ -42,8 +42,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import ReportCardTemplate from './components/ReportCardTemplate';
 import { ACADEMIC_SNAPSHOT_CALC_VERSION } from '@/lib/academic-source-selection';
 import { buildPublishedReportCardRevision } from '@/lib/report-card-revision';
-import { rankAcademicStandings } from '@/lib/academic-ranking';
-import type { AcademicRankingPolicy } from '@/lib/academic-period-config';
+import { rankAcademicStandings, resolveEffectiveRankingPolicy } from '@/lib/academic-ranking';
+import {
+    buildAcademicPeriodConfigDocId,
+    resolveAcademicPeriodConfig,
+    type AcademicPeriodConfigDoc,
+    type AcademicRankingPolicy,
+} from '@/lib/academic-period-config';
 import { notifyParents } from '@/app/actions/notifications';
 import { generateReportCommentAction } from '@/app/actions/report-ai';
 import { isTermMatch, isYearMatch, academicYearVariants, termVariants } from '@/lib/academic-match';
@@ -288,6 +293,13 @@ export default function ReportCardManager() {
     const [isCompilingAll, setIsCompilingAll] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isPublishing, setIsPublishing] = useState(false);
+
+    // ACAD-13: Lightweight Authorised Version History & Preserved Archive Retrieval modal state
+    const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
+    const [isLoadingVersionHistory, setIsLoadingVersionHistory] = useState(false);
+    const [cardRevisions, setCardRevisions] = useState<any[]>([]);
+    const [preservedArchives, setPreservedArchives] = useState<any[]>([]);
+    const [selectedHistoricalVersion, setSelectedHistoricalVersion] = useState<any | null>(null);
     const [isBulkPublishing, setIsBulkPublishing] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const [isPrintingAll, setIsPrintingAll] = useState(false);
@@ -912,11 +924,40 @@ export default function ReportCardManager() {
 
         try {
             const targetClass = classes?.find((c: any) => c.id === classId);
-            const { caWeight: currentCaWeight, examWeight: currentExamWeight } = resolveSeriesWeights({
+            // ACAD-03: Load period configuration when compiling so historical terms honour locked weights/policies.
+            let periodConfigDoc: AcademicPeriodConfigDoc | null = null;
+            const periodConfigId = buildAcademicPeriodConfigDocId(schoolId, academicYear, term);
+            if (periodConfigId) {
+                try {
+                    const pSnap = await getDoc(doc(firestore, 'academicPeriodConfigs', periodConfigId));
+                    if (pSnap.exists()) {
+                        periodConfigDoc = pSnap.data() as AcademicPeriodConfigDoc;
+                    }
+                } catch {
+                    // fall back cleanly to embedded/live resolution
+                }
+            }
+            const resolvedPeriodCfg = resolveAcademicPeriodConfig({
+                schoolId,
+                academicYear,
+                term,
+                series: reportSeries,
+                periodConfig: periodConfigDoc,
+                schoolSettings: schoolProfile,
+                classDoc: targetClass,
+                isCurrentSession: isSelectedCurrentTerm,
+            });
+            const seriesWeights = resolveSeriesWeights({
                 series: reportSeries,
                 classDoc: targetClass,
                 schoolSettings: schoolProfile,
             });
+            const currentCaWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && resolvedPeriodCfg.resolvedFrom === 'period_config')
+                ? resolvedPeriodCfg.caWeight
+                : seriesWeights.caWeight;
+            const currentExamWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && resolvedPeriodCfg.resolvedFrom === 'period_config')
+                ? resolvedPeriodCfg.examWeight
+                : seriesWeights.examWeight;
             const currentClassName = targetClass?.name || '';
             const usesBeceGrading = isMockSeries && isJhsOrBeceClass(currentClassName);
 
@@ -997,11 +1038,13 @@ export default function ReportCardManager() {
                 }
             });
 
-            // ACAD-11 & ACAD-15: Use shared rankAcademicStandings() so Report Card Manager and Master Score Sheet
-            // apply identical ranking policies, competition ties, and incomplete-result non-displacement.
-            const effectiveRankingPolicy: AcademicRankingPolicy = usesBeceGrading
-                ? 'bece_aggregate'
-                : ((schoolProfile?.rankingPolicy as AcademicRankingPolicy) || 'average');
+            // ACAD-11, ACAD-15 & ACAD-21: Use shared resolveEffectiveRankingPolicy() + rankAcademicStandings()
+            // so Report Card Manager and Master Score Sheet always resolve identical ranking policies and defaults.
+            const effectiveRankingPolicy: AcademicRankingPolicy = resolveEffectiveRankingPolicy({
+                isBece: usesBeceGrading,
+                periodConfigRankingPolicy: resolvedPeriodCfg.rankingPolicy,
+                schoolRankingPolicy: schoolProfile?.rankingPolicy,
+            });
             const activeClassSubjectCount = Object.values(subjectStats).filter((st: any) => st.totalScores.length > 0).length;
             const standingInputs = Object.keys(studentTotals).map(k => {
                 const tested = subjects?.filter((sub: any) => {
@@ -1213,11 +1256,39 @@ export default function ReportCardManager() {
         setIsCompilingAll(true);
         try {
             const targetClass = classes?.find((c: any) => c.id === classId);
-            const { caWeight: currentCaWeight, examWeight: currentExamWeight } = resolveSeriesWeights({
+            let batchPeriodConfigDoc: AcademicPeriodConfigDoc | null = null;
+            const batchPeriodConfigId = buildAcademicPeriodConfigDocId(schoolId, academicYear, term);
+            if (batchPeriodConfigId) {
+                try {
+                    const pSnap = await getDoc(doc(firestore, 'academicPeriodConfigs', batchPeriodConfigId));
+                    if (pSnap.exists()) {
+                        batchPeriodConfigDoc = pSnap.data() as AcademicPeriodConfigDoc;
+                    }
+                } catch {
+                    // fall back cleanly
+                }
+            }
+            const batchResolvedPeriodCfg = resolveAcademicPeriodConfig({
+                schoolId,
+                academicYear,
+                term,
+                series: reportSeries,
+                periodConfig: batchPeriodConfigDoc,
+                schoolSettings: schoolProfile,
+                classDoc: targetClass,
+                isCurrentSession: isSelectedCurrentTerm,
+            });
+            const batchSeriesWeights = resolveSeriesWeights({
                 series: reportSeries,
                 classDoc: targetClass,
                 schoolSettings: schoolProfile,
             });
+            const currentCaWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && batchResolvedPeriodCfg.resolvedFrom === 'period_config')
+                ? batchResolvedPeriodCfg.caWeight
+                : batchSeriesWeights.caWeight;
+            const currentExamWeight = (!isSelectedCurrentTerm && reportSeries === 'end_of_term' && batchResolvedPeriodCfg.resolvedFrom === 'period_config')
+                ? batchResolvedPeriodCfg.examWeight
+                : batchSeriesWeights.examWeight;
             const currentClassName = targetClass?.name || '';
             const usesBeceGrading = isMockSeries && isJhsOrBeceClass(currentClassName);
 
@@ -1305,10 +1376,12 @@ export default function ReportCardManager() {
                 }
             });
 
-            // ACAD-11 & ACAD-15: Shared ranking engine for batch compilation (matches single compile & Master Sheet).
-            const batchRankingPolicy: AcademicRankingPolicy = usesBeceGrading
-                ? 'bece_aggregate'
-                : ((schoolProfile?.rankingPolicy as AcademicRankingPolicy) || 'average');
+            // ACAD-11, ACAD-15 & ACAD-21: Shared policy resolver + ranking engine for batch compilation.
+            const batchRankingPolicy: AcademicRankingPolicy = resolveEffectiveRankingPolicy({
+                isBece: usesBeceGrading,
+                periodConfigRankingPolicy: batchResolvedPeriodCfg.rankingPolicy,
+                schoolRankingPolicy: schoolProfile?.rankingPolicy,
+            });
             const batchActiveSubjectCount = Object.values(subjectStats).filter((st: any) => st.totalScores.length > 0).length;
             const batchStandingInputs = Object.keys(studentTotals).map(k => {
                 const tested = subjects?.filter((sub: any) => {
@@ -2467,7 +2540,48 @@ export default function ReportCardManager() {
                                 </div>
                             )}
                         </CardContent>
-                        <CardFooter className="justify-end gap-2 bg-slate-50/50 border-t border-slate-100 p-4">
+                        <CardFooter className="justify-end gap-2 bg-slate-50/50 border-t border-slate-100 p-4 flex-wrap">
+                            {isAdminOrDirector && selectedStudentId && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="rounded-xl font-bold h-10"
+                                    onClick={async () => {
+                                        setIsVersionHistoryOpen(true);
+                                        setSelectedHistoricalVersion(null);
+                                        if (!firestore || !schoolId || !selectedStudentId) return;
+                                        setIsLoadingVersionHistory(true);
+                                        try {
+                                            const cardId = processedReport?.id;
+                                            const [revSnap, archSnap] = await Promise.all([
+                                                cardId
+                                                    ? getDocs(collection(firestore, 'report-cards', cardId, 'revisions')).catch(() => null)
+                                                    : Promise.resolve(null),
+                                                getDocs(
+                                                    query(
+                                                        collection(firestore, 'term_report_cards_archive'),
+                                                        where('schoolId', '==', schoolId),
+                                                        where('studentId', '==', selectedStudentId)
+                                                    )
+                                                ).catch(() => null),
+                                            ]);
+                                            setCardRevisions(
+                                                (revSnap?.docs || [])
+                                                    .map(d => ({ id: d.id, ...d.data() }))
+                                                    .sort((a: any, b: any) => Number(b.revisionNumber || 0) - Number(a.revisionNumber || 0))
+                                            );
+                                            setPreservedArchives(
+                                                (archSnap?.docs || [])
+                                                    .map(d => ({ id: d.id, ...d.data() }))
+                                            );
+                                        } finally {
+                                            setIsLoadingVersionHistory(false);
+                                        }
+                                    }}
+                                >
+                                    <History className="mr-2 h-4 w-4" /> Version History
+                                </Button>
+                            )}
                             <Button onClick={handleDownloadPDF} disabled={isExporting} variant="secondary" className="rounded-xl font-bold h-10">{isExporting ? <Loader2 className="animate-spin mr-2 h-4 w-4"/> : <Download className="mr-2 h-4 w-4"/>} Download PDF</Button>
                             <Button
                                 onClick={handleSaveProgress}
@@ -2577,6 +2691,116 @@ export default function ReportCardManager() {
                     )
                 )}
             </div>
+
+            {/* ACAD-13: Lightweight Authorised Version History & Preserved Official Archives Modal */}
+            {isVersionHistoryOpen && isAdminOrDirector && (
+                <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true" aria-label="Report Card Version History and Preserved Archives">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                    <History className="h-5 w-5 text-indigo-600" />
+                                    Official Version History &amp; Preserved Archives
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    Authorised tenant-scoped retrieval of current official figures, published amendments, and pre-unlock frozen archives.
+                                </p>
+                            </div>
+                            <Button variant="ghost" size="sm" onClick={() => setIsVersionHistoryOpen(false)}>Close</Button>
+                        </div>
+
+                        {processedReport && (
+                            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <Badge className="bg-emerald-700 text-white">CURRENT OFFICIAL VERSION</Badge>
+                                    <span className="text-xs font-mono text-slate-600">
+                                        Rev #{processedReport.revisionNumber || 1} · {processedReport.caWeight ?? CA_WEIGHT}/{processedReport.examWeight ?? EXAM_WEIGHT} · {processedReport.digitalFingerprint || 'Unsigned'}
+                                    </span>
+                                </div>
+                                <div className="mt-2 text-sm text-slate-800">
+                                    Status: <strong>{processedReport.status || 'Draft'}</strong> · Overall Average: <strong>{processedReport.overallAverage ?? '—'}%</strong> · Position: <strong>{processedReport.classPosition ?? '—'}</strong>
+                                </div>
+                            </div>
+                        )}
+
+                        {isLoadingVersionHistory ? (
+                            <div className="flex items-center justify-center py-8 text-slate-500">
+                                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading immutable history...
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-800 mb-2">Published Report Amendments ({cardRevisions.length})</h4>
+                                    {cardRevisions.length === 0 ? (
+                                        <p className="text-xs text-slate-500">No published amendments recorded for this report card.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {cardRevisions.map((rev: any) => (
+                                                <div key={rev.id} className="rounded-xl border border-slate-200 p-3 bg-slate-50 text-xs space-y-1">
+                                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                                        <span className="font-bold text-slate-900">Superseded Revision #{rev.revisionNumber || rev.id}</span>
+                                                        <span className="font-mono text-slate-500">{rev.revisedAt || ''} · Config {rev.previousCaWeight ?? '?'}/{rev.previousExamWeight ?? '?'} ({rev.configRevisionId || 'live'})</span>
+                                                    </div>
+                                                    <div>Prior Average: <strong>{rev.previousOverallAverage ?? '—'}%</strong> · Prior Total: <strong>{rev.previousOverallTotal ?? '—'}</strong> · Prior Position: <strong>{rev.previousClassPosition ?? '—'}</strong></div>
+                                                    <div className="text-amber-800">Correction Reason: <strong>{rev.correctionReason || '—'}</strong> (by {rev.revisedByName || rev.revisedBy || 'Officer'})</div>
+                                                    <div className="text-slate-500 font-mono">Prior Signature: {rev.previousHeadmasterName || '—'} · Fingerprint: {rev.previousDigitalFingerprint || '—'}</div>
+                                                    <div className="pt-1">
+                                                        <Button size="sm" variant="outline" onClick={() => setSelectedHistoricalVersion({ kind: 'amendment', record: rev })}>
+                                                            Inspect / Print Preserved Version
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-800 mb-2">Pre-Unlock Preserved Frozen Archives ({preservedArchives.length})</h4>
+                                    {preservedArchives.length === 0 ? (
+                                        <p className="text-xs text-slate-500">No pre-unlock frozen archives exist for this student.</p>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {preservedArchives.map((arch: any) => (
+                                                <div key={arch.id} className="rounded-xl border border-amber-200 p-3 bg-amber-50/50 text-xs space-y-1">
+                                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                                        <span className="font-bold text-slate-900">Original Issued Archive ({arch.termId || arch.term || arch.id})</span>
+                                                        <span className="font-mono text-slate-500">Config {arch.caWeight ?? '?'}/{arch.examWeight ?? '?'} ({arch.configRevisionId || 'legacy'})</span>
+                                                    </div>
+                                                    <div>Issued Average: <strong>{arch.overallAverage ?? '—'}%</strong> · Issued Total: <strong>{arch.overallTotal ?? '—'}</strong> · Position: <strong>{arch.classPosition ?? '—'}</strong></div>
+                                                    <div className="text-amber-900">Unlock Reason: <strong>{arch.archivedReason || '—'}</strong> (by {arch.archivedBy || 'Director'})</div>
+                                                    <div className="text-slate-500 font-mono">Fingerprint: {arch.digitalFingerprint || '—'}</div>
+                                                    <div className="pt-1">
+                                                        <Button size="sm" variant="outline" onClick={() => setSelectedHistoricalVersion({ kind: 'archive', record: arch })}>
+                                                            Inspect / Print Preserved Archive
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {selectedHistoricalVersion && (
+                                    <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <strong className="text-sm text-indigo-950">
+                                                Preserved Historical Record Preview ({selectedHistoricalVersion.kind === 'archive' ? 'Original Issued Archive' : 'Superseded Published Revision'})
+                                            </strong>
+                                            <Button size="sm" variant="secondary" onClick={() => window.print()}>
+                                                <Printer className="h-3.5 w-3.5 mr-1" /> Print Preserved View
+                                            </Button>
+                                        </div>
+                                        <pre className="text-[11px] bg-white p-3 rounded border overflow-x-auto max-h-48">
+                                            {JSON.stringify(selectedHistoricalVersion.record, null, 2)}
+                                        </pre>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
 
             <style jsx global>{`
                 @media print {

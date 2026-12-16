@@ -5,6 +5,7 @@ exports.requestTermUnlock = requestTermUnlock;
 exports.listPreservedTermReportCardArchives = listPreservedTermReportCardArchives;
 const app_1 = require("firebase-admin/app");
 const firestore_1 = require("firebase-admin/firestore");
+const term_utils_1 = require("./term-utils");
 function getAdminDb() {
     const existingApps = (0, app_1.getApps)();
     const adminApp = existingApps.find(app => app.name === 'admin');
@@ -71,6 +72,7 @@ async function commitUpdatesInChunks(db, updates, chunkSize = 400) {
  * 4. If updateRawRecords is requested, processes in safe 400-doc batch chunks without failing the primary unlock.
  */
 async function requestTermUnlock(params) {
+    var _a;
     const { schoolId, termId, requestedDurationHours = 24, reason, requestedBy = 'Admin', updateRawRecords = false, idempotencyKey, db: injectedDb } = params;
     if (!schoolId || !termId || !reason) {
         throw new Error('Missing required params: schoolId, termId, and reason are required.');
@@ -113,23 +115,20 @@ async function requestTermUnlock(params) {
         }
         await preserveBatch.commit();
     }
-    // ACAD-13 / ACAD-17: STEP 2 — Invalidate ONLY disposable `academic_report_snapshots` belonging to the unlocked `termId`
-    // (never delete snapshots belonging to other historical terms or other schools; never use loose id substring matching).
-    const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    // ACAD-13 / ACAD-17 / ACAD-19: STEP 2 — Invalidate ALL `academic_report_snapshots` belonging strictly to the unlocked `termId`
+    // (including archived snapshots of THIS unlocked term so obsolete pre-correction figures are never served after re-close),
+    // matching both explicit `termId` AND legacy production snapshots built by `buildAcademicSnapshotDocId()` without `termId`
+    // via canonical `buildTermId(academicYear, term)`. Never touches other terms or other schools.
+    const canonicalTargetTermId = ((_a = (0, term_utils_1.stampFromTermId)(termId)) === null || _a === void 0 ? void 0 : _a.termId) || termId;
     const allSchoolSnaps = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get();
     const matchingSnapRefs = [];
     const invalidatedSnapshotIds = [];
     if (allSchoolSnaps) {
         for (const snapDoc of allSchoolSnaps.docs) {
             const sData = snapDoc.data() || {};
-            // Never touch snapshots explicitly tagged with a different termId or archived snapshots of other terms.
-            if (sData.termId && sData.termId !== termId)
-                continue;
-            if (sData.isArchived === true && sData.termId !== termId)
-                continue;
-            const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-            const isExactTermMatch = sData.termId === termId ||
-                (!sData.termId && Boolean(normTermKey) && docYearTerm === normTermKey);
+            const explicitTermId = typeof sData.termId === 'string' && sData.termId.trim() ? sData.termId.trim() : '';
+            const derivedTermId = explicitTermId || (0, term_utils_1.buildTermId)(sData.academicYear, sData.term);
+            const isExactTermMatch = Boolean(derivedTermId) && (derivedTermId === termId || derivedTermId === canonicalTargetTermId);
             if (isExactTermMatch) {
                 matchingSnapRefs.push(snapDoc.ref);
                 invalidatedSnapshotIds.push(snapDoc.id);

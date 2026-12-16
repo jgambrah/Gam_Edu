@@ -186,7 +186,7 @@ import {
     type AcademicPeriodConfigDoc,
     type AcademicRankingPolicy,
 } from '@/lib/academic-period-config';
-import { compareAcademicStanding, rankAcademicStandings } from '@/lib/academic-ranking';
+import { compareAcademicStanding, rankAcademicStandings, resolveEffectiveRankingPolicy } from '@/lib/academic-ranking';
 import { buildMasterSheetCsv } from '@/lib/academic-csv-export';
 
 interface AcademicReportSnapshotDoc {
@@ -206,6 +206,7 @@ interface AcademicReportSnapshotDoc {
     caWeight?: number;
     examWeight?: number;
     schoolId: string;
+    termId?: string;
     academicYear: string;
     term: string;
     reportSeries?: string;
@@ -1040,12 +1041,11 @@ export default function AcademicReportsPage() {
     const isTermArchived = activeSnapshot ? activeSnapshot.isArchived : rawIsTermArchived;
 
     const effectiveRankingPolicy: AcademicRankingPolicy = useMemo(() => {
-        if (isMockSeries && isBeceClass) return 'bece_aggregate';
-        const configured = (resolvedPeriodConfig.rankingPolicy || schoolProfile?.rankingPolicy) as AcademicRankingPolicy | undefined;
-        if (configured === 'average' || configured === 'total_marks' || configured === 'total_then_average') {
-            return configured;
-        }
-        return 'total_then_average';
+        return resolveEffectiveRankingPolicy({
+            isBece: isMockSeries && isBeceClass,
+            periodConfigRankingPolicy: resolvedPeriodConfig.rankingPolicy,
+            schoolRankingPolicy: schoolProfile?.rankingPolicy,
+        });
     }, [isMockSeries, isBeceClass, resolvedPeriodConfig.rankingPolicy, schoolProfile?.rankingPolicy]);
 
     
@@ -1958,6 +1958,7 @@ export default function AcademicReportsPage() {
                 caWeight: currentCaWeight,
                 examWeight: currentExamWeight,
                 schoolId,
+                termId: buildTermId(selectedYear, selectedTerm) || undefined,
                 academicYear: selectedYear,
                 term: selectedTerm,
                 reportSeries: selectedSeries,

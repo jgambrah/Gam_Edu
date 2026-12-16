@@ -32,6 +32,32 @@ export interface RankingOptions {
     completenessThresholdRatio?: number;
 }
 
+export const DEFAULT_UNCONFIGURED_RANKING_POLICY: Exclude<AcademicRankingPolicy, 'unspecified' | 'bece_aggregate'> = 'total_then_average';
+
+/**
+ * ACAD-21: Single authoritative ranking policy resolver shared across Master Score Sheet,
+ * Report Card Manager, and historical period reporting so all modules select the exact same
+ * policy and backward-compatible default (`total_then_average` when unconfigured).
+ */
+export function resolveEffectiveRankingPolicy(params: {
+    isBece?: boolean;
+    periodConfigRankingPolicy?: string | null;
+    schoolRankingPolicy?: string | null;
+}): AcademicRankingPolicy {
+    if (params.isBece) return 'bece_aggregate';
+    const valid = (v?: string | null): AcademicRankingPolicy | null => {
+        if (v === 'average' || v === 'total_marks' || v === 'total_then_average' || v === 'bece_aggregate') {
+            return v;
+        }
+        return null;
+    };
+    return (
+        valid(params.periodConfigRankingPolicy) ||
+        valid(params.schoolRankingPolicy) ||
+        DEFAULT_UNCONFIGURED_RANKING_POLICY
+    );
+}
+
 /**
  * Determines whether a student's results are materially incomplete.
  * Legitimate subject exemptions are subtracted from the class expected subject count so

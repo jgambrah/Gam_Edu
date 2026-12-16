@@ -299,13 +299,17 @@ service cloud.firestore {
     }
 
     // Academic marks: academic staff / admins in their own school only. Quiz marks are graded and written by the server.
-    // ACAD-08: Authoritative Firestore rules boundary validation rejecting negative scores, non-positive maxScore, and invalid status values.
+    // ACAD-08: Authoritative Firestore rules boundary validation rejecting negative scores, non-positive maxScore,
+    // score > maxScore (unless explicit allowBonusMarks / bonusApproved flag), missing schoolId, and invalid statuses.
     function isValidAssessmentPayload() {
       let data = request.resource.data;
+      let schoolOk = ('schoolId' in data) && data.schoolId is string && data.schoolId.size() > 0;
       let statusOk = !('status' in data) || data.status == null || data.status in ['recorded', 'missing', 'absent', 'exempt', 'deferred', 'not_conducted'];
       let maxOk = !('maxScore' in data) || data.maxScore == null || (data.maxScore is number && data.maxScore > 0);
       let scoreOk = !('score' in data) || data.score == null || (data.score is number && data.score >= 0);
-      return statusOk && maxOk && scoreOk;
+      let bonusAllowed = data.get('allowBonusMarks', false) == true || data.get('bonusApproved', false) == true;
+      let upperBoundOk = !('score' in data) || data.score == null || !('maxScore' in data) || data.maxScore == null || bonusAllowed || (data.score <= data.maxScore);
+      return schoolOk && statusOk && maxOk && scoreOk && upperBoundOk;
     }
 
     function canCreateAssessment() {
@@ -888,7 +892,7 @@ service cloud.firestore {
 
     // ACAD-03 (H2/H3/H4): Versioned Historical Academic Period Configurations & Immutable Revisions.
     match /academicPeriodConfigs/{configId} {
-      allow get: if isSuperAdmin() || (isSignedIn() && (resource == null || inMySchool()));
+      allow get: if isSuperAdmin() || (isSignedIn() && getUserSchoolId() != '' && ((resource != null && inMySchool()) || (resource == null && configId.matches('^' + getUserSchoolId() + '__.*'))));
       allow list: if isSuperAdmin() || inMySchool();
       allow create: if isSuperAdmin()
         || (isSchoolRoleManager()

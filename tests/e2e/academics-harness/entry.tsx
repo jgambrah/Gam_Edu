@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { jsPDF } from 'jspdf';
+import { createCaptureHost, captureCard, addCanvasToPdf } from '@/app/dashboard/report-cards/report-card-pdf';
 import {
   computeUnifiedSubjectScore,
   getSeriesGradeFromScore,
@@ -92,6 +93,7 @@ function App() {
   const [entryFeedback, setEntryFeedback] = useState<{ ok: boolean; msg: string; flags?: string[] } | null>(null);
 
   // Published Report Card Amendment state
+  const reportSheetRef = useRef<HTMLDivElement | null>(null);
   const [publishedTotal, setPublishedTotal] = useState<number>(79);
   const [amendScoreInput, setAmendScoreInput] = useState<string>('81');
   const [amendReason, setAmendReason] = useState<string>('');
@@ -270,16 +272,18 @@ function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadPdf = () => {
-    const doc = new jsPDF();
-    doc.setFontSize(14);
-    doc.text('GAM EDU — Official Synthetic Report Card', 14, 20);
-    doc.setFontSize(10);
-    doc.text(`Student: Ama Mensah | Term: 2025-2026 First Term | Weights: ${resolvedConfig.caWeight}/${resolvedConfig.examWeight}`, 14, 30);
-    doc.text(`Official Total: ${publishedTotal} | Revisions: ${revisions.length}`, 14, 38);
-    doc.text('Mathematics: CA 30, Exam 29 (Exact Half-Up), Total 59', 14, 48);
-    doc.text('Integrated Science: CA 40, Exam 40, Total 80 (A1 Excellent)', 14, 56);
-    doc.save('report-card-official-synthetic.pdf');
+  const handleDownloadPdf = async () => {
+    const source = reportSheetRef.current;
+    if (!source) return;
+    const host = await createCaptureHost();
+    try {
+      const { canvas, breakPoints } = await captureCard(host, source, 2);
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      addCanvasToPdf(pdf, canvas, breakPoints, 1.0);
+      pdf.save('report-card-official-synthetic.pdf');
+    } finally {
+      host.dispose();
+    }
   };
 
   const handleAmendPublished = (e: React.FormEvent) => {
@@ -515,6 +519,31 @@ function App() {
                 <strong>Ama Mensah — Overall Score: <span data-testid="published-total">{publishedTotal}</span></strong>
               </div>
               <button type="button" className="primary" onClick={handleDownloadPdf}>Download Official Report Card PDF</button>
+            </div>
+
+            {/* Production captureCard() / addCanvasToPdf() target A4 report card sheet */}
+            <div ref={reportSheetRef} className="print-page-break" style={{ background: '#ffffff', border: '1px solid #cbd5e1', padding: 16, marginBottom: 16 }}>
+              <div style={{ borderBottom: '2px solid #0f172a', paddingBottom: 8, marginBottom: 10 }}>
+                <strong style={{ fontSize: 16 }}>GAM EDU SYNTHETIC ACADEMY — OFFICIAL TERMINAL REPORT CARD</strong>
+                <div style={{ fontSize: 12, color: '#334155' }}>
+                  Student: Ama Mensah (Basic 4A) · Period: 2025-2026 First Term · Locked Config: {resolvedConfig.caWeight}/{resolvedConfig.examWeight} ({resolvedConfig.configRevisionId || 'rev_0002'}) · Revision #{revisions.length + 1}
+                </div>
+              </div>
+              <table>
+                <thead>
+                  <tr><th>Subject</th><th>CA ({resolvedConfig.caWeight}%)</th><th>Exam ({resolvedConfig.examWeight}%)</th><th>Total</th><th>Grade</th><th>Remark</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Mathematics</td><td>21</td><td>29</td><td>50</td><td>C4</td><td>Credit (Exact Half-Up 57/100 @ 50% = 29; Genuine 0 HW preserved)</td></tr>
+                  <tr><td>Integrated Science</td><td>40</td><td>40</td><td>80</td><td>A1</td><td>Excellent</td></tr>
+                  <tr><td>English Language</td><td>38</td><td>42</td><td>80</td><td>A1</td><td>Excellent</td></tr>
+                  <tr><td>Religious &amp; Moral Education</td><td>46</td><td>32</td><td>78</td><td>B2</td><td>Very Good (ACAD-01 Protected)</td></tr>
+                  <tr><td>Computing &amp; ICT</td><td>0</td><td>45</td><td>45</td><td>F9</td><td>Genuine 0 CA Preserved</td></tr>
+                </tbody>
+              </table>
+              <div style={{ marginTop: 10, fontSize: 12, color: '#334155' }}>
+                Official Standing: <strong>Official #2</strong> (Incomplete students separated as Provisional) · Overall Total: <strong>{publishedTotal}</strong> · Fingerprint: <code>SYN-FP-2025-T1-REV{revisions.length + 1}</code>
+              </div>
             </div>
 
             {!canAmendOrUnlock ? (

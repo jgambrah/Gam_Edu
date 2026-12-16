@@ -1,5 +1,6 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { buildTermId, stampFromTermId } from './term-utils';
 
 function getAdminDb() {
   const existingApps = getApps();
@@ -153,22 +154,22 @@ export async function requestTermUnlock(params: TermUnlockParams): Promise<{
     await preserveBatch.commit();
   }
 
-  // ACAD-13 / ACAD-17: STEP 2 — Invalidate ONLY disposable `academic_report_snapshots` belonging to the unlocked `termId`
-  // (never delete snapshots belonging to other historical terms or other schools; never use loose id substring matching).
-  const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  // ACAD-13 / ACAD-17 / ACAD-19: STEP 2 — Invalidate ALL `academic_report_snapshots` belonging strictly to the unlocked `termId`
+  // (including archived snapshots of THIS unlocked term so obsolete pre-correction figures are never served after re-close),
+  // matching both explicit `termId` AND legacy production snapshots built by `buildAcademicSnapshotDocId()` without `termId`
+  // via canonical `buildTermId(academicYear, term)`. Never touches other terms or other schools.
+  const canonicalTargetTermId = stampFromTermId(termId)?.termId || termId;
   const allSchoolSnaps = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get();
   const matchingSnapRefs: FirebaseFirestore.DocumentReference[] = [];
   const invalidatedSnapshotIds: string[] = [];
   if (allSchoolSnaps) {
     for (const snapDoc of allSchoolSnaps.docs) {
       const sData = snapDoc.data() || {};
-      // Never touch snapshots explicitly tagged with a different termId or archived snapshots of other terms.
-      if (sData.termId && sData.termId !== termId) continue;
-      if (sData.isArchived === true && sData.termId !== termId) continue;
-      const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-      const isExactTermMatch =
-        sData.termId === termId ||
-        (!sData.termId && Boolean(normTermKey) && docYearTerm === normTermKey);
+      const explicitTermId = typeof sData.termId === 'string' && sData.termId.trim() ? sData.termId.trim() : '';
+      const derivedTermId = explicitTermId || buildTermId(sData.academicYear, sData.term);
+      const isExactTermMatch = Boolean(derivedTermId) && (
+        derivedTermId === termId || derivedTermId === canonicalTargetTermId
+      );
       if (isExactTermMatch) {
         matchingSnapRefs.push(snapDoc.ref);
         invalidatedSnapshotIds.push(snapDoc.id);

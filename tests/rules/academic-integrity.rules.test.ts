@@ -177,5 +177,9 @@ describe('ACAD-08 — assessments authoritative payload validation', () => {
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_neg'), { ...valid, score: -5 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_zero_max'), { ...valid, maxScore: 0 }));
     await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_bad_status'), { ...valid, status: 'forged' }));
+    // ACAD-08 strengthened rules: score > maxScore rejected unless explicit bonus flag; missing schoolId rejected
+    await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_over_max'), { ...valid, score: 25, maxScore: 20 }));
+    await assertSucceeds(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_bonus_ok'), { ...valid, score: 25, maxScore: 20, allowBonusMarks: true }));
+    await assertFails(setDoc(doc(dbFor('teacher-a'), 'assessments', 'a_no_school'), { ...valid, schoolId: '' }));
   });
 });

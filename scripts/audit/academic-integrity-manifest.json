@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "gateName": "GAM EDU Permanent Academic Calculation Integrity Gate (ACAD-12)",
-  "minExecutedTests": 90,
+  "minExecutedTests": 94,
   "mandatoryVitestSuites": [
     "src/lib/__tests__/audit-academic-oracle-p2.test.ts",
     "src/lib/__tests__/audit-academic-report-integrity.test.ts",
@@ -12,7 +12,9 @@
     "tests/rules/academic-integrity.rules.test.ts"
   ],
   "coordinatedAuditSuitesPendingReconciliation": [
-    "src/lib/__tests__/audit-academic-p2-cp1.test.ts"
+    "src/lib/__tests__/audit-academic-p2-cp1.test.ts",
+    "src/lib/__tests__/audit-academic-p2-cp2.test.ts",
+    "src/lib/__tests__/audit-academic-p2-cp3.test.ts"
   ],
   "forbiddenTestTokens": [
     "\\.skip\\s*\\(",

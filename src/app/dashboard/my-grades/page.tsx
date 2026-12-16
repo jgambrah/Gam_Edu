@@ -28,6 +28,11 @@ import {
     type AcademicSeriesId,
     type SubjectCaProfile,
 } from '@/lib/academic-series';
+import {
+    buildAcademicPeriodConfigDocId,
+    resolveAcademicPeriodConfig,
+    type AcademicPeriodConfigDoc,
+} from '@/lib/academic-period-config';
 
 /**
  * Live Grades for pupils and parents: scoped cleanly by Term AND Assessment Series
@@ -324,14 +329,60 @@ export default function MyGradesPage() {
     const isMockActive = activeSeriesId.startsWith('mock_');
     const isMidTermActive = activeSeriesId === 'mid_term';
 
-    const { caWeight, examWeight } = useMemo(
-        () => resolveSeriesWeights({
+    const activePublishedCard = useMemo(() => {
+        if (!publishedCards || !termId || termId === 'unknown') return null;
+        return publishedCards.find((rc: any) => {
+            const rcTermId = termStampOfRecord(rc)?.termId;
+            return rcTermId === termId && matchesReportSeries(rc, activeSeriesId);
+        }) || null;
+    }, [publishedCards, termId, activeSeriesId]);
+
+    // ACAD-03: Consume historical period config for non-current terms so My Grades / Ward Grades
+    // never silently recompute a historical term under newer live school weights.
+    const parsedTermStamp = useMemo(() => (termId && termId !== 'unknown' ? stampFromTermId(termId) : null), [termId]);
+    const periodConfigDocId = (firestore && schoolId && parsedTermStamp)
+        ? buildAcademicPeriodConfigDocId(schoolId, parsedTermStamp.academicYear, parsedTermStamp.term)
+        : null;
+    const { data: periodConfigRows } = useOnceQuery<AcademicPeriodConfigDoc>(
+        periodConfigDocId ? `mg:periodCfg:${periodConfigDocId}` : null,
+        () => readSingleDoc('academicPeriodConfigs', periodConfigDocId!),
+        { ttlMs: MY_GRADES_TTL_MS }
+    );
+    const periodConfigDoc = periodConfigRows?.[0] || null;
+    const liveCurrentTermId = currentTermFromProfile(schoolSettings)?.termId || null;
+    const isCurrentTermView = Boolean(liveCurrentTermId && termId === liveCurrentTermId);
+
+    const resolvedPeriodConfig = useMemo(() => {
+        const embeddedProvenance = activePublishedCard && typeof activePublishedCard.caWeight === 'number' && typeof activePublishedCard.examWeight === 'number'
+            ? {
+                caWeight: activePublishedCard.caWeight,
+                examWeight: activePublishedCard.examWeight,
+                gradingSystem: Array.isArray(activePublishedCard.gradingSystem) ? activePublishedCard.gradingSystem : null,
+            }
+            : null;
+        return resolveAcademicPeriodConfig({
+            schoolId: schoolId || '',
+            academicYear: parsedTermStamp?.academicYear || '',
+            term: parsedTermStamp?.term || '',
+            series: activeSeriesId,
+            periodConfig: periodConfigDoc,
+            embeddedReportProvenance: embeddedProvenance,
+            schoolSettings,
+            classDoc,
+            isCurrentSession: isCurrentTermView,
+        });
+    }, [schoolId, parsedTermStamp, activeSeriesId, periodConfigDoc, activePublishedCard, schoolSettings, classDoc, isCurrentTermView]);
+
+    const { caWeight, examWeight } = useMemo(() => {
+        if (!isCurrentTermView && activeSeriesId === 'end_of_term' && (resolvedPeriodConfig.resolvedFrom === 'period_config' || resolvedPeriodConfig.resolvedFrom === 'embedded_report_provenance')) {
+            return { caWeight: resolvedPeriodConfig.caWeight, examWeight: resolvedPeriodConfig.examWeight };
+        }
+        return resolveSeriesWeights({
             series: activeSeriesId,
             classDoc,
             schoolSettings,
-        }),
-        [activeSeriesId, classDoc, schoolSettings]
-    );
+        });
+    }, [isCurrentTermView, activeSeriesId, resolvedPeriodConfig, classDoc, schoolSettings]);
 
     const safeDocKey = (v: any) => String(v || '').replace(/[.\/\[\]#$*`~]/g, '_').slice(0, 120);
 
@@ -353,14 +404,6 @@ export default function MyGradesPage() {
         { ttlMs: MY_GRADES_TTL_MS }
     );
     const classSeriesProfiles = classSeriesProfilesRows?.[0] || null;
-
-    const activePublishedCard = useMemo(() => {
-        if (!publishedCards || !termId || termId === 'unknown') return null;
-        return publishedCards.find((rc: any) => {
-            const rcTermId = termStampOfRecord(rc)?.termId;
-            return rcTermId === termId && matchesReportSeries(rc, activeSeriesId);
-        }) || null;
-    }, [publishedCards, termId, activeSeriesId]);
 
     const subjectName = (a: any) => subjectsList?.find((s: any) => s.id === a.subjectId)?.name || a.subjectName || 'Subject';
 

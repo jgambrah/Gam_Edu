@@ -196,7 +196,7 @@ async function commitChunks(db, ops) {
     }
 }
 async function executeAcademicClose(schoolId, termId, performedBy = 'Admin', options) {
-    var _a;
+    var _a, _b, _c;
     const db = (options === null || options === void 0 ? void 0 : options.db) || getAdminDb();
     const { term, startDate, endDate, canClose, reason, profile } = await resolveTerm(db, schoolId, termId);
     if (!canClose)
@@ -216,32 +216,121 @@ async function executeAcademicClose(schoolId, termId, performedBy = 'Admin', opt
     try {
         const { byCol } = await collectRecords(db, schoolId, term, startDate, endDate);
         const ops = [];
-        // 0. ACAD-03 (H2): Persist immutable locked historical configuration revision for this closed period.
+        // 0. ACAD-03 (H2) / ACAD-20 / ACAD-21: Persist immutable locked historical configuration revision for this closed period.
+        // Derive provenance from the actual frozen report cards first, then prior locked config, and ONLY fall back to
+        // live schoolSettings when neither exists. Never overwrite a prior historical_locked period's original provenance
+        // with changed live settings, and never fabricate 'average' when no ranking policy was configured.
         const periodConfigId = `${schoolId}__${term.termId}`;
         const periodConfigRef = db.collection('academicPeriodConfigs').doc(periodConfigId);
         const [existingCfgSnap, classesSnap] = await Promise.all([
             periodConfigRef.get().catch(() => null),
             db.collection('classes').where('schoolId', '==', schoolId).get().catch(() => null),
         ]);
-        const prevVersion = Number(((existingCfgSnap === null || existingCfgSnap === void 0 ? void 0 : existingCfgSnap.exists) ? (_a = existingCfgSnap.data()) === null || _a === void 0 ? void 0 : _a.configVersion : 0) || 0);
+        const existingCfg = (existingCfgSnap === null || existingCfgSnap === void 0 ? void 0 : existingCfgSnap.exists) ? (existingCfgSnap.data() || null) : null;
+        const prevVersion = Number((existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.configVersion) || 0);
         const nextConfigVersion = prevVersion + 1;
         const periodConfigRevisionId = `rev_${String(nextConfigVersion).padStart(4, '0')}`;
         const nowIso = new Date().toISOString();
-        const defaultCa = typeof (profile === null || profile === void 0 ? void 0 : profile.caWeight) === 'number' && Number.isFinite(profile.caWeight) ? profile.caWeight : 30;
-        const defaultExam = typeof (profile === null || profile === void 0 ? void 0 : profile.examWeight) === 'number' && Number.isFinite(profile.examWeight) ? profile.examWeight : (100 - defaultCa);
-        const classOverrides = {};
-        ((classesSnap === null || classesSnap === void 0 ? void 0 : classesSnap.docs) || []).forEach(cd => {
-            const c = cd.data() || {};
-            if ((typeof c.caWeight === 'number' && Number.isFinite(c.caWeight)) || (typeof c.examWeight === 'number' && Number.isFinite(c.examWeight))) {
-                const cw = typeof c.caWeight === 'number' && Number.isFinite(c.caWeight) ? c.caWeight : (100 - Number(c.examWeight));
-                const ew = typeof c.examWeight === 'number' && Number.isFinite(c.examWeight) ? c.examWeight : (100 - cw);
-                classOverrides[cd.id] = Object.assign(Object.assign({ caWeight: cw, examWeight: ew }, (typeof c.midTermCaWeight === 'number' ? { midTermCaWeight: c.midTermCaWeight } : {})), (typeof c.midTermExamWeight === 'number' ? { midTermExamWeight: c.midTermExamWeight } : {}));
+        // Inspect embedded provenance on the actual report cards being frozen for this term.
+        const cardWeightPairs = new Map();
+        let cardGradingSystem = null;
+        let cardRankingPolicy = null;
+        let cardAbsencePolicy = null;
+        let cardAggregationPolicy = null;
+        let cardRosterBasis = null;
+        byCol['report-cards'].forEach(d => {
+            const r = d.data() || {};
+            if (typeof r.caWeight === 'number' && Number.isFinite(r.caWeight) && typeof r.examWeight === 'number' && Number.isFinite(r.examWeight)) {
+                cardWeightPairs.set(`${r.caWeight}/${r.examWeight}`, { caWeight: r.caWeight, examWeight: r.examWeight });
+            }
+            if (!cardGradingSystem && Array.isArray(r.gradingSystem) && r.gradingSystem.length > 0) {
+                cardGradingSystem = r.gradingSystem;
+            }
+            if (!cardRankingPolicy && typeof r.rankingPolicy === 'string' && r.rankingPolicy.trim()) {
+                cardRankingPolicy = r.rankingPolicy.trim();
+            }
+            if (!cardAbsencePolicy && typeof r.absencePolicy === 'string' && r.absencePolicy.trim()) {
+                cardAbsencePolicy = r.absencePolicy.trim();
+            }
+            if (!cardAggregationPolicy && typeof r.aggregationPolicy === 'string' && r.aggregationPolicy.trim()) {
+                cardAggregationPolicy = r.aggregationPolicy.trim();
+            }
+            if (!cardRosterBasis && typeof r.rosterBasis === 'string' && r.rosterBasis.trim()) {
+                cardRosterBasis = r.rosterBasis.trim();
             }
         });
-        const lockedConfigPayload = Object.assign(Object.assign({ id: periodConfigId, schoolId, academicYear: term.academicYear, term: term.term, termId: term.termId, configVersion: nextConfigVersion, latestRevisionId: periodConfigRevisionId, state: 'historical_locked', roundingPolicy: 'half_up_component', rankingPolicy: (profile === null || profile === void 0 ? void 0 : profile.rankingPolicy) || 'average', tieMethod: 'standard_competition', aggregationPolicy: (profile === null || profile === void 0 ? void 0 : profile.aggregationPolicy) || 'legacy_hybrid', absencePolicy: (profile === null || profile === void 0 ? void 0 : profile.absencePolicy) || 'zero', completenessThresholdRatio: typeof (profile === null || profile === void 0 ? void 0 : profile.completenessThresholdRatio) === 'number' ? profile.completenessThresholdRatio : 1, allowBonusMarks: Boolean(profile === null || profile === void 0 ? void 0 : profile.allowBonusMarks), rosterBasis: 'period_snapshot', defaultWeights: Object.assign(Object.assign({ caWeight: defaultCa, examWeight: defaultExam }, (typeof (profile === null || profile === void 0 ? void 0 : profile.midTermCaWeight) === 'number' ? { midTermCaWeight: profile.midTermCaWeight } : {})), (typeof (profile === null || profile === void 0 ? void 0 : profile.midTermExamWeight) === 'number' ? { midTermExamWeight: profile.midTermExamWeight } : {})) }, (Object.keys(classOverrides).length > 0 ? { classOverrides } : {})), { gradingSystem: Array.isArray(profile === null || profile === void 0 ? void 0 : profile.gradingSystem) && profile.gradingSystem.length > 0 ? profile.gradingSystem : [], changeReason: prevVersion > 0 ? 'Term re-closed after correction window; new immutable configuration revision locked.' : 'Term closed; academic configuration locked.', approvedBy: performedBy, approvedAt: nowIso, lockedAt: nowIso, lockedBy: performedBy, updatedAt: nowIso, updatedBy: performedBy });
+        const hasProvenanceConflict = cardWeightPairs.size > 1;
+        const unanimousCardWeights = cardWeightPairs.size === 1 ? [...cardWeightPairs.values()][0] : null;
+        const priorLockedWeights = (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.state) === 'historical_locked' &&
+            typeof ((_a = existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.defaultWeights) === null || _a === void 0 ? void 0 : _a.caWeight) === 'number' &&
+            typeof ((_b = existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.defaultWeights) === null || _b === void 0 ? void 0 : _b.examWeight) === 'number'
+            ? { caWeight: existingCfg.defaultWeights.caWeight, examWeight: existingCfg.defaultWeights.examWeight }
+            : null;
+        const liveCa = typeof (profile === null || profile === void 0 ? void 0 : profile.caWeight) === 'number' && Number.isFinite(profile.caWeight) ? profile.caWeight : 30;
+        const liveExam = typeof (profile === null || profile === void 0 ? void 0 : profile.examWeight) === 'number' && Number.isFinite(profile.examWeight) ? profile.examWeight : (100 - liveCa);
+        let defaultCa;
+        let defaultExam;
+        let provenanceSource;
+        if (hasProvenanceConflict) {
+            // Do not fabricate clean weights when issued cards conflict; preserve prior locked if available, else flag conflict.
+            defaultCa = priorLockedWeights ? priorLockedWeights.caWeight : liveCa;
+            defaultExam = priorLockedWeights ? priorLockedWeights.examWeight : liveExam;
+            provenanceSource = 'conflicting_cards';
+        }
+        else if (unanimousCardWeights) {
+            defaultCa = unanimousCardWeights.caWeight;
+            defaultExam = unanimousCardWeights.examWeight;
+            provenanceSource = 'frozen_cards';
+        }
+        else if (priorLockedWeights) {
+            defaultCa = priorLockedWeights.caWeight;
+            defaultExam = priorLockedWeights.examWeight;
+            provenanceSource = 'prior_locked_config';
+        }
+        else {
+            defaultCa = liveCa;
+            defaultExam = liveExam;
+            provenanceSource = 'live_school_settings';
+        }
+        const classOverrides = (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.classOverrides) && typeof existingCfg.classOverrides === 'object'
+            ? Object.assign({}, existingCfg.classOverrides) : {};
+        if (!priorLockedWeights) {
+            ((classesSnap === null || classesSnap === void 0 ? void 0 : classesSnap.docs) || []).forEach(cd => {
+                const c = cd.data() || {};
+                if ((typeof c.caWeight === 'number' && Number.isFinite(c.caWeight)) || (typeof c.examWeight === 'number' && Number.isFinite(c.examWeight))) {
+                    const cw = typeof c.caWeight === 'number' && Number.isFinite(c.caWeight) ? c.caWeight : (100 - Number(c.examWeight));
+                    const ew = typeof c.examWeight === 'number' && Number.isFinite(c.examWeight) ? c.examWeight : (100 - cw);
+                    classOverrides[cd.id] = Object.assign(Object.assign({ caWeight: cw, examWeight: ew }, (typeof c.midTermCaWeight === 'number' ? { midTermCaWeight: c.midTermCaWeight } : {})), (typeof c.midTermExamWeight === 'number' ? { midTermExamWeight: c.midTermExamWeight } : {}));
+                }
+            });
+        }
+        const resolvedGradingSystem = cardGradingSystem ||
+            (Array.isArray(existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.gradingSystem) && existingCfg.gradingSystem.length > 0 ? existingCfg.gradingSystem : null) ||
+            (Array.isArray(profile === null || profile === void 0 ? void 0 : profile.gradingSystem) && profile.gradingSystem.length > 0 ? profile.gradingSystem : []);
+        // ACAD-21: Record 'unspecified' rather than fabricating 'average' when no ranking policy was configured.
+        const resolvedRankingPolicy = cardRankingPolicy ||
+            ((existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.rankingPolicy) && existingCfg.rankingPolicy !== 'unspecified' ? existingCfg.rankingPolicy : null) ||
+            (typeof (profile === null || profile === void 0 ? void 0 : profile.rankingPolicy) === 'string' && profile.rankingPolicy.trim() ? profile.rankingPolicy.trim() : null) ||
+            'unspecified';
+        const lockedConfigPayload = Object.assign(Object.assign({ id: periodConfigId, schoolId, academicYear: term.academicYear, term: term.term, termId: term.termId, configVersion: nextConfigVersion, latestRevisionId: periodConfigRevisionId, initialLockedRevisionId: (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.initialLockedRevisionId) || periodConfigRevisionId, initialLockedWeights: (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.initialLockedWeights) || { caWeight: defaultCa, examWeight: defaultExam }, state: 'historical_locked', provenanceSource,
+            hasProvenanceConflict, roundingPolicy: 'half_up_component', rankingPolicy: resolvedRankingPolicy, tieMethod: 'standard_competition', aggregationPolicy: cardAggregationPolicy || (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.aggregationPolicy) || (profile === null || profile === void 0 ? void 0 : profile.aggregationPolicy) || 'legacy_hybrid', absencePolicy: cardAbsencePolicy || (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.absencePolicy) || (profile === null || profile === void 0 ? void 0 : profile.absencePolicy) || 'zero', completenessThresholdRatio: typeof (profile === null || profile === void 0 ? void 0 : profile.completenessThresholdRatio) === 'number'
+                ? profile.completenessThresholdRatio
+                : (typeof (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.completenessThresholdRatio) === 'number' ? existingCfg.completenessThresholdRatio : 1), allowBonusMarks: Boolean((_c = existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.allowBonusMarks) !== null && _c !== void 0 ? _c : profile === null || profile === void 0 ? void 0 : profile.allowBonusMarks), rosterBasis: cardRosterBasis || (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.rosterBasis) || 'period_snapshot', defaultWeights: Object.assign(Object.assign({ caWeight: defaultCa, examWeight: defaultExam }, (typeof (profile === null || profile === void 0 ? void 0 : profile.midTermCaWeight) === 'number' ? { midTermCaWeight: profile.midTermCaWeight } : {})), (typeof (profile === null || profile === void 0 ? void 0 : profile.midTermExamWeight) === 'number' ? { midTermExamWeight: profile.midTermExamWeight } : {})) }, (Object.keys(classOverrides).length > 0 ? { classOverrides } : {})), { gradingSystem: resolvedGradingSystem, changeReason: prevVersion > 0 ? 'Term re-closed after correction window; new immutable configuration revision locked.' : 'Term closed; academic configuration locked.', approvedBy: performedBy, approvedAt: nowIso, lockedAt: (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.lockedAt) || nowIso, lockedBy: (existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.lockedBy) || performedBy, updatedAt: nowIso, updatedBy: performedBy });
         const revisionRef = periodConfigRef.collection('revisions').doc(periodConfigRevisionId);
         ops.push(b => b.set(revisionRef, Object.assign(Object.assign({}, lockedConfigPayload), { revisionId: periodConfigRevisionId, parentConfigId: periodConfigId, immutable: true, createdAt: nowIso, createdBy: performedBy })));
-        ops.push(b => b.set(periodConfigRef, lockedConfigPayload, { merge: true }));
+        // ACAD-20: If root is already historical_locked, preserve original root weights/metadata and only advance revision pointer!
+        if ((existingCfg === null || existingCfg === void 0 ? void 0 : existingCfg.state) === 'historical_locked') {
+            ops.push(b => b.set(periodConfigRef, {
+                configVersion: nextConfigVersion,
+                latestRevisionId: periodConfigRevisionId,
+                hasProvenanceConflict: existingCfg.hasProvenanceConflict || hasProvenanceConflict,
+                updatedAt: nowIso,
+                updatedBy: performedBy,
+            }, { merge: true }));
+        }
+        else {
+            ops.push(b => b.set(periodConfigRef, lockedConfigPayload, { merge: true }));
+        }
         // 1. Attendance summaries (individual per-student docs only; class-day aggregate docs carry studentsMap).
         const stats = {};
         byCol.attendance.forEach(d => {
@@ -302,19 +391,16 @@ async function executeAcademicClose(schoolId, termId, performedBy = 'Admin', opt
                 return b.set(ref, Object.assign(Object.assign(Object.assign(Object.assign({}, r), { id: ref.id, reportSeries: seriesKey, sourceReportCardId: d.id, schoolId }), term), { configDocId: r.configDocId || periodConfigId, configRevisionId: r.configRevisionId || periodConfigRevisionId, configVersion: (_a = r.configVersion) !== null && _a !== void 0 ? _a : nextConfigVersion, isLocked: true, isArchived: true, unlockedForCorrection: false, preservedArchiveId: null, lockedAt: firestore_1.FieldValue.serverTimestamp(), lockedBy: performedBy }));
             });
         });
-        // ACAD-17: Clear ONLY disposable cached academic_report_snapshots belonging strictly to THIS closing termId
-        // (never delete archived snapshots of other historical terms; never match by loose id substring).
-        const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        // ACAD-17 / ACAD-19: Clear ONLY cached academic_report_snapshots belonging strictly to THIS closing termId
+        // (including stale archived snapshots of THIS re-closing term; matching both explicit `termId` and legacy
+        // production snapshots built by `buildAcademicSnapshotDocId()` without `termId` via canonical `buildTermId`).
+        // Never delete archived snapshots of OTHER historical terms!
         const snapDocs = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get();
         snapDocs === null || snapDocs === void 0 ? void 0 : snapDocs.docs.forEach(sd => {
             const sData = sd.data() || {};
-            if (sData.termId && sData.termId !== termId)
-                return;
-            if (sData.isArchived === true && sData.termId !== termId)
-                return;
-            const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-            const isExactTermMatch = sData.termId === termId ||
-                (!sData.termId && Boolean(normTermKey) && docYearTerm === normTermKey);
+            const explicitTermId = typeof sData.termId === 'string' && sData.termId.trim() ? sData.termId.trim() : '';
+            const derivedTermId = explicitTermId || (0, term_utils_1.buildTermId)(sData.academicYear, sData.term);
+            const isExactTermMatch = Boolean(derivedTermId) && (derivedTermId === termId || derivedTermId === term.termId);
             if (isExactTermMatch) {
                 ops.push(b => b.delete(sd.ref));
             }

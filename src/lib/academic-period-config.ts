@@ -30,7 +30,8 @@ export type AcademicRankingPolicy =
     | 'average'
     | 'total_marks'
     | 'total_then_average'
-    | 'bece_aggregate';
+    | 'bece_aggregate'
+    | 'unspecified';
 
 export type AcademicTieMethod = 'standard_competition';
 
