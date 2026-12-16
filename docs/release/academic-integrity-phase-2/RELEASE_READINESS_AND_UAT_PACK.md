@@ -1,0 +1,111 @@
+# GAM EDU — Academic Integrity Phase II: Release Readiness, UI Continuity, UAT & Deployment Pack
+
+**Release Integration Branch:** `release/academic-integrity-phase-2-integration`  
+**Base (`origin/fixed-version`):** `5d941673e4d30217f39c98ec516bcd57f739ead0`  
+**Accepted Frozen Academic Candidate:** `d9b05a041b911fc3ed52a722d710e9df0441f55a` (`audit/academic-integrity-phase-2-final`)  
+**Final Independent Audit Report:** `docs/audit/2026-12-15/ACADEMIC_PHASE2_FINAL_ACCEPTANCE.md` (`ba861ec4`)  
+**Acceptance Ledger:** `docs/audit/2026-12-15/ACADEMIC_ACCEPTANCE_LEDGER.json` (`open: []`, 0 unresolved `it.fails`)
+
+---
+
+## 1. Protection of Existing Accepted GAM EDU Functionality
+
+`origin/fixed-version` advanced by 2 commits after the Phase II merge-base (`3cefe0cb`):
+1. `7b86040d` — Director/Administrator staff signature upload & management with auto-compression (6 files).
+2. `5d941673` — Director Collection Rate card displaying waivers and net collectible target (`ExecutiveDirectorCockpit.tsx`).
+
+**Merge Result:** Clean zero-conflict `--no-ff` merge (`021c3285d34a163d3cf15c985a4d8eb5b6c704e7`).
+- **Zero overlap** with finance, billing, approved fee schedules, Term Bills, admission quotes, payment receipts, Paystack MoMo collections/settlements, staff signatures, Director Collection Rate card, Smart Bell, Teacher Observation, or Student Enrichment Under Construction status.
+- **Zero modification** to any accepted academic product code, Firestore rules, Cloud Functions, or independent audit test file from `d9b05a04`.
+
+---
+
+## 2. UI Continuity Inventory (vs Current Production / `fixed-version` `5d941673`)
+
+| # | Screen / Workflow | Class | Summary of Visible Difference |
+|---|---|---|---|
+| 1 | Dashboard & Navigation | **A — No visible change** | Unchanged. |
+| 2 | Manual Assessment Entry | **B — Minor visual/wording** | Same matrix & controls; clearer validation error toasts for negative/over-max marks. |
+| 3 | Master Score Sheet | **C — New control/info** | Adds slim Historical Period Configuration Banner (locked weights or amber Unverified notice) and `Provisional (Incomplete)` rank badges; genuine `0` renders as `0`. |
+| 4 | Report Card Manager | **C — New control/info** | Adds single `Version History` footer button (Director/Owner/Administrator only). |
+| 5 | Subject Zoom | **B — Minor visual/wording** | Same UI; grade badges & histogram buckets use `schoolProfile.gradingSystem`. |
+| 6 | Academic Configuration Settings | **A — No visible change** | Same UI (`academicConfigVersion` increments silently; bonus-policy UI deferred). |
+| 7 | Term Closing & Reopening | **A — No visible change** | Same controls; archive preservation & period-config locking happen server-side. |
+| 8 | Report Correction & Reissue | **D — Changed workflow (safeguard)** | Amending an already `Published` card prompts for a mandatory written `correctionReason` before saving/re-signing. `Draft` cards unchanged. |
+| 9 | Version History | **C — New control/info** | New modal in Report Card Manager (Director/Owner/Admin only) showing Current Official Version, Published Amendments, and Pre-Unlock Frozen Archives with Print & explicit error/retry states. |
+| 10 | My Grades (Student) | **A — No visible change** | Same UI; honours historical period configuration behind the scenes. |
+| 11 | Parent / Ward Academic Reports | **A — No visible change** | Same UI; frozen official cards remain visible during correction windows. |
+| 12 | PDF & CSV Export Controls | **B — Minor visual/wording** | Same buttons; CSV preserves genuine `0` and stamps historical/unverified weight headers. |
+
+**No Category E (Significant interface redesign) exists anywhere in this release.**
+
+---
+
+## 3. Safe Owner Preview & Isolated Local Emulator Testing
+
+> **CRITICAL SAFETY WARNING:** Do **NOT** assume a Vercel Preview URL uses a separate database. Unless a dedicated staging Firebase project is explicitly configured in Vercel Preview environment variables, a Vercel Preview deployment points at the **LIVE production Firebase project** and could modify live school records!
+
+**Recommended 100% Isolated Zero-Live-Data Preview (Firebase Emulators):**
+1. Ensure Java 21+ and Node 20/22 are installed.
+2. Check out the integration branch (`release/academic-integrity-phase-2-integration`) and run `npm ci`.
+3. Build with emulator wiring enabled:
+   ```bash
+   NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-gam-edu npm run build
+   ```
+4. Start the isolated Auth + Firestore emulators alongside the local Next.js server:
+   ```bash
+   npx --yes firebase-tools@15.35.0 emulators:exec --only auth,firestore --project demo-gam-edu --config firebase.emulators.auth.json "npx next start -H 127.0.0.1 -p 3000"
+   ```
+5. Open `http://127.0.0.1:3000`. All reads/writes stay strictly in local ephemeral emulator memory — **guaranteed zero connection to live school records**.
+
+---
+
+## 4. Practical Owner UAT Checklist (Synthetic Records Only)
+
+- [ ] **Early Childhood (0/100 exam-only):** Enter exam marks (`0` and `85`); confirm CA is omitted/null and total equals exact exam percentage.
+- [ ] **Primary (50/50 split):** Enter `15/15` CA + `57/100` Exam; confirm exact half-up rounding (`CA 50`, `Exam 29`, `Total 79`).
+- [ ] **JHS (30/70 + BECE Mock):** Confirm 30/70 end-of-term split, 0/100 Mock series isolation, and BECE aggregate ranking.
+- [ ] **Manual Gradebook Validation:** Attempt `-5` and `110/100` -> blocked with clear message; enter genuine `0` -> saved and shown as `0` (not blank).
+- [ ] **Master Sheet & Provisional Ranking:** Leave 1 pupil with only 1 of 5 subjects scored at `98%`; confirm complete pupils hold Official `#1..#K` and incomplete pupil shows `Provisional (Incomplete)` after complete pupils.
+- [ ] **Report Card Manager Consistency:** Verify scores, grades, and class positions match Master Score Sheet identically for both single compile and bulk compile.
+- [ ] **Individual & Bulk Print / PDF & CSV Downloads:** Download Report Card PDF (verify layout, pagination, figures) and Master Sheet CSV (verify genuine `0` as `0`, missing as blank, and weighting header).
+- [ ] **Historical Term Protection:** Close a 50/50 term, change live school settings to 30/70, reopen past term -> confirm historical banner shows locked `50/50` and figures remain unchanged.
+- [ ] **Published Amendment & Version History:** Click **Update & Re-Sign** on a `Published` card -> confirm blank reason is blocked, valid reason creates immutable revision, and **Version History** clearly distinguishes Current Official Version vs prior revision with Print working.
+- [ ] **Term Unlock & Re-Close:** Unlock closed term -> confirm frozen card preserved in `Version History` archives and still readable by Parent/Student; edit & re-close -> confirm updated official card replaces live view while original remains in archive.
+- [ ] **Role Restrictions:** Confirm Teacher cannot see `Version History` or change `schoolSettings.allowBonusMarks`; Accountant cannot change `allowBonusMarks` (but can still save unrelated finance settings); Student/Parent see only published reports and cannot access Master Sheet.
+- [ ] **Finance & Paystack Smoke Regression:** Open Executive Director Cockpit (confirm waivers & net collectible target card), Term Bills, Fee Schedules, Payment Recording, and Paystack MoMo Settings -> confirm all render and function unchanged.
+
+---
+
+## 5. Deployment Readiness, Auto-Deploy Risk & Rollback Plan
+
+### Components Requiring Coordinated Deployment
+| Component | Changed? | Deployment Action Required |
+|---|---|---|
+| **1. Firestore Security Rules** (`firestore.rules`) | **YES** | Deploy via `firebase deploy --only firestore:rules` **FIRST** (strictly backward-compatible with existing production app; adds immutable rules for new collections + authoritative `allowBonusMarks` guard). |
+| **2. Cloud Functions** (`functions/`) | **YES** | Deploy `executeAcademicClose`, `requestTermUnlock`, `onAssessmentWriteForSummary` (`firebase deploy --only functions`) **SECOND** (backward-compatible; stamps `termId`/freshness & archives frozen cards safely). |
+| **3. Firestore Indexes** (`firestore.indexes.json`) | **No file diff** | All new queries use single-field equality (`where('schoolId','==',...)`) or two-field equality (`schoolId` + `studentId`). Verify during post-deploy smoke test that `term_report_cards_archive` query succeeds; if Firestore requests a composite index on `(schoolId ASC, studentId ASC)`, create it cleanly via console link. |
+| **4. Vercel Application** (Next.js) | **YES** | Promote manually in Vercel **LAST** after rules and functions are live, then verify on `https://gam-it-service.app`. |
+
+### Auto-Deploy Risk Check (MUST VERIFY BEFORE MERGING TO `fixed-version`)
+- **Vercel:** Per `AGENTS.md` rule 6, production promotion is manual; however, verify in the Vercel Dashboard that `fixed-version` does **not** have auto-promote-to-production enabled before merging the PR.
+- **Firebase App Hosting (`apphosting.yaml`):** `apphosting.yaml` exists in the repo root. Verify in Firebase Console → App Hosting whether any backend is connected to `fixed-version` with automatic rollouts enabled; pause or confirm staging-only before merging.
+- **GitHub Actions:** None of the 3 workflows (`foundation-verification.yml`, `rules-tests.yml`, `unit-tests.yml`) deploy to Vercel or Firebase (`permissions: contents: read`, zero deploy secrets).
+
+### Rollback Plan (Previous Known-Good Versions)
+- **Previous known-good Git SHA on `fixed-version`:** `5d941673e4d30217f39c98ec516bcd57f739ead0`.
+- **Vercel rollback:** Instant 1-click re-promote of the previous production deployment in Vercel Dashboard.
+- **Cloud Functions rollback:** Re-deploy `functions/` from `5d941673` (`git checkout 5d941673 -- functions && firebase deploy --only functions`).
+- **Firestore Rules rollback:** Re-deploy `firestore.rules` from `5d941673` (note: do **not** delete any newly created `academicPeriodConfigs`, `term_report_cards_archive`, or `report-cards/*/revisions` documents — they are additive and safely ignored by older app builds).
+- **Live Data Policy:** Zero production migration, zero historical recalculation, zero live data modification is authorised. Any future school impact assessment must start strictly read-only (`docs/academics/WORKSTREAM_L_SCHOOL_IMPACT_ASSESSMENT.md`).
+
+---
+
+## 6. Accepted Residual Limitations (Preserved from Final Audit `ba861ec4`)
+
+1. **Asynchronous assessment freshness & failed-event recovery:** `onAssessmentWriteForSummary` uses `retry: true`, so a permanently malformed poison event retries until Eventarc drops it; `isNoOpForProfileAndVersion` ignores status/studentId-only changes; records without a resolvable term are not stamped. *Monitoring:* Watch Cloud Functions error logs for repeated retries on `onAssessmentWriteForSummary`; if a class sheet ever appears stale, clicking **Refresh** on the Master Score Sheet forces a live recomputation immediately.
+2. **Legacy snapshots missing roster/subject signatures:** Freshness checks fail open when an older snapshot lacks `rosterSignature` or `subjectSignature` (backward-compatibility). *Recovery:* Clicking **Refresh** regenerates a v4 snapshot with full signatures.
+3. **Non-blocking Master Sheet console noise:** Legacy fallback list queries on `grades`, `reportCards`, and `marks` log non-blocking `permission-denied` messages in browser DevTools for some roles. Strictly cosmetic; zero impact on accuracy or UX.
+4. **Deferred bonus-policy UI:** `schoolSettings.allowBonusMarks` is protected in Firestore rules (Director/Owner/Administrator only, requiring `academicConfigVersion` advance), with no in-app toggle yet (owner-deferred as a separate future enhancement).
+5. **Emulator & browser E2E execution environment:** Runs in Linux GitHub Actions CI (`ubuntu-latest` + Java 21) rather than local Windows workstations lacking Java.
+6. **Live production verification:** Promotion is manual and not yet performed; verify live behaviour on `https://gam-it-service.app` only after explicit owner promotion.
