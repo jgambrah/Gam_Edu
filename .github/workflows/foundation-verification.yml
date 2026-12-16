@@ -4,7 +4,7 @@ name: Foundation verification
 # TypeScript ratchet. No Firebase, no secrets, no deployment; it never touches Vercel (promotion stays manual).
 on:
   push:
-    branches: ['fixed-version']
+    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4']
   pull_request:
     branches: ['fixed-version']
   workflow_dispatch:
@@ -46,6 +46,39 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: node scripts/audit/tsc-report.mjs --ratchet
+
+  academic-integrity-gate:
+    # ACAD-12: Permanent Academic Calculation Integrity Gate.
+    # Runs exact-rational mathematical oracles, calculation/ranking/validation/historical-config invariants,
+    # skip/.only/todo safeguards, minimum test floor, meaningful negative controls, rules parity,
+    # and the Firestore emulator academic security rules suite. Fails closed on any error.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Reproducible install
+        run: npm ci --no-audit --no-fund
+      - name: Installed versions must match package-lock.json
+        run: node scripts/audit/check-lockfile-sync.mjs
+      - name: Permanent Academic Calculation Integrity Gate (Oracles, Invariants, Negative Controls & Emulator Rules)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/audit/academic-integrity-gate.mjs --with-rules
+      - name: Cloud Functions TypeScript build verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix functions ci --no-audit --no-fund
+          npm --prefix functions run build
 
   e2e-physics-workbench:
     # Real-browser functional verification of all 6 Step 5G Physics Workbench modes in Chromium.

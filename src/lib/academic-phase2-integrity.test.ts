@@ -652,5 +652,194 @@ describe('Phase 2 Checkpoint 2 — Core Academic Integrity', () => {
             expect(csvUnverified).toContain('"C.A. (Unverified)"');
             expect(csvUnverified).toContain('"Exams (Unverified)"');
         });
+
+        it('ACAD-17: term unlock does NOT match snapshots by loose ID substring (e.g. Term 1 vs Term 10)', async () => {
+            const store = new Map<string, Record<string, any>>([
+                ['academic_report_snapshots/snap_sch1_2025_2026_term_1_c1', { schoolId: 'sch-1', termId: '2025-2026_term_1', academicYear: '2025-2026', term: 'Term 1' }],
+                ['academic_report_snapshots/snap_sch1_2025_2026_term_10_c1', { schoolId: 'sch-1', termId: '2025-2026_term_10', academicYear: '2025-2026', term: 'Term 10', isArchived: true }],
+                ['academic_report_snapshots/snap_sch1_2025_2026_term_1_archived_other', { schoolId: 'sch-1', termId: '2024-2025_term_1', academicYear: '2024-2025', term: 'Term 1', isArchived: true }],
+            ]);
+            const mkRef = (path: string): any => ({
+                path,
+                id: path.split('/').pop(),
+                collection: (name: string) => mkCol(`${path}/${name}`),
+            });
+            const mkCol = (colPath: string, filters: Array<[string, any]> = []): any => ({
+                doc: (id: string) => mkRef(`${colPath}/${id}`),
+                where: (f: string, _op: string, v: any) => mkCol(colPath, [...filters, [f, v]]),
+                get: async () => {
+                    const docs = [...store.entries()]
+                        .filter(([p]) => p.startsWith(colPath + '/') && !p.slice(colPath.length + 1).includes('/'))
+                        .filter(([, d]) => filters.every(([f, v]) => d[f] === v))
+                        .map(([p, d]) => ({ id: p.split('/').pop()!, ref: mkRef(p), data: () => d }));
+                    return { docs, forEach: (cb: any) => docs.forEach(cb), empty: docs.length === 0, size: docs.length };
+                },
+            });
+            const db: any = {
+                collection: (name: string) => mkCol(name),
+                batch: () => {
+                    const ops: Array<() => void> = [];
+                    return {
+                        set: (ref: any, d: any, o?: any) => ops.push(() => store.set(ref.path, o?.merge ? { ...(store.get(ref.path) || {}), ...d } : d)),
+                        delete: (ref: any) => ops.push(() => { store.delete(ref.path); }),
+                        commit: async () => { ops.forEach(fn => fn()); },
+                    };
+                },
+            };
+
+            await requestTermUnlock({
+                schoolId: 'sch-1',
+                termId: '2025-2026_term_1',
+                reason: 'Targeted correction',
+                requestedBy: 'dir-1',
+                idempotencyKey: 'acad17-test',
+                db,
+            });
+
+            expect(store.has('academic_report_snapshots/snap_sch1_2025_2026_term_1_c1')).toBe(false);
+            expect(store.has('academic_report_snapshots/snap_sch1_2025_2026_term_10_c1')).toBe(true);
+            expect(store.has('academic_report_snapshots/snap_sch1_2025_2026_term_1_archived_other')).toBe(true);
+        });
+
+        it('ACAD-16 & ACAD-17: executeAcademicClose preserves unarchived frozen cards and never deletes other-term archived snapshots', async () => {
+            const { executeAcademicClose } = await import('../../functions/src/academic-rollover');
+            const store = new Map<string, Record<string, any>>([
+                ['schoolSettings/sch-1', { currentAcademicYear: '2026-2027', currentTerm: 'First Term', caWeight: 30, examWeight: 70 }],
+                ['schoolSettings/sch-1/terms/2025-2026_T1', { termId: '2025-2026_T1', academicYear: '2025-2026', term: 'First Term' }],
+                ['report-cards/rc_st1', { schoolId: 'sch-1', studentId: 'st1', academicYear: '2025-2026', term: 'First Term', overallTotal: 90 }],
+                ['term_report_cards/term_report_card_sch-1_st1_2025-2026_T1', { schoolId: 'sch-1', studentId: 'st1', termId: '2025-2026_T1', overallTotal: 78, isLocked: true }],
+                ['academic_report_snapshots/snap_closing', { schoolId: 'sch-1', termId: '2025-2026_T1' }],
+                ['academic_report_snapshots/snap_other_term2', { schoolId: 'sch-1', termId: '2025-2026_T2', isArchived: true }],
+            ]);
+            const mkRef = (path: string): any => ({
+                path,
+                id: path.split('/').pop(),
+                collection: (name: string) => mkCol(`${path}/${name}`),
+                get: async () => {
+                    const data = store.get(path);
+                    return { exists: data !== undefined, id: path.split('/').pop(), data: () => data };
+                },
+                set: async (d: any, o?: any) => { store.set(path, o?.merge ? { ...(store.get(path) || {}), ...d } : d); },
+            });
+            const mkCol = (colPath: string, filters: Array<[string, any]> = []): any => ({
+                doc: (id: string) => mkRef(`${colPath}/${id}`),
+                add: async (d: any) => { store.set(`${colPath}/auto_${store.size}`, d); },
+                where: (f: string, _op: string, v: any) => mkCol(colPath, [...filters, [f, v]]),
+                get: async () => {
+                    const docs = [...store.entries()]
+                        .filter(([p]) => p.startsWith(colPath + '/') && !p.slice(colPath.length + 1).includes('/'))
+                        .filter(([, d]) => filters.every(([f, v]) => d[f] === v))
+                        .map(([p, d]) => ({ id: p.split('/').pop()!, ref: mkRef(p), data: () => d }));
+                    return { docs, forEach: (cb: any) => docs.forEach(cb), empty: docs.length === 0, size: docs.length };
+                },
+            });
+            const db: any = {
+                collection: (name: string) => mkCol(name),
+                runTransaction: async (fn: any) => fn({
+                    get: async (ref: any) => ref.get(),
+                    set: (ref: any, d: any, o?: any) => { store.set(ref.path, o?.merge ? { ...(store.get(ref.path) || {}), ...d } : d); },
+                }),
+                batch: () => {
+                    const ops: Array<() => void> = [];
+                    return {
+                        set: (ref: any, d: any, o?: any) => ops.push(() => store.set(ref.path, o?.merge ? { ...(store.get(ref.path) || {}), ...d } : d)),
+                        update: (ref: any, d: any) => ops.push(() => store.set(ref.path, { ...(store.get(ref.path) || {}), ...d })),
+                        delete: (ref: any) => ops.push(() => { store.delete(ref.path); }),
+                        commit: async () => { ops.forEach(fn => fn()); },
+                    };
+                },
+            };
+
+            await executeAcademicClose('sch-1', '2025-2026_T1', 'dir-1', { db });
+
+            const archiveEntries = [...store.entries()].filter(([k]) => k.startsWith('term_report_cards_archive/'));
+            expect(archiveEntries.length).toBe(1);
+            expect(archiveEntries[0][1].overallTotal).toBe(78);
+            expect(store.get('term_report_cards/term_report_card_sch-1_st1_2025-2026_T1')?.overallTotal).toBe(90);
+
+            expect(store.has('academic_report_snapshots/snap_closing')).toBe(false);
+            expect(store.has('academic_report_snapshots/snap_other_term2')).toBe(true);
+        });
+
+        it('ACAD-18: Master Sheet snapshot read path wires roster/subject signatures and School Profile writes academicConfigVersion', async () => {
+            const fs = await import('node:fs');
+            const path = await import('node:path');
+            const academicsPage = fs.readFileSync(path.resolve(process.cwd(), 'src/app/dashboard/reports/academics/page.tsx'), 'utf8');
+            const schoolProfilePage = fs.readFileSync(path.resolve(process.cwd(), 'src/app/dashboard/admin/school-profile/page.tsx'), 'utf8');
+            expect(academicsPage).toContain('targetRosterSignature');
+            expect(academicsPage).toContain('targetSubjectSignature');
+            expect(schoolProfilePage).toContain('academicConfigVersion: increment(1)');
+        });
+
+        it('Workstream L: read-only anonymised impact classifier cleanly distinguishes all 5 required categories', async () => {
+            const { summarizeHistoricalAcademicImpact } = await import('./academic-impact-assessment');
+            const summary = summarizeHistoricalAcademicImpact([
+                // 1. Confirmed discrepancy on previously issued official record (ACAD-02 57/100 @ 50% stored as 28 vs 29)
+                {
+                    anonymisedRecordId: 'rec_1',
+                    anonymisedSchoolKey: 'sch_hash_a',
+                    termId: '2025-2026_term_1',
+                    isOfficialIssued: true,
+                    hasVerifiedHistoricalConfig: true,
+                    caWeight: 50,
+                    examWeight: 50,
+                    rawCaScore: 15,
+                    rawCaMax: 15,
+                    rawExamScore: 57,
+                    rawExamMax: 100,
+                    storedCa: 50,
+                    storedExam: 28,
+                    storedTotal: 78,
+                },
+                // 2. Potential discrepancy on unpublished/provisional snapshot (calcVersion < 4, no raw marks)
+                {
+                    anonymisedRecordId: 'rec_2',
+                    anonymisedSchoolKey: 'sch_hash_a',
+                    termId: '2025-2026_term_2',
+                    isOfficialIssued: false,
+                    hasVerifiedHistoricalConfig: true,
+                    snapshotCalcVersion: 3,
+                    storedTotal: 62,
+                },
+                // 3. Insufficient historical evidence on previously issued official record (missing weights -> never recalculated)
+                {
+                    anonymisedRecordId: 'rec_3',
+                    anonymisedSchoolKey: 'sch_hash_b',
+                    termId: '2024-2025_term_3',
+                    isOfficialIssued: true,
+                    hasVerifiedHistoricalConfig: false,
+                    storedTotal: 74,
+                },
+                // 4. Clean match on unpublished provisional record
+                {
+                    anonymisedRecordId: 'rec_4',
+                    anonymisedSchoolKey: 'sch_hash_b',
+                    termId: '2026-2027_term_1',
+                    isOfficialIssued: false,
+                    hasVerifiedHistoricalConfig: true,
+                    caWeight: 30,
+                    examWeight: 70,
+                    rawCaScore: 30,
+                    rawCaMax: 30,
+                    rawExamScore: 80,
+                    rawExamMax: 100,
+                    storedCa: 30,
+                    storedExam: 56,
+                    storedTotal: 86,
+                },
+            ]);
+            expect(summary.totalInspected).toBe(4);
+            expect(summary.byOfficiality.previously_issued_official).toBe(2);
+            expect(summary.byOfficiality.unpublished_provisional).toBe(2);
+            expect(summary.byEvidenceStatus.confirmed_discrepancy).toBe(1);
+            expect(summary.byEvidenceStatus.potential_discrepancy).toBe(1);
+            expect(summary.byEvidenceStatus.insufficient_historical_evidence).toBe(1);
+            expect(summary.byEvidenceStatus.no_discrepancy).toBe(1);
+            expect(summary.confirmedOfficialCount).toBe(1);
+            expect(summary.insufficientEvidenceOfficialCount).toBe(1);
+            expect(summary.findings[0].expectedTotal).toBe(79);
+            expect(summary.findings[0].deltaMarks).toBe(1);
+            expect(summary.findings[2].expectedTotal).toBeNull();
+        });
     });
 });

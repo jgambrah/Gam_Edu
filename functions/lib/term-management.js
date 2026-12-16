@@ -113,8 +113,8 @@ async function requestTermUnlock(params) {
         }
         await preserveBatch.commit();
     }
-    // ACAD-13: STEP 2 — Invalidate ONLY disposable `academic_report_snapshots` belonging to the unlocked `termId`
-    // (never delete snapshots belonging to other historical terms or other schools).
+    // ACAD-13 / ACAD-17: STEP 2 — Invalidate ONLY disposable `academic_report_snapshots` belonging to the unlocked `termId`
+    // (never delete snapshots belonging to other historical terms or other schools; never use loose id substring matching).
     const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
     const allSchoolSnaps = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get();
     const matchingSnapRefs = [];
@@ -122,10 +122,15 @@ async function requestTermUnlock(params) {
     if (allSchoolSnaps) {
         for (const snapDoc of allSchoolSnaps.docs) {
             const sData = snapDoc.data() || {};
+            // Never touch snapshots explicitly tagged with a different termId or archived snapshots of other terms.
+            if (sData.termId && sData.termId !== termId)
+                continue;
+            if (sData.isArchived === true && sData.termId !== termId)
+                continue;
             const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-            const idLower = snapDoc.id.toLowerCase();
-            if (sData.termId === termId ||
-                (normTermKey && (docYearTerm === normTermKey || idLower.includes(normTermKey)))) {
+            const isExactTermMatch = sData.termId === termId ||
+                (!sData.termId && Boolean(normTermKey) && docYearTerm === normTermKey);
+            if (isExactTermMatch) {
                 matchingSnapRefs.push(snapDoc.ref);
                 invalidatedSnapshotIds.push(snapDoc.id);
             }

@@ -351,6 +351,17 @@ export async function executeAcademicClose(
     });
 
     // 2. Frozen report cards (series-scoped so End of Term, Mid-Term, Mock 1, Mock 2... never overwrite each other).
+    // ACAD-16: Re-close must be non-destructive — never overwrite an existing unarchived frozen card!
+    const existingFrozenSnap = await db.collection('term_report_cards')
+      .where('schoolId', '==', schoolId)
+      .where('termId', '==', termId)
+      .get();
+    const existingFrozenById = new Map<string, Record<string, any>>();
+    (existingFrozenSnap?.docs || []).forEach(docSnap => {
+      existingFrozenById.set(docSnap.id, docSnap.data() || {});
+    });
+    const recloseArchiveKey = String(Date.now());
+
     let frozen = 0;
     byCol['report-cards'].forEach(d => {
       const r: any = d.data();
@@ -363,6 +374,21 @@ export async function executeAcademicClose(
       const frozenDocId = seriesKey === 'end_of_term'
         ? `term_report_card_${schoolId}_${r.studentId}_${termId}`
         : `term_report_card_${schoolId}_${r.studentId}_${termId}__${seriesKey}`;
+      const existingFrozen = existingFrozenById.get(frozenDocId);
+      if (existingFrozen && !existingFrozen.preservedArchiveId) {
+        const recloseArchiveId = `${frozenDocId}__reclose_${recloseArchiveKey}`;
+        const archiveRef = db.collection('term_report_cards_archive').doc(recloseArchiveId);
+        ops.push(b => b.set(archiveRef, {
+          ...existingFrozen,
+          id: recloseArchiveId,
+          schoolId,
+          termId,
+          originalCardId: frozenDocId,
+          archivedReason: 'Automatic pre-reclose preservation of prior frozen report card',
+          archivedBy: performedBy,
+          archivedAt: FieldValue.serverTimestamp(),
+        }));
+      }
       const ref = db.collection('term_report_cards').doc(frozenDocId);
       ops.push(b => b.set(ref, {
         ...r,
@@ -377,20 +403,25 @@ export async function executeAcademicClose(
         isLocked: true,
         isArchived: true,
         unlockedForCorrection: false,
+        preservedArchiveId: null,
         lockedAt: FieldValue.serverTimestamp(),
         lockedBy: performedBy,
       }));
     });
 
-    // Clear ONLY cached academic_report_snapshots belonging to THIS closing termId
-    // (never delete snapshots belonging to other closed historical terms!).
+    // ACAD-17: Clear ONLY disposable cached academic_report_snapshots belonging strictly to THIS closing termId
+    // (never delete archived snapshots of other historical terms; never match by loose id substring).
     const normTermKey = String(termId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
-    const snapDocs = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get().catch(() => null);
+    const snapDocs = await db.collection('academic_report_snapshots').where('schoolId', '==', schoolId).get();
     snapDocs?.docs.forEach(sd => {
       const sData: any = sd.data() || {};
+      if (sData.termId && sData.termId !== termId) return;
+      if (sData.isArchived === true && sData.termId !== termId) return;
       const docYearTerm = `${sData.academicYear || ''}_${sData.term || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-      const idLower = sd.id.toLowerCase();
-      if (sData.termId === termId || (normTermKey && (docYearTerm === normTermKey || idLower.includes(normTermKey)))) {
+      const isExactTermMatch =
+        sData.termId === termId ||
+        (!sData.termId && Boolean(normTermKey) && docYearTerm === normTermKey);
+      if (isExactTermMatch) {
         ops.push(b => b.delete(sd.ref));
       }
     });

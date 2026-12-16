@@ -562,7 +562,7 @@ export default function AcademicReportsPage() {
             series: selectedSeries,
             periodConfig: periodConfigDoc,
             embeddedReportProvenance: historicalEmbeddedProvenance,
-            currentSchoolSettings: schoolProfile,
+            schoolSettings: schoolProfile,
             classDoc: selectedClass,
             isCurrentSession,
         }),
@@ -1159,6 +1159,20 @@ export default function AcademicReportsPage() {
 
                 const data = snapArr[0];
                 const snapshotHistoricalOk = isCurrentSession || isVerifiedHistoricalSnapshot(data);
+                const targetRosterSignature =
+                    classAvgData?.rosterSignature ||
+                    (rawStudents && rawStudents.length > 0
+                        ? computeIdListSignature(
+                            rawStudents
+                                .filter((s: any) => selectedClassId === 'all' || s.classId === selectedClassId)
+                                .map((s: any) => getStudentId(s))
+                        )
+                        : null);
+                const targetSubjectSignature =
+                    classAvgData?.subjectSignature ||
+                    (rawDistinctSubjectsList && rawDistinctSubjectsList.length > 0
+                        ? computeIdListSignature(rawDistinctSubjectsList.map((s: any) => s.id))
+                        : null);
                 if (
                     snapshotHistoricalOk &&
                     isAcademicSnapshotUsable({
@@ -1172,6 +1186,8 @@ export default function AcademicReportsPage() {
                         targetConfigVersion: resolvedPeriodConfig.configVersion ?? schoolProfile?.academicConfigVersion ?? null,
                         targetConfigRevisionId: resolvedPeriodConfig.configRevisionId ?? null,
                         targetGradingSystemHash: computeGradingSystemHash(effectiveGradingSystem),
+                        targetRosterSignature,
+                        targetSubjectSignature,
                         targetRankingPolicy: effectiveRankingPolicy,
                         targetAbsencePolicy: resolvedPeriodConfig.absencePolicy,
                         targetAggregationPolicy: resolvedPeriodConfig.aggregationPolicy,

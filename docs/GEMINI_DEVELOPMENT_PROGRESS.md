@@ -95,3 +95,25 @@ Await ChatGPT review of Step 5G Final Closure (Authoring Kit v2.9) and owner man
   - `ACAD-09` & `ACAD-13`: Transactional published report card revisions (`report-cards/{id}/revisions/{revId}`) with full reproducible figures; hardened `requestTermUnlock()` with pre-commit archiving to `term_report_cards_archive`, abort-on-failure, idempotency, and authorised archive retrieval.
   - `ACAD-05`, `ACAD-07`, `ACAD-10`, `ACAD-14`: Reconciled legacy `gradebook2-manager.tsx` & `HTMLReportCard.tsx`; tenant-scoped `subject-relinker.tsx`; extended snapshot dependencies (`R3`); extracted genuine-zero preserving `buildMasterSheetCsv()`.
 - **Next:** Checkpoint 4 — Permanent CI Academic Integrity Gate (`ACAD-12`), bounded read-only school impact & recovery assessment, and final independent acceptance.
+
+## 2026-12-16 — Academic Integrity Phase 2: Checkpoint 4 Gate, Workstream L & Integrated Acceptance
+- **Branch:** `feat/academic-integrity-phase-2-cp4` (isolated successor branch off exact Checkpoint 3 candidate `1637e096c811fb9b47dba79aa968873740882d4b`, preserving `feat/academic-integrity-phase-2` intact for Claude's independent Checkpoint 3 audit).
+- **Reconciled `ACAD-16`, `ACAD-17`, `ACAD-18` (Claude CP2 audit `82c509d3`):**
+  - Registered `ACAD-16`, `ACAD-17`, and `ACAD-18` as separately identifiable rows in `docs/CONSOLIDATED_DEFECT_REGISTER.csv` (`FIXED_PENDING_AUDIT`, not closed prior to Claude's independent acceptance).
+  - `ACAD-16`: Hardened `functions/src/academic-rollover.ts` (`executeAcademicClose`) so re-closing a term automatically archives any unarchived existing frozen `term_report_cards` doc to `term_report_cards_archive` prior to overwrite (fail-closed read, non-destructive re-close).
+  - `ACAD-17`: Removed loose `idLower.includes(normTermKey)` substring matching from both `functions/src/term-management.ts` and `functions/src/academic-rollover.ts`; scoped snapshot invalidation strictly to exact `termId` (or exact normalized `academicYear_term` when `termId` absent) and preserved archived snapshots of other terms.
+  - `ACAD-18`: Passed `targetRosterSignature` and `targetSubjectSignature` into `isAcademicSnapshotUsable()` in `src/app/dashboard/reports/academics/page.tsx`, fixed `currentSchoolSettings` → `schoolSettings` prop typo, and wired atomic `academicConfigVersion: increment(1)` writes in `src/app/dashboard/admin/school-profile/page.tsx` and `src/app/dashboard/academics/academics-client.tsx`.
+- **Completed `ACAD-12` (Permanent Academic Calculation Integrity Gate):**
+  - Added `scripts/audit/academic-integrity-manifest.json`, `scripts/audit/academic-integrity-negative-controls.ts` (5 meaningful negative controls proving pre-fix/weakened mutants fail), and `scripts/audit/academic-integrity-gate.mjs` (static `.skip`/`.only`/`.todo`/`xit`/`fit`/`skipIf` safeguard, dual `firestore.rules` parity, Vitest JSON runtime floor `>= 90` with `0` failed/pending/todo, 5 negative controls, and optional `--with-rules` Firestore emulator suite).
+  - Wired mandatory `academic-integrity-gate` job (`set -euo pipefail`, Java 21 Firestore emulator rules + Cloud Functions build) into `.github/workflows/foundation-verification.yml` without weakening or removing any existing Foundation Verification checks.
+- **Completed Workstream L (Read-Only Impact Assessment & Controlled Recovery Guide):**
+  - Authored `docs/academics/WORKSTREAM_L_SCHOOL_IMPACT_ASSESSMENT.md`, `docs/academics/ADMINISTRATOR_RECOVERY_GUIDE.md`, and pure read-only classifier `src/lib/academic-impact-assessment.ts` distinguishing Confirmed Discrepancies, Potential Discrepancies, Insufficient Historical Evidence, Previously Issued Official Records, and Unpublished/Provisional Calculations (zero live writes or migrations).
+- **Integrated Desktop, Tablet & Mobile Browser Acceptance (`tests/e2e/academic-integrity-acceptance.spec.ts`):**
+  - Executed authenticated synthetic Chromium Playwright acceptance across Desktop (`1280×800`), Tablet (`768×1024`), and Mobile (`390×844`): `3/3` passed, `0` axe WCAG 2.0/2.1 A/AA violations, `0` horizontal overflow, 6 screenshots + actual browser-downloaded CSV (`master-score-sheet-synthetic.csv`) and PDF (`report-card-official-synthetic.pdf`) saved in `docs/academics/evidence/cp4-browser-acceptance/`.
+- **Clean Verification on Checkpoint 4 Worktree:**
+  - `node scripts/audit/academic-integrity-gate.mjs`: PASS (`4/4` suites, `92/92` tests, `5/5` negative controls, exit `0`).
+  - Full repository Vitest regression (`npx vitest run`): `171/171` files, `4,648/4,648` tests passed, exit `0`.
+  - TypeScript ratchet (`node scripts/audit/tsc-report.mjs --ratchet`): PASS (`350 <= 351`, exit `0`).
+  - Lockfile sync (`check-lockfile-sync.mjs`): PASS (`1,301` packages matched, exit `0`).
+  - Cloud Functions build (`npm --prefix functions run build`): PASS (exit `0`).
+- **Awaiting:** Claude's independent Checkpoint 3 & Checkpoint 4 audit sign-off and remote CI confirmation before any merge or promotion.

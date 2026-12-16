@@ -44,7 +44,7 @@ import {
 import { useFirestore, useMemoFirebase, useUser, errorEmitter, FirestorePermissionError, useCollection } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import React, { useState, useMemo, useCallback } from 'react';
-import { collection, doc, query, where, updateDoc, deleteDoc, addDoc, serverTimestamp, orderBy, getDocs, getDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, query, where, updateDoc, deleteDoc, addDoc, setDoc, serverTimestamp, orderBy, getDocs, getDoc, writeBatch, increment } from 'firebase/firestore';
 import { useOnceQuery, invalidateOnceCache } from '@/lib/firestore-once';
 import { TEACHING_ROLES } from '@/lib/staff-roles';
 import { Loader2, PlusCircle, User, Users, BookOpen, UserCircle, Trash2, ArrowLeft, CalendarCheck, Clock, ShieldCheck, ChevronRight, Edit, Baby, Venus, Mars, Home, GraduationCap } from 'lucide-react';
@@ -473,6 +473,10 @@ export default function AcademicsPageContent() {
                 ...normalizedValues,
                 updatedAt: serverTimestamp(),
             });
+            // ACAD-18: Bump school academicConfigVersion when class weight overrides change so active snapshots invalidate.
+            await setDoc(doc(firestore, 'schoolSettings', schoolId), {
+                academicConfigVersion: increment(1),
+            }, { merge: true }).catch(() => undefined);
             toast({ title: "Class Updated", description: `"${values.name}" has been modified.` });
         } else {
             await addDoc(collection(firestore, 'classes'), {
