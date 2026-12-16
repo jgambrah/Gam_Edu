@@ -358,7 +358,8 @@ describe('G2. Permanent gate (final)', () => {
         expect(m.coordinatedAuditSuitesPendingReconciliation || []).toEqual([]);
         expect(m.expectedFailureLedger || []).toEqual([]);
         expect(m.minExecutedTests).toBeGreaterThanOrEqual(96 + 40);
-        expect(m.mandatoryVitestSuites.length).toBe(6);
+        expect(m.mandatoryVitestSuites).toContain('src/lib/__tests__/audit-academic-p2-ranked-rows.test.ts');
+        expect(m.mandatoryVitestSuites.length).toBe(7);
         expect(m.mandatoryRulesSuites.length).toBe(2);
     });
 });
@@ -516,6 +517,11 @@ describe('K. ACAD-22 (bonus authority) and remaining acceptance requirements', (
         expect(wf).toContain('e2e-academics-app-emulator');
         expect(wf).toContain('--only auth,firestore');
         expect(wf).toContain('NEXT_PUBLIC_USE_FIREBASE_EMULATORS');
+    });
+    it('ACAD-14 (found by the browser workflow): ranked Master Sheet rows keep the student fields via flattenRankedStandings', () => {
+        expect(src('src/lib/academic-ranking.ts')).toContain('export function flattenRankedStandings');
+        expect(src('src/app/dashboard/reports/academics/page.tsx')).toContain('flattenRankedStandings(ranked)');
+        expect(src('src/lib/__tests__/audit-academic-p2-ranked-rows.test.ts')).toContain('Master Sheet ranked rows keep the student fields');
     });
     it('ACAD-14: the REST rules tests are retained as supplementary evidence', () => {
         const spec = src('tests/e2e/academics-app-routes.spec.ts');

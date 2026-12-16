@@ -31,12 +31,13 @@ const REQUIRED_VITEST_SUITES = {
   'src/lib/academic-phase2-integrity.test.ts': 29,
   'src/lib/__tests__/audit-academic-p2-acceptance.test.ts': 40,
   'src/lib/__tests__/audit-academic-p2-freshness.test.ts': 10,
+  'src/lib/__tests__/audit-academic-p2-ranked-rows.test.ts': 4,
 };
 const REQUIRED_RULES_SUITES = [
   'tests/rules/academic-integrity.rules.test.ts',
   'tests/rules/academic-bonus-policy.rules.test.ts',
 ];
-const HARD_MIN_EXECUTED_TESTS = 140;
+const HARD_MIN_EXECUTED_TESTS = 145;
 const HARD_MIN_RULES_TESTS = 28;
 // An expected-failure proof (it.fails) may never exist in a mandatory suite, whatever the manifest says.
 const HARD_FORBIDDEN_TOKENS = ['\\.fails\\s*\\(', '\\.skip\\s*\\(', '\\.only\\s*\\(', '\\.todo\\s*\\('];

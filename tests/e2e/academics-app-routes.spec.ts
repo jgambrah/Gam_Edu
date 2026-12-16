@@ -43,7 +43,7 @@ async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise
     return await fn();
   } catch (e: any) {
     if (page) {
-      const txt = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 700)).catch(() => '(page text unavailable)');
+      const txt = await page.evaluate(() => (document.querySelector('main')?.textContent || '').replace(/\s+/g, ' ').slice(0, 1200) + ' || TOASTS: ' + Array.from(document.querySelectorAll('[role="status"],[data-state="open"][role="alert"],li[data-state="open"]')).map((e) => (e as HTMLElement).innerText).join(' / ').slice(0, 500)).catch(() => '(page text unavailable)');
       console.log(`::error title=ACAD-14 page state at failure of ${name}::${page.url()} :: ${txt}`);
       console.log(`::error title=ACAD-14 diagnostics for ${name}::${DIAG.slice(-12).join(' ## ').replace(/[\r\n]+/g, ' ')}`);
     }
