@@ -31,10 +31,14 @@ const STUDENT_EMAIL = 'ui-student@syn.test';
 const UI_SCHOOL = 'syn-school-ui';
 
 /** Emit a GitHub Actions error annotation (readable without log access) then rethrow, so a failing step is always identifiable. */
-async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
+async function step<T>(name: string, fn: () => Promise<T>, page?: Page): Promise<T> {
   try {
     return await fn();
   } catch (e: any) {
+    if (page) {
+      const txt = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 700)).catch(() => '(page text unavailable)');
+      console.log(`::error title=ACAD-14 page state at failure of ${name}::${page.url()} :: ${txt}`);
+    }
     const msg = String(e?.message || e).split('\n').slice(0, 4).join(' | ').slice(0, 400);
     console.log(`::error title=ACAD-14 step failed: ${name}::${msg}`);
     throw e;
@@ -50,7 +54,6 @@ async function loginThroughUi(page: Page, email: string, password: string) {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const entry = page.getByText('School Portal Sign In').last();
     await expect(entry, 'login entry control is missing').toBeVisible();
-    await entry.scrollIntoViewIfNeeded();
     await entry.click();
     await expect(page.locator('#login-email'), 'login email field missing').toBeVisible();
     await expect(page.locator('#login-password'), 'login password field missing').toBeVisible();
@@ -334,7 +337,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await expect(gen, 'Generate Analytics control unavailable').toBeEnabled({ timeout: 30_000 });
       await gen.click();
       await expect(page.getByText('Ama Mensah').first(), 'pupil not shown in Master Sheet').toBeVisible({ timeout: 60_000 });
-    });
+    }, page);
     const csv = await step('download CSV', async () => {
       const exportBtn = page.getByRole('button', { name: /Export Excel \/ CSV/i });
       await expect(exportBtn, 'CSV export control unavailable').toBeVisible({ timeout: 30_000 });
@@ -364,7 +367,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
       await openReportCard(page);
       await expect(page.locator('.print-page-break').first(), 'report card did not render').toBeVisible({ timeout: 60_000 });
       await expect(page.locator('.print-page-break').first()).toContainText('71');
-    });
+    }, page);
     await step('Version History (authorised role, archive retrieved)', async () => {
       const vh = page.getByRole('button', { name: /Version History/i });
       await expect(vh, 'Version History control unavailable to the Director').toBeVisible({ timeout: 30_000 });
