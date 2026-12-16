@@ -380,8 +380,10 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
     await loginThroughUi(page, DIRECTOR_EMAIL, PASSWORD);
     await step('compile report card', async () => {
       await openReportCard(page);
-      await expect(page.locator('.print-page-break').first(), 'report card did not render').toBeVisible({ timeout: 45_000 });
-      await expect(page.locator('.print-page-break').first()).toContainText('71');
+      await expect(page.getByRole('button', { name: /Download PDF/i }), 'compiled report card controls did not appear').toBeVisible({ timeout: 45_000 });
+      // the print area is intentionally display:none (capture host), so assert attachment and content, not visibility
+      await expect(page.locator('#print-area .print-page-break').first(), 'report card template not rendered').toBeAttached({ timeout: 30_000 });
+      await expect(page.locator('#print-area .print-page-break').first()).toContainText('71');
     }, page);
     await step('Version History (authorised role, archive retrieved)', async () => {
       const vh = page.getByRole('button', { name: /Version History/i });
@@ -419,7 +421,7 @@ test.describe('Actual Next.js Application + Authenticated Firebase Emulator Acce
     await loginThroughUi(tpage, TEACHER_EMAIL, PASSWORD);
     await step('teacher has no Version History', async () => {
       await openReportCard(tpage);
-      await expect(tpage.locator('.print-page-break').first()).toBeVisible({ timeout: 45_000 });
+      await expect(tpage.getByRole('button', { name: /Download PDF/i }), 'teacher compiled report card controls did not appear').toBeVisible({ timeout: 45_000 });
       await expect(tpage.getByRole('button', { name: /Version History/i })).toHaveCount(0);
     });
     await ctx.close();
