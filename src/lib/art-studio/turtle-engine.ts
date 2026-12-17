@@ -1326,13 +1326,16 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
     }
   }
   if (goal.requirePenUpAtEnd) {
-    const ok = result.finalState.penDown === false;
+    // P2A-087: non-vacuous Pen Up check — requires at least one drawn segment AND pen lifted at program end
+    const ok = result.segments.length > 0 && result.finalState.penDown === false;
     checks.push({
       label: 'Pen lifted cleanly at end (Pen Up)',
       passed: ok,
       detail: ok
-        ? 'Pen is lifted (Pen Up) at the end of the program.'
-        : 'Pen is still down at the end; add a Pen Up block after finishing the shape.',
+        ? 'Pen is lifted (Pen Up) after drawing at the end of the program.'
+        : result.segments.length === 0
+          ? 'Draw the required shape first, then add Pen Up at the end.'
+          : 'Pen is still down at the end; add a Pen Up block after finishing the shape.',
     });
   }
   if (goal.targetPoints && goal.targetPoints.length > 0) {
