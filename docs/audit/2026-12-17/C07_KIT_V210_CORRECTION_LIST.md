@@ -1,0 +1,6 @@
+# Kit v2.10 correction list (B1), documentation only
+1. `v2.10/AUTHORING_KIT_V210_ADDENDUM.md` sections 2 and 4: replace `geometry-workbench` and `GeometryWorkbench` with labKind `geometry-constructor` (engine `construction-lab`) and component `GeometryConstructorLab`.
+2. Same file, section 2 table, `[Independent Deduction]` row: change "Yes (session-scoped)" to "Labelled independent evidence; no mastery state is recorded by the geometry engine".
+3. `v2.10/VALIDATION_AND_ACCEPTANCE_CHECKLIST.md`: `tests/e2e/geometry-d031.spec.ts` becomes `tests/e2e/engines/geometry-d031.spec.ts`; `tests/e2e/physics-workbench.spec.ts` becomes `tests/e2e/engines/physics-workbench.spec.ts`; `npm run check:tsc-ratchet` becomes `node scripts/audit/tsc-report.mjs --ratchet`.
+4. `v2.10/examples/geometry-exploration-vs-deduction-examples.json`: make each `config` a schema-valid circle-theorem configuration (`fixedAnglesDeg` as an array, for example `[270, 30]` with `movablePointAngleDeg` 150 for alternate-segment; slide `g5e-s03`; drop `givenAngleDeg`), and validate it with `assertValidLessonInteractives`.
+5. Regenerate `CHECKSUMS.sha256` and `MANIFEST.json`, build the corrected zip, commit its `.sha256` sidecar. Do not modify the v2.9 zip or `docs/art-studio-phase-a-package-v1.10.json`.

@@ -1,0 +1,15 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+P2A-087,C-07,Medium,JOINT_REVIEW,Pen Up condition and multi-objective MCQ crediting,CLOSED,Owner approved Option A; both components independently verified,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+P2A-092,C-07,High,OWNER_DECISION,Exact-SHA CI for frozen and intermediate candidates,CLOSED_WITHIN_APPROVED_SCOPE,Owner approved supersession by runs 153 and 155; browser coverage and artifact contents not established,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+P2A-123,C-07,Low,OWNER_DECISION,Chromium memory growth,CONDITIONALLY_ACCEPTED_DESKTOP_PILOT,Owner disposition; guidance and longer verification required,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+P2A-094,C-07,Low,OWNER_DECISION,WebKit memory and Safari/iOS,CONDITIONALLY_ACCEPTED_DESKTOP_PILOT,Owner disposition; iOS device verification mandatory before iOS,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+P2A-116,C-07,Medium,OWNER_DECISION,Teacher validation,PILOT_REQUIREMENT,Owner deferral to controlled pilot,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+D058b,C-07,Low,GEMINI_BUILD,Enhanced accessibility enhancement,DEFERRED,Owner disposition,7f59e6cd,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+D-031,C-07,Medium,GEMINI_BUILD,Geometry learner completeness,ACCEPTED,Owner and independent verification,68fa6404,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+D-058,C-07,Medium,GEMINI_BUILD,Physics touch targets,ACCEPTED_WITHIN_VERIFIED_SCOPE,Owner and independent verification,7f59e6cd,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+KIT-B1,C-07,Medium,GEMINI_BUILD,Kit v2.10 guidance mismatches (wrong engine names, test paths, npm script, invalid example config),OPEN_BLOCKER,Doc-only correction per C07_KIT_V210_CORRECTION_LIST.md,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+ART-E1,C-07,Low,GEMINI_BUILD,Committed exporter emits 1.9 and would overwrite v1.9; no generator for v1.10 map,OPEN,Add v1.10 exporter before Phase B relies on it,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+KIT-M1,C-07,Low,GEMINI_BUILD,No sha256 sidecar for v2.10 zip; hash line-ending convention undocumented,OPEN,Add sidecar and note CRLF vs LF,b3c4d515,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+D053-G2,C-07,Medium,VERIFICATION_REQUIRED,Authenticated page workflows not run end to end,OPEN,Unchanged,fdfa6fa9,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+D053-G5,C-07,High,OWNER_DECISION,Wider personal-data and unrestricted-write findings,OPEN,Unchanged,fdfa6fa9,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
+D053-G6,C-07,Medium,OWNER_DECISION,Legacy schoolId completeness unmeasured,OPEN,Unchanged; production run not authorised,fdfa6fa9,docs/audit/2026-12-17/C07_PHASE_A_ACCEPTANCE_CERTIFICATE.md
