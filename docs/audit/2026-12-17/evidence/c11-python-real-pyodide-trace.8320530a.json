@@ -1,0 +1,5911 @@
+{
+ "browserName": "chromium",
+ "boot": {
+  "ok": true
+ },
+ "straight": {
+  "ms": 4023,
+  "ok": true,
+  "output": "8\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-d43f92e2-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "d43f92e267ceacb6",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 1258,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": true
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": false
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "8\n"
+  }
+ },
+ "loop": {
+  "ms": 3926,
+  "ok": true,
+  "output": "3\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-7312348f-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "7312348f51525d8c",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 2641,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 4,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 6,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 7,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 8,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "3\n"
+  }
+ },
+ "func": {
+  "ms": 3892,
+  "ok": true,
+  "output": "8\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-4c7f3099-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "4c7f30995e302dfa",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 1797,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "f",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "f",
+       "depth": 1,
+       "argsPreview": "n=4"
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "f",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "f",
+       "depth": 1,
+       "argsPreview": "n=4"
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "f",
+       "depth": 1,
+       "argsPreview": "n=4"
+      }
+     ]
+    },
+    {
+     "stepIndex": 4,
+     "line": 2,
+     "label": "Line 2 (return)",
+     "eventKind": "return",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "f",
+       "depth": 1,
+       "argsPreview": "n=4",
+       "returnPreview": "8"
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "f",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      },
+      {
+       "name": "r",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "8\n"
+  }
+ },
+ "branch": {
+  "ms": 4168,
+  "ok": true,
+  "output": "1\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-ec21ddec-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "ec21ddec14bb0b7c",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 1195,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 6,
+     "label": "Line 6 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": false
+      },
+      {
+       "name": "m",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 6,
+     "label": "Line 6 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": false
+      },
+      {
+       "name": "m",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "1\n"
+  }
+ },
+ "error": {
+  "ms": 3959,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-67501575-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "6750157520a91756",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "failed",
+   "byteSize": 906,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "label": "Python runtime error",
+     "detail": "ZeroDivisionError: division by zero",
+     "eventKind": "error",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": false,
+   "error": "ZeroDivisionError: division by zero (line 2)",
+   "output": ""
+  }
+ },
+ "cap": {
+  "ms": 4026,
+  "ok": true,
+  "output": "999\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-48e9609b-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "48e9609bf9303894",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "truncated",
+   "truncatedReason": "Trace cap reached (500 steps).",
+   "byteSize": 137496,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 1,
+     "label": "Line 1 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      },
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      },
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 499,
+     "line": 1,
+     "label": "Line 1 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "249",
+       "changed": false
+      },
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "249",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 500,
+     "label": "Trace truncated",
+     "detail": "Trace cap reached (500 steps).",
+     "eventKind": "truncated",
+     "locals": [
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "249",
+       "changed": false
+      },
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "249",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ],
+   "framesTrimmed": true
+  },
+  "plain": {
+   "ok": true,
+   "output": "999\n"
+  }
+ },
+ "cap_then_error": {
+  "ms": 4118,
+  "ok": true,
+  "output": "\n__GAM_VEX_3f7b2fd67ed39747__{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-bc2db393-811c9d-0\",\"language\":\"python\",\"sourceRevisionHash\":\"bc2db393c7b171e4\",\"inputRevisionHash\":\"811c9dc5811c9dc5\",\"…[trimmed]",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-bc2db393-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "bc2db393c7b171e4",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "failed",
+   "byteSize": 439,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "label": "Python execution failed",
+     "detail": "Execution ended with status \"failed\".",
+     "eventKind": "error",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": false,
+   "error": "ValueError: late (line 3)",
+   "output": ""
+  }
+ },
+ "tamper_settrace": {
+  "ms": 4007,
+  "ok": true,
+  "output": "1 2 3\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-f034f335-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "f034f3352d1105b9",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 755,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "sys",
+       "typeTag": "other",
+       "valuePreview": "<module object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "sys",
+       "typeTag": "other",
+       "valuePreview": "<module object>",
+       "changed": false
+      },
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "1 2 3\n"
+  }
+ },
+ "forge": {
+  "ms": 4016,
+  "ok": true,
+  "output": "\n__GAM_VEX_04e1cea1cff3189e__{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-c3655711-811c9d-0\",\"language\":\"python\",\"sourceRevisionHash\":\"c3655711b2281565\",\"inputRevisionHash\":\"811c9dc5811c9dc5\",\"…[trimmed]",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-c3655711-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "c3655711b2281565",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 448,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 1,
+     "label": "forged",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "42",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": false,
+   "error": "KeyError: '_SENTINEL' (line 3)",
+   "output": ""
+  }
+ },
+ "hostile_repr": {
+  "ms": 4110,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-3ffb1a1a-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "3ffb1a1a0c994916",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 1852,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "A",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 1,
+     "label": "Line 1 (line)",
+     "eventKind": "line",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "A",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "A",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "A",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 4,
+     "line": 2,
+     "label": "Line 2 (return)",
+     "eventKind": "return",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "A",
+       "depth": 1,
+       "argsPreview": "",
+       "returnPreview": "None"
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 6,
+     "label": "Line 6 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "A",
+       "typeTag": "other",
+       "valuePreview": "<type object>",
+       "changed": true
+      },
+      {
+       "name": "obj",
+       "typeTag": "other",
+       "valuePreview": "<A object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 6,
+     "line": 6,
+     "label": "Line 6 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "A",
+       "typeTag": "other",
+       "valuePreview": "<type object>",
+       "changed": false
+      },
+      {
+       "name": "obj",
+       "typeTag": "other",
+       "valuePreview": "<A object>",
+       "changed": false
+      },
+      {
+       "name": "k",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ },
+ "alias": {
+  "ms": 4142,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-da0f8a5e-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "da0f8a5e5c5375c2",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 3622,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "list",
+       "valuePreview": "[1, 2]",
+       "changed": true,
+       "refId": "ref#1"
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "a",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 2,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "list",
+       "valuePreview": "[1, 2]",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "b",
+       "typeTag": "list",
+       "valuePreview": "[1, 2]",
+       "changed": true,
+       "refId": "ref#1"
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "a",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 2,
+       "truncated": false
+      },
+      {
+       "name": "b",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 2,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "list",
+       "valuePreview": "[1, 2, 3]",
+       "changed": true,
+       "refId": "ref#1"
+      },
+      {
+       "name": "b",
+       "typeTag": "list",
+       "valuePreview": "[1, 2, 3]",
+       "changed": true,
+       "refId": "ref#1"
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "a",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "3",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 3,
+       "truncated": false
+      },
+      {
+       "name": "b",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "3",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 3,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "a",
+       "typeTag": "list",
+       "valuePreview": "[1, 2, 3]",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "b",
+       "typeTag": "list",
+       "valuePreview": "[1, 2, 3]",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "c",
+       "typeTag": "list",
+       "valuePreview": "[1, 2, 3]",
+       "changed": true,
+       "refId": "ref#2"
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "a",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "3",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 3,
+       "truncated": false
+      },
+      {
+       "name": "b",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "3",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 3,
+       "truncated": false
+      },
+      {
+       "name": "c",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#2",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "1",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "3",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 3,
+       "truncated": false
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ },
+ "scope": {
+  "ms": 3997,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-2328e493-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "2328e4938397f733",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 2429,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 5,
+     "label": "Line 5 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      },
+      {
+       "name": "g",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 2,
+     "label": "Line 2 (call)",
+     "eventKind": "call",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "g",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 5,
+     "label": "Line 5 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      },
+      {
+       "name": "g",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "g",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 4,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "g",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "g",
+       "depth": 1,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 6,
+     "line": 4,
+     "label": "Line 4 (return)",
+     "eventKind": "return",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "g",
+       "depth": 1,
+       "argsPreview": "",
+       "returnPreview": "5"
+      }
+     ]
+    },
+    {
+     "stepIndex": 7,
+     "line": 6,
+     "label": "Line 6 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      },
+      {
+       "name": "g",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "5",
+       "changed": true
+      },
+      {
+       "name": "z",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ },
+ "dictorder": {
+  "ms": 4056,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-ce872ca8-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "ce872ca86b568cc4",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 1507,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "d",
+       "typeTag": "dict",
+       "valuePreview": "{10: 3, 2: 4, \"a\": 2, \"b\": 1}",
+       "changed": true,
+       "refId": "ref#1"
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "d",
+       "kind": "dict",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "10",
+         "valuePreview": "3",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "4",
+         "highlighted": false
+        },
+        {
+         "key": "a",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "b",
+         "valuePreview": "1",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 4,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "d",
+       "typeTag": "dict",
+       "valuePreview": "{10: 3, 2: 4, \"a\": 2, \"b\": 1}",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "k",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "d",
+       "kind": "dict",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "10",
+         "valuePreview": "3",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "4",
+         "highlighted": false
+        },
+        {
+         "key": "a",
+         "valuePreview": "2",
+         "highlighted": false
+        },
+        {
+         "key": "b",
+         "valuePreview": "1",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 4,
+       "truncated": false
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ },
+ "longlist": {
+  "ms": 4117,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-f6da0b62-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "f6da0b62c4ee8239",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 3868,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "lst",
+       "typeTag": "list",
+       "valuePreview": "[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxx…",
+       "changed": true,
+       "refId": "ref#1"
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "lst",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "3",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 4,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "lst",
+       "typeTag": "list",
+       "valuePreview": "[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxx…",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "k",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "lst",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "3",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 4,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "lst",
+       "typeTag": "list",
+       "valuePreview": "[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxx…",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "k",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "lst",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "3",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "4",
+         "valuePreview": "\"y\"",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 5,
+       "truncated": false
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "lst",
+       "typeTag": "list",
+       "valuePreview": "[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"xxxxxxxxxxxxxxx…",
+       "changed": false,
+       "refId": "ref#1"
+      },
+      {
+       "name": "k",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "collectionViews": [
+      {
+       "name": "lst",
+       "kind": "list",
+       "displayMode": "value-snapshot",
+       "refId": "ref#1",
+       "entries": [
+        {
+         "key": "0",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "1",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "2",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "3",
+         "valuePreview": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+         "highlighted": false
+        },
+        {
+         "key": "4",
+         "valuePreview": "\"y\"",
+         "highlighted": false
+        }
+       ],
+       "totalLength": 5,
+       "truncated": false
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ },
+ "timeout": {
+  "ms": 11752,
+  "ok": false,
+  "error": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-94c9bc74-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "94c9bc74a4924ea3",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "timed-out",
+   "byteSize": 485,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "label": "Python execution timed-out",
+     "detail": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+     "eventKind": "error",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": false,
+   "error": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+   "output": ""
+  }
+ },
+ "stdin": {
+  "ms": 3255,
+  "ok": true,
+  "output": "42\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-4a60a3f2-c7e51f-0",
+   "language": "python",
+   "sourceRevisionHash": "4a60a3f2db5bf9ba",
+   "inputRevisionHash": "c7e51f12564dcd5e",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 994,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "21",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "21",
+       "changed": false
+      },
+      {
+       "name": "m",
+       "typeTag": "int",
+       "valuePreview": "42",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "21",
+       "changed": false
+      },
+      {
+       "name": "m",
+       "typeTag": "int",
+       "valuePreview": "42",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "42\n"
+  }
+ },
+ "imports": {
+  "ms": 4046,
+  "ok": true,
+  "output": "socket imported\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-0d99a86a-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "0d99a86a9df4dd02",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 698,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "socket",
+       "typeTag": "other",
+       "valuePreview": "<module object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "Line 2 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "socket",
+       "typeTag": "other",
+       "valuePreview": "<module object>",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": "socket imported\n"
+  }
+ },
+ "recursion": {
+  "ms": 4093,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-cb48db92-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "cb48db92042cc24a",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 6196,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 5,
+     "label": "Line 5 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "fact",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 5,
+     "label": "Line 5 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "fact",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      }
+     ]
+    },
+    {
+     "stepIndex": 4,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      }
+     ]
+    },
+    {
+     "stepIndex": 6,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      }
+     ]
+    },
+    {
+     "stepIndex": 7,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      }
+     ]
+    },
+    {
+     "stepIndex": 8,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      }
+     ]
+    },
+    {
+     "stepIndex": 9,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      }
+     ]
+    },
+    {
+     "stepIndex": 10,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      },
+      {
+       "fnName": "fact",
+       "depth": 4,
+       "argsPreview": "n=1"
+      }
+     ]
+    },
+    {
+     "stepIndex": 11,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      },
+      {
+       "fnName": "fact",
+       "depth": 4,
+       "argsPreview": "n=1"
+      }
+     ]
+    },
+    {
+     "stepIndex": 12,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      },
+      {
+       "fnName": "fact",
+       "depth": 4,
+       "argsPreview": "n=1"
+      }
+     ]
+    },
+    {
+     "stepIndex": 13,
+     "line": 3,
+     "label": "Line 3 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      },
+      {
+       "fnName": "fact",
+       "depth": 4,
+       "argsPreview": "n=1"
+      }
+     ]
+    },
+    {
+     "stepIndex": 14,
+     "line": 3,
+     "label": "Line 3 (return)",
+     "eventKind": "return",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2"
+      },
+      {
+       "fnName": "fact",
+       "depth": 4,
+       "argsPreview": "n=1",
+       "returnPreview": "1"
+      }
+     ]
+    },
+    {
+     "stepIndex": 15,
+     "line": 4,
+     "label": "Line 4 (return)",
+     "eventKind": "return",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3"
+      },
+      {
+       "fnName": "fact",
+       "depth": 3,
+       "argsPreview": "n=2",
+       "returnPreview": "2"
+      }
+     ]
+    },
+    {
+     "stepIndex": 16,
+     "line": 4,
+     "label": "Line 4 (return)",
+     "eventKind": "return",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4"
+      },
+      {
+       "fnName": "fact",
+       "depth": 2,
+       "argsPreview": "n=3",
+       "returnPreview": "6"
+      }
+     ]
+    },
+    {
+     "stepIndex": 17,
+     "line": 4,
+     "label": "Line 4 (return)",
+     "eventKind": "return",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "4",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "fact",
+       "depth": 1,
+       "argsPreview": "n=4",
+       "returnPreview": "24"
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ },
+ "deeprec": {
+  "ms": 3972,
+  "ok": true,
+  "output": "",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-cb4973a9-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "cb4973a953125739",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "truncated",
+   "truncatedReason": "Call stack depth limit reached (16).",
+   "byteSize": 27375,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 5,
+     "label": "Line 5 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "d",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "20",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 5,
+     "label": "Line 5 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "d",
+       "typeTag": "other",
+       "valuePreview": "<function object>",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "20",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      }
+     ]
+    },
+    {
+     "stepIndex": 4,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "19",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "20",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      }
+     ]
+    },
+    {
+     "stepIndex": 6,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "19",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      }
+     ]
+    },
+    {
+     "stepIndex": 7,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "18",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      }
+     ]
+    },
+    {
+     "stepIndex": 8,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "19",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      }
+     ]
+    },
+    {
+     "stepIndex": 9,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "18",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      }
+     ]
+    },
+    {
+     "stepIndex": 10,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "17",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      }
+     ]
+    },
+    {
+     "stepIndex": 11,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "18",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      }
+     ]
+    },
+    {
+     "stepIndex": 12,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "17",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      }
+     ]
+    },
+    {
+     "stepIndex": 13,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "16",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      }
+     ]
+    },
+    {
+     "stepIndex": 14,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "17",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      }
+     ]
+    },
+    {
+     "stepIndex": 15,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "16",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      }
+     ]
+    },
+    {
+     "stepIndex": 16,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "15",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      }
+     ]
+    },
+    {
+     "stepIndex": 17,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "16",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      }
+     ]
+    },
+    {
+     "stepIndex": 18,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "15",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      }
+     ]
+    },
+    {
+     "stepIndex": 19,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "14",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      }
+     ]
+    },
+    {
+     "stepIndex": 20,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "15",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      }
+     ]
+    },
+    {
+     "stepIndex": 21,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "14",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      }
+     ]
+    },
+    {
+     "stepIndex": 22,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "13",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      }
+     ]
+    },
+    {
+     "stepIndex": 23,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "14",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      }
+     ]
+    },
+    {
+     "stepIndex": 24,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "13",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      }
+     ]
+    },
+    {
+     "stepIndex": 25,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "12",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      }
+     ]
+    },
+    {
+     "stepIndex": 26,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "13",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      }
+     ]
+    },
+    {
+     "stepIndex": 27,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "12",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      }
+     ]
+    },
+    {
+     "stepIndex": 28,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "11",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      }
+     ]
+    },
+    {
+     "stepIndex": 29,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "12",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      }
+     ]
+    },
+    {
+     "stepIndex": 30,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "11",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      }
+     ]
+    },
+    {
+     "stepIndex": 31,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "10",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      }
+     ]
+    },
+    {
+     "stepIndex": 32,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "11",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      }
+     ]
+    },
+    {
+     "stepIndex": 33,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "10",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      }
+     ]
+    },
+    {
+     "stepIndex": 34,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "9",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      }
+     ]
+    },
+    {
+     "stepIndex": 35,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "10",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      }
+     ]
+    },
+    {
+     "stepIndex": 36,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "9",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      }
+     ]
+    },
+    {
+     "stepIndex": 37,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      }
+     ]
+    },
+    {
+     "stepIndex": 38,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "9",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      }
+     ]
+    },
+    {
+     "stepIndex": 39,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      }
+     ]
+    },
+    {
+     "stepIndex": 40,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "7",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      }
+     ]
+    },
+    {
+     "stepIndex": 41,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      }
+     ]
+    },
+    {
+     "stepIndex": 42,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "7",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      }
+     ]
+    },
+    {
+     "stepIndex": 43,
+     "line": 1,
+     "label": "Line 1 (call)",
+     "eventKind": "call",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      },
+      {
+       "fnName": "d",
+       "depth": 15,
+       "argsPreview": "n=6"
+      }
+     ]
+    },
+    {
+     "stepIndex": 44,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "7",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      },
+      {
+       "fnName": "d",
+       "depth": 15,
+       "argsPreview": "n=6"
+      }
+     ]
+    },
+    {
+     "stepIndex": 45,
+     "line": 4,
+     "label": "Line 4 (line)",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      },
+      {
+       "fnName": "d",
+       "depth": 15,
+       "argsPreview": "n=6"
+      }
+     ]
+    },
+    {
+     "stepIndex": 46,
+     "label": "Trace truncated",
+     "detail": "Call stack depth limit reached (16).",
+     "eventKind": "truncated",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      },
+      {
+       "fnName": "d",
+       "depth": 1,
+       "argsPreview": "n=20"
+      },
+      {
+       "fnName": "d",
+       "depth": 2,
+       "argsPreview": "n=19"
+      },
+      {
+       "fnName": "d",
+       "depth": 3,
+       "argsPreview": "n=18"
+      },
+      {
+       "fnName": "d",
+       "depth": 4,
+       "argsPreview": "n=17"
+      },
+      {
+       "fnName": "d",
+       "depth": 5,
+       "argsPreview": "n=16"
+      },
+      {
+       "fnName": "d",
+       "depth": 6,
+       "argsPreview": "n=15"
+      },
+      {
+       "fnName": "d",
+       "depth": 7,
+       "argsPreview": "n=14"
+      },
+      {
+       "fnName": "d",
+       "depth": 8,
+       "argsPreview": "n=13"
+      },
+      {
+       "fnName": "d",
+       "depth": 9,
+       "argsPreview": "n=12"
+      },
+      {
+       "fnName": "d",
+       "depth": 10,
+       "argsPreview": "n=11"
+      },
+      {
+       "fnName": "d",
+       "depth": 11,
+       "argsPreview": "n=10"
+      },
+      {
+       "fnName": "d",
+       "depth": 12,
+       "argsPreview": "n=9"
+      },
+      {
+       "fnName": "d",
+       "depth": 13,
+       "argsPreview": "n=8"
+      },
+      {
+       "fnName": "d",
+       "depth": 14,
+       "argsPreview": "n=7"
+      },
+      {
+       "fnName": "d",
+       "depth": 15,
+       "argsPreview": "n=6"
+      }
+     ]
+    }
+   ]
+  },
+  "plain": {
+   "ok": true,
+   "output": ""
+  }
+ }
+}

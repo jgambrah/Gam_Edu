@@ -1,0 +1,19 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+PHASEB-DB1,C-11,High,GEMINI_BUILD,Python frames are next-line/before-state not after-line,OPEN_BLOCKER_IMPL,Real Pyodide run,8320530a,evidence/c11-python-real-pyodide-trace.8320530a.json
+PHASEB-DB2,C-11,Medium,GEMINI_BUILD,Identity and stale invalidation work in component; FNV hash and learner-forgeable,PARTIAL,RTL test and forge case,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-DB3,C-11,Medium,GEMINI_BUILD,Safe previews ok; dict order wrong; change blind beyond 120 chars,PARTIAL,Real Pyodide run,8320530a,evidence/c11-python-real-pyodide-trace.8320530a.json
+PHASEB-DB4,C-11,High,GEMINI_BUILD,Scrubber and End bypass prediction gate and show answer,OPEN_BLOCKER_IMPL,RTL test,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-DB5,C-11,Medium,GEMINI_BUILD,Partial frames lost on timeout/cancel/truncate-then-error; error reported ok:true,PARTIAL,Real Pyodide run,8320530a,evidence/c11-python-real-pyodide-trace.8320530a.json
+PHASEB-DB6,C-11,High,GEMINI_BUILD,Python locals/scope mismatch on calls; spurious changed flags,OPEN_BLOCKER_IMPL,Real Pyodide run,8320530a,evidence/c11-python-real-pyodide-trace.8320530a.json
+PHASEB-C11-B1,C-11,High,GEMINI_BUILD,TS ratchet 356 > 351; CI verify red on exact SHA,OPEN_BLOCKER_IMPL,Run 50091437774 and local ratchet,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-C11-B5,C-11,High,GEMINI_BUILD,Inspector not wired to any learner pathway; no real-Pyodide trace test,OPEN_BLOCKER_IMPL,grep and test review,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-C11-B6,C-11,High,GEMINI_BUILD,Prediction matching case-folds strings; numeric forms rejected,OPEN_BLOCKER_IMPL,RTL test,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-C11-B7,C-11,High,GEMINI_BUILD,Trace forgery and settrace(None) credited as complete; sentinel leak,OPEN_BLOCKER_IMPL,Real Pyodide run,8320530a,evidence/c11-python-real-pyodide-trace.8320530a.json
+PHASEB-C11-H1,C-11,High,GEMINI_BUILD,Pseudocode loop bodies and function calls not traced; Python lacks branch/loop/output; Art no loop-iter,OPEN,Real engine runs,8320530a,evidence/c11-pseudocode-art-trace.8320530a.json
+PHASEB-C11-H2,C-11,High,GEMINI_BUILD,Phase B browser spec not executed by CI; Chromium and pseudocode only,OPEN,Workflow review,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-C11-K1,C-11,High,GEMINI_BUILD,Kit v2.11 over-claims capabilities; example JSON not a schema-valid lesson,OPEN,Kit extraction,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+PHASEB-C11-K2,C-11,Low,GEMINI_BUILD,Kit zip uses backslash separators,OPEN,unzip warning,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+KIT-N1,C-11,Low,CLAUDE_FIX,Geometry dev-only engine example caveat,CLOSED,Addendum accurate,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+SCHEMA-IM1,C-11,Low,CLAUDE_FIX,Geometry interactionMode enum guard,CLOSED,Oracle test passes,8320530a,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
+D053-R1,C-11,Medium,OWNER_DECISION,Profile fallback and conflict lifecycle,ACCEPTED_WITHIN_SCOPE,10/10 emulator tests,d6d6bb68,C10_D053_R1_RESULT.md
+D053-R2R4,C-11,Medium,VERIFICATION_REQUIRED,R2-R4 not started; G2 G5 G6 open,OPEN,Not started this cycle,d6d6bb68,C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md
