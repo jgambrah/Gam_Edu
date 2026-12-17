@@ -1,0 +1,87 @@
+# GAM EDU independent audit continuity record
+
+Machine-independent. Repository-relative paths only. Updated by assignment **C-02**, 2026-12-17 (office machine). Evidence labels: **[R]** reproduced this session; **[A]** earlier audit report, read not re-run; **[C]** coordinator/developer-reported, not independently confirmed; **[U]** unverified.
+
+## 1. Exact audited candidate
+| Item | Value | Verified |
+|---|---|---|
+| Production baseline `origin/fixed-version` | `29d3a7e7454306f3f1bf8a8ca1f888b6fc8d90d1` | [R] fetched, no successor |
+| Frozen Phase A `phase-a/corrective-iteration-3` | `f96c1250e13a6e6599d0cd258ccc5bc4dff5c017` | [R] no successor |
+| **Integrated Phase A** `integration/phase-a-on-fixed-version-29d3a7e7` | `9c6ef7901af5312f90f8f54a036b01520f0675e3` | [R] parents are exactly `29d3a7e7` and `f96c1250` (commit object read) |
+| Historical Phase A audit | `df5ed480e654196e857d5ab42d260b018062af1f` | [R] |
+| Resumption audit branch | `e2763fecda5eb880115389147ce39b5bd67673c6` | [R] |
+| Tier 1 security correction | `b511b7b4ce838841f0e2411fda9a20cb9a21f408` | [R] unchanged, not deployed |
+| Tier 1 mirror-parity successor (C-02) | `8aab0b15` on `fix/d053-tier1-mirror-parity-c02` | [R] |
+| Finance closeout | `9545bcf9011bba1f9e38c811efea244c9a9b01ae` | [R]; descends from `29d3a7e7`, **not** in `fixed-version` |
+
+## 2. Current acceptance verdict (C-02)
+**Integrated Phase A at 9c6ef790: ACCEPTED ON INDEPENDENT STRUCTURAL AND CI-RECORD EVIDENCE, with named conditions. Not production-ready, not a Student Enrichment release, and the frozen-candidate gate is NOT closed.**
+
+### 2.1 What was independently verified [R]
+* **CI run #148, ID 49993783141**: event `push`, branch `integration/phase-a-on-fixed-version-29d3a7e7`, `head_sha` = `9c6ef790…`, attempt 1, conclusion success. Jobs read from the GitHub API: `verify`, `rules`, `academic-integrity-gate`, `e2e-physics-workbench`, `e2e-python-sandbox`, `e2e-python-sandbox-adversarial` = **success**; `e2e-academics-app-emulator` = **skipped**. The developer claim "six executed jobs passed" is therefore confirmed as to job results.
+* Step-level: `e2e-python-sandbox` installed chromium, firefox and webkit and ran the sandbox suite in all three; `e2e-python-sandbox-adversarial` ran the developer isolation suite (Chromium, WebKit), the independent V1-V24 harness for chromium, webkit and firefox, and the manifest-driven gate assert; `rules` includes "the two firestore.rules copies must be identical". All steps success.
+* Artifacts present, unexpired: `python-sandbox-adversarial-evidence`, `python-sandbox-e2e-results`, `physics-workbench-e2e-results`. **Contents not yet downloaded or read** (download needs a repository token).
+* **Merge hygiene**: files differing from *both* parents (i.e. hand-resolved) are exactly four: `.github/workflows/foundation-verification.yml`, `docs/CONSOLIDATED_DEFECT_REGISTER.csv`, `firestore.rules`, `src/firestore.rules`.
+  * Rules: root and src are byte-identical (sha256 `4a2d8285…`). No line present in `29d3a7e7` rules is missing; no line the frozen branch added relative to its base is missing. School-management rule improvements and Phase A rules are both preserved.
+  * Workflow: the merge adds the integration branch to push triggers and wires the adversarial job to it and to `workflow_dispatch`; no job removed.
+  * Register: see section 5.
+* **Phase A package and runtime preserved**: path-limited diff of `f96c1250..9c6ef790` over `src/lib/art-studio`, `src/lib/coding-platform`, `src/components/art-studio`, `src/lib/python-runner.ts`, `docs/art-studio-phase-a-package.json` shows no change (the only diff in the widened path was an unrelated school-bell zip from `fixed-version`). Package v1.9 and the execution-sandbox code are therefore byte-identical to the frozen candidate, so previously accepted export parity, mastery/assessment logic and the reviewed isolation controls carry over by identity. [R by blob/path diff; behaviour of those files was verified at `f96c1250`/`02ae7f78` by earlier audits [A].]
+* **Intervening school-management work preserved**: rules and tests from `fixed-version` (billing, Paystack, academic integrity, smart bell, teacher observation, report-card remarks) are present in the merge tree; the `academic-integrity-gate` job passed. [R presence; behaviour covered by that job]
+* v2.9 authoring kit zip and sha256 present in `docs/audit/2026-11-29/`; unchanged by the merge (not a conflict file).
+
+### 2.2 Not independently confirmed (conditions)
+1. **Artifact contents** of run #148 not read; browser pass counts (30/30 per browser, V1-V24 per browser) are [C] until the artifacts or job logs are supplied. The job conclusions are [R].
+2. **Local re-execution on this machine**: see section 6.
+3. **`e2e-academics-app-emulator` skipped** (its `if` omits `push` on the integration branch). Academic-application browser behaviour at 9c6ef790 is **unverified**. Remedy: `workflow_dispatch` on the integration branch (its `if` allows dispatch); owner or Gemini to run.
+4. Firefox worker-realm `import()` probe remains documented NOT_EXECUTED (limitation, not a pass) [A].
+5. Backward compatibility with the v2.9 authoring kit established by unchanged package and blobs; no fresh kit-to-engine run in C-02.
+6. Accessibility, performance and external validation: see section 4.
+
+## 3. Frozen-candidate CI (P2A-092) - **OPEN, not waived**
+* GitHub API: **zero workflow runs with `head_sha = f96c1250`** [R, 2026-12-17]. Not dispatched.
+* Integrated-candidate evidence (run #148 on `9c6ef790`) is **a different commit** and is recorded as integrated evidence only. It does not silently close P2A-092.
+* **Owner dispatch instructions**: GitHub > Actions > "Foundation verification" > Run workflow > branch `phase-a/corrective-iteration-3` (tip must still be `f96c1250…`). Workflow at that ref has `workflow_dispatch` and its adversarial job runs on dispatch. Command form if `gh` is available: `gh workflow run foundation-verification.yml --ref phase-a/corrective-iteration-3`. Do not push to that branch first.
+* **Supersession proposal (requires explicit owner approval; not applied)**: the integrated tree differs from the frozen tree in Phase A paths by zero bytes, and all Phase A browser jobs passed on the integrated SHA. Rationale for treating run #148 as superseding the frozen exact-SHA run: identical Phase A blobs plus a green run of the same job definitions. Counter-argument: the workflow file and rules differ, so it is not an exact-SHA run. Decision: **OWNER_DECISION** - either dispatch the frozen run (preferred, cheap) or approve supersession in writing.
+
+## 4. Educational acceptance and Phase A exit gates
+* Expert-review acceptance of Art Studio v1.9 (9 projects, 100% on mathematical, factual, programming, assessment-answer and schema accuracy; D1-D14 above threshold) is **preserved as recorded** in `docs/audit/2026-12-17/C01_FROZEN_CANDIDATE_AND_ACCEPTANCE_RECONCILIATION.md` section 3. No new evidence; not reopened.
+* **Expert review is not teacher, learner or cultural-expert validation.** Outstanding and not claimed: teacher validation (including P2A-116 P3 wording), learner trial, cultural-expert review of Adinkra/Kente content, formal accessibility audit, device/low-bandwidth performance validation, external security review.
+* Candidates for a **controlled pilot** (teacher, learner and device validation, under the Under-Construction restriction with an owner-approved cohort): P3 wording confirmation, creative-challenge feasibility with learners, device performance. **Must complete before any pilot or release, not pilot-able**: P2A-092 resolution (or approved supersession), academic-application browser verification, cultural-expert review for culturally specific content, owner release approval.
+* **Phase B is not authorised.** Applicable Phase A exit requirements are not all satisfied (section 3, the items above). Roadmap retained: Steps 1-6 and Step 5H Phases A-E.
+
+## 5. Defect register reconciliation [R, parsed with a CSV parser]
+| Source | Unique IDs |
+|---|---|
+| `fixed-version` register | 126 |
+| frozen Phase A register | 132 |
+| **integrated merge register (9c6ef790)** | **200** (= union of the two, no duplicates) |
+| bulk-billing closeout register (`9545bcf9`) | 128 (= 126 + `BILL-ACT-01`, `BILL-ACT-02`) |
+| `REGISTER_AUTHORITATIVE_CURRENT_2026-12-17.csv` | **254** (no duplicates) |
+
+Reconciliation: 200 (merge) + 2 (`BILL-ACT-01/02`, absent from the merge because the closeout is not in `fixed-version`) + 52 audit-series `P…` findings (present in the authoritative view, absent from the developer registers) = **254**. The authoritative view contains **no ID missing from the merge**; the reverse gap is exactly those 52 + 2. No legitimate row was found deleted. **Action pending:** coordinate with Gemini before applying the authoritative view; the 2 closeout rows and 52 audit rows are to be appended to the integrated register with history preserved. Not applied in C-02. Schema differs (authoritative: `id,source,severity,class,title,current_disposition,…`; developer: `id,checkpoint,stage,component,…`), so a straight row merge is not valid; a mapping is required.
+
+## 6. Local and CI test results
+See `docs/audit/2026-12-17/C02_LOCAL_TEST_RESULTS.md` if present. Rules emulator tests cannot run here (no Java). CI results are [R] from the GitHub API only.
+
+## 7. Open findings (high level; full list in the authoritative register)
+* **P2A-092** frozen-candidate exact-SHA CI: open (owner dispatch).
+* **D-053** unscoped Firestore rules: open High; Tier 1 corrected + parity fix; Tier 1b `budget_items`; Tier 2/3; legacy `schoolId` unassessed. See `docs/audit/2026-12-17/D053_SECURITY_READINESS_AND_MIGRATION_PLAN.md`.
+* **New in C-02: D053-T1-PARITY** (own defect, High for CI): Tier 1 change omitted `src/firestore.rules`. Fixed at `8aab0b15`; awaiting Gemini review. Status: fixed, unverified by CI.
+* Academic-application browser job unverified at 9c6ef790.
+* Finance, Paystack, Academic Integrity, Teacher Observation findings: unchanged, preserved in the register.
+* **Closed this session:** none closed without evidence.
+
+## 8. Remaining gates
+Frozen-candidate CI or approved supersession; academic browser job via dispatch; run #148 artifact review; register reconciliation applied with Gemini; Gemini independent review of Tier 1 (+ parity fix), D-031 and D-058 branches (separate acceptance evidence each); teacher/learner/cultural validation via pilot; owner release approval; manual Vercel promotion.
+
+## 9. Owner decisions pending
+1. Dispatch frozen-candidate CI, or approve supersession (section 3).
+2. Authorise (or not) the aggregate-only `schoolId` assessment (plan section 4).
+3. Authorise a staging Firebase project for Tier 1 smoke testing.
+4. Approve the controlled pilot scope.
+
+## 10. Next independent audit assignment (C-03 proposal)
+(a) Read run #148 artifacts and the frozen-candidate run once dispatched; (b) review the academic-application browser run; (c) apply the authoritative register view jointly with Gemini; (d) independent acceptance of D-031 and D-058 branches; (e) Tier 1b design review. Gemini's Phase B is not started.
+
+## 11. Constraints in force
+No production change, no `fixed-version` merge, no rules or functions deployment, no content seeding, no paid narration, no Student Enrichment activation. Finance frozen except approved security work.
