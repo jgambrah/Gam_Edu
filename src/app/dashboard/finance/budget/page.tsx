@@ -135,7 +135,9 @@ export default function BudgetPage() {
 
   // 3. Fetch budget items for the currently selected budget
   const budgetItemsQuery = useMemoFirebase(
-    () => (firestore && schoolId && selectedBudgetId) ? query(collection(firestore, 'budget_items'), where('budgetId', '==', selectedBudgetId)) : null,
+    () => (firestore && schoolId && selectedBudgetId)
+      ? query(collection(firestore, 'budget_items'), where('schoolId', '==', schoolId), where('budgetId', '==', selectedBudgetId))
+      : null,
     [firestore, schoolId, selectedBudgetId]
   );
   const { data: currentBudgetItems, isLoading: itemsLoading } = useCollection<BudgetItem>(budgetItemsQuery);
@@ -578,9 +580,9 @@ export default function BudgetPage() {
         updatedAt: serverTimestamp(),
       });
 
-      // Fetch and delete old lines
+      // Fetch and delete old lines (scoped by schoolId + budgetId for D-053 Tier 1b)
       const itemsRef = collection(firestore, 'budget_items');
-      const q = query(itemsRef, where('budgetId', '==', selectedBudgetId));
+      const q = query(itemsRef, where('schoolId', '==', schoolId), where('budgetId', '==', selectedBudgetId));
       const querySnapshot = await getDocs(q);
       querySnapshot.forEach(docSnapshot => {
         batch.delete(docSnapshot.ref);
@@ -617,13 +619,13 @@ export default function BudgetPage() {
 
   // Delete budget
   const handleDeleteBudget = async (id: string) => {
-    if (!firestore) return;
+    if (!firestore || !schoolId) return;
     if (!confirm("Are you sure you want to delete this budget and all its associated lines? This cannot be undone.")) return;
 
     try {
-      // 1. Fetch budget items to delete
+      // 1. Fetch budget items to delete (scoped by schoolId + budgetId for D-053 Tier 1b)
       const itemsRef = collection(firestore, 'budget_items');
-      const q = query(itemsRef, where('budgetId', '==', id));
+      const q = query(itemsRef, where('schoolId', '==', schoolId), where('budgetId', '==', id));
       const querySnapshot = await getDocs(q);
 
       const batch = writeBatch(firestore);

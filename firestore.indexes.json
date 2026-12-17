@@ -215,6 +215,20 @@
       ]
     },
     {
+      "collectionGroup": "budget_items",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "schoolId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "budgetId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "spot_checks",
       "queryScope": "COLLECTION",
       "fields": [

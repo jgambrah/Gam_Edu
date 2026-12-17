@@ -252,10 +252,11 @@ function PaymentVoucherForm({
         }) || null;
     }, [approvedBudgets]);
 
-    // Fetch budget items
+    // Fetch budget items (scoped by schoolId + budgetId for D-053 Tier 1b)
     const budgetItemsQuery = useMemoFirebase(() => 
         (firestore && schoolId && activeBudget) ? query(
             collection(firestore, 'budget_items'), 
+            where('schoolId', '==', schoolId),
             where('budgetId', '==', activeBudget.id)
         ) : null,
         [firestore, schoolId, activeBudget]
