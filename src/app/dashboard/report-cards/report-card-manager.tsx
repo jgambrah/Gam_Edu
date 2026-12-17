@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { MOCK_ACADEMIC_YEARS, MOCK_TERMS } from '@/lib/data';
 import { getGradeFromScale, cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
     AlertDialog,
@@ -285,6 +286,8 @@ export default function ReportCardManager() {
     // Comments State
     const [classTeacherComment, setClassTeacherComment] = useState('');
     const [headmasterComment, setHeadmasterComment] = useState('');
+    const [classTeacherNameInput, setClassTeacherNameInput] = useState('');
+    const [headmasterNameInput, setHeadmasterNameInput] = useState('');
 
     // Promotion State
     const [promotionDecision, setPromotionDecision] = useState<'Promoted' | 'Repeated' | 'Graduated' | ''>('');
@@ -835,6 +838,8 @@ export default function ReportCardManager() {
             loadedSelectionKeyRef.current = '';
             setClassTeacherComment('');
             setHeadmasterComment('');
+            setClassTeacherNameInput('');
+            setHeadmasterNameInput(schoolProfile?.headmasterName || '');
             setPromotionDecision('');
             setPromotedToClassId('');
             return;
@@ -869,6 +874,10 @@ export default function ReportCardManager() {
                 if (selectionChanged) {
                     setClassTeacherComment(data.classTeacherComment || '');
                     setHeadmasterComment(data.headmasterComment || '');
+                    const savedTeacherName = String(data.classTeacherName || '').trim();
+                    setClassTeacherNameInput(/^class\s+teacher$/i.test(savedTeacherName) ? '' : savedTeacherName);
+                    const savedHeadName = String(data.headmasterName || schoolProfile?.headmasterName || '').trim();
+                    setHeadmasterNameInput(/^(head\s+of\s+school|headmaster|headmistress|headmaster\s*\/\s*headmistress)$/i.test(savedHeadName) ? '' : savedHeadName);
                 }
 
                 let decision = data.promotionDecision || '';
@@ -916,6 +925,8 @@ export default function ReportCardManager() {
                 setProcessedReport(null);
                 setClassTeacherComment('');
                 setHeadmasterComment('');
+                setClassTeacherNameInput('');
+                setHeadmasterNameInput(String(schoolProfile?.headmasterName || '').trim());
 
                 const isPromoTerm = !isSingleExamSeries && (isTermMatch(term, 'Third Term') || isTermMatch(term, '3') || isHistoricalCohort);
                 let decision: any = '';
@@ -1226,6 +1237,17 @@ export default function ReportCardManager() {
                 }
             }
 
+            const resolvedTeacherName = classTeacherNameInput.trim() || classTeacherName || 'Class Teacher';
+            const resolvedHeadmasterName = headmasterNameInput.trim()
+                || String(schoolData?.headmasterName || schoolProfile?.headmasterName || '').trim()
+                || 'Headmaster / Headmistress';
+            if (!classTeacherNameInput.trim() && classTeacherName && !/^class\s+teacher$/i.test(classTeacherName)) {
+                setClassTeacherNameInput(classTeacherName);
+            }
+            if (!headmasterNameInput.trim() && (schoolData?.headmasterName || schoolProfile?.headmasterName)) {
+                setHeadmasterNameInput(String(schoolData?.headmasterName || schoolProfile?.headmasterName || '').trim());
+            }
+
             const existingForStudent = classReportCards.find((r: any) => r.studentId === selectedStudentId);
             setProcessedReport({
                 _unsavedCompile: true,
@@ -1270,8 +1292,9 @@ export default function ReportCardManager() {
                 logoBase64: logoB64,
                 headmasterSigBase64: headmasterSigB64,
                 teacherSigBase64: teacherSigB64,
-                classTeacherName: classTeacherName,
+                classTeacherName: resolvedTeacherName,
                 classTeacherSignatureUrl: classTeacherSignatureUrl,
+                headmasterName: resolvedHeadmasterName,
                 headmasterSignatureUrl: schoolData?.headmasterSignatureUrl || null,
                 term,
                 academicYear,
@@ -1554,10 +1577,11 @@ export default function ReportCardManager() {
                     brandColor: schoolProfile?.brandColor || '#1e293b',
                     logoUrl: schoolProfile?.logoUrl || null,
                     nextTermDate: schoolProfile?.nextTermDate || null,
-                    classTeacherName,
+                    classTeacherName: classTeacherNameInput.trim() || classTeacherName,
                     classTeacherSignatureUrl,
                     classTeacherComment: autoTeacherComment,
                     ...(isAdminOrDirector ? {
+                        headmasterName: headmasterNameInput.trim() || schoolData?.headmasterName || schoolProfile?.headmasterName || 'Headmaster / Headmistress',
                         headmasterSignatureUrl: schoolData?.headmasterSignatureUrl || null,
                         headmasterComment: existingCard?.headmasterComment || '',
                     } : {}),
@@ -1665,7 +1689,11 @@ export default function ReportCardManager() {
                 // Never silently downgrade a Published card back to Draft!
                 status: alreadyPublished ? 'Published' : 'Draft', 
                 calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
+                classTeacherName: classTeacherNameInput.trim() || processedReport.classTeacherName || 'Class Teacher',
                 classTeacherComment, 
+                ...(isAdminOrDirector ? {
+                    headmasterName: headmasterNameInput.trim() || processedReport.headmasterName || schoolProfile?.headmasterName || 'Headmaster / Headmistress',
+                } : {}),
                 headmasterComment,
                 ...(!isSingleExamSeries && (isTermMatch(term, 'Third Term') || isTermMatch(term, '3') || promotionDecision) ? {
                     promotionDecision: promotionDecision || null,
@@ -1802,6 +1830,7 @@ export default function ReportCardManager() {
                 status: 'Published', 
                 calcVersion: ACADEMIC_SNAPSHOT_CALC_VERSION,
                 publishedAt: serverTimestamp(),
+                classTeacherName: classTeacherNameInput.trim() || processedReport.classTeacherName || 'Class Teacher',
                 classTeacherComment, 
                 headmasterComment,
                 ...(!isSingleExamSeries && (isTermMatch(term, 'Third Term') || isTermMatch(term, '3') || promotionDecision) ? {
@@ -1811,7 +1840,7 @@ export default function ReportCardManager() {
                         ? (classes?.find((c: any) => c.id === promotedToClassId)?.name || null)
                         : (promotionDecision === 'Repeated' ? (currentClassName || processedReport.className) : (promotionDecision === 'Graduated' ? 'Graduated' : null))
                 } : {}),
-                headmasterName: schoolData?.headmasterName || 'Head of School',
+                headmasterName: headmasterNameInput.trim() || schoolData?.headmasterName || schoolProfile?.headmasterName || 'Headmaster / Headmistress',
                 headmasterSignatureUrl: schoolData?.headmasterSignatureUrl || null,
                 headmasterSignedAt: serverTimestamp(),
                 digitalFingerprint: `AUTH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
@@ -1884,7 +1913,7 @@ export default function ReportCardManager() {
         try {
             const schoolDoc = await getDoc(doc(firestore, 'schools', schoolId));
             const schoolData = schoolDoc.data();
-            const headmasterName = schoolData?.headmasterName || 'Head of School';
+            const headmasterName = headmasterNameInput.trim() || schoolData?.headmasterName || schoolProfile?.headmasterName || 'Headmaster / Headmistress';
             const headmasterSignatureUrl = schoolData?.headmasterSignatureUrl || null;
 
             const studentIdsToNotify: string[] = [];
@@ -2485,49 +2514,73 @@ export default function ReportCardManager() {
                             <CardDescription className="text-slate-400">Add final remarks, generate AI drafts, and publish terminal reports.</CardDescription>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6">
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Class Teacher's Remark</Label>
-                                    <Button 
-                                        variant="ghost" size="sm" 
-                                        className="text-purple-650 hover:text-purple-800 hover:bg-purple-50 h-7 px-2.5 rounded-lg text-[10px] font-bold gap-1 transition-all" 
-                                        onClick={() => handleGenerateComment('Teacher')}
-                                        disabled={isGeneratingTeacherComment || (!isTeacher && !isAdminOrDirector)}
-                                    >
-                                        {isGeneratingTeacherComment ? <Loader2 className="h-3 w-3 animate-spin"/> : <Sparkles className="h-3 w-3 text-purple-600 animate-pulse"/>}
-                                        AI Draft (1 credit)
-                                    </Button>
+                            <div className="space-y-3">
+                                <div className="space-y-1.5">
+                                    <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Class Teacher's Name (Shown below signature)</Label>
+                                    <Input
+                                        placeholder="e.g. Mr. Kwame Mensah"
+                                        value={classTeacherNameInput}
+                                        onChange={(e) => setClassTeacherNameInput(e.target.value)}
+                                        disabled={(!isTeacher && !isAdminOrDirector) || (processedReport?.status === 'Published' && !isAdminOrDirector)}
+                                        className="rounded-xl border border-slate-200 focus-visible:ring-indigo-500 shadow-sm text-sm h-10"
+                                    />
                                 </div>
-                                <Textarea 
-                                  placeholder="Type class teacher remarks..." 
-                                  value={classTeacherComment} 
-                                  onChange={(e) => setClassTeacherComment(e.target.value)} 
-                                  rows={4} 
-                                  disabled={(!isTeacher && !isAdminOrDirector) || (processedReport?.status === 'Published' && !isAdminOrDirector)}
-                                  className="rounded-xl border border-slate-200 focus-visible:ring-indigo-500 shadow-sm text-sm"
-                                />
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Class Teacher's Remark</Label>
+                                        <Button 
+                                            variant="ghost" size="sm" 
+                                            className="text-purple-650 hover:text-purple-800 hover:bg-purple-50 h-7 px-2.5 rounded-lg text-[10px] font-bold gap-1 transition-all" 
+                                            onClick={() => handleGenerateComment('Teacher')}
+                                            disabled={isGeneratingTeacherComment || (!isTeacher && !isAdminOrDirector)}
+                                        >
+                                            {isGeneratingTeacherComment ? <Loader2 className="h-3 w-3 animate-spin"/> : <Sparkles className="h-3 w-3 text-purple-600 animate-pulse"/>}
+                                            AI Draft (1 credit)
+                                        </Button>
+                                    </div>
+                                    <Textarea 
+                                      placeholder="Type class teacher remarks..." 
+                                      value={classTeacherComment} 
+                                      onChange={(e) => setClassTeacherComment(e.target.value)} 
+                                      rows={4} 
+                                      disabled={(!isTeacher && !isAdminOrDirector) || (processedReport?.status === 'Published' && !isAdminOrDirector)}
+                                      className="rounded-xl border border-slate-200 focus-visible:ring-indigo-500 shadow-sm text-sm"
+                                    />
+                                </div>
                             </div>
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Headmaster's Remark</Label>
-                                    <Button 
-                                        variant="ghost" size="sm" 
-                                        className="text-purple-650 hover:text-purple-800 hover:bg-purple-50 h-7 px-2.5 rounded-lg text-[10px] font-bold gap-1 transition-all" 
-                                        onClick={() => handleGenerateComment('Headmaster')}
-                                        disabled={isGeneratingHeadmasterComment || !isAdminOrDirector}
-                                    >
-                                        {isGeneratingHeadmasterComment ? <Loader2 className="h-3 w-3 animate-spin"/> : <Sparkles className="h-3 w-3 text-purple-600 animate-pulse"/>}
-                                        AI Draft (1 credit)
-                                    </Button>
+                            <div className="space-y-3">
+                                <div className="space-y-1.5">
+                                    <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Headmaster / Headmistress Name (Shown below signature)</Label>
+                                    <Input
+                                        placeholder="e.g. Mrs. Abena Osei (default set in School Profile)"
+                                        value={headmasterNameInput}
+                                        onChange={(e) => setHeadmasterNameInput(e.target.value)}
+                                        disabled={!isAdminOrDirector}
+                                        className="rounded-xl border border-slate-200 focus-visible:ring-indigo-500 shadow-sm text-sm h-10"
+                                    />
                                 </div>
-                                <Textarea 
-                                  placeholder="Type headmaster comments..." 
-                                  value={headmasterComment} 
-                                  onChange={(e) => setHeadmasterComment(e.target.value)} 
-                                  rows={4} 
-                                  disabled={!isAdminOrDirector}
-                                  className="rounded-xl border border-slate-200 focus-visible:ring-indigo-500 shadow-sm text-sm"
-                                />
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Headmaster's Remark</Label>
+                                        <Button 
+                                            variant="ghost" size="sm" 
+                                            className="text-purple-650 hover:text-purple-800 hover:bg-purple-50 h-7 px-2.5 rounded-lg text-[10px] font-bold gap-1 transition-all" 
+                                            onClick={() => handleGenerateComment('Headmaster')}
+                                            disabled={isGeneratingHeadmasterComment || !isAdminOrDirector}
+                                        >
+                                            {isGeneratingHeadmasterComment ? <Loader2 className="h-3 w-3 animate-spin"/> : <Sparkles className="h-3 w-3 text-purple-600 animate-pulse"/>}
+                                            AI Draft (1 credit)
+                                        </Button>
+                                    </div>
+                                    <Textarea 
+                                      placeholder="Type headmaster comments..." 
+                                      value={headmasterComment} 
+                                      onChange={(e) => setHeadmasterComment(e.target.value)} 
+                                      rows={4} 
+                                      disabled={!isAdminOrDirector}
+                                      className="rounded-xl border border-slate-200 focus-visible:ring-indigo-500 shadow-sm text-sm"
+                                    />
+                                </div>
                             </div>
                             {!isSingleExamSeries && (isTermMatch(term, 'Third Term') || isTermMatch(term, '3') || promotionDecision) && (
                                 <div className="col-span-1 md:col-span-2 border-t border-slate-100 pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -2642,6 +2695,8 @@ export default function ReportCardManager() {
                                 }}
                                 classTeacherComment={classTeacherComment}
                                 headmasterComment={headmasterComment}
+                                classTeacherName={classTeacherNameInput.trim() || processedReport?.classTeacherName}
+                                headmasterName={headmasterNameInput.trim() || processedReport?.headmasterName || schoolProfile?.headmasterName}
                                 caWeight={processedReport?.caWeight ?? CA_WEIGHT}
                                 examWeight={processedReport?.examWeight ?? EXAM_WEIGHT}
                             />
@@ -2677,6 +2732,8 @@ export default function ReportCardManager() {
                                 }}
                                 classTeacherComment={report.classTeacherComment}
                                 headmasterComment={report.headmasterComment}
+                                classTeacherName={report.classTeacherName}
+                                headmasterName={report.headmasterName || schoolProfile?.headmasterName}
                                 caWeight={report.caWeight ?? CA_WEIGHT}
                                 examWeight={report.examWeight ?? EXAM_WEIGHT}
                             />
@@ -2702,6 +2759,8 @@ export default function ReportCardManager() {
                                 }}
                                 classTeacherComment={classTeacherComment}
                                 headmasterComment={headmasterComment}
+                                classTeacherName={classTeacherNameInput.trim() || processedReport?.classTeacherName}
+                                headmasterName={headmasterNameInput.trim() || processedReport?.headmasterName || schoolProfile?.headmasterName}
                                 caWeight={processedReport?.caWeight ?? CA_WEIGHT}
                                 examWeight={processedReport?.examWeight ?? EXAM_WEIGHT}
                             />

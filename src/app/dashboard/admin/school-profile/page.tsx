@@ -81,6 +81,7 @@ export default function SchoolProfilePage() {
   const [brandColor, setBrandColor] = useState('#2563eb');
   const [secondaryColor, setSecondaryColor] = useState('');
   // Printed on Term Bills (how to pay, notes, accounts contact).
+  const [headmasterName, setHeadmasterName] = useState<string>('');
   const [headmasterSignature, setHeadmasterSignature] = useState<string>('');
   const [allowAdminFinanceAccess, setAllowAdminFinanceAccess] = useState(true);
   const [allowAdminBillingToggles, setAllowAdminBillingToggles] = useState(false);
@@ -222,6 +223,7 @@ export default function SchoolProfilePage() {
         setLogoUrl(profile.logoUrl || '');
         setBrandColor(profile.brandColor || '#2563eb');
         setSecondaryColor(profile.secondaryColor || '');
+        setHeadmasterName(profile.headmasterName || '');
         setHeadmasterSignature(profile.headmasterSignature || profile.headmasterSignatureUrl || '');
         setFacebookUrl(profile.facebookUrl || '');
         setInstagramUrl(profile.instagramUrl || '');
@@ -395,6 +397,7 @@ export default function SchoolProfilePage() {
             secondaryColor,
             // Term Bill payment details are edited in Finance Settings → Billing Contact (server API, audited);
             // they are no longer written from here so this form can never restore stale values (AUD-FIN-05).
+            headmasterName: headmasterName.trim(),
             headmasterSignature,
             headmasterSignatureUrl: headmasterSignature,
             customDomain: customDomain.trim(),
@@ -728,6 +731,16 @@ export default function SchoolProfilePage() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-2"><Label className="font-bold">School Name</Label><Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sunnyside International School" className="h-12 border-2 rounded-xl" required /></div>
                             <div className="space-y-2"><Label className="font-bold">Motto / Slogan</Label><Input value={motto} onChange={e => setMotto(e.target.value)} placeholder="e.g. Excellence & Integrity" className="h-12 border-2 rounded-xl" /></div>
+                        </div>
+                        <div className="space-y-2">
+                            <Label className="font-bold">Headmaster / Headmistress Name (Shown on Report Cards)</Label>
+                            <Input
+                                value={headmasterName}
+                                onChange={e => setHeadmasterName(e.target.value)}
+                                placeholder="e.g. Mrs. Abena Osei or Mr. Kwame Mensah"
+                                className="h-12 border-2 rounded-xl"
+                            />
+                            <p className="text-[11px] text-slate-500">Appears directly below the Headmaster / Headmistress signature on student report cards.</p>
                         </div>
                         <div className="space-y-2"><Label className="font-bold">Physical Address</Label><Textarea value={address} onChange={e => setAddress(e.target.value)} placeholder="e.g. 123 Education Street, Accra, Ghana" rows={3} className="border-2 rounded-xl" /></div>
                         <div className="space-y-1 rounded-xl border-2 border-dashed p-4" data-testid="term-bill-settings">

@@ -11,6 +11,8 @@ interface ReportCardTemplateProps {
     data: any;
     classTeacherComment: string;
     headmasterComment: string;
+    classTeacherName?: string;
+    headmasterName?: string;
     caWeight: number;
     examWeight: number;
 }
@@ -20,8 +22,13 @@ interface ReportCardTemplateProps {
  * Displays academic results, attendance, and persistent digital signatures.
  * Styled with an authentic double-border certificate design and high-contrast tables.
  */
-export default function ReportCardTemplate({ data, classTeacherComment, headmasterComment, caWeight, examWeight }: ReportCardTemplateProps) {
+export default function ReportCardTemplate({ data, classTeacherComment, headmasterComment, classTeacherName, headmasterName, caWeight, examWeight }: ReportCardTemplateProps) {
     if (!data) return null;
+
+    const resolvedTeacherName = String(classTeacherName ?? data.classTeacherName ?? '').trim();
+    const hasNamedTeacher = Boolean(resolvedTeacherName) && !/^class\s+teacher$/i.test(resolvedTeacherName);
+    const resolvedHeadName = String(headmasterName ?? data.headmasterName ?? '').trim();
+    const hasNamedHead = Boolean(resolvedHeadName) && !/^(head\s+of\s+school|headmaster|headmistress|headmaster\s*\/\s*headmistress)$/i.test(resolvedHeadName);
 
     const primaryTheme = data.brandColor || '#1e293b';
     const secondaryTheme = data.secondaryColor || primaryTheme;
@@ -394,8 +401,10 @@ export default function ReportCardTemplate({ data, classTeacherComment, headmast
                             )}
                         </div>
                         <div className="w-full border-t border-slate-300 pt-1.5">
-                            <p className="font-black text-[10px] uppercase text-black">{data.classTeacherName || 'Class Teacher'}</p>
-                            <p className="text-[8.5px] font-black text-slate-900 uppercase tracking-wider mt-0.5">E-Signature Verified</p>
+                            <p className="font-black text-[10px] uppercase text-black">{hasNamedTeacher ? resolvedTeacherName : 'Class Teacher'}</p>
+                            <p className="text-[8.5px] font-black text-slate-900 uppercase tracking-wider mt-0.5">
+                                {hasNamedTeacher ? 'Class Teacher · E-Signature Verified' : 'E-Signature Verified'}
+                            </p>
                         </div>
                     </div>
 
@@ -412,8 +421,10 @@ export default function ReportCardTemplate({ data, classTeacherComment, headmast
                             )}
                         </div>
                         <div className="w-full border-t border-slate-300 pt-1.5">
-                            <p className="font-black text-[10px] uppercase text-black">{data.headmasterName || 'Head of School'}</p>
-                            <p className="text-[8.5px] font-black text-slate-900 uppercase tracking-wider mt-0.5">Authorized Official Stamp</p>
+                            <p className="font-black text-[10px] uppercase text-black">{hasNamedHead ? resolvedHeadName : 'Headmaster / Headmistress'}</p>
+                            <p className="text-[8.5px] font-black text-slate-900 uppercase tracking-wider mt-0.5">
+                                {hasNamedHead ? 'Headmaster / Headmistress · Authorized Official Stamp' : 'Authorized Official Stamp'}
+                            </p>
                         </div>
                     </div>
                 </div>
