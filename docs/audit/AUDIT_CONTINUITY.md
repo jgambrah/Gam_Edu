@@ -133,3 +133,9 @@ Result on `82c42f41`: 24 files, 1372 passed, 1 skipped, exit 0.
 | Baseline `deb40ed8` | Clean merge with all candidates; tests on merge result not yet run |
 | P2A-092 | Still OPEN |
 Full report: `docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md`.
+
+## 15. C-06 update (2026-12-17)
+Authoritative candidates: D-031 `68fa6404`, D-058 `7f59e6cd`, foundation successor `2201cb1b` (CI run #153, 7/7 jobs success, academic browser job executed), D-053 `fdfa6fa9` (separate track), baseline `deb40ed8`, frozen `f96c1250` (0 runs; supersession by #153 proposed, not recorded).
+Verdicts: D-031 accepted; P2A-087(a) closed, (b) open; foundation `2201cb1b` accepted technically; D-053 1387 tests reproduced, G2/G5/G6 open, no D-053 CI. Phase A technically complete, administratively awaiting P2A-087(b), P2A-092 supersession, P2A-123/094 dispositions. Phase B planning may be authorised conditionally; implementation not.
+Java: unchanged from section 14 (`JAVA_HOME=C:/Users/LENOVO/tools/temurin21/jdk-21.0.13.1+2`).
+Report: `docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md`; register rows: `REGISTER_ADDENDUM_C06.csv`.

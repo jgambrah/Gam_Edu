@@ -1,0 +1,15 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+D031-F5,C-06,Low,JOINT_REVIEW,Step 4F exploratory slides default to deduction,CLOSED,Fixtures set interactionMode exploration; verified,68fa6404,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D031-F6,C-06,Low,GEMINI_BUILD,Guided vs independent mastery not distinguishable,CLOSED,Hint-aware outcome labels verified,68fa6404,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D031-F7,C-06,Low,GEMINI_BUILD,42x44 control,CLOSED,All controls >=44x44 at 360/768/1280,68fa6404,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+P2A-087a,C-06,Medium,JOINT_REVIEW,Ineffective Pen Up assessment condition,CLOSED,Non-vacuous grader; starters pen-down; tests 302 pass,68fa6404,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+P2A-087b,C-06,Medium,OWNER_DECISION,One MCQ credited to multiple objectives (P4 [1 2]),OPEN,Owner disposition required,68fa6404,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+P2A-092,C-06,High,OWNER_DECISION,Exact-SHA CI for frozen candidate,CLOSURE_ELIGIBLE,Run 153 all 7 jobs green on 2201cb1b which contains f96c1250; supersession must be recorded,2201cb1b,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-G1,C-06,Medium,GEMINI_BUILD,Collection x role matrix,CLOSED_FOR_RULES,1387 tests reproduced,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-G3,C-06,Medium,GEMINI_BUILD,Finance subcollection scoping,CLOSED_FOR_FINANCE_SCOPE,Catch-alls tracked in G5,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-G4,C-06,Low,OWNER_DECISION,Cook/Mess Manager excluded,CLOSED,Negative assertions,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-G2,C-06,Medium,VERIFICATION_REQUIRED,Authenticated page workflows not run end to end,OPEN,Query shapes only,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-S1,C-06,Low,GEMINI_BUILD,Aggregate script split,CLOSED_WITH_LIMITATIONS,absent and non-string share a column,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-G5,C-06,High,OWNER_DECISION,Wider personal-data and unrestricted-write findings,OPEN,Tier 2/3,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-G6,C-06,Medium,OWNER_DECISION,Legacy schoolId completeness unmeasured,OPEN,Run needs separate approval,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
+D053-CI,C-06,Medium,OWNER_DECISION,No CI run on D-053 branch,OPEN,Dispatch workflow on branch,fdfa6fa9,docs/audit/2026-12-17/C06_FINAL_ACCEPTANCE_REPORT.md
