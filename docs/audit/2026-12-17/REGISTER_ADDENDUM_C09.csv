@@ -1,0 +1,12 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+EDU-PCT,C-09,High,OWNER_DECISION,More than 95% educational dimensions,SUPERSEDED_BY_C09_MATRIX,Expert assessment accepted (C-01 matrix 9/9 per dimension); empirical validation outstanding; C-08 'never scored' wording withdrawn,b3c4d515,docs/audit/2026-12-17/C09_EDUCATIONAL_EVIDENCE_MATRIX.md
+EDU-EXPERT,C-09,Info,VERIFICATION_REQUIRED,Expert content quality assessment of Art Studio v1.9/v1.10,ACCEPTED,C-01 section 3 plus C-07 P4 delta,ef065a27,docs/audit/2026-12-17/C09_EDUCATIONAL_EVIDENCE_MATRIX.md
+EDU-D11,C-09,Low,VERIFICATION_REQUIRED,Creative challenges assessed by reading not executed,OPEN,Execution by expert or learners outstanding,ef065a27,docs/audit/2026-12-17/C09_EDUCATIONAL_EVIDENCE_MATRIX.md
+EDU-2R,C-09,Medium,OWNER_DECISION,Independent second-rater scoring,PILOT_REQUIREMENT,Packages prepared; not performed,ef065a27,docs/audit/2026-12-17/C09_EDUCATIONAL_EVIDENCE_MATRIX.md
+EDU-EMP,C-09,Medium,OWNER_DECISION,Teacher learner and cultural-expert validation (P2A-116 P2A-068),PILOT_REQUIREMENT,Not performed; not a failure,ef065a27,docs/audit/2026-12-17/C09_EDUCATIONAL_EVIDENCE_MATRIX.md
+PHASEB-AUDIT,C-09,Info,CLAUDE_FIX,Phase B independent audit roadmap,PREPARED,Roadmap with controls and gates; implementation not authorised,b4759152,docs/audit/2026-12-17/C09_PHASE_B_INDEPENDENT_AUDIT_ROADMAP.md
+PHASEB-PLAN-1,C-09,Low,JOINT_REVIEW,Gemini plan ambiguities (determinism cap semantics replay mastery kit v2.11),OPEN,Gemini to answer before G-B1,b4759152,docs/audit/2026-12-17/C09_PHASE_B_INDEPENDENT_AUDIT_ROADMAP.md
+D053-G2,C-09,Medium,VERIFICATION_REQUIRED,Authenticated page workflows,OPEN,Roadmap R1 R2,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
+D053-G5,C-09,High,OWNER_DECISION,Wider personal-data and unrestricted writes,OPEN,Roadmap R3,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
+D053-G6,C-09,Medium,OWNER_DECISION,Legacy schoolId completeness,OPEN,Roadmap R4; production execution needs separate confirmation,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
+D053-PROFILE,C-09,Medium,VERIFICATION_REQUIRED,Parent/student fallback and conflicting profiles untested,OPEN,Roadmap R1,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
