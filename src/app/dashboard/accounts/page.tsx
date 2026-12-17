@@ -2403,7 +2403,7 @@ function StudentLedgerDetail({
         setIsLoadingArchive(true);
         if (onLoadingChange) onLoadingChange(true);
         try {
-            const sKeys = [student.id, student.uid, student.studentId, (student as any).admissionNo, (student as any).admissionNumber].filter(Boolean);
+            const sKeys = Array.from(new Set([student.id, student.uid, student.studentId, (student as any).admissionNo, (student as any).admissionNumber].filter(Boolean)));
             const docsMap = new Map<string, FinancialRecord>();
             for (const k of sKeys) {
                 const q = query(collection(firestore, 'financialRecords'), where('schoolId', '==', schoolId), where('studentId', '==', k));
