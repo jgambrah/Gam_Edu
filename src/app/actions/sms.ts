@@ -2,6 +2,7 @@
 
 import { getAdminDb, getAdminAuth, FieldValue } from '@/lib/firebaseAdmin';
 import { getSchoolSecrets } from '@/lib/school-secrets';
+import { parseArkeselBalanceResponse, type SMSBalanceResult } from '@/lib/sms-balance';
 
 /**
  * Resolves SMS settings by checking schoolSettings and falling back to the schools collection.
@@ -872,6 +873,66 @@ export async function sendStaffSMSAction(params: SendStaffSMSParams) {
   } catch (error: any) {
     console.error('[Staff SMS Action] Error:', error);
     return { success: false, error: error.message || 'An unexpected error occurred during SMS routing.' };
+  }
+}
+
+/**
+ * Fetches the school's live SMS credit balance from the configured gateway (server-side only;
+ * API keys are never exposed to the browser).
+ */
+export async function getSchoolSMSBalanceAction(
+  schoolId: string,
+  idToken?: string,
+): Promise<SMSBalanceResult> {
+  if (!schoolId) {
+    return { success: false, error: 'Missing school identifier.' };
+  }
+  if (!idToken) {
+    return { success: false, error: 'Authentication required.' };
+  }
+
+  try {
+    const db = getAdminDb();
+    const auth = getAdminAuth();
+
+    const authResult = await verifyCallerAuthorization(db, auth, idToken, schoolId);
+    if (!authResult.authorized) {
+      return { success: false, error: authResult.error };
+    }
+
+    const smsConfig = await resolveSchoolSMSSettings(db, schoolId);
+    if (!smsConfig.apiKey) {
+      return {
+        success: false,
+        provider: smsConfig.provider,
+        senderId: smsConfig.senderId,
+        error: 'SMS API key is not configured yet. Add it in School Profile → SMS Automation.',
+      };
+    }
+
+    if (smsConfig.provider === 'hubtel') {
+      return {
+        success: false,
+        provider: 'hubtel',
+        senderId: smsConfig.senderId,
+        unsupported: true,
+        error: 'Live balance check is currently supported for Arkesel. Check your Hubtel dashboard for credit balance.',
+      };
+    }
+
+    const res = await fetch('https://sms.arkesel.com/api/v2/clients/balance-details', {
+      method: 'GET',
+      headers: { 'api-key': smsConfig.apiKey },
+      cache: 'no-store',
+    });
+    const text = await res.text();
+    return parseArkeselBalanceResponse(res.status, text, smsConfig.senderId);
+  } catch (error: any) {
+    console.error('[SMS Balance Action] Error:', error);
+    return {
+      success: false,
+      error: error?.message || 'Unable to check SMS balance right now.',
+    };
   }
 }
 

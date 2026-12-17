@@ -8,6 +8,8 @@ import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { logAuditEvent } from '@/lib/audit';
 import { getSchoolSecretStatusAction, saveSchoolSecretsAction, type SecretStatus } from '@/app/actions/school-secrets';
+import { getSchoolSMSBalanceAction } from '@/app/actions/sms';
+import type { SMSBalanceResult } from '@/lib/sms-balance';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -29,7 +31,8 @@ import {
   Clock,
   Trash2,
   Layers,
-  ShoppingBag
+  ShoppingBag,
+  RefreshCw
 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { cn, DEFAULT_GRADING_SYSTEM, type GradeBracket } from '@/lib/utils';
@@ -145,6 +148,24 @@ export default function SchoolProfilePage() {
   const [enableAccountantMoMo, setEnableAccountantMoMo] = useState(false);
   // Masked status of keys held in the server-only store, e.g. { smsApiKey: '••••1a2b' }.
   const [secretStatus, setSecretStatus] = useState<SecretStatus | null>(null);
+  // Explicit opt-in per secret field so browser password managers can never silently autofill & overwrite saved API keys.
+  const [editingSecrets, setEditingSecrets] = useState<Partial<Record<keyof SecretStatus, boolean>>>({});
+  const [smsBalance, setSmsBalance] = useState<SMSBalanceResult | null>(null);
+  const [isCheckingSmsBalance, setIsCheckingSmsBalance] = useState(false);
+
+  const handleCheckSmsBalance = async () => {
+    if (!user || !schoolId) return;
+    setIsCheckingSmsBalance(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await getSchoolSMSBalanceAction(schoolId, idToken);
+      setSmsBalance(res);
+    } catch (err: any) {
+      setSmsBalance({ success: false, error: err?.message || 'Unable to check SMS balance.' });
+    } finally {
+      setIsCheckingSmsBalance(false);
+    }
+  };
   const [enablePaystack, setEnablePaystack] = useState(false);
   const [enableTransflow, setEnableTransflow] = useState(false);
   const [shopTillMode, setShopTillMode] = useState<'cashier' | 'main' | 'disabled'>('cashier');
@@ -478,10 +499,21 @@ export default function SchoolProfilePage() {
             } catch {
                 toast({ variant: 'destructive', title: 'Paystack settings not saved', description: 'Could not reach the server. Try again.' });
             }
-            const res = await saveSchoolSecretsAction(idToken, schoolId, { waInstanceId, waToken, smsApiKey, paystackSecKey });
+            const secretsPayload = {
+                waInstanceId: (!secretStatus?.waInstanceId || editingSecrets.waInstanceId) ? waInstanceId : '',
+                waToken: (!secretStatus?.waToken || editingSecrets.waToken) ? waToken : '',
+                smsApiKey: (!secretStatus?.smsApiKey || editingSecrets.smsApiKey) ? smsApiKey : '',
+                paystackSecKey: (!secretStatus?.paystackSecKey || editingSecrets.paystackSecKey) ? paystackSecKey : '',
+            };
+            const updatedSmsKey = Boolean(secretsPayload.smsApiKey.trim());
+            const res = await saveSchoolSecretsAction(idToken, schoolId, secretsPayload);
             if (res.ok) {
                 setSecretStatus(res.status);
                 setWaInstanceId(''); setWaToken(''); setSmsApiKey(''); setPaystackSecKey('');
+                setEditingSecrets({});
+                if (updatedSmsKey) {
+                    void handleCheckSmsBalance();
+                }
             } else {
                 toast({ variant: 'destructive', title: 'Keys not saved', description: res.error });
             }
@@ -822,22 +854,68 @@ export default function SchoolProfilePage() {
                                 <div className="grid md:grid-cols-2 gap-4 animate-in slide-in-from-top-2 pt-2">
                                     <div className="space-y-2">
                                         <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Instance ID</Label>
-                                        <Input 
-                                            value={waInstanceId} 
-                                            onChange={e => setWaInstanceId(e.target.value)} 
-                                            placeholder={savedHint('waInstanceId', 'e.g. instance8372')} 
-                                            className="border-2 bg-white rounded-xl h-11 font-mono text-xs" 
-                                        />
+                                        {secretStatus?.waInstanceId && !editingSecrets.waInstanceId ? (
+                                            <div className="flex items-center justify-between gap-2 border-2 bg-slate-50 rounded-xl h-11 px-3">
+                                                <span className="font-mono text-xs text-slate-700 flex items-center gap-1.5">
+                                                    <Lock className="h-3.5 w-3.5 text-emerald-600" />
+                                                    Saved ({secretStatus.waInstanceId})
+                                                </span>
+                                                <Button type="button" variant="outline" size="sm" className="h-7 text-[11px] font-bold" onClick={() => { setWaInstanceId(''); setEditingSecrets(prev => ({ ...prev, waInstanceId: true })); }}>
+                                                    Replace
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="flex items-center gap-2">
+                                                <Input 
+                                                    name="gam_edu_wa_instance_id"
+                                                    autoComplete="off"
+                                                    data-lpignore="true"
+                                                    data-1p-ignore="true"
+                                                    value={waInstanceId} 
+                                                    onChange={e => setWaInstanceId(e.target.value)} 
+                                                    placeholder="e.g. instance8372" 
+                                                    className="border-2 bg-white rounded-xl h-11 font-mono text-xs" 
+                                                />
+                                                {secretStatus?.waInstanceId && (
+                                                    <Button type="button" variant="ghost" size="sm" className="h-11 px-2 text-xs" onClick={() => { setWaInstanceId(''); setEditingSecrets(prev => ({ ...prev, waInstanceId: false })); }}>
+                                                        Cancel
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="space-y-2">
                                         <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">API Token</Label>
-                                        <Input 
-                                            type="password" 
-                                            value={waToken} 
-                                            onChange={e => setWaToken(e.target.value)} 
-                                            placeholder={savedHint('waToken', 'e.g. 1a2b3c4d5e...')} 
-                                            className="border-2 bg-white rounded-xl h-11 font-mono text-xs" 
-                                        />
+                                        {secretStatus?.waToken && !editingSecrets.waToken ? (
+                                            <div className="flex items-center justify-between gap-2 border-2 bg-slate-50 rounded-xl h-11 px-3">
+                                                <span className="font-mono text-xs text-slate-700 flex items-center gap-1.5">
+                                                    <Lock className="h-3.5 w-3.5 text-emerald-600" />
+                                                    Saved ({secretStatus.waToken})
+                                                </span>
+                                                <Button type="button" variant="outline" size="sm" className="h-7 text-[11px] font-bold" onClick={() => { setWaToken(''); setEditingSecrets(prev => ({ ...prev, waToken: true })); }}>
+                                                    Replace
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="flex items-center gap-2">
+                                                <Input 
+                                                    name="gam_edu_wa_token"
+                                                    type="password" 
+                                                    autoComplete="new-password"
+                                                    data-lpignore="true"
+                                                    data-1p-ignore="true"
+                                                    value={waToken} 
+                                                    onChange={e => setWaToken(e.target.value)} 
+                                                    placeholder="e.g. 1a2b3c4d5e..." 
+                                                    className="border-2 bg-white rounded-xl h-11 font-mono text-xs" 
+                                                />
+                                                {secretStatus?.waToken && (
+                                                    <Button type="button" variant="ghost" size="sm" className="h-11 px-2 text-xs" onClick={() => { setWaToken(''); setEditingSecrets(prev => ({ ...prev, waToken: false })); }}>
+                                                        Cancel
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                     
                                     <div className="col-span-2 md:col-span-2 bg-green-50 p-4 rounded-xl border border-green-200 mt-2">
@@ -888,14 +966,72 @@ export default function SchoolProfilePage() {
                                         </div>
                                         <div className="space-y-2 md:col-span-2">
                                             <Label className="text-[10px] font-black uppercase tracking-widest text-slate-500">API Key</Label>
-                                            <Input 
-                                              type="password" 
-                                              value={smsApiKey} 
-                                              onChange={e => setSmsApiKey(e.target.value)} 
-                                              placeholder={savedHint('smsApiKey', "Paste your provider's API key here")} 
-                                              className="border-2 bg-white rounded-xl h-11 font-mono text-xs" 
-                                            />
+                                            {secretStatus?.smsApiKey && !editingSecrets.smsApiKey ? (
+                                                <div className="flex items-center justify-between gap-2 border-2 bg-white rounded-xl h-11 px-3">
+                                                    <span className="font-mono text-xs text-slate-700 flex items-center gap-1.5">
+                                                        <Lock className="h-3.5 w-3.5 text-blue-600" />
+                                                        Saved ({secretStatus.smsApiKey}) — protected from browser autofill
+                                                    </span>
+                                                    <Button type="button" variant="outline" size="sm" className="h-7 text-[11px] font-bold shrink-0" onClick={() => { setSmsApiKey(''); setEditingSecrets(prev => ({ ...prev, smsApiKey: true })); }}>
+                                                        Replace Key
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center gap-2">
+                                                    <Input 
+                                                      name="gam_edu_sms_api_key"
+                                                      type="password" 
+                                                      autoComplete="new-password"
+                                                      data-lpignore="true"
+                                                      data-1p-ignore="true"
+                                                      value={smsApiKey} 
+                                                      onChange={e => setSmsApiKey(e.target.value)} 
+                                                      placeholder="Paste your provider's API key here" 
+                                                      className="border-2 bg-white rounded-xl h-11 font-mono text-xs" 
+                                                    />
+                                                    {secretStatus?.smsApiKey && (
+                                                        <Button type="button" variant="ghost" size="sm" className="h-11 px-2 text-xs shrink-0" onClick={() => { setSmsApiKey(''); setEditingSecrets(prev => ({ ...prev, smsApiKey: false })); }}>
+                                                            Cancel
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
+                                    </div>
+
+                                    {/* Live SMS Credit Balance Checker */}
+                                    <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-white rounded-xl border-2 border-blue-100">
+                                        <div className="space-y-0.5">
+                                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">SMS Credit Balance</p>
+                                            {smsBalance?.success ? (
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className={cn("text-sm font-black", (smsBalance.smsBalance ?? 0) < 100 ? "text-amber-600" : "text-emerald-700")}>
+                                                        {smsBalance.smsBalance?.toLocaleString()} SMS credits
+                                                    </span>
+                                                    {smsBalance.mainBalance && (
+                                                        <span className="text-xs font-semibold text-slate-500">({smsBalance.mainBalance})</span>
+                                                    )}
+                                                    {(smsBalance.smsBalance ?? 0) < 100 && (
+                                                        <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">Low balance</span>
+                                                    )}
+                                                </div>
+                                            ) : smsBalance && !smsBalance.success ? (
+                                                <p className="text-xs font-semibold text-rose-600">{smsBalance.error}</p>
+                                            ) : (
+                                                <p className="text-xs text-slate-500">Verify your API key and view live SMS credits from {smsProvider === 'arkesel' ? 'Arkesel' : 'Hubtel'}.</p>
+                                            )}
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isCheckingSmsBalance}
+                                            onClick={handleCheckSmsBalance}
+                                            className="rounded-xl border-blue-200 text-blue-700 hover:bg-blue-50 font-bold text-xs gap-1.5"
+                                        >
+                                            {isCheckingSmsBalance ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                            Check Balance
+                                        </Button>
                                     </div>
                                     
                                     <div className="space-y-2">
@@ -992,13 +1128,36 @@ export default function SchoolProfilePage() {
                                                 </div>
                                                 <div className="space-y-2">
                                                     <Label className="text-green-800 font-bold">Live Secret Key</Label>
-                                                    <Input 
-                                                        type="password" 
-                                                        value={paystackSecKey} 
-                                                        onChange={e => setPaystackSecKey(e.target.value)} 
-                                                        placeholder={savedHint('paystackSecKey', 'sk_live_...')} 
-                                                        className="bg-white border-green-200 focus-visible:ring-green-500" 
-                                                    />
+                                                    {secretStatus?.paystackSecKey && !editingSecrets.paystackSecKey ? (
+                                                        <div className="flex items-center justify-between gap-2 border bg-white border-green-200 rounded-md h-10 px-3">
+                                                            <span className="font-mono text-xs text-slate-700 flex items-center gap-1.5">
+                                                                <Lock className="h-3.5 w-3.5 text-green-600" />
+                                                                Saved ({secretStatus.paystackSecKey})
+                                                            </span>
+                                                            <Button type="button" variant="outline" size="sm" className="h-7 text-[11px] font-bold" onClick={() => { setPaystackSecKey(''); setEditingSecrets(prev => ({ ...prev, paystackSecKey: true })); }}>
+                                                                Replace Key
+                                                            </Button>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="flex items-center gap-2">
+                                                            <Input 
+                                                                name="gam_edu_paystack_sec_key"
+                                                                type="password" 
+                                                                autoComplete="new-password"
+                                                                data-lpignore="true"
+                                                                data-1p-ignore="true"
+                                                                value={paystackSecKey} 
+                                                                onChange={e => setPaystackSecKey(e.target.value)} 
+                                                                placeholder="sk_live_..." 
+                                                                className="bg-white border-green-200 focus-visible:ring-green-500" 
+                                                            />
+                                                            {secretStatus?.paystackSecKey && (
+                                                                <Button type="button" variant="ghost" size="sm" className="h-10 px-2 text-xs shrink-0" onClick={() => { setPaystackSecKey(''); setEditingSecrets(prev => ({ ...prev, paystackSecKey: false })); }}>
+                                                                    Cancel
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
 
