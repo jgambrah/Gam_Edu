@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
 import { useCurrentSchool } from '@/hooks/use-current-school';
-import { sendSchoolBulkSMSAction } from '@/app/actions/sms'; 
+import { sendSchoolBulkSMSAction, getSchoolSMSBalanceAction } from '@/app/actions/sms'; 
+import type { SMSBalanceResult } from '@/lib/sms-balance';
 import { sendSchoolWhatsApp } from '@/app/actions/whatsapp';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Loader2, Send, Users, Filter, Search, Sparkles, 
   CheckCircle2, MessageSquare, Check, BadgeInfo,
-  Layers, Settings, Sparkle, AlertTriangle, GraduationCap, Briefcase, Phone
+  Layers, Settings, Sparkle, AlertTriangle, GraduationCap, Briefcase, Phone, RefreshCw
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { generateSMSDraftAction } from '@/app/actions/sms-ai';
@@ -127,6 +128,28 @@ export default function BulkSMSPage() {
   // Manual Selection Search & Sub-Filter State
   const [manualSearch, setManualSearch] = useState('');
   const [manualAudienceFilter, setManualAudienceFilter] = useState<'all' | 'staff' | 'teachers' | 'parents'>('all');
+
+  // Live SMS Credit Balance
+  const [smsBalance, setSmsBalance] = useState<SMSBalanceResult | null>(null);
+  const [loadingSmsBalance, setLoadingSmsBalance] = useState(false);
+
+  const fetchSmsBalance = useCallback(async () => {
+    if (!user || !schoolId) return;
+    setLoadingSmsBalance(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await getSchoolSMSBalanceAction(schoolId, idToken);
+      setSmsBalance(res);
+    } catch (err: any) {
+      setSmsBalance({ success: false, error: err?.message || 'Unable to fetch SMS balance.' });
+    } finally {
+      setLoadingSmsBalance(false);
+    }
+  }, [user, schoolId]);
+
+  useEffect(() => {
+    void fetchSmsBalance();
+  }, [fetchSmsBalance]);
 
   // Transmission Progress Console States
   const [isBroadcasting, setIsBroadcasting] = useState(false);
@@ -531,6 +554,10 @@ export default function BulkSMSPage() {
       `[INFO] Transmission sequence finished. Delivered: ${count}, Skipped/Failed: ${failCount}`
     ]);
 
+    if (channel === 'sms' && count > 0) {
+      void fetchSmsBalance();
+    }
+
     toast({
       title: "Campaign Broadcast Dispatched",
       description: `Delivered to ${count} recipient${count !== 1 ? 's' : ''}. (${failCount} skipped/failed)`,
@@ -585,21 +612,69 @@ export default function BulkSMSPage() {
                 { label: 'Bulk SMS & Telemetry' },
             ]}
             stats={[
+                {
+                    label: 'SMS Credit Balance',
+                    value: loadingSmsBalance
+                        ? '...'
+                        : smsBalance?.success
+                            ? `${(smsBalance.smsBalance ?? 0).toLocaleString()} credits`
+                            : smsBalance?.unsupported
+                                ? 'Hubtel Portal'
+                                : smsBalance
+                                    ? 'Check API Key'
+                                    : '—',
+                },
                 { label: 'Targeted Recipients', value: finalRecipients.length },
                 { label: 'Active Staff & Faculty', value: staffList.length },
                 { label: 'Registered Parents', value: parentsList.length },
             ]}
             actions={
-                <div className="flex items-center gap-2">
-                    <Badge className="bg-white/10 text-slate-200 border border-white/15 font-bold text-[10px] px-2.5 py-1 uppercase tracking-wider hidden sm:flex items-center gap-1.5">
-                        <span className={cn("h-2 w-2 rounded-full", isConfigured ? "bg-emerald-400 animate-pulse" : "bg-amber-400")} />
-                        {isConfigured ? "SMS Balance: Active" : "Gateway Ready"}
+                <div className="flex items-center gap-2 flex-wrap">
+                    <Badge
+                        title={smsBalance?.error || (smsBalance?.mainBalance ? `Wallet: ${smsBalance.mainBalance}` : 'Live SMS gateway balance')}
+                        className={cn(
+                            "border font-bold text-[10px] px-2.5 py-1 uppercase tracking-wider flex items-center gap-1.5",
+                            smsBalance?.success
+                                ? (smsBalance.smsBalance ?? 0) < 100
+                                    ? "bg-amber-500/20 text-amber-100 border-amber-300/40"
+                                    : "bg-emerald-500/20 text-emerald-100 border-emerald-300/40"
+                                : smsBalance && !smsBalance.unsupported
+                                    ? "bg-rose-500/20 text-rose-100 border-rose-300/40"
+                                    : "bg-white/10 text-slate-200 border-white/15"
+                        )}
+                    >
+                        <span className={cn(
+                            "h-2 w-2 rounded-full",
+                            smsBalance?.success
+                                ? (smsBalance.smsBalance ?? 0) < 100 ? "bg-amber-400 animate-pulse" : "bg-emerald-400 animate-pulse"
+                                : smsBalance && !smsBalance.unsupported ? "bg-rose-400" : "bg-slate-400"
+                        )} />
+                        {loadingSmsBalance
+                            ? "Checking Balance..."
+                            : smsBalance?.success
+                                ? `SMS Balance: ${(smsBalance.smsBalance ?? 0).toLocaleString()}${smsBalance.mainBalance ? ` (${smsBalance.mainBalance})` : ''}`
+                                : smsBalance?.unsupported
+                                    ? "Hubtel Balance (Portal)"
+                                    : smsBalance
+                                        ? "SMS Key Invalid / Unconfigured"
+                                        : (isConfigured ? "SMS Balance: Active" : "Gateway Ready")}
                     </Badge>
+                    <Button
+                        type="button"
+                        onClick={() => void fetchSmsBalance()}
+                        disabled={loadingSmsBalance}
+                        className="bg-white/15 hover:bg-white/25 text-white border border-white/20 font-bold text-xs uppercase tracking-wider rounded-xl h-9 px-3 gap-1.5 shadow-sm cursor-pointer shrink-0"
+                    >
+                        <RefreshCw className={cn("h-3.5 w-3.5", loadingSmsBalance && "animate-spin")} />
+                        <span>Refresh Balance</span>
+                    </Button>
                     <Button
                         onClick={() => {
                             toast({
-                                title: "Gateway Configuration",
-                                description: "SMS and WhatsApp credentials are automatically validated from your school environment settings.",
+                                title: smsBalance?.success ? "SMS Gateway Connected" : "Gateway Configuration",
+                                description: smsBalance?.success
+                                    ? `Provider: ${(smsBalance.provider || 'Arkesel').toUpperCase()} · Balance: ${(smsBalance.smsBalance ?? 0).toLocaleString()} SMS credits${smsBalance.mainBalance ? ` (${smsBalance.mainBalance})` : ''}. Manage keys in School Profile.`
+                                    : (smsBalance?.error || "Manage your school's SMS and WhatsApp API keys under Admin → School Profile."),
                             });
                         }}
                         className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl h-9 px-4 gap-1.5 shadow-sm cursor-pointer shrink-0 transition-all hover:scale-[1.02] active:scale-[0.98]"

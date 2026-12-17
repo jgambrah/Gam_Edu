@@ -24,6 +24,17 @@ type Db = FirebaseFirestore.Firestore;
 
 const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
+/**
+ * Returns true if a string looks like a UI-masked placeholder (e.g. "••••2834", "****2834",
+ * "Saved (••••2834)") rather than a real API credential. Used to prevent accidental overwrites.
+ */
+export function isMaskedSecretPlaceholder(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const s = v.trim();
+  if (!s) return false;
+  return s.includes('••••') || /^\*{4,}/.test(s) || /^saved\s*\(/i.test(s);
+}
+
 function legacyValue(doc: any, field: SecretField): string | undefined {
   if (!doc) return undefined;
   return clean(doc[field]) || (LEGACY_ALIASES[field] || []).map(a => clean(doc[a])).find(Boolean);
@@ -85,7 +96,7 @@ export async function migrateAndSaveSchoolSecrets(
 
   SECRET_FIELDS.forEach(f => {
     const incoming = clean(updates[f]);
-    if (incoming) {
+    if (incoming && !isMaskedSecretPlaceholder(incoming)) {
       toWrite[f] = incoming;
       updated.push(f);
       return;

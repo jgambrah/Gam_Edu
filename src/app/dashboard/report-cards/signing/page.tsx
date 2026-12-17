@@ -119,7 +119,8 @@ export default function ReportSigningPortal() {
       const reportRef = doc(firestore, "report-cards", report.id);
       const verificationHash = `VER-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
       const signerName = schoolData?.headmasterName
-        || (profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : 'Head of School');
+        || schoolSettings?.headmasterName
+        || (profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : 'Headmaster / Headmistress');
       const seriesLabel = getReportCardSeriesLabel(report);
 
       batch.update(reportRef, {
@@ -296,6 +297,7 @@ export default function ReportSigningPortal() {
                   data={{
                     ...previewReport,
                     logoUrl: previewReport.logoUrl || schoolSettings?.logoUrl || null,
+                    headmasterName: previewReport.headmasterName || schoolData?.headmasterName || schoolSettings?.headmasterName || (profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : 'Headmaster / Headmistress'),
                     headmasterSignatureUrl: previewReport.headmasterSignatureUrl || profile?.signatureUrl || schoolData?.headmasterSignatureUrl || null,
                   }}
                   classTeacherComment={previewReport.classTeacherComment || ''}
