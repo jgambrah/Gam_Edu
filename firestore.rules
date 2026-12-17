@@ -590,12 +590,23 @@ service cloud.firestore {
       }
 
       match /classes/{classId} {
-        allow read, get, list: if true;
+        // D-053 R3: Authenticated same-school read only (public seat summaries served via sanitized publicSites).
+        allow read, get, list: if isSuperAdmin() || (isSignedIn() && getUserSchoolId() == schoolId);
         allow write: if isSuperAdmin() || ((isAdmin() || isAcademicStaff()) && getUserSchoolId() == schoolId);
       }
 
       match /campus_tours/{tourId} {
-        allow read, write: if true;
+        // D-053 R3: Prospective parents may submit a bounded new tour request (create only);
+        // reading, updating, or deleting bookings is restricted to authorised same-school admins / SuperAdmin.
+        allow create: if request.resource.data.keys().hasAll(['parentName', 'email'])
+          && request.resource.data.parentName is string
+          && request.resource.data.parentName.size() > 0
+          && request.resource.data.parentName.size() <= 120
+          && request.resource.data.email is string
+          && request.resource.data.email.size() > 3
+          && request.resource.data.email.size() <= 160
+          && request.resource.data.size() <= 20;
+        allow read, get, list, update, delete: if isSuperAdmin() || (isAdmin() && getUserSchoolId() == schoolId);
       }
 
       match /liveSessions/{sessionId} {
@@ -881,9 +892,11 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      // One pupil document may be opened by its id (the public portfolio page /p/<id> needs this), but the
-      // pupil LIST may be read only within the school or by the pupil themself (it used to be open to anyone).
-      allow get: if true;
+      // D-053 R3: Private student records are NEVER readable unauthenticated by ID unless the school/parent
+      // explicitly opts the student into a public portfolio (`publicPortfolioEnabled == true`).
+      allow get: if isSuperAdmin()
+        || (isSignedIn() && (resource.data.uid == request.auth.uid || inMySchool()))
+        || resource.data.get('publicPortfolioEnabled', false) == true;
       allow list: if isSuperAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid) || inMySchool();
       allow create: if isSignedIn() && (
         isSuperAdmin() ||
@@ -906,7 +919,12 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() || (isAdmin() && resource.data.get('schoolId', '') == getUserSchoolId());
 
       match /timeline/{eventId} {
-        allow read, get, list: if true;
+        // D-053 R3: Private student timeline events require authentication (self/same-school/SuperAdmin);
+        // only explicitly flagged `isPublic == true` milestone artifacts are publicly readable.
+        allow read, get, list: if isSuperAdmin()
+          || (isSignedIn() && (studentId == request.auth.uid
+            || parentDocInMySchool(/databases/$(database)/documents/students/$(studentId))))
+          || resource.data.get('isPublic', false) == true;
         allow write, create, update: if isSuperAdmin() || (isSignedIn() && (studentId == request.auth.uid
           || parentDocInMySchool(/databases/$(database)/documents/students/$(studentId))));
         allow delete: if isSuperAdmin() || isAdmin();
@@ -2202,7 +2220,8 @@ service cloud.firestore {
     }
 
     match /school_academic_bundles/{bundleId} {
-      allow read, list: if true;
+      // D-053 R3: Parent storefront & shop manager both query authenticated with schoolId.
+      allow read, list: if isSuperAdmin() || (isSignedIn() && strictSchoolRead());
       allow create: if isShopStaff() && strictSchoolCreate();
       allow update: if isShopStaff() && strictSchoolUpdate();
       allow delete: if isShopStaff() && strictSchoolDelete();
@@ -3029,9 +3048,14 @@ service cloud.firestore {
     // (Pupil documents themselves are governed by the main students rule above. This block used to add
     // "allow write: if isSignedIn()", which let ANY signed-in account of any school overwrite or delete any
     // pupil record, including the protected fields.)
+    // D-053 R3: Duplicate students/{studentId}/timeline block reconciled with least-privilege rule above
+    // (removing redundant `allow read, get, list: if true` that would otherwise override via OR-union).
     match /students/{studentId} {
       match /timeline/{eventId} {
-        allow read, get, list: if true; // Public verified timeline view
+        allow read, get, list: if isSuperAdmin()
+          || (isSignedIn() && (studentId == request.auth.uid
+            || parentDocInMySchool(/databases/$(database)/documents/students/$(studentId))))
+          || resource.data.get('isPublic', false) == true;
         allow write: if isSuperAdmin() || (isSignedIn() && (studentId == request.auth.uid
           || parentDocInMySchool(/databases/$(database)/documents/students/$(studentId))));
       }
