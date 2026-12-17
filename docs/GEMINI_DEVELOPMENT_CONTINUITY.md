@@ -1,97 +1,69 @@
 # GAM EDU — Machine-Independent Development Continuity Record
 
 **Last Updated:** 2026-12-17  
-**Assignment:** G-03 (Real-Browser Verification of D-031/D-058, Shell Regression, Defect Register Mapping, D-053 Least-Privilege Design & Phase B Planning Only)  
+**Assignment:** G-04 (Consolidated D-031 & D-058 Foundation Corrections + Authorised D-053 Least-Privilege Security Remediation)  
 **Author:** Gemini (Primary Developer)  
 **Repository:** `jgambrah/Gam_Edu`
 
 ---
 
-## 1. Authoritative Checkpoints & Active Branches
+## 1. Authoritative Checkpoints & Active Isolated Branches
 
-| Role | Branch | Exact Commit SHA | Status |
-|---|---|---|---|
-| Accepted School Management Baseline | `origin/fixed-version` | `29d3a7e7454306f3f1bf8a8ca1f888b6fc8d90d1` | Frozen / Protected |
-| Frozen Phase A Candidate | `origin/phase-a/corrective-iteration-3` | `f96c1250e13a6e6599d0cd258ccc5bc4dff5c017` | Frozen |
-| Integrated Phase A Candidate | `origin/integration/phase-a-on-fixed-version-29d3a7e7` | `9c6ef7901af5312f90f8f54a036b01520f0675e3` | Frozen (untouched; accepted conditionally by Claude C-02) |
-| Claude C-02 Audit Continuity | `origin/audit/office-c02-continuity-2026-12-17` | `eefdcb55ad42c74c75fdbf1cfd57394f2e859ba2` | Authoritative audit track |
-| D-053 Tier 1 Mirror-Parity Fix | `origin/fix/d053-tier1-mirror-parity-c02` | `8aab0b15fc628351e91d109458752a16cf1e5de7` | Reviewed (`0`-byte mirror diff; not merged/deployed) |
-| G-02 Continuity & Review Baseline | `origin/docs/g02-office-continuity-and-d053-review` | `2f540c5ff5379992dd2c95c4764fc378bada016a` | Preserved checkpoint |
-| **G-03 D-031 Geometry Completeness** | `fix/d031-geometry-learner-completeness` | `b14dde178e31b476a703a09db26a16db5b2528eb` | Successor to `fd95235f`; real-browser E2E + TS ratchet PASS; awaiting Claude C-03 |
-| **G-03 D-058 Physics Touch Targets** | `fix/d058-physics-touch-targets` | `ab9bd7528ea89b29ee73370adaf5961f31738534` | Successor to `b9de23aa`; real-browser Desktop/Tablet/Mobile E2E + 17-suite shell regression + TS ratchet PASS; awaiting Claude C-03 |
-| **G-03 Continuity, D-053 Design & Phase B Plan** | `docs/g03-continuity-d053-design-phase-b-plan` | _(HEAD of this branch)_ | Docs-only successor to `2f540c5f` |
+| Role | Branch | Exact Commit SHA | Parent SHA | Status |
+|---|---|---|---|---|
+| Accepted School Management Baseline | `origin/fixed-version` | `29d3a7e7454306f3f1bf8a8ca1f888b6fc8d90d1` | — | Frozen / Protected |
+| Frozen Phase A Candidate | `origin/phase-a/corrective-iteration-3` | `f96c1250e13a6e6599d0cd258ccc5bc4dff5c017` | — | Frozen (awaiting P2A-092 dispatch) |
+| Integrated Phase A Candidate | `origin/integration/phase-a-on-fixed-version-29d3a7e7` | `9c6ef7901af5312f90f8f54a036b01520f0675e3` | `29d3a7e7` + `f96c1250` | Frozen (untouched) |
+| Claude C-03 Audit Continuity | `origin/audit/office-c02-continuity-2026-12-17` | `c22f34d615bff711dd4ea5e165358bae0d40f121` | `eefdcb55` | Authoritative audit track |
+| Claude D-058 Timing Fix Reference | `origin/fix/d058-e2e-wait-for-lab-c03` | `5a4dc8e244619faa838518abce730634535d83b4` | `b9de23aa` | Reconciled into `7f59e6cd` |
+| D-053 Tier 1 Mirror-Parity Baseline | `origin/fix/d053-tier1-mirror-parity-c02` | `8aab0b15fc628351e91d109458752a16cf1e5de7` | `b511b7b4` | Parent of D-053 remediation |
+| **G-04 D-031 Geometry Completeness** | `fix/d031-geometry-learner-completeness` | `0b9070c806145e55939954126a59c10dab29e882` | `b14dde17` (from `9c6ef790`) | Ready for Claude independent acceptance |
+| **G-04 D-058 Physics Touch Targets** | `fix/d058-physics-touch-targets` | `7f59e6cd0ec12609d452d0615c13d5a86a64f99c` | `ab9bd752` (from `9c6ef790`) | Reconciled with `5a4dc8e2` + 360px shell checks; ready for Claude acceptance |
+| **G-04 D-053 Security Remediation** | `fix/d053-least-privilege-finance-remediation` | `82c42f4153d360b2f8d9d09edad2fb719b440e4f` | `8aab0b15` (from `29d3a7e7`) | Authorised exception; separate from enrichment; awaiting Claude audit & CI emulator run |
+| **G-04 Continuity & Inventory Docs** | `docs/g03-continuity-d053-design-phase-b-plan` | _(HEAD of this branch)_ | `a12c8301` | Docs-only continuity record |
 
 ### Preserved Authoritative Artifacts
 - **Interactive Lesson Authoring Kit v2.9:** `docs/audit/2026-11-29/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.9.zip` — SHA-256 `14cbb7ae836157f1b98fb6e2d60bb7878fdf276e8ebd85ad28e30e896310d10b` (175 entries).
 - **Art Studio Educational Package v1.9:** Preserved untouched on `9c6ef790`.
-- **Unreviewed local Bulk Billing commit `727caad8`:** Explicitly NOT retrieved or incorporated.
+- **Step 5H Phase B Plan:** Preserved at `docs/audit/2026-12-17/G03_PHASE_B_SHARED_VISUAL_EXECUTION_PLAN.md` (zero implementation).
 
 ---
 
-## 2. Completed Work (G-03 — Without Repeating G-01/G-02)
+## 2. G-04 Completed Work & Exact Verification Results
 
-1. **Isolated Reproducible Lockfile Environment:** Installed committed lockfile dependencies (`npm ci --no-audit --no-fund`, 1,300 packages, 0 lockfile changes) in isolated scratch worktree to enable real-browser Playwright Chromium verification and exact TypeScript ratchet execution locally.
-2. **D-058 Real-Browser Multi-Viewport & Shared Shell Verification (`ab9bd752`):**
-   - Verified all 10 Physics Workbench slides (`p01`–`p10`) across **Desktop (`1280×800`)**, **Tablet (`768×1024`)**, and **Mobile (`360×800`)** in real Chromium: **0** controls under 24 px, **0** controls under 44 px, **0** horizontal overflow (`<= 2 px`), and verified keyboard navigation (slider focus + `ArrowRight` + `Enter` on Check).
-   - Verified zero regressions from shared `ConstructionLabShell.tsx` across **all 17 Construction Lab test suites** (`284/284` tests PASS).
-3. **D-031 Real-Browser Verification (`b14dde17`):**
-   - Verified in real Chromium (`geometry-d031.spec.ts`): zero premature answer pre-fill on circle theorems (`g5e-s03`–`g5e-s05`), finite-segment stadium (`g5e-s07`), both perpendicular angle-bisector loci (`g5e-s08`), shaded feasible region (`g5e-s10`), cube nets & cuboid metrics (`g5e-s01`, `g5e-s02`), and compass/protractor controls (`g5e-s12`), complementing the 44/44 Vitest outcome-based suite covering all 9 capabilities.
-4. **Defect Register Reconciliation Confirmation (`docs/audit/2026-12-17/G03_DEFECT_REGISTER_RECONCILIATION_MAPPING.md`):**
-   - Confirmed exact 254-finding union (`200` merge + `2` closeout `BILL-ACT-01/02` + `52` audit `P2A-*`), 0 unpublished Gemini edits, and explicit schema mapping preserving `CONSOLIDATED_DEFECT_REGISTER.csv` (append-only ledger) and `REGISTER_AUTHORITATIVE_CURRENT_2026-12-17.csv` (distinct current-status view).
-5. **D-053 Least-Privilege Remediation Design (`docs/audit/2026-12-17/G03_D053_LEAST_PRIVILEGE_REMEDIATION_DESIGN.md`):**
-   - Verified `8aab0b15` restores 0-byte mirror parity (`firestore.rules` === `src/firestore.rules`).
-   - Authored bounded Tier 1b/Tier 2 least-privilege access matrix, 4-site `budget_items` client query & composite index plan, storefront/shop checks, legacy missing-`schoolId` handling, and synthetic emulator test matrix. No rules deployed; no production testing.
-6. **Step 5H Phase B Bounded Implementation Plan — Planning Only (`docs/audit/2026-12-17/G03_PHASE_B_SHARED_VISUAL_EXECUTION_PLAN.md`):**
-   - Preserves `ExecutionTraceEvent` in `src/lib/coding-platform/execution-contract.ts` unchanged; defines bounded `VisualExecutionFrame`, Guided Execution Stepper, Variable/Memory Inspector, Call Stack/Loop State, and Synchronised Learning Feedback (Brilliant.org & Log2Base2 benchmarks). **Zero Phase B code written.**
+### A. D-031 — Consolidated Geometry Completeness (`0b9070c8`)
+- Added reusable, backward-compatible `interactionMode?: 'exploration' | 'deduction'` (default `'deduction'`) to `GeometryCircleTheoremConfig['circleTheorem']`.
+- Eliminated target-answer disclosure in both the live readout panel and wrong-answer feedback across **all 8 circle theorems** (specifically closing Claude C-03 F1 on alternate-segment, equal-tangents, and chord-perp-bisector) while preserving `interactionMode: 'exploration'` live measurements.
+- Added negative controls for intersecting-lines bisectors, positive & negative UI outcome tests for parallel midline, and unfamiliar transfer verification (`minor-arc` alternate segment).
+- Published one authoritative Step 5E capability inventory: `docs/audit/2026-12-17/G04_STEP5E_CAPABILITY_INVENTORY.md`.
+- **Verification:**
+  - `npx vitest run src/lib/construction-lab/geometry-step5e.test.tsx src/lib/construction-lab/geometry-constructor.test.tsx src/lib/narrated-lessons/svg-sanitizer.test.ts src/lib/narrated-lessons/architecture-boundaries.test.ts` → **4/4 files, 44/44 tests PASS (Exit 0)**.
+  - `npx playwright test -c playwright.engines.config.ts tests/e2e/engines/geometry-d031.spec.ts --project=desktop-chromium` → **3/3 PASS (5.6s, Exit 0)** — verified zero answer disclosure before attempt & on wrong answer, Reset re-hiding, loci, and Desktop/Tablet/Mobile (`360px`) zero overflow.
 
----
+### B. D-058 — Reconciled Physics Touch Targets & Shared Shell (`7f59e6cd`)
+- Reconciled with Claude's `5a4dc8e2` mount-wait timing correction (`waitForSelector('[data-interactive-engine="construction-lab"] button')`).
+- Added real-browser `360px` mobile check of non-physics `ConstructionLabShell` consumers (`g5e-s01` Cube Net, `g5e-s03` Circle Theorem): **0 overflow, all shell buttons >= 44 px**.
+- **Verification:**
+  - `npx playwright test -c playwright.engines.config.ts tests/e2e/engines/physics-workbench.spec.ts --project=desktop-chromium` → **8/8 PASS (14.0s, Exit 0)**.
+  - `npx vitest run src/lib/construction-lab` → **17/17 files, 284/284 tests PASS (Exit 0)** (zero `ConstructionLabShell` regressions).
+  - `node scripts/audit/tsc-report.mjs --ratchet` → **`Ratchet OK: 351 <= 351` (Exit 0)**.
 
-## 3. Exact Test Commands & Results (G-03)
-
-| Branch / SHA | Command | Result |
-|---|---|---|
-| `fix/d058-physics-touch-targets` (`ab9bd752`) | `npx playwright test -c playwright.engines.config.ts tests/e2e/engines/physics-workbench.spec.ts --project=desktop-chromium` | **PASS** — 7/7 tests (27.8s, Exit 0; 30 viewport×slide real-browser states + keyboard) |
-| `fix/d058-physics-touch-targets` (`ab9bd752`) | `npx vitest run src/lib/construction-lab` | **PASS** — 17/17 files, 284/284 tests (Exit 0; zero `ConstructionLabShell` regressions) |
-| `fix/d058-physics-touch-targets` (`ab9bd752`) | `node scripts/audit/tsc-report.mjs --ratchet` | **PASS** — `Ratchet OK: 351 <= 351` (Exit 0) |
-| `fix/d031-geometry-learner-completeness` (`b14dde17`) | `npx playwright test -c playwright.engines.config.ts tests/e2e/engines/geometry-d031.spec.ts --project=desktop-chromium` | **PASS** — 3/3 tests (3.6s, Exit 0) |
-| `fix/d031-geometry-learner-completeness` (`b14dde17`) | `npx vitest run src/lib/construction-lab/geometry-step5e.test.tsx src/lib/construction-lab/geometry-constructor.test.tsx src/lib/narrated-lessons/svg-sanitizer.test.ts src/lib/narrated-lessons/architecture-boundaries.test.ts` | **PASS** — 4/4 files, 44/44 tests (Exit 0) |
-| `fix/d031-geometry-learner-completeness` (`b14dde17`) | `node scripts/audit/tsc-report.mjs --ratchet` | **PASS** — `Ratchet OK: 351 <= 351` (Exit 0) |
+### C. D-053 — Authorised Least-Privilege Finance Remediation (`82c42f41`, separate from enrichment)
+- Branched cleanly from `8aab0b15` (`29d3a7e7` lineage).
+- Added strict non-lenient tenant helpers (`isShopStaff`, `strictSchoolRead`, `strictSchoolCreate`, `strictSchoolUpdate`, `strictSchoolDelete`) forbidding unstamped document reads/claims/creates and `schoolId` mutation.
+- Applied agreed Claude + Gemini least-privilege role matrix across all 21 collections; synced `firestore.rules` === `src/firestore.rules` (SHA-256 `73D73C3C868954ED6B7B433DB878880EC421926417ECC62AE3953334148716CA`, 0-byte diff).
+- Implemented Tier 1b `budget_items` client queries (`where('schoolId', '==', schoolId)` across all 4 query sites in `budget/page.tsx` and `payment-vouchers/page.tsx`) + composite index `(schoolId ASC, budgetId ASC)` in `firestore.indexes.json`.
+- Added synthetic role-by-collection emulator suite `tests/rules/d053-least-privilege-finance.rules.test.ts`.
+- Added review-only aggregate-only legacy `schoolId` assessment script `scripts/security/assess-legacy-schoolid-counts.mjs` (verified fail-closed dry-run plan output; **NOT executed against production**).
 
 ---
 
-## 4. CI Evidence, Blockers & Owner Decisions Pending
+## 3. CI References, Remaining Blockers & Next Executable Assignment
 
-- **CI Evidence:** Foundation Verification Run #148 (ID `49993783141`) on `9c6ef790`: 6/6 executed jobs PASS; `e2e-academics-app-emulator` skipped by push condition.
-- **Local Blocker:** Java JDK 21 is not installed on the office machine (`java` absent), so Firebase Auth/Firestore emulator suites (`npm run test:rules` and `e2e-academics-app-emulator`) run in GitHub Actions (Temurin Java 21).
-- **Pending Owner Decisions / Dispatches:**
-  1. Dispatch **Foundation verification** (`workflow_dispatch`) on `integration/phase-a-on-fixed-version-29d3a7e7` (`9c6ef790`) for `e2e-academics-app-emulator`.
-  2. Dispatch **Foundation verification** (`workflow_dispatch`) on `phase-a/corrective-iteration-3` (`f96c1250`) for `P2A-092` (or approve supersession).
-  3. Phase A owner dispositions (`P2A-087`, `P2A-123`, `P2A-094`) and explicit owner approval before any Step 5H Phase B implementation.
-  4. Owner security exception & aggregate-only missing-`schoolId` count + staging project authorisation for D-053 Tier 1/1b/2.
-  5. Read-only verification of live deployed Smart School Bell Firestore rules in Firebase Console.
-
----
-
-## 5. Next Executable Assignment
-
-1. Await Claude's independent acceptance (C-03) of `fix/d031-geometry-learner-completeness` (`b14dde17`) and `fix/d058-physics-touch-targets` (`ab9bd752`).
-2. **Only after Claude independently accepts D-031 and D-058:** prepare a controlled foundation successor branch off `9c6ef790` incorporating **only** the accepted corrections, run full applicable regression suites on the exact successor SHA, and preserve Art Studio v1.9 + Authoring Kit v2.9.
-3. Upon explicit owner security exception + Claude joint review, execute D-053 Tier 1b (`budget_items` client queries + index + rules) on an approved isolated branch.
-4. Keep Step 5H Phase B in **planning-only** state until Phase A exit gates and explicit owner approval are recorded.
-
----
-
-## 6. Relevant Repository-Relative File Paths
-
-- `src/components/narrated-lessons/construction/GeometryConstructorLab.tsx`
-- `src/lib/construction-lab/geometry-step5e.test.tsx`
-- `tests/e2e/engines/geometry-d031.spec.ts`
-- `src/components/narrated-lessons/construction/PhysicsWorkbenchLab.tsx`
-- `src/components/narrated-lessons/construction/ConstructionLabShell.tsx`
-- `src/lib/construction-lab/physics-workbench.test.tsx`
-- `tests/e2e/engines/physics-workbench.spec.ts`
-- `src/lib/coding-platform/execution-contract.ts`
-- `docs/audit/2026-12-17/G03_D053_LEAST_PRIVILEGE_REMEDIATION_DESIGN.md`
-- `docs/audit/2026-12-17/G03_PHASE_B_SHARED_VISUAL_EXECUTION_PLAN.md`
-- `docs/audit/2026-12-17/G03_DEFECT_REGISTER_RECONCILIATION_MAPPING.md`
-- `docs/GEMINI_DEVELOPMENT_CONTINUITY.md`
+- **CI Evidence:** Run #148 (`49993783141`) on `9c6ef790`: 6/6 executed jobs PASS; `e2e-academics-app-emulator` skipped by push condition.
+- **Remaining Blockers / Owner Actions:**
+  1. Owner `workflow_dispatch` on `9c6ef790` (`e2e-academics-app-emulator`) and `f96c1250` (`P2A-092`, or approved supersession).
+  2. Claude independent acceptance of D-031 (`0b9070c8`), D-058 (`7f59e6cd`), and D-053 (`82c42f41`, including CI Java 21 emulator run of `npm run test:rules`).
+  3. **Controlled Foundation Successor (G-04 §5):** Immediately upon Claude's independent acceptance of `0b9070c8` and `7f59e6cd`, prepare one history-preserving foundation successor from `9c6ef790` incorporating only accepted D-031 + D-058 changes (never D-053), and run full regression verification on the exact successor SHA.
+  4. Separate owner confirmation of exact project, collection scope, estimated read costs (42 `count()` queries), permissions, and output safeguards before any live run of `assess-legacy-schoolid-counts.mjs`.
+  5. Phase B remains strictly **planning-only** until Phase A exit gates and explicit owner approval are recorded.
