@@ -1339,16 +1339,42 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
           </div>
 
           <div
+            data-circle-theorem-mode={ct.interactionMode ?? 'deduction'}
             className={`rounded-xl border p-3 ${
               computed.validDomain
                 ? 'border-indigo-200 bg-indigo-50/70 text-indigo-950'
                 : 'border-amber-300 bg-amber-50 text-amber-950'
             }`}
           >
-            <p>
-              <strong>Live derived angle:</strong> {computed.measuredAngleDeg}° (Paired{' '}
-              {computed.isReflexCentral ? 'reflex ' : ''}angle: {computed.relatedAngleDeg}°)
-            </p>
+            {ct.interactionMode === 'exploration' ? (
+              <p>
+                <strong>Live derived angle (exploration):</strong> {computed.measuredAngleDeg}° (Paired{' '}
+                {computed.isReflexCentral ? 'reflex ' : ''}angle: {computed.relatedAngleDeg}°)
+              </p>
+            ) : feedback?.passed ? (
+              <p>
+                <strong>Verified derived angle:</strong> {computed.measuredAngleDeg}°
+              </p>
+            ) : (
+              <p>
+                <strong>Deduction clue:</strong>{' '}
+                {ct.theorem === 'angle-at-centre'
+                  ? `Given central angle ∠AOB = ${computed.relatedAngleDeg}°${computed.isReflexCentral ? ' (reflex)' : ''}.`
+                  : ct.theorem === 'cyclic-quadrilateral'
+                    ? `Given opposite vertex angle ∠ACB = ${computed.relatedAngleDeg}°.`
+                    : ct.theorem === 'equal-tangents'
+                      ? `Given central angle ∠T₁OT₂ = ${computed.relatedAngleDeg}° between the two radii.`
+                      : ct.theorem === 'alternate-segment'
+                        ? `Chord AB intercepts a ${(computed.measuredAngleDeg * 2).toFixed(0)}° arc at centre O; use the tangent-chord relationship to deduce ∠APB.`
+                        : ct.theorem === 'semicircle-90'
+                          ? 'Chord AB is a diameter passing through centre O.'
+                          : ct.theorem === 'tangent-radius'
+                            ? 'Line AT is tangent to the circle at point of contact A on radius OA.'
+                            : ct.theorem === 'chord-perp-bisector'
+                              ? 'Point M is the midpoint of chord AB (MA = MB) joined to centre O.'
+                              : `Chord AB subtends a ${computed.relatedAngleDeg}° central angle at O.`}
+              </p>
+            )}
             {!computed.validDomain && computed.domainWarning && (
               <p className="mt-1 font-bold text-amber-900">{computed.domainWarning}</p>
             )}

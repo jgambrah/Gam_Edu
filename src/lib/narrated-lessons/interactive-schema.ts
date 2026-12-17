@@ -481,6 +481,11 @@ export interface GeometryCircleTheoremConfig extends GeometryConstructorBase {
     targetPrompt: string;
     expectedAngleDeg?: number;
     angleToleranceDeg?: number;
+    /**
+     * 'exploration' displays live derived angle measurements for guided discovery.
+     * 'deduction' (default) hides the target angle measurement and numeric hints until after a verified attempt.
+     */
+    interactionMode?: 'exploration' | 'deduction';
   };
 }
 

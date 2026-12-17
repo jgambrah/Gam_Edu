@@ -307,11 +307,11 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
       expect(screen.getByText(/Verified virtual-protractor angle/i)).toBeTruthy();
     });
 
-    it('renders SVG geometry for alternate-segment, equal-tangents, and chord-perp-bisector circle theorems without leaking expectedAngleDeg (D-031)', () => {
-      const theorems: Array<{ theorem: 'alternate-segment' | 'equal-tangents' | 'chord-perp-bisector'; fixed: number[]; mov: number; ans: string }> = [
-        { theorem: 'alternate-segment', fixed: [270, 30], mov: 150, ans: '60' },
-        { theorem: 'equal-tangents', fixed: [0, 2], mov: 0, ans: '60' },
-        { theorem: 'chord-perp-bisector', fixed: [210, 330], mov: 270, ans: '90' },
+    it('supports deduction mode (zero answer disclosure in readout or wrong-answer feedback) AND exploration mode across alternate-segment, equal-tangents, and chord-perp-bisector (D-031)', () => {
+      const theorems: Array<{ theorem: 'alternate-segment' | 'equal-tangents' | 'chord-perp-bisector'; fixed: number[]; mov: number; ans: string; wrong: string }> = [
+        { theorem: 'alternate-segment', fixed: [270, 30], mov: 150, ans: '60', wrong: '42' },
+        { theorem: 'equal-tangents', fixed: [0, 2], mov: 0, ans: '60', wrong: '42' },
+        { theorem: 'chord-perp-bisector', fixed: [210, 330], mov: 270, ans: '90', wrong: '42' },
       ];
       for (const tc of theorems) {
         const cfg: GeometryCircleTheoremConfig = {
@@ -325,7 +325,7 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
           title: `Theorem ${tc.theorem}`,
           instructions: 'Deduce the angle.',
           accessibilityLabel: `Circle theorem ${tc.theorem}`,
-          fallbackText: `Expected ${tc.ans} degrees.`,
+          fallbackText: `Deduce the angle for ${tc.theorem}.`,
           circleTheorem: {
             theorem: tc.theorem,
             fixedAnglesDeg: tc.fixed,
@@ -337,16 +337,57 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
         const { container, unmount } = render(<GeometryConstructorLab config={cfg} />);
         expect(container.querySelectorAll('svg line').length).toBeGreaterThanOrEqual(4);
         const input = screen.getByLabelText('Deduced angle in degrees') as HTMLInputElement;
-        // Must NOT pre-fill expectedAngleDeg
+        // 1. Default deduction mode: input empty AND target answer NOT disclosed anywhere in visible DOM
+        const answerBoundaryRe = new RegExp(`\\b${tc.ans}°`);
         expect(input.value).toBe('');
+        expect(container.textContent).not.toMatch(answerBoundaryRe);
+
+        // 2. Wrong-answer attempt: fails AND feedback does NOT print expected numeric answer
+        fireEvent.change(input, { target: { value: tc.wrong } });
+        fireEvent.click(screen.getByRole('button', { name: /Check/i }));
+        expect(container.querySelector('[data-construction-feedback="needs-work"]')).toBeTruthy();
+        expect(container.textContent).not.toMatch(answerBoundaryRe);
+
+        // 3. Correct deduced answer passes and reveals verified angle
         fireEvent.change(input, { target: { value: tc.ans } });
         fireEvent.click(screen.getByRole('button', { name: /Check/i }));
         expect(screen.getByText(/Verified: derived angle/i)).toBeTruthy();
+
+        // 4. Reset clears input, feedback, and hides verified angle again
+        fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+        expect(input.value).toBe('');
+        expect(container.textContent).not.toMatch(answerBoundaryRe);
         unmount();
       }
+
+      // 5. Explicit exploration mode preserves live derived angle display for guided discovery
+      const exploreCfg: GeometryCircleTheoremConfig = {
+        id: 'ui-ct-explore',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'circle-theorems',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Exploration Alternate Segment',
+        instructions: 'Move P to observe the invariant angle.',
+        accessibilityLabel: 'Exploration circle theorem',
+        fallbackText: 'Exploration mode.',
+        circleTheorem: {
+          theorem: 'alternate-segment',
+          fixedAnglesDeg: [270, 30],
+          movablePointAngleDeg: 330, // unfamiliar minor-arc transfer -> 120°
+          interactionMode: 'exploration',
+          targetPrompt: 'Observe the live angle in the minor arc.',
+        },
+      };
+      const expView = render(<GeometryConstructorLab config={exploreCfg} />);
+      expect(expView.getByText(/Live derived angle \(exploration\):/i)).toBeTruthy();
+      expect(expView.container.textContent).toContain('120°');
+      expView.unmount();
     });
 
-    it('renders SVG locus boundaries, finite-segment endpoint arcs, intersecting-lines bisectors, shaded feasible region, and full Similarity outcome verification (D-031)', () => {
+    it('renders SVG locus boundaries, finite-segment endpoint arcs, intersecting-lines bisectors (+ negative control), parallel midline (+ positive & negative control), shaded feasible region, and full Similarity outcome verification (D-031)', () => {
       // 1. Finite-segment stadium + feasible region (positive & negative outcomes)
       const lociCfg: GeometryLociRegionConfig = {
         id: 'ui-loci-1',
@@ -414,7 +455,48 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
       fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '3' } });
       fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
       expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      // Negative control: off-bisector point (3, 0) fails
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '3' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '0' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/violates locus constraint/i)).toBeTruthy();
       interRender.unmount();
+
+      // 2b. Parallel-midline locus: positive (1, 3) passes AND negative (1, 9) fails
+      const paraCfg: GeometryLociRegionConfig = {
+        id: 'ui-loci-para',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'loci-regions',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Parallel Lines Midline Locus',
+        instructions: 'Place a point equidistant from y = 0 and y = 6.',
+        accessibilityLabel: 'Parallel lines midline locus plane',
+        fallbackText: 'Midline is y = 3.',
+        gridBounds: { xMin: -5, xMax: 5, yMin: -2, yMax: 10, step: 1 },
+        locusConstraints: [
+          {
+            kind: 'equidistant-parallel-lines',
+            l1p1: { x: -4, y: 0 },
+            l1p2: { x: 4, y: 0 },
+            l2p1: { x: -4, y: 6 },
+            l2p2: { x: 4, y: 6 },
+          },
+        ],
+        targetPrompt: 'Place a point equidistant between the two parallel lines.',
+      };
+      const paraRender = render(<GeometryConstructorLab config={paraCfg} />);
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '1' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '1' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '9' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/violates locus constraint/i)).toBeTruthy();
+      paraRender.unmount();
 
       // 3. Similarity investigation: learner enters enlarged vertices, checks live side & area (k^2) ratios, and verifies outcome
       const simCfg: GeometryTransformationConfig = {
