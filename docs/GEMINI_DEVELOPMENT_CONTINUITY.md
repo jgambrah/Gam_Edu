@@ -174,3 +174,27 @@
 2. Verify exact checkpoints: `b3c4d515`, `ef065a27`, `1755dbc0`, `088b724c`, `c6f6bd43`, and this branch (`origin/docs/g03-continuity-d053-design-phase-b-plan`).
 3. Create clean worktrees (`git worktree add`) and run `npm ci --no-audit --no-fund`; Java 21 LTS required for `npm run test:rules`.
 4. **Standing Gates:** Student Enrichment remains Under Construction; no `fixed-version` merge, production promotion, rules/index deployment, content seeding, or paid narration generation.
+
+
+---
+
+## Step 5H Phase B — Shared Visual Execution Implementation & Authoring Kit v2.11 — 17 December 2026
+
+### 1. Exact Checkpoints & Isolated Phase B Candidate
+- **Authoritative Starting Point (Preserved):** `origin/docs/authoring-kit-v210r2-and-exporter` @ `ef065a27ffeefa8b39414da4ec50d099c25fec05` (incorporating accepted foundation `b3c4d515`, C-08 `1755dbc0`, C-09 `3102ea2e`).
+- **Phase B Consolidated Design Checkpoint (G-B0):** `origin/feat/step5h-phase-b-shared-visual-execution` @ `cb3a03e61f0e45a3e54275cc93f6c80797448149` (`docs/PHASE_B_CONSOLIDATED_DESIGN_CHECKPOINT.md` — reconciles all 7 Claude C-09 findings + 14 coordinator refinements).
+- **Phase B Implementation & Authoring Kit v2.11 Candidate:** `origin/feat/step5h-phase-b-shared-visual-execution` @ `8320530a9248cff880cdeb4a5698b54c477d9f77`
+  - **Core Contract & Sanitizer:** `src/lib/coding-platform/visual-execution.ts`, `src/lib/coding-platform/execution-contract.ts` (`ExecutionTraceEvent` preserved unchanged).
+  - **Runtime Adapters (Backward-Compatible):** `src/lib/coding-platform/python-trace-adapter.ts` + `src/lib/python-runner.ts` (opaque-origin Pyodide sandbox `sys.settrace`, zero `__repr__` calls, zero raw `id()`/`0x...` leaks, sequential `ref#N` aliases), `src/lib/pseudocode-runner.ts` (`captureTrace`), `src/lib/art-studio/turtle-engine.ts` (`buildArtVisualExecutionTrace`).
+  - **Shared Accessible UI:** `src/components/coding-platform/VisualExecutionInspector.tsx` (stepper/play/pause/reset/scrub, keyboard shortcuts, `>= 44×44px` controls, `"Updated"` & `"Value Snapshot"` labels, `onNarrationSync`, stale/partial banners, Predict-Next-State non-disclosing checkpoints, Low-Data trace table).
+  - **SCHEMA-IM1 Closed:** `src/lib/construction-lab/geometry-schema-validator.ts` strictly enforces `'deduction' | 'exploration'` on `circleTheorem.interactionMode` after confirming 100% legacy compatibility.
+  - **Authoring Kit v2.11:** `docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.11.zip` (183 entries; SHA-256 `157458d3f89d7f4ba93caf83cfd6191ca1a401d92cf63ed1521c86ea6f93a7ed`) + `.sha256` sidecar; `v2.9`, `v2.10`, `v2.10r2`, and Art Studio `v1.9`/`v1.10` preserved unchanged.
+
+### 2. Verification & Exact-SHA CI Evidence
+- **Vitest (Unit, Oracle, UI, Security & Boundaries):** 7/7 files, **104/104 tests passed (0 failed)** covering 108+ independent fixtures (45 Pseudocode + 36 Art Studio + 27+ Python adapter/sanitizer/replay/prediction/`SCHEMA-IM1` controls), `architecture-boundaries.test.ts` (0 core school-management imports), `svg-sanitizer.test.ts`, `art-studio`, and `geometry-step5e.test.tsx`.
+- **Real-Browser Playwright (Chromium ONLY — Firefox/WebKit/physical Safari/iOS not locally executed):** `tests/e2e/engines/visual-execution-phase-b.spec.ts` **4/4 passed** across Desktop (`1280×800`), Tablet (`768×1024`), Mobile Portrait (`360×800`), and Mobile Landscape (`667×375`) — `>= 44×44px` buttons, `0` horizontal overflow, keyboard stepping, `"Value Snapshot"`, non-disclosing prediction, Low-Data table.
+- **Exact-SHA 7-Job Foundation Verification CI:** Run **#156** (ID **`50091437774`**) on `8320530a9248cff880cdeb4a5698b54c477d9f77` — https://github.com/jgambrah/Gam_Edu/actions/runs/50091437774 (`in_progress`; wired to all 7 jobs including `e2e-academics-app-emulator` and `e2e-python-sandbox-adversarial`).
+
+### 3. Separate D-053 & Standing Restrictions
+- D-053 (`fdfa6fa9` / `c6f6bd43`) strictly excluded from Phase B; G2 (page-level), G5, G6 remain open.
+- Student Enrichment remains Under Construction; no `fixed-version` merge, production promotion, rules/index deployment, production ownership assessment, content seeding, or paid narration generation. Ready for Claude independent Phase B audit.
