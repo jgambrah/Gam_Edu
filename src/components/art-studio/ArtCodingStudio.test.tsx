@@ -205,4 +205,37 @@ describe('ArtCodingStudio component (Step 5H-R1)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Check Answer/i }));
     expect(container.querySelector('[data-conceptual-status]')?.getAttribute('data-conceptual-status')).toBe('assisted-review');
   });
+
+  it('P2A-087 Option A: Project 4 requires mastering both Pen Up check and dedicated Python loop correspondence check', () => {
+    const { container } = render(<ArtCodingStudio />);
+    fireEvent.click(screen.getByRole('button', { name: /Regular Hexagon Tile/i }));
+
+    const primaryCard = container.querySelector('[data-conceptual-status]:not([data-concept-check-id])')!;
+    const loopCard = container.querySelector('[data-concept-check-id="python-loop-correspondence"]')!;
+    expect(primaryCard).toBeTruthy();
+    expect(loopCard).toBeTruthy();
+    expect(primaryCard.getAttribute('data-conceptual-status')).toBe('unanswered');
+    expect(loopCard.getAttribute('data-conceptual-status')).toBe('unanswered');
+
+    // Pass primary Pen Up check only
+    const primaryRadios = primaryCard.querySelectorAll('input[type="radio"]');
+    fireEvent.click(primaryRadios[0]);
+    const checkButtons = screen.getAllByRole('button', { name: /^Check Answer$/i });
+    fireEvent.click(checkButtons[0]);
+    expect(primaryCard.getAttribute('data-conceptual-status')).toBe('concept-understood');
+    // Negative control: secondary Python loop check remains unanswered & independent mastery is still false
+    expect(loopCard.getAttribute('data-conceptual-status')).toBe('unanswered');
+    expect(primaryCard.getAttribute('data-independent-mastery')).toBe('false');
+
+    // Negative control: wrong answer on Python loop check returns not-yet
+    const loopRadios = loopCard.querySelectorAll('input[type="radio"]');
+    fireEvent.click(loopRadios[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Check Answer$/i })[1]);
+    expect(loopCard.getAttribute('data-conceptual-status')).toBe('not-yet');
+
+    // Positive control: correct answer on Python loop check passes it
+    fireEvent.click(loopRadios[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Check Answer$/i })[1]);
+    expect(loopCard.getAttribute('data-conceptual-status')).toBe('concept-understood');
+  });
 });

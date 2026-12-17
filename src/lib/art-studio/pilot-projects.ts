@@ -48,6 +48,14 @@ export interface ArtConceptualCheck {
   assessesObjectives: number[];
 }
 
+/** Layer B (P2A-087 Option A): Additional dedicated objective check with its own fresh reassessment item. */
+export interface ArtAdditionalConceptualCheck {
+  id: string;
+  label: string;
+  primary: ArtConceptualCheck;
+  reassessment: ArtConceptualCheck;
+}
+
 /** Layer C (P2A-081): Fresh equivalent transfer challenge (distinct values/orientation) graded without disclosure. */
 export interface ArtTransferChallenge {
   title: string;
@@ -87,6 +95,8 @@ export interface ArtPilotProject {
   conceptualCheck: ArtConceptualCheck;
   /** Section 8: Fresh equivalent reassessment MCQ allowing learners who needed assistance to earn independent mastery. */
   reassessmentCheck: ArtConceptualCheck;
+  /** Optional dedicated Layer B checks for additional distinct objectives so one MCQ never double-credits unrelated objectives (P2A-087). */
+  additionalConceptualChecks?: ArtAdditionalConceptualCheck[];
   transferChallenge: ArtTransferChallenge;
   starterProgram: ArtCommandNode[];
   solutionProgram: ArtCommandNode[];
@@ -673,29 +683,63 @@ export const ART_STUDIO_PILOT_PROJECTS: ArtPilotProject[] = [
         'Original regular-hexagon tile created for geometry and coding practice; not a historical Kente motif and no cultural source is claimed.',
     },
     conceptualCheck: {
-      question: 'In Python, `for _ in range(6):` runs the indented body 6 times (matching Repeat 6). Why must `t.penup()` be unindented AFTER that loop?',
+      question: 'Why should Pen Up be placed AFTER the hexagon loop finishes instead of inside the Repeat 6 block?',
       options: [
-        'Indented inside the loop it lifts the pen after side 1 so later sides stay blank.',
-        'Indented inside the loop it draws twice as many sides.',
-        'Python forbids calling `t.penup()` inside a `for` loop.',
-        'Unindenting `t.penup()` changes the turn angle.',
+        'Inside Repeat 6 it lifts the pen after side 1, leaving the remaining 5 sides blank.',
+        'Inside Repeat 6 it doubles the number of sides and makes the hexagon draw 12 edges.',
+        'Putting Pen Up after a Repeat block automatically changes the corner turn angles.',
+        'Art Studio blocks cannot execute Pen Up anywhere inside or after a Repeat loop.',
       ],
       correctIndex: 0,
-      explanation: 'Python indentation defines the loop body: `for _ in range(6):` repeats indented lines 6 times, while unindented `t.penup()` runs once after all 6 sides finish.',
-      assessesObjectives: [1, 2],
+      explanation: 'Keeping the pen down during Repeat 6 draws all 6 sides; placing Pen Up after the loop lifts the pen cleanly so future moves leave no unwanted trails.',
+      assessesObjectives: [1],
     },
     reassessmentCheck: {
-      question: 'Which Python structure matches a Repeat 5 block with Forward 50 and Turn Left 72° inside, followed by Pen Up outside?',
+      question: 'You want to draw a closed pentagon and then move the turtle to a new corner without drawing a connecting line. Where must Pen Up go?',
       options: [
-        'Indent `t.forward(50)` and `t.left(72)` inside `for _ in range(5):`, then unindent `t.penup()`.',
-        'Indent `t.forward(50)`, `t.left(72)`, and `t.penup()` together inside `for _ in range(5):` so the pen lifts every turn.',
-        'Use `for _ in range(72):` and repeat Forward 50 five times.',
-        'Write `t.penup()` before `for _ in range(5):`.',
+        'Outside Repeat 5, right after the loop finishes and before the next move.',
+        'Inside Repeat 5 right after Forward so the pen lifts at every single corner.',
+        'At the very start of the program before Repeat 5 draws the first pentagon side.',
+        'Nowhere — completing a 360° total turn automatically lifts the turtle pen.',
       ],
       correctIndex: 0,
-      explanation: 'Counted iteration maps Repeat N directly to `for _ in range(N):`, and only commands outside the loop body stay unindented.',
-      assessesObjectives: [1, 2],
+      explanation: 'Placing Pen Up immediately after the Repeat 5 loop lets all 5 sides draw first and prevents unwanted trails on subsequent moves.',
+      assessesObjectives: [1],
     },
+    additionalConceptualChecks: [
+      {
+        id: 'python-loop-correspondence',
+        label: 'Python Loop Correspondence Check',
+        primary: {
+          question:
+            'Which Python loop structure directly matches a Repeat 6 block with Forward 75 and Turn Left inside its body?',
+          options: [
+            '`for _ in range(75):` with `t.forward(6)` indented inside the loop body.',
+            '`for _ in range(6):` with the Forward and Turn Left lines indented inside the loop body.',
+            '`for _ in range(6):` with the Forward and Turn Left lines written unindented below it.',
+            '`while True:` with Forward and Turn Left written six separate times in sequence.',
+          ],
+          correctIndex: 1,
+          explanation:
+            'A counted Repeat 6 block maps directly to Python `for _ in range(6):`, and indentation defines which statements repeat inside the loop body.',
+          assessesObjectives: [2],
+        },
+        reassessment: {
+          question:
+            'In a visual program, Repeat 8 contains Forward 50 and Turn Left 45° inside the block. Which Python code represents the same counted loop?',
+          options: [
+            '`for _ in range(45):` with `t.forward(50)` and `t.left(8)` indented inside.',
+            '`for _ in range(50):` with `t.forward(8)` and `t.left(45)` indented inside.',
+            '`for _ in range(8):` with `t.forward(50)` and `t.left(45)` indented inside.',
+            '`t.forward(50)` and `t.left(45)` written once before `for _ in range(8):`.',
+          ],
+          correctIndex: 2,
+          explanation:
+            'The repeat count (8) becomes `range(8)`, and the commands inside the Repeat block are indented under `for _ in range(8):`.',
+          assessesObjectives: [2],
+        },
+      },
+    ],
     transferChallenge: {
       title: 'Regular Octagon Tile (n = 8) with Clean Pen Up',
       prompt: 'Apply 360° ÷ n to close a regular 8-sided octagon (side 55) and add Pen Up after the loop so the pen lifts cleanly, without Hint 3.',

@@ -468,4 +468,81 @@ describe('Art Studio Phase A Educational Quality & Regression Suite (P2A-066..07
     ].join(' ');
     expect(p8NonTransferText).not.toMatch(/9-pointed|\{9\/2\}|\b80°/);
   });
+
+  it('P2A-087 Option A: Art Studio v1.10 separates P4 Pen Up (obj 1) and Python loop correspondence (obj 2) with exact source-to-export parity while preserving v1.9 unchanged', () => {
+    const v19Path = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package.json');
+    const v110Path = path.resolve(process.cwd(), 'docs/art-studio-phase-a-package-v1.10.json');
+    const v19 = JSON.parse(fs.readFileSync(v19Path, 'utf8'));
+    const v110 = JSON.parse(fs.readFileSync(v110Path, 'utf8'));
+
+    // Historical v1.9 preserved unchanged; v1.10 is cumulative successor
+    expect(v19.schemaVersion).toBe('art-studio-phase-a/1.9');
+    expect(v110.schemaVersion).toBe('art-studio-phase-a/1.10');
+    expect(v110.supersedesSchemaVersion).toBe('art-studio-phase-a/1.9');
+    expect(v110.projects).toHaveLength(9);
+    expect(v110.freeDrawTemplates).toEqual(v19.freeDrawTemplates);
+
+    // Unrelated projects (all 8 except P4) must remain byte-for-byte identical between v1.9 and v1.10
+    for (let i = 0; i < v19.projects.length; i++) {
+      if (v19.projects[i].id === 'art-jhs-hexagon-kente') continue;
+      expect(v110.projects[i]).toEqual(v19.projects[i]);
+    }
+
+    // P4 source-to-export parity & objective separation (positive + negative controls)
+    const p4Src = ART_STUDIO_PILOT_PROJECTS.find((p) => p.id === 'art-jhs-hexagon-kente')!;
+    const p4V110 = v110.projects.find((p: any) => p.id === 'art-jhs-hexagon-kente');
+    expect(p4V110.conceptualCheck).toEqual(p4Src.conceptualCheck);
+    expect(p4V110.reassessmentCheck).toEqual(p4Src.reassessmentCheck);
+    expect(p4V110.additionalConceptualChecks).toEqual(p4Src.additionalConceptualChecks);
+
+    // Negative control: Pen Up checks must NOT double-credit Objective [2]
+    expect(p4Src.conceptualCheck.assessesObjectives).toEqual([1]);
+    expect(p4Src.reassessmentCheck.assessesObjectives).toEqual([1]);
+    expect(p4Src.conceptualCheck.assessesObjectives).not.toContain(2);
+    expect(p4Src.reassessmentCheck.assessesObjectives).not.toContain(2);
+
+    // Positive control: Dedicated Objective [2] check + fresh reassessment directly test Repeat 6 <-> for _ in range(6):
+    expect(p4Src.additionalConceptualChecks).toHaveLength(1);
+    const loopCheck = p4Src.additionalConceptualChecks![0];
+    expect(loopCheck.id).toBe('python-loop-correspondence');
+    expect(loopCheck.primary.assessesObjectives).toEqual([2]);
+    expect(loopCheck.reassessment.assessesObjectives).toEqual([2]);
+    expect(loopCheck.primary.assessesObjectives).not.toContain(1);
+    expect(loopCheck.primary.options).toHaveLength(4);
+    expect(loopCheck.reassessment.options).toHaveLength(4);
+    expect(loopCheck.primary.question).not.toBe(loopCheck.reassessment.question);
+    expect(loopCheck.primary.question).toContain('Repeat 6');
+    expect(loopCheck.primary.options[loopCheck.primary.correctIndex]).toContain('for _ in range(6):');
+
+    // Negative control: No P4 Layer B check leaks P4's target hexagon exterior angle (60°)
+    const allP4ConceptText = [
+      p4Src.conceptualCheck.question,
+      ...p4Src.conceptualCheck.options,
+      p4Src.conceptualCheck.explanation,
+      p4Src.reassessmentCheck.question,
+      ...p4Src.reassessmentCheck.options,
+      p4Src.reassessmentCheck.explanation,
+      loopCheck.primary.question,
+      ...loopCheck.primary.options,
+      loopCheck.primary.explanation,
+      loopCheck.reassessment.question,
+      ...loopCheck.reassessment.options,
+      loopCheck.reassessment.explanation,
+    ].join(' ');
+    expect(allP4ConceptText).not.toMatch(/\b60°|\b60\b/);
+
+    // Exported objective map covers all 3 objectives without double-crediting
+    expect(p4V110.objectiveAssessmentMap).toHaveLength(3);
+    expect(p4V110.objectiveAssessmentMap[1].conceptualCheckId).toBe('primary-pen-up');
+    expect(p4V110.objectiveAssessmentMap[2].conceptualCheckId).toBe('python-loop-correspondence');
+    expect(p4V110.objectiveAssessmentMap[2].evidenceLayers).toContain('conceptual');
+
+    // Non-vacuous Pen Up grading negative control preserved
+    const emptyPenUp = gradeArtProgram(
+      executeArtProgram([{ id: 'empty-pu', type: 'penUp' }]),
+      p4Src.goal,
+    );
+    expect(emptyPenUp.passed).toBe(false);
+    expect(emptyPenUp.checks.find((c) => /pen up/i.test(c.label))?.passed).toBe(false);
+  });
 });
