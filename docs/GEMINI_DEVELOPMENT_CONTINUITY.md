@@ -198,3 +198,15 @@
 ### 3. Separate D-053 & Standing Restrictions
 - D-053 (`fdfa6fa9` / `c6f6bd43`) strictly excluded from Phase B; G2 (page-level), G5, G6 remain open.
 - Student Enrichment remains Under Construction; no `fixed-version` merge, production promotion, rules/index deployment, production ownership assessment, content seeding, or paid narration generation. Ready for Claude independent Phase B audit.
+
+
+---
+
+## Phase B Candidate Freeze & Independent Acceptance Support — 17 December 2026
+
+- **Frozen Checkpoints Preserved Unchanged:** `b3c4d515`, `ef065a27`, `cb3a03e6`, `8320530a`, `7bf8dba9`, `fdfa6fa9`, `c6f6bd43`, and Claude R1 `origin/audit/d053-r1-profile-fallback` @ `d6d6bb68`.
+- **Sequencing Discrepancy Recorded:** Implementation (`8320530a`) proceeded immediately after design checkpoint `cb3a03e6` without waiting for Claude's formal closure of `cb3a03e6`. Documented transparently in `docs/PHASE_B_ACCEPTANCE_SUPPORT_AND_EVIDENCE_MATRIX.md` alongside the committed Coordinator Phase B directive, 12-row capability-to-evidence matrix (actual runtime vs mock/adapter/harness), fixture-to-test reconciliation (`110+` fixtures inside `51` oracle `it()` blocks + `53` regression `it()` blocks = `104` Vitest tests), and explicit note that `VisualExecutionInspector` is currently mounted only in the standalone E2E harness (`tests/e2e/harness/entry.tsx?mode=visual-execution`).
+- **Run #156 (`50091437774`) Final Status on `8320530a`:** All 7 jobs executed (0 skipped): **6/7 PASSED** (`academic-integrity-gate`, `rules`, `e2e-academics-app-emulator`, `e2e-physics-workbench`, `e2e-python-sandbox`, `e2e-python-sandbox-adversarial`); **`verify` FAILED solely on `TypeScript error ratchet`** (all unit/security/oracle steps in `verify` passed).
+- **Authoring Kit `v2.11`:** Preserved as **candidate** pending Claude's independent audit (not yet accepted).
+- **D-053 Continuation:** Preserved Claude R1 (`d6d6bb68`, 10/10 synthetic emulator tests) and added the mandatory **offboarding lifecycle requirement** (atomic revocation of custom claims + removal/neutralisation of all profile documents across `staff`, `users`, `students`, `parents`) to `docs/G07_D053_SECURITY_CONTINUATION_ROADMAP.md`.
+- **Standing Gates:** No Phase C, no speculative Phase B edits during freeze, Student Enrichment Under Construction, no `fixed-version` merge, production promotion, rules/index deployment, production assessment, content seeding, or paid narration.

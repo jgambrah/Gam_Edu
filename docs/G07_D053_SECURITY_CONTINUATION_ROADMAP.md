@@ -50,3 +50,16 @@
 - No production data inspection, export, or modification.
 - No production Firestore rules, Storage rules, or index deployment.
 - No `fixed-version` merge or production promotion without separate explicit owner approval.
+
+
+---
+
+## 4. Claude R1 Independent Profile-Fallback Evidence (`d6d6bb68`) & Offboarding Lifecycle Requirement
+- **Preserved Independent Audit Branch:** `origin/audit/d053-r1-profile-fallback` @ `d6d6bb68d9ab61c9667925961cc68ec2de89987b` (child of `c6f6bd43`, 10/10 synthetic emulator tests pass — reproduced in Claude C-10 `377851f9`).
+- **Verified Precedence Behaviour:** Token claims → super admin → `staff/{uid}` → `users/{uid}` → `students/{uid}` (school only) → `parents/{uid}` (school only). First existing profile document wins; missing fields fail closed (`role == ''` or `schoolId == ''`, denying unstamped legacy documents).
+- **Mandatory Offboarding Lifecycle Requirement (Rollout Design Gate):**
+  - Claude R1 demonstrated that deleting `staff/{uid}` while a `users/{uid}` Accountant document remains restores access through `users/{uid}`.
+  - Therefore, the D-053 production rollout and staff-offboarding procedure **MUST** atomically:
+    1. Revoke/clear Auth custom claims (`role`, `schoolId`) and refresh tokens (`revokeRefreshTokens(uid)`).
+    2. Remove or neutralise (`role: 'Disabled'`, `schoolId: ''`, `active: false`) **every** profile document for that `uid` across `staff/{uid}`, `users/{uid}`, `students/{uid}`, and `parents/{uid}`.
+- **Open Gates Unchanged:** G2 (authenticated page-level UI workflows — R2), G5 (wider PII/catch-all wave — R3), and G6 (owner-gated production aggregate `schoolId` assessment) remain OPEN. No production access or deployment.
