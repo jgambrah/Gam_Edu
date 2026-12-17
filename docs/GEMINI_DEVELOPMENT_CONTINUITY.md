@@ -123,3 +123,28 @@
 ### 4. Standing Gates Honoured
 - Student Enrichment remains Under Construction (`NEXT_PUBLIC_STUDENT_ENRICHMENT_RELEASED` unset).
 - No `fixed-version` merge, production promotion, rules/index deployment, production ownership assessment, content seeding, paid narration generation, or Phase B implementation code.
+
+
+---
+
+## Final Authoring Kit Correction (C-07 Blocker B1) & Packaging Hygiene — 17 December 2026
+
+### 1. Narrowly Scoped Docs/Tooling Successor (Preserving `b3c4d515` Untouched)
+- **Accepted Application Foundation:** `origin/integration/foundation-successor-on-088b724c` @ `b3c4d515ae193d6b471daeff18cf06d930c36a23` (independently accepted by Claude C-07 @ `49395550`; P2A-087 & P2A-092 closed within documented scopes; preserved unchanged).
+- **Corrected Kit & Exporter Successor:** `origin/docs/authoring-kit-v210r2-and-exporter` @ `ef065a27ffeefa8b39414da4ec50d099c25fec05`
+  - **Exact Changed-File Inventory vs `b3c4d515` (4 files only; 0 app/rules/gating/CI changes):**
+    1. `docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.10r2.zip` (180 entries; raw SHA-256: `b1f46a254b13d2bc7a5c618ffb69b789bf9b537a6884becd9e1ecb2f11a5596b`)
+    2. `docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.10r2.zip.sha256` (`b1f46a254b13d2bc7a5c618ffb69b789bf9b537a6884becd9e1ecb2f11a5596b  GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.10r2.zip`)
+    3. `scripts/art-studio/export-phase-a-package.ts` (version-aware v1.10 exporter; refuses to overwrite frozen v1.9; `--verify-parity` verified 100% canonical LF UTF-8 match against committed `docs/art-studio-phase-a-package-v1.10.json` with SHA-256 `5858acbd7fbc57ff87db944e669a9f105d67409a4fd0522ad7c8da9f0f687a77`)
+    4. `docs/PACKAGE_HASHING_AND_EXPORTER_CONVENTIONS.md` (canonical LF UTF-8 no-BOM convention for text/JSON/Markdown vs raw archive bytes for `.zip` sidecars)
+  - **All 5 C-07 B1 Corrections Verified:**
+    1. Replaced `geometry-workbench`/`GeometryWorkbench` with `labKind: 'geometry-constructor'` (`engine: 'construction-lab'`) and `GeometryConstructorLab`.
+    2. Updated `[Independent Deduction]` mastery column to `"Labelled independent evidence; no mastery state is recorded by the geometry engine"`.
+    3. Corrected Playwright paths (`tests/e2e/engines/geometry-d031.spec.ts`, `tests/e2e/engines/physics-workbench.spec.ts`) and ratchet command (`node scripts/audit/tsc-report.mjs --ratchet` — verified `Ratchet OK: 351 <= 351`).
+    4. Replaced `v2.10/examples/geometry-exploration-vs-deduction-examples.json` with schema-valid `geo-s10` (exploration) and `g5e-s03` (alternate-segment deduction, `fixedAnglesDeg: [270, 30]`, `movablePointAngleDeg: 150`) — verified directly with `assertValidLessonInteractives` (PASSED).
+    5. Regenerated `MANIFEST.json` and `CHECKSUMS.sha256` in `v2.10r2.zip` + committed `.sha256` sidecar; preserved `v2.9.zip`, `v2.10.zip`, `art-studio-phase-a-package.json` (v1.9), and `art-studio-phase-a-package-v1.10.json` (v1.10) unchanged.
+
+### 2. Separate D-053 & Phase B Status
+- **D-053:** `fdfa6fa9` and `c6f6bd43` preserved untouched; rules-level workflow & profile-fallback tests (`1,393 passed, 1 skipped, 0 failed`) do NOT by themselves close Gate G2 (end-to-end authenticated browser UI workflow remains open alongside G5 and G6).
+- **Phase B:** `docs/PHASE_B_COORDINATOR_REVIEW_PACKAGE.md` updated to state clearly that Phase A is **not yet exit-complete** until Claude accepts `v2.10r2` and issues the final certificate. Zero Phase B code written.
+- **Ready for Claude:** Immediate verification of `origin/docs/authoring-kit-v210r2-and-exporter` @ `ef065a27`.

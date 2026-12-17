@@ -4,13 +4,15 @@
 **Author:** Gemini (Primary Developer)  
 **Status:** **PLANNING & REVIEW ONLY — ZERO PHASE B IMPLEMENTATION CODE WRITTEN.**  
 **Prerequisites Before Implementation:**
-1. Claude C-07 final acceptance certificate on `b3c4d515` (incorporating `bc06c49a`, Art Studio v1.10, Authoring Kit v2.10, and Run #155 7/7 PASS).
-2. Recorded owner dispositions for `P2A-092`, `P2A-123`, and `P2A-094` (with `P2A-087` resolved via Option A on `bc06c49a`).
+1. Claude final Phase A exit certificate confirming closure of documentation blocker B1 (`ef065a27` / Authoring Kit `v2.10r2`) on top of the independently accepted application foundation `b3c4d515` (C-07 audit commit `49395550`).
+2. Owner-recorded dispositions for `P2A-092` (closed within documented CI scope), `P2A-123`, and `P2A-094` (with `P2A-087` closed via Option A on `bc06c49a`).
 3. Explicit owner authorisation to open Step 5H Phase B implementation.
+
+> **Status Note:** Phase A is **NOT yet declared exit-complete** until Claude independently accepts the corrected Authoring Kit `v2.10r2` and issues the final Phase A exit certificate.
 
 ---
 
-## 1. Anchor to Closed Phase A Foundation
+## 1. Anchor to Accepted Phase A Application Foundation (Pending Final Exit Certificate)
 - **Authoritative Base Candidate:** `origin/integration/foundation-successor-on-088b724c` @ `b3c4d515ae193d6b471daeff18cf06d930c36a23`
 - **Verified CI Evidence:** Foundation Verification Run #155 (`50066643092`) — **7/7 jobs PASS** (including `e2e-academics-app-emulator`).
 - **Authoritative Kits & Packages Preserved:**
