@@ -1,0 +1,13 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+PHASEB-DB1,C-10,High,GEMINI_BUILD,Before/after instruction semantics undefined,OPEN_BLOCKER_DESIGN,Define frame state timing,5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+PHASEB-DB2,C-10,High,GEMINI_BUILD,No source/input revision identity; stale replay,OPEN_BLOCKER_DESIGN,traceId and stale handling,5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+PHASEB-DB3,C-10,High,GEMINI_BUILD,Trace trust: safe preview (no user repr) and collector tamper resistance,OPEN_BLOCKER_DESIGN,Canonical preview; protected collector; untrusted payload,5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+PHASEB-DB4,C-10,High,GEMINI_BUILD,Deduction gate bypass via scrubber/End; prediction evidence vs mastery,OPEN_BLOCKER_DESIGN,Restrict to revealed prefix; evidence record definition,5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+PHASEB-DB5,C-10,Medium,GEMINI_BUILD,Partial/truncated states and inconsistent byte/char units,OPEN_BLOCKER_DESIGN,traceStatus enum; unit table (512_000 is not 512 KiB),5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+PHASEB-DB6,C-10,Medium,GEMINI_BUILD,Variable scope and reference/aliasing semantics,OPEN_BLOCKER_DESIGN,Decide or declare unsupported,5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+PHASEB-DESIGN,C-10,Info,JOINT_REVIEW,Phase B design checkpoint,CONDITIONALLY_ACCEPTED,Close after DB1-DB6 text revision,5f4f454b,docs/audit/2026-12-17/C10_PHASE_B_DESIGN_CHECKPOINT_VERDICT.md
+D053-PROFILE,C-10,Medium,VERIFICATION_REQUIRED,Parent/student fallback and conflicting profiles,CLOSED_RULES_LEVEL,10/10 emulator tests on audit/d053-r1-profile-fallback,c6f6bd43,docs/audit/2026-12-17/C10_D053_R1_RESULT.md
+D053-OFFBOARD,C-10,Low,OWNER_DECISION,Offboarding must remove all profile docs (users doc restores access),OPEN_OPERATIONAL_NOTE,Include in rollout design,c6f6bd43,docs/audit/2026-12-17/C10_D053_R1_RESULT.md
+D053-G2,C-10,Medium,VERIFICATION_REQUIRED,Authenticated page workflows,OPEN,R2 not started,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
+D053-G5,C-10,High,OWNER_DECISION,Wider personal-data and unrestricted writes,OPEN,R3 not started,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
+D053-G6,C-10,Medium,OWNER_DECISION,Legacy schoolId completeness,OPEN,R4; no production access,c6f6bd43,docs/audit/2026-12-17/C09_D053_DEFENSIVE_AUDIT_ROADMAP.md
