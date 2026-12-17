@@ -1330,7 +1330,7 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
                   key={delta}
                   type="button"
                   onClick={() => setMovableAngle(angleDeg + delta)}
-                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 font-bold text-slate-700 hover:bg-slate-100"
+                  className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white px-3 font-bold text-slate-700 hover:bg-slate-100"
                 >
                   {delta > 0 ? `+${delta}°` : `${delta}°`}
                 </button>
@@ -1340,6 +1340,7 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
 
           <div
             data-circle-theorem-mode={ct.interactionMode ?? 'deduction'}
+            data-outcome-kind={ct.interactionMode === 'exploration' ? 'guided-exploration' : 'independent-deduction'}
             className={`rounded-xl border p-3 ${
               computed.validDomain
                 ? 'border-indigo-200 bg-indigo-50/70 text-indigo-950'

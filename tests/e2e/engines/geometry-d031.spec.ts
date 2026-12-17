@@ -88,8 +88,23 @@ test.describe('D-031 Step 5E Geometry — Real-Browser Learner Completeness', ()
       for (const slideId of ['g5e-s01', 'g5e-s03', 'g5e-s08', 'g5e-s10', 'g5e-s12']) {
         const errors = await openSlide(page, slideId);
         expect(errors, `${vp.name}/${slideId} errors`).toEqual([]);
-        const overflowPx = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
-        expect(overflowPx, `${vp.name}/${slideId} horizontal overflow`).toBeLessThanOrEqual(2);
+        const metrics = await page.evaluate(() => {
+          const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+          const root = document.querySelector('[data-interactive-engine="construction-lab"]');
+          const under44: string[] = [];
+          if (root) {
+            for (const el of Array.from(root.querySelectorAll('button, input, select'))) {
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 || r.height === 0) continue;
+              if (r.width < 43.5 || r.height < 43.5) {
+                under44.push(`${el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName} (${r.width.toFixed(1)}x${r.height.toFixed(1)})`);
+              }
+            }
+          }
+          return { overflowPx, under44 };
+        });
+        expect(metrics.overflowPx, `${vp.name}/${slideId} horizontal overflow`).toBeLessThanOrEqual(2);
+        expect(metrics.under44, `${vp.name}/${slideId} WCAG 2.2 >=44px targets`).toEqual([]);
       }
     }
   });
