@@ -236,3 +236,21 @@
   - TypeScript Ratchet: **`351 <= 351` (Exit 0)**.
   - Exact-SHA 7-Job Foundation Verification CI: **Run #157 (ID `50100737656`)** on `b1195e21ce3ee325c6d13fda27695f49226e1cf8` — https://github.com/jgambrah/Gam_Edu/actions/runs/50100737656 (all 7/7 jobs running: `verify`, `academic-integrity-gate`, `rules`, `e2e-academics-app-emulator`, `e2e-physics-workbench`, `e2e-python-sandbox`, `e2e-python-sandbox-adversarial`).
 - **Next Executable Assignment:** Independent Claude verification of `b1195e21ce3ee325c6d13fda27695f49226e1cf8`, CI Run #157 final results, and Authoring Kit `v2.11r2`. Separate D-053 Gates G2 (page-level), G5, G6 remain open. Standing restrictions maintained.
+
+
+---
+
+## H-01 Home Resumption Checkpoint — 17 December 2026
+
+- **Home Environment Reconciled:** `C:\Users\DELL\Documents\GitHub\Gam_Edu` (`jgambrah/Gam_Edu`); Node `v24.14.1`, npm `11.11.0`, GitHub Desktop Git (`-c http.sslBackend=openssl`), Portable Temurin JDK 21 (`C:\Users\DELL\AppData\Local\ws02-jdk21\jdk-21.0.13.1+2`), Cached Firebase CLI (`firebase.cmd`). Existing local uncommitted work preserved untouched; isolated worktrees used for H-01.
+- **Remote Checkpoint Reconciliation:** Verified exact match across all authoritative checkpoints (`fixed-version` `088b724c`, Phase A foundation `b3c4d515`, Kit `v2.10r2` `ef065a27`, Phase B design `cb3a03e6`, rejected Phase B `8320530a`, Phase B corrective 1 `b1195e21`, Gemini continuity `04659539`, Claude C-12 interim `567e953a`, Claude D-053 R3 `04467372`). No newer commits existed beyond these checkpoints at H-01 start.
+- **Foundation Verification Run #157 (`50100737656`) on `b1195e21ce3ee325c6d13fda27695f49226e1cf8`:** **CONFIRMED 7/7 JOBS `completed / success` (0 skipped):**
+  - `verify` (incl. math oracle & TypeScript ratchet `<= 351`), `academic-integrity-gate`, `rules`, `e2e-academics-app-emulator` (executed, not skipped), `e2e-physics-workbench` (executed `physics-workbench.spec.ts` + `visual-execution-phase-b.spec.ts` Chromium), `e2e-python-sandbox` (executed real-Pyodide `captureTrace: true` test across Chromium, Firefox, WebKit), `e2e-python-sandbox-adversarial` (30/30 across Chromium, WebKit, Firefox).
+- **Authoring Kit `v2.11r2` Verified on Home Machine:** `183` entries, raw SHA-256 `aae8ad72615b0b8155ec17281d5056639a6bdb8757a62f336aa37f4146feb8ba` matching sidecar; remains a candidate pending Claude C-12 acceptance.
+- **Phase B (`b1195e21`) Preserved Untouched:** Reconciled all 14 corrective findings against Claude's 19-row C-12 acceptance matrix (`C12_ACCEPTANCE_MATRIX.md`). Explicitly noted that same-process learner-generated traces are formative/diagnostic aids and are NOT claimed to provide tamper-proof summative assessment evidence.
+- **Separate D-053 Defensive Security Continuation (Isolated):**
+  - Branch: `origin/fix/d053-r3-public-exposure-proposal` @ **`e81f04297252448c9f22f93b9241993c622701a3`** (child of Claude R3 `04467372`, strictly isolated from Phase B and `fixed-version`).
+  - Delivered `docs/audit/2026-12-17/H01_D053_R3_REMEDIATION_PROPOSAL_AND_OFFBOARDING.md` (6-surface public-vs-private classification + partial-failure-safe staff offboarding revocation spec) and `tests/rules/d053-r3-remediation.rules.test.ts`.
+  - Tightened `campus_tours` (bounded anonymous `create` only, same-school admin `read/update/delete`), `schools/{id}/classes`, `school_academic_bundles`, `students/{id}`, and BOTH duplicate `students/{id}/timeline` blocks (mirror parity `SHA-256: 21A62F5D36CC1A320638EFDD5901944FE668E4CF0F6F33020263F62828AADBCF`).
+  - Verified locally in Java 21 Firestore Emulator: **4/4 files, 21/21 tests passed, exit code 0** (`d053-g2`, `d053-r1`, `d053-r3-remediation`, `d053-r4`).
+- **Phase C Readiness Inventory Prepared (Not Implemented):** 72 existing Python Academy lessons (`63` core + `9` IGCSE Ch8) inventoried for guided discovery integration once C-12 acceptance and explicit owner authorisation are granted.
