@@ -61,7 +61,7 @@ Machine-independent. Repository-relative paths only. Updated by assignment **C-0
 Reconciliation: 200 (merge) + 2 (`BILL-ACT-01/02`, absent from the merge because the closeout is not in `fixed-version`) + 52 audit-series `P…` findings (present in the authoritative view, absent from the developer registers) = **254**. The authoritative view contains **no ID missing from the merge**; the reverse gap is exactly those 52 + 2. No legitimate row was found deleted. **Action pending:** coordinate with Gemini before applying the authoritative view; the 2 closeout rows and 52 audit rows are to be appended to the integrated register with history preserved. Not applied in C-02. Schema differs (authoritative: `id,source,severity,class,title,current_disposition,…`; developer: `id,checkpoint,stage,component,…`), so a straight row merge is not valid; a mapping is required.
 
 ## 6. Local and CI test results
-See `docs/audit/2026-12-17/C02_LOCAL_TEST_RESULTS.md` if present. Rules emulator tests cannot run here (no Java). CI results are [R] from the GitHub API only.
+Local vitest at 9c6ef790 [R]: 14 files, 90 tests passed (`docs/audit/2026-12-17/C02_LOCAL_TEST_RESULTS.md`). Rules emulator tests cannot run here (no Java). CI results are [R] from the GitHub API only.
 
 ## 7. Open findings (high level; full list in the authoritative register)
 * **P2A-092** frozen-candidate exact-SHA CI: open (owner dispatch).
