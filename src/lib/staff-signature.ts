@@ -1,3 +1,5 @@
+import { stripPaperBackgroundFromImageData } from '@/lib/signature-cleanup';
+
 export const MAX_SIGNATURE_BYTES = 750 * 1024; // 750 KB decoded ceiling (keeps Firestore doc safely < 1 MB)
 export const MAX_SIGNATURE_DATA_URL_LENGTH = 1_100_000;
 
@@ -169,9 +171,31 @@ export async function compressSignatureImageFile(
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
 
-    let dataUrl = canvas.toDataURL('image/png');
+    // Strip photographed grey/white paper backgrounds to clean transparent ink and auto-crop whitespace
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const bounds = stripPaperBackgroundFromImageData(imageData.data, width, height);
+    ctx.putImageData(imageData, 0, 0);
+
+    let outputCanvas = canvas;
+    if (bounds.hasInk) {
+        const pad = 8;
+        const sx = Math.max(0, bounds.minX - pad);
+        const sy = Math.max(0, bounds.minY - pad);
+        const sw = Math.min(width - sx, bounds.maxX - bounds.minX + 1 + pad * 2);
+        const sh = Math.min(height - sy, bounds.maxY - bounds.minY + 1 + pad * 2);
+        const cropped = document.createElement('canvas');
+        cropped.width = Math.max(1, sw);
+        cropped.height = Math.max(1, sh);
+        const cCtx = cropped.getContext('2d');
+        if (cCtx) {
+            cCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+            outputCanvas = cropped;
+        }
+    }
+
+    let dataUrl = outputCanvas.toDataURL('image/png');
     if (dataUrl.length > MAX_SIGNATURE_DATA_URL_LENGTH) {
-        dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        dataUrl = outputCanvas.toDataURL('image/jpeg', 0.85);
     }
 
     const res = await fetch(dataUrl);
