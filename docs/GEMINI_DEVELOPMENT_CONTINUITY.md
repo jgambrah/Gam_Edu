@@ -60,3 +60,36 @@
 2. **Authoring Kit v2.10:** Package cumulative v2.10 only after Claude independently accepts `68fa6404` (v2.9 remains unchanged).
 3. **Owner Dispatches / Decisions:** Exact-SHA CI on frozen `f96c1250` (`P2A-092`, or approved supersession); dispositions `P2A-123` / `P2A-094`; separate owner confirmation before any live run of `assess-legacy-schoolid-counts.mjs` or D-053 staging/production rules deployment; explicit owner approval before any Step 5H Phase B implementation.
 4. **Restrictions Honoured:** Student Enrichment remains Under Construction; Phase B remains planning-only; no `fixed-version` merge, production promotion, rules/functions/index deployment, production DB access, content seeding, or paid narration generation.
+
+
+---
+
+## G-07 Final Educational Foundation Closure — 17 December 2026
+
+### 1. Exact Checkpoints & Final Successor Identities
+- **Latest School Management Baseline (`origin/fixed-version`):** `088b724c86947ec22dcda29df55208a0207e6dc5` (advanced 1 commit above `deb40ed8`: `perf(accounts)` 1-line deduplication in `src/app/dashboard/accounts/page.tsx`; zero rules conflicts).
+- **Previous Integrated Foundation (`origin/integration/foundation-successor-on-deb40ed8`):** `2201cb1b6dac06b0c45252d1b35b5686894ed6c6` — **Foundation Verification Run #153 (`50057663537`) PASSED 7/7 jobs (`completed / success`)**, including `e2e-academics-app-emulator`.
+- **P2A-087 Option A + Art Studio v1.10 (`origin/fix/p2a087-art-studio-v110`):** `bc06c49a211bcb6557f1e64e87e457c41adb7f2d` (branched cleanly from `68fa6404`; preserves `68fa6404` and `7f59e6cd` untouched).
+- **Final Foundation Successor (`origin/integration/foundation-successor-on-088b724c`):** `b3c4d515ae193d6b471daeff18cf06d930c36a23`
+  - Clean history-preserving merge of `2201cb1b` + `088b724c` + `bc06c49a` + cumulative **Authoring Kit v2.10** + 7-job CI wiring.
+  - Excludes D-053 completely.
+- **Separate D-053 Security Remediation (`origin/fix/d053-least-privilege-finance-remediation`):** `fdfa6fa92249f018444f720250e0e21b9f3b06d4` (unchanged; tracked separately in `docs/G07_D053_SECURITY_CONTINUATION_ROADMAP.md`).
+- **Claude C-06 / C-07 Audit Continuity (`origin/audit/office-c02-continuity-2026-12-17`):** `79fb59ad` / `f4071ce7`.
+
+### 2. Package & Authoring Kit Integrity Hashes (Verified on `b3c4d515`)
+| Artifact | Repository Path | Entries | SHA-256 |
+|---|---|---|---|
+| **Art Studio v1.9 (Preserved Historical)** | `docs/art-studio-phase-a-package.json` | 9 projects | `f7ed2c1cf20076712aab31f3351b4f34b4985c7e5fcdf0a0e792122f54f93e74` |
+| **Art Studio v1.10 (Cumulative Successor)** | `docs/art-studio-phase-a-package-v1.10.json` | 9 projects | `0532f326162a98ddfd58b9fe3eba7cf9c4a50c8dbba3ba100ebf68f2355e17d3` |
+| **Authoring Kit v2.9 (Preserved Historical)** | `docs/audit/2026-11-29/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.9.zip` | 175 | `14cbb7ae836157f1b98fb6e2d60bb7878fdf276e8ebd85ad28e30e896310d10b` |
+| **Authoring Kit v2.10 (Cumulative Successor)** | `docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.10.zip` | 180 | `f5b4b17b1e873d0bb34372f598f26e6378b15e10256f7fc2193b0e938a14db75` |
+
+### 3. Verification & CI Evidence
+- **Local Vitest on `b3c4d515`:** 22/22 files, **317/317 tests passed (0 failed)** across `construction-lab`, `art-studio` (including P2A-087 Option A positive/negative controls and v1.10 source-to-export parity), `ArtCodingStudio.test.tsx`, `svg-sanitizer.test.ts`, and `architecture-boundaries.test.ts`.
+- **CI Run #153 (`50057663537`) on `2201cb1b`:** **7/7 jobs `completed / success`** (`verify`, `academic-integrity-gate`, `rules`, `e2e-academics-app-emulator`, `e2e-physics-workbench`, `e2e-python-sandbox`, `e2e-python-sandbox-adversarial`).
+- **CI Run #155 (`50066643092`) on `b3c4d515`:** https://github.com/jgambrah/Gam_Edu/actions/runs/50066643092 — all 7 jobs active (including `e2e-academics-app-emulator` — not skipped).
+
+### 4. Next Executable Assignments & Standing Gates
+- **Claude C-07 Final Certificate:** Verify `bc06c49a` (P2A-087 Option A + Art Studio v1.10), `b3c4d515` (final foundation successor on `088b724c` + Authoring Kit v2.10), and Run #155 (`50066643092`), alongside owner written dispositions for P2A-092/P2A-123/P2A-094.
+- **D-053 Security Track:** Proceed with Gate G2 (authenticated synthetic app workflow verification against Auth + Firestore emulators + reconcile with `088b724c`) per `docs/G07_D053_SECURITY_CONTINUATION_ROADMAP.md`.
+- **Restrictions Honoured:** Student Enrichment remains Under Construction; Phase B remains planning-only; no Geometry/Physics redesign; no `fixed-version` merge, production promotion, rules/index deployment, production DB access, content seeding, or paid narration generation.
