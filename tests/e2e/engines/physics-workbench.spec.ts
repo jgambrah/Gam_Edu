@@ -15,7 +15,8 @@ async function openSlide(page: import('@playwright/test').Page, slideId: string)
   });
   await page.goto(`/?fixture=${FIXTURE}&slide=${slideId}`);
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 30_000 });
-  await page.locator('[data-interactive-engine="construction-lab"]').first().waitFor({ state: 'visible', timeout: 15_000 });
+  // Reconciled with Claude C-03 (5a4dc8e2): wait for visible lab button to avoid render race before auditing touch targets.
+  await page.waitForSelector('[data-interactive-engine="construction-lab"] button', { state: 'visible', timeout: 15_000 });
   return errors;
 }
 
@@ -138,5 +139,34 @@ test.describe('Step 5G Physics Workbench — Real-Browser 6-Mode Functional Veri
     await checkBtn.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-construction-feedback]')).toBeVisible();
+  });
+
+  test('D-058 shared ConstructionLabShell non-physics consumers at 360px mobile (zero overflow, >=44px shell buttons)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const consumers = [
+      { fixture: 'step5e-geometry-extensions-pilot', slide: 'g5e-s01' },
+      { fixture: 'step5e-geometry-extensions-pilot', slide: 'g5e-s03' },
+    ];
+    for (const c of consumers) {
+      await page.goto(`/?fixture=${c.fixture}&slide=${c.slide}`);
+      await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 30_000 });
+      await page.waitForSelector('[data-interactive-engine="construction-lab"] button', { state: 'visible', timeout: 15_000 });
+      const res = await page.evaluate(() => {
+        const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+        const root = document.querySelector('[data-interactive-engine="construction-lab"]');
+        const btns = root ? Array.from(root.querySelectorAll('button')) : [];
+        const smallShellBtns: string[] = [];
+        for (const b of btns) {
+          const r = b.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          const label = b.getAttribute('aria-label') || b.textContent?.trim() || 'button';
+          if (r.height < 43.5) smallShellBtns.push(`${label} (${r.width.toFixed(1)}x${r.height.toFixed(1)})`);
+        }
+        return { overflowPx, smallShellBtns, btnCount: btns.length };
+      });
+      expect(res.btnCount, `${c.fixture}/${c.slide} buttons`).toBeGreaterThan(0);
+      expect(res.overflowPx, `${c.fixture}/${c.slide} 360px overflow`).toBeLessThanOrEqual(2);
+      expect(res.smallShellBtns, `${c.fixture}/${c.slide} shell buttons >=44px`).toEqual([]);
+    }
   });
 });
