@@ -15,6 +15,7 @@ async function openSlide(page: import('@playwright/test').Page, slideId: string)
   });
   await page.goto(`/?fixture=${FIXTURE}&slide=${slideId}`);
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 30_000 });
+  await page.locator('[data-interactive-engine="construction-lab"]').first().waitFor({ state: 'visible', timeout: 15_000 });
   return errors;
 }
 
@@ -123,5 +124,19 @@ test.describe('Step 5G Physics Workbench — Real-Browser 6-Mode Functional Veri
         expect(audit.overflowPx, `${vp.name}/${slideId} horizontal overflow`).toBeLessThanOrEqual(2);
       }
     }
+
+    // Keyboard accessibility check (focus + ArrowRight updates range slider + Enter triggers Check)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openSlide(page, 'p02');
+    const slider = page.locator('input[type="range"]').first();
+    const beforeVal = await slider.inputValue();
+    await slider.focus();
+    await page.keyboard.press('ArrowRight');
+    const afterVal = await slider.inputValue();
+    expect(Number(afterVal)).toBeGreaterThan(Number(beforeVal));
+    const checkBtn = page.getByRole('button', { name: /Check physics challenge/i });
+    await checkBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-construction-feedback]')).toBeVisible();
   });
 });
