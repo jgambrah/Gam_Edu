@@ -1,0 +1,6 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+C12-MATRIX,C-12,Medium,VERIFICATION_REQUIRED,Acceptance matrix for C-11 findings prepared; awaiting corrective SHA,OPEN_PENDING_DELIVERY,Feature branch unchanged at 8320530a,8320530a,C12_ACCEPTANCE_MATRIX.md
+D053-R3-CAMPUSTOURS,C-12,High,CLAUDE_FIX,schools/{id}/campus_tours allows unauthenticated create/update/delete (if true),OPEN_OWNER_DECISION,Emulator test 9/9,04467372,C12_INTERIM_REPORT.md
+D053-R3-PUBLICREADS,C-12,Medium,OWNER_DECISION,Unauthenticated reads: classes, school_academic_bundles, student timeline; students/{id} get returns full document,OPEN_OWNER_DECISION,Emulator test 9/9,04467372,C12_INTERIM_REPORT.md
+D053-R4,C-12,Medium,VERIFICATION_REQUIRED,Aggregate schoolId census script emulator-only dry run passed; production blocked pending owner confirmation,PREPARED,Emulator test 2/2,04467372,C12_INTERIM_REPORT.md
+D053-R2,C-12,Medium,VERIFICATION_REQUIRED,Authenticated page workflows on emulators not started,OPEN,Not started,d6d6bb68,C12_INTERIM_REPORT.md

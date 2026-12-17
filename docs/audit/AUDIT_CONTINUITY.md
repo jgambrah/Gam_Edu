@@ -176,3 +176,8 @@ DB1 not resolved, DB2/DB3/DB5/DB6 partial, DB4 not resolved. Kit v2.11 archive i
 D-053: R1 accepted within scope (lifecycle implications recorded); R2-R4 not started, G2/G5/G6 open.
 Report `docs/audit/2026-12-17/C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md`; register `REGISTER_ADDENDUM_C11.csv`; evidence `evidence/c11-*.json`.
 Resume: Gemini fixes B1-B7 and the high items; I re-verify on the new SHA using the same Pyodide harness approach (a temporary Playwright spec calling `runPython(code,{captureTrace:true})` against `scripts/audit/python-sandbox-harness`, plus the RTL gate test).
+
+## 22. C-12 interim (2026-12-17): matrix prepared, no corrective delivery
+Feature branch still `8320530a`; no run after #156. Prepared `C12_ACCEPTANCE_MATRIX.md` (19 rows), saved the Pyodide harness (`evidence/harness/c11-python-trace.spec.ts.txt`), report `C12_INTERIM_REPORT.md`, `REGISTER_ADDENDUM_C12.csv`. Final C-12 verdict pending a corrective SHA; C-11 stands.
+D-053 on branch `audit/d053-r3-unrestricted-exposure` (`04467372`): R3 found unauthenticated write on `schools/{id}/campus_tours` (High) and unauthenticated reads incl. whole pupil doc by id (Medium), 9/9 emulator tests; R4 emulator-only aggregate census script, 2/2 dry-run tests, refuses without emulator; R2 not started. G2, G5, G6 open.
+Resume: `git fetch`; if the feat branch moved, work the matrix row by row (re-run the harness, RTL gate test, ratchet, kit extraction, CI job list).
