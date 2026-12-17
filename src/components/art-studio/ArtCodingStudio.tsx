@@ -196,12 +196,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   };
   const [conceptStateByProject, setConceptStateByProject] = useState<Record<string, ProjectConceptState>>({});
   const curConcept = conceptStateByProject[selectedProject.id] ?? EMPTY_CONCEPT_STATE;
-  const updateCurConcept = (updater: (prev: ProjectConceptState) => ProjectConceptState) => {
-    const pid = selectedProject.id;
+  const updateConceptByKey = (key: string, updater: (prev: ProjectConceptState) => ProjectConceptState) => {
     setConceptStateByProject((map) => ({
       ...map,
-      [pid]: updater(map[pid] ?? EMPTY_CONCEPT_STATE),
+      [key]: updater(map[key] ?? EMPTY_CONCEPT_STATE),
     }));
+  };
+  const updateCurConcept = (updater: (prev: ProjectConceptState) => ProjectConceptState) => {
+    updateConceptByKey(selectedProject.id, updater);
   };
   const MAX_CONCEPT_ATTEMPTS = 2;
   const [inTransferMode, setInTransferMode] = useState<boolean>(false);
@@ -606,7 +608,13 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               ? 'reassessment-passed'
               : 'concept-understood'
           : 'not-yet';
-  const conceptualMastered = curConcept.primaryMastered || curConcept.reassessPassed;
+  const extraConceptChecks = selectedProject.additionalConceptualChecks ?? [];
+  const extraConceptsMastered = extraConceptChecks.every((extra) => {
+    const st = conceptStateByProject[`${selectedProject.id}::${extra.id}`];
+    return Boolean(st && (st.primaryMastered || st.reassessPassed));
+  });
+  const conceptualMastered =
+    (curConcept.primaryMastered || curConcept.reassessPassed) && extraConceptsMastered;
 
   const transferMastered =
     masteredTransferIds.includes(selectedProject.id) || (inTransferMode && showMastered);
@@ -1738,6 +1746,207 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
                   )}
                 </div>
               </div>
+
+              {/* Layer B (P2A-087 Option A): Dedicated additional objective checks (when a project assesses multiple distinct conceptual objectives) */}
+              {extraConceptChecks.map((extra) => {
+                const stateKey = `${selectedProject.id}::${extra.id}`;
+                const st = conceptStateByProject[stateKey] ?? EMPTY_CONCEPT_STATE;
+                const inRe = st.inReassessment;
+                const activeChk = inRe ? extra.reassessment : extra.primary;
+                const activeDisclosed = inRe ? st.reassessDisclosed : st.primaryDisclosed;
+                const stStatus:
+                  | 'unanswered'
+                  | 'not-yet'
+                  | 'assisted-review'
+                  | 'concept-understood'
+                  | 'reassessment-passed' = st.reassessPassed
+                  ? 'reassessment-passed'
+                  : !inRe && st.primaryMastered
+                    ? 'concept-understood'
+                    : !st.checked
+                      ? 'unanswered'
+                      : st.choice === activeChk.correctIndex
+                        ? activeDisclosed
+                          ? 'assisted-review'
+                          : inRe
+                            ? 'reassessment-passed'
+                            : 'concept-understood'
+                        : 'not-yet';
+                return (
+                  <div
+                    key={extra.id}
+                    className="mt-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5 text-xs"
+                    data-concept-check-id={extra.id}
+                    data-conceptual-status={stStatus}
+                    data-concept-mode={inRe ? 'reassessment' : 'primary'}
+                    data-concept-assisted-history={st.primaryDisclosed ? 'true' : 'false'}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <p className="font-extrabold text-indigo-950">
+                        {inRe ? `${extra.label} (Reassessment)` : extra.label}
+                      </p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          stStatus === 'concept-understood' || stStatus === 'reassessment-passed'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : stStatus === 'assisted-review'
+                              ? 'bg-sky-100 text-sky-900'
+                              : stStatus === 'not-yet'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {stStatus === 'reassessment-passed'
+                          ? 'Reassessment Passed'
+                          : stStatus === 'concept-understood'
+                            ? 'Concept Understood'
+                            : stStatus === 'assisted-review'
+                              ? 'Assisted Review'
+                              : stStatus === 'not-yet'
+                                ? st.attempts >= MAX_CONCEPT_ATTEMPTS
+                                  ? 'Review explanation below'
+                                  : `Try again (${MAX_CONCEPT_ATTEMPTS - st.attempts} try left)`
+                                : 'Not answered yet'}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-medium text-slate-800">{activeChk.question}</p>
+                    <div className="mt-1.5 space-y-1">
+                      {activeChk.options.map((opt, idx) => (
+                        <label
+                          key={idx}
+                          className="flex min-h-[36px] cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-800 hover:border-indigo-300"
+                        >
+                          <input
+                            type="radio"
+                            name={`concept-${selectedProject.id}-${extra.id}-${inRe ? 're' : 'main'}`}
+                            checked={st.choice === idx}
+                            disabled={
+                              stStatus === 'concept-understood' ||
+                              stStatus === 'reassessment-passed' ||
+                              stStatus === 'assisted-review' ||
+                              st.attempts >= MAX_CONCEPT_ATTEMPTS
+                            }
+                            onChange={() => {
+                              updateConceptByKey(stateKey, (prev) => ({
+                                ...prev,
+                                choice: idx,
+                                checked: false,
+                              }));
+                            }}
+                            className="mt-0.5"
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {st.attempts >= MAX_CONCEPT_ATTEMPTS &&
+                      stStatus !== 'concept-understood' &&
+                      stStatus !== 'reassessment-passed' &&
+                      stStatus !== 'assisted-review' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateConceptByKey(stateKey, (prev) => ({
+                                ...prev,
+                                choice: null,
+                                checked: false,
+                                attempts: 0,
+                                primaryDisclosed: prev.inReassessment ? prev.primaryDisclosed : true,
+                                reassessDisclosed: prev.inReassessment ? true : prev.reassessDisclosed,
+                              }));
+                            }}
+                            className="min-h-[44px] rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50"
+                          >
+                            Review &amp; Try Again
+                          </button>
+                          {!inRe && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateConceptByKey(stateKey, (prev) => ({
+                                  ...prev,
+                                  inReassessment: true,
+                                  primaryDisclosed: true,
+                                  choice: null,
+                                  checked: false,
+                                  attempts: 0,
+                                }));
+                              }}
+                              className="min-h-[44px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              Try Fresh Concept Check
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={
+                              st.choice === null ||
+                              stStatus === 'concept-understood' ||
+                              stStatus === 'reassessment-passed' ||
+                              stStatus === 'assisted-review'
+                            }
+                            onClick={() => {
+                              updateConceptByKey(stateKey, (prev) => {
+                                const nextAttempts = prev.attempts + 1;
+                                const isCorrect = prev.choice === activeChk.correctIndex;
+                                const exhaustedNow = !isCorrect && nextAttempts >= MAX_CONCEPT_ATTEMPTS;
+                                return {
+                                  ...prev,
+                                  checked: true,
+                                  attempts: nextAttempts,
+                                  primaryDisclosed: prev.primaryDisclosed || (!prev.inReassessment && exhaustedNow),
+                                  reassessDisclosed: prev.reassessDisclosed || (prev.inReassessment && exhaustedNow),
+                                  primaryMastered:
+                                    prev.primaryMastered || (!prev.inReassessment && isCorrect && !prev.primaryDisclosed),
+                                  reassessPassed:
+                                    prev.reassessPassed || (prev.inReassessment && isCorrect && !prev.reassessDisclosed),
+                                };
+                              });
+                            }}
+                            className="min-h-[44px] rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            Check Answer
+                          </button>
+                          {!inRe && stStatus === 'assisted-review' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateConceptByKey(stateKey, (prev) => ({
+                                  ...prev,
+                                  inReassessment: true,
+                                  primaryDisclosed: true,
+                                  choice: null,
+                                  checked: false,
+                                  attempts: 0,
+                                }));
+                              }}
+                              className="min-h-[44px] rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              Try Fresh Concept Check
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {(st.checked || activeDisclosed) && (
+                        <span className="text-[11px] font-medium text-slate-700">
+                          {stStatus === 'concept-understood' ||
+                          stStatus === 'reassessment-passed' ||
+                          stStatus === 'assisted-review' ||
+                          st.attempts >= MAX_CONCEPT_ATTEMPTS ||
+                          activeDisclosed
+                            ? activeChk.explanation
+                            : 'Not quite — compare the Repeat block and indented Python loop body and try one more time.'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
 
               {/* Layer C: Independent Transfer Challenge Launcher (P2A-081, P2A-089) */}
               <div
