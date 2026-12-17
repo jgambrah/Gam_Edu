@@ -2063,13 +2063,17 @@ service cloud.firestore {
     }
 
     match /vendors/{vendorId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /sponsors/{sponsorId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /accountsPayable/{payableId} {
@@ -2080,72 +2084,97 @@ service cloud.firestore {
     }
 
     match /accountsReceivable/{receivableId} {
-      allow read, get, list: if isSignedIn();
-      allow write, create, update, delete: if isFinanceStaff() || isAdmin() || isSuperAdmin();
+      allow read, get, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /inventory/{itemId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin() || isDirector();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /suppliers/{id} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /purchase_orders/{id} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /vendor_bills/{id} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /products/{productId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /categories/{categoryId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /pos_transactions/{transactionId} {
-      allow read, create, list: if isSignedIn();
-      allow update: if isFinanceStaff();
+      allow read, list: if readMySchool();
+      allow create: if isSignedIn() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
     }
 
     match /school_shop_items/{itemId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /school_shop_transactions/{transId} {
-      allow read, write, list: if isFinanceStaff() || isAdmin();
+      allow read, list: if isFinanceStaff() && readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /school_academic_bundles/{bundleId} {
       allow read, list: if true;
-      allow write: if isFinanceStaff() || isAdmin();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /school_shop_orders/{orderId} {
-      allow read, list: if isSignedIn();
+      allow read, list: if readMySchool();
       // A parent places an order as UNPAID (pay at the store) or VERIFYING (Paystack); only the server
-      // (after checking the payment with Paystack) or school staff can mark it PAID.
+      // (after checking the payment with Paystack) or school staff can mark it PAID. The order must be in the parent's own school.
       allow create: if isSignedIn() && request.resource.data.get('parentId', '') == request.auth.uid
-        && request.resource.data.get('paymentStatus', '') in ['UNPAID', 'VERIFYING'];
+        && request.resource.data.get('paymentStatus', '') in ['UNPAID', 'VERIFYING']
+        && newDocInMySchool();
       allow update: if isFinanceStaff() && docInMySchool();
       allow delete: if isFinanceRole() && existingDocInMySchool();
     }
 
     match /accounts/{accountId} {
       allow read: if readMySchool();
-      allow write, create, update, delete: if isFinanceStaff() || isAdmin() || isSuperAdmin();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /journal_entries/{entryId} {
@@ -2157,24 +2186,31 @@ service cloud.firestore {
 
     match /budgets/{budgetId} {
       allow read: if readMySchool();
-      allow create, update: if isSignedIn() && (isFinanceStaff() || isAdmin() || isSuperAdmin());
-      allow delete: if isSuperAdmin() || isAdmin();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if (isSuperAdmin() || isAdmin()) && existingDocInMySchool(); // unchanged role requirement: administrators only
     }
 
     match /budget_items/{itemId} {
+      // D-053 Tier 1b: read stays signed-in until the client queries add where(schoolId) and documents carry schoolId.
       allow read, get, list: if isSignedIn();
-      allow create, update: if isSignedIn() && (isFinanceStaff() || isAdmin() || isSuperAdmin());
-      allow delete: if isSuperAdmin() || isAdmin();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if (isSuperAdmin() || isAdmin()) && existingDocInMySchool(); // unchanged role requirement: administrators only
     }
 
     match /fixed_assets/{assetId} {
       allow read: if readMySchool();
-      allow write, create, update, delete: if isFinanceStaff() || isAdmin() || isSuperAdmin();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /depreciation_logs/{logId} {
-      allow read, get, list: if isSignedIn();
-      allow write, create, update, delete: if isFinanceStaff() || isAdmin() || isSuperAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     // One payroll settings document per school (id = schoolId); 'global' holds platform defaults.
@@ -2184,13 +2220,17 @@ service cloud.firestore {
     }
 
     match /payroll_settings/{docId} {
-      allow read, list: if isSignedIn();
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if readMySchool();
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /payroll_runs/{runId} {
-      allow read, list: if isFinanceStaff() || isAdmin() || (isSignedIn() && request.auth.uid == resource.data.staffId);
-      allow write: if isFinanceStaff() || isAdmin();
+      allow read, list: if (isFinanceStaff() && readMySchool()) || (isSignedIn() && request.auth.uid == resource.data.staffId);
+      allow create: if isFinanceStaff() && newDocInMySchool();
+      allow update: if isFinanceStaff() && docInMySchool();
+      allow delete: if isFinanceStaff() && existingDocInMySchool();
     }
 
     match /payrollRecords/{recordId} {
