@@ -1,0 +1,11 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+D031-F1,C-03,Medium,GEMINI_BUILD,Circle-theorem live readout and wrong-answer hints expose the expected answer; no exploration vs deduction mode,OPEN,Coordinator decision 2026-12-17 requires no disclosure in deduction/assessment,fd95235f,docs/audit/2026-12-17/C03_INDEPENDENT_ACCEPTANCE_REPORT.md s2; confirmed unchanged at b14dde17 (C04 s1)
+D031-F2,C-03,Low,GEMINI_BUILD,Missing negative controls and UI outcome tests (bisectors; parallel midline; three circle theorems),OPEN,Positive-only tests,fd95235f,C03 s2
+D031-F4,C-03,Medium,GEMINI_BUILD,No real-browser or mobile geometry evidence; '-5°' button 42x44px at 360px,OPEN,Measured C04 s1,b14dde17,C04 s1
+D058-E2E-RACE,C-03,Medium,CLAUDE_FIX,Physics touch-target E2E raced lab render (p04 counted 0 controls),CLOSED_PENDING_CI,Fixed in ab9bd752 (adopted) and 5a4dc8e2 (superseded),ab9bd752,4 consecutive 7/7 local Chromium runs
+D058b,C-04,Low,GEMINI_BUILD,46 non-physics construction-lab controls under 44px enhanced target (measurement 18; geometry 4F 22; geometry 5E 6),DEFERRED_ENHANCEMENT,All pass 24px minimum,ab9bd752,C04 s2 probe over 174 slide-viewport combinations
+D053-T1-PARITY,C-02,High,CLAUDE_FIX,Tier 1 changed only root firestore.rules,FIXED_PENDING_REVIEW,Verbatim copy,8aab0b15,C02/continuity
+D053-T1-R1,C-03,High,CLAUDE_FIX,Finance/payroll/shop reads require same school but any role,OPEN,Owner exception 2026-12-17,b511b7b4,C03 s5
+D053-T1-R2,C-03,High,CLAUDE_FIX,Unstamped legacy documents can be claimed by any school's finance user,OPEN,Owner exception,b511b7b4,C03 s5
+D053-T1-R3,C-03,Medium,CLAUDE_FIX,pos_transactions create allowed to any signed-in role,OPEN,Owner exception,b511b7b4,C03 s5
+BASELINE-ADV,C-04,Medium,JOINT_REVIEW,fixed-version advanced to deb40ed8; integrated Phase A built on 29d3a7e7,OPEN,Re-verify before release,deb40ed8,git rev-parse origin/fixed-version

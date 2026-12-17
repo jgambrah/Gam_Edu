@@ -1,5 +1,7 @@
 # GAM EDU independent audit continuity record
 
+> **C-04 update (2026-12-17):** see section 13 and `docs/audit/2026-12-17/C04_FOUNDATION_ACCEPTANCE_REPORT.md`. Baseline `fixed-version` is now `deb40ed8`.
+>
 > **C-03 update (2026-12-17):** see section 12. Verdicts there supersede the open items in sections 3, 7 and 8 where stated. Full report: `docs/audit/2026-12-17/C03_INDEPENDENT_ACCEPTANCE_REPORT.md`.
 
 Machine-independent. Repository-relative paths only. Updated by assignment **C-02**, 2026-12-17 (office machine). Evidence labels: **[R]** reproduced this session; **[A]** earlier audit report, read not re-run; **[C]** coordinator/developer-reported, not independently confirmed; **[U]** unverified.
@@ -100,3 +102,16 @@ No production change, no `fixed-version` merge, no rules or functions deployment
 | Phase A exit | integrated 9c6ef790 | **Not exit-complete; Phase B must not commence** | C03 s6 |
 Next assignment (C-04): read both dispatched CI runs and artifacts; verify the academic browser suite; D-031 re-audit after F1/F2/F4 fixes; D-053 re-audit once the owner grants the security exception; apply register mapping jointly with Gemini.
 Owner decisions pending: dispatch both workflow runs (or approve supersession of frozen run); pedagogy decision for F1/F3; security exception for D-053 remediation; separate authorisation for aggregate-only schoolId assessment.
+
+## 13. C-04 update (2026-12-17)
+| Item | Candidate | Verdict | Evidence |
+|---|---|---|---|
+| fixed-version | `deb40ed8b6e087a9068fc6844ae485df82973bef` | baseline advanced from 29d3a7e7; Phase A integration needs re-verification | git [R] |
+| D-031 | `b14dde178e31b476a703a09db26a16db5b2528eb` | **No consolidated correction delivered** (only an E2E spec added); OPEN PARTIAL; coordinator acceptance standard recorded | C04 s1 |
+| D-058 | `ab9bd7528ea89b29ee73370adaf5961f31738534` | **ACCEPTED** (Chromium, 174-slide shared-shell regression, 284/284 units, 7/7 x4); Gemini's wait adopted, 5a4dc8e2 superseded; CI pending | C04 s2 |
+| CI | f96c1250 / 9c6ef790 | frozen: 0 runs; integrated: #148 only; academic suite unrun; **P2A-092 OPEN** | C04 s3 |
+| Register | 254 | reconciles (200+2+52) via scripts/audit/reconcile-register.mjs; addendum REGISTER_ADDENDUM_C04.csv | C04 s4 |
+| D-053 | b511b7b4 + 8aab0b15 | owner exception granted; independent verification blocked locally by missing Java; no rules deployed | C04 s6 |
+| Phase A | 9c6ef790 | **not exit-complete; Phase B may not commence** | C04 s5, s7 |
+Owner decisions pending: dispatch the three workflows; dispositions P2A-087, P2A-123, P2A-094; approve a JRE install on the audit machine (needed for emulator tests); separate confirmation before any production schoolId assessment.
+Next (C-05): read dispatched runs and artifacts; verify D-031 successor; re-verify Phase A on deb40ed8; D-053 independent emulator verification of Gemini remediation.
