@@ -93,6 +93,9 @@ test.describe('Step 5G Physics Workbench — Real-Browser 6-Mode Functional Veri
         const errors = await openSlide(page, slideId);
         expect(errors, `${vp.name}/${slideId} console/page errors`).toEqual([]);
 
+        // C-03: wait for the lab's controls to mount; reading before render made p04 intermittently count 0 controls.
+        await page.waitForSelector('[data-interactive-engine="construction-lab"] button', { state: 'visible', timeout: 15_000 });
+
         const audit = await page.evaluate(() => {
           const root = document.querySelector('[data-interactive-engine="construction-lab"]');
           if (!root) return { count: 0, under24: [] as string[], under44: [] as string[], overflowPx: 0 };
