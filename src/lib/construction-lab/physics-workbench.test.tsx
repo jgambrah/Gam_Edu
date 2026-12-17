@@ -412,5 +412,20 @@ describe('Step 5G — Dynamic Physics Workbench (construction-lab: physics-workb
         v.unmount();
       }
     });
+
+    it('enforces >=44px WCAG 2.2 touch-target classes on all interactive controls across all 10 physics slides (D-058)', () => {
+      for (const slide of PILOT_LESSON.slides) {
+        const cfg = (slide.interactive as PhysicsWorkbenchConstructionConfig[])[0];
+        const { container, unmount } = render(<PhysicsWorkbenchLab config={cfg} />);
+        const controls = Array.from(container.querySelectorAll('button, input, select, [role="tab"]'));
+        expect(controls.length).toBeGreaterThan(0);
+        for (const el of controls) {
+          const cls = el.getAttribute('class') ?? '';
+          expect(cls, `${slide.id} control <${el.tagName.toLowerCase()}> (${el.getAttribute('aria-label') ?? el.textContent?.trim()}) must meet 44px touch target`).toMatch(/min-h-\[44px\]|h-11/);
+          expect(cls, `${slide.id} control must not use sub-44px height utility`).not.toMatch(/min-h-\[(24|36|40)px\]/);
+        }
+        unmount();
+      }
+    });
   });
 });
