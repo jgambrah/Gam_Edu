@@ -384,7 +384,47 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
       const expView = render(<GeometryConstructorLab config={exploreCfg} />);
       expect(expView.getByText(/Live derived angle \(exploration\):/i)).toBeTruthy();
       expect(expView.container.textContent).toContain('120°');
+      // Guided Exploration outcome is explicitly labelled as formative observation, not independent mastery
+      fireEvent.change(expView.getByLabelText('Deduced angle in degrees'), { target: { value: '120' } });
+      fireEvent.click(expView.getByRole('button', { name: /Check/i }));
+      expect(expView.container.textContent).toContain('Guided Exploration');
       expView.unmount();
+
+      // 6. Arbitrary-configuration regression assertion for alternate-segment clue + Guided Completion vs Independent Deduction distinction
+      const arbCfg: GeometryCircleTheoremConfig = {
+        id: 'ui-ct-arb-alt',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'circle-theorems',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Arbitrary Alternate Segment',
+        instructions: 'Deduce the inscribed angle from the arc span.',
+        accessibilityLabel: 'Arbitrary alternate segment deduction',
+        fallbackText: 'Deduce angle.',
+        hints: ['Half the intercepted central arc equals the inscribed angle.'],
+        circleTheorem: {
+          theorem: 'alternate-segment',
+          fixedAnglesDeg: [220, 10], // 150° minor arc -> 75° inscribed angle
+          movablePointAngleDeg: 115,
+          targetPrompt: 'Enter ∠APB in degrees.',
+        },
+      };
+      const arbView = render(<GeometryConstructorLab config={arbCfg} />);
+      expect(arbView.container.textContent).not.toMatch(/\b75°/);
+      // Open hint -> outcome must be labelled Guided Completion (hints used), NOT Independent Deduction
+      fireEvent.click(arbView.getByRole('button', { name: /Need a hint/i }));
+      fireEvent.change(arbView.getByLabelText('Deduced angle in degrees'), { target: { value: '75' } });
+      fireEvent.click(arbView.getByRole('button', { name: /Check/i }));
+      expect(arbView.container.textContent).toContain('Guided Completion (hints used)');
+      expect(arbView.container.textContent).not.toContain('[Independent Deduction]');
+      // Reset clears hint state -> fresh deduction without hints yields [Independent Deduction]
+      fireEvent.click(arbView.getByRole('button', { name: /Reset/i }));
+      fireEvent.change(arbView.getByLabelText('Deduced angle in degrees'), { target: { value: '75' } });
+      fireEvent.click(arbView.getByRole('button', { name: /Check/i }));
+      expect(arbView.container.textContent).toContain('[Independent Deduction]');
+      arbView.unmount();
     });
 
     it('renders SVG locus boundaries, finite-segment endpoint arcs, intersecting-lines bisectors (+ negative control), parallel midline (+ positive & negative control), shaded feasible region, and full Similarity outcome verification (D-031)', () => {

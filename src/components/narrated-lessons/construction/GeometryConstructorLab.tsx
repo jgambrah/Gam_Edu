@@ -1116,9 +1116,11 @@ function CoordinateWorkbench({ config }: { config: GeometryCoordinateConfig }) {
 
 function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfig }) {
   const ct = config.circleTheorem;
+  const isExploration = ct.interactionMode === 'exploration';
   const [angleDeg, setAngleDeg] = useState<number>(ct.movablePointAngleDeg);
   // Never pre-fill expectedAngleDeg so learners must deduce and enter their own angle.
   const [answerInput, setAnswerInput] = useState<string>('');
+  const [usedHints, setUsedHints] = useState<boolean>(false);
   const [history, setHistory] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<{ passed: boolean; message: string } | null>(null);
 
@@ -1173,9 +1175,11 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
           setFeedback(null);
         }
       }}
+      onHintUsed={() => setUsedHints(true)}
       onReset={() => {
         setAngleDeg(ct.movablePointAngleDeg);
         setAnswerInput('');
+        setUsedHints(false);
         setHistory([]);
         setFeedback(null);
       }}
@@ -1192,9 +1196,19 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
           learnerAnswerDeg: userAns,
           angleToleranceDeg: ct.angleToleranceDeg ?? 1.5,
         });
+        const outcomePrefix = !res.passed
+          ? ''
+          : isExploration
+            ? '[Guided Exploration — formative observation, not independent mastery] '
+            : usedHints
+              ? '[Guided Completion (hints used) — formative practice, not independent mastery] '
+              : '[Independent Deduction] ';
         setFeedback({
           passed: res.passed,
-          message: res.passed && config.successExplanation ? `${res.feedback} ${config.successExplanation}` : res.feedback,
+          message:
+            res.passed && config.successExplanation
+              ? `${outcomePrefix}${res.feedback} ${config.successExplanation}`
+              : `${outcomePrefix}${res.feedback}`,
         });
       }}
       feedback={feedback}

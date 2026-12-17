@@ -45,6 +45,8 @@ export interface ConstructionLabShellProps {
   disableExploreFurther?: boolean;
   /** Marks formal assessment mode: disables Explore Further, hides hints, and hides prediction scaffolding. */
   isAssessment?: boolean;
+  /** Optional callback fired when a learner opens hints so engines can distinguish guided completion from independent deduction. */
+  onHintUsed?: () => void;
   renderExploreFurther?: (onClose: () => void) => React.ReactNode;
   children: React.ReactNode;
 }
@@ -75,6 +77,7 @@ export function ConstructionLabShell({
   exploreFurtherTitle = 'Explore Further',
   disableExploreFurther = false,
   isAssessment = false,
+  onHintUsed,
   renderExploreFurther,
   children,
 }: ConstructionLabShellProps) {
@@ -321,7 +324,12 @@ export function ConstructionLabShell({
         <div className="mt-2">
           <button
             type="button"
-            onClick={() => setShowHints((v) => !v)}
+            onClick={() => {
+              setShowHints((v) => {
+                if (!v) onHintUsed?.();
+                return !v;
+              });
+            }}
             aria-expanded={showHints}
             className="inline-flex min-h-[24px] items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
           >
