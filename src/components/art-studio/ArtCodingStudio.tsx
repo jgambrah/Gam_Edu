@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   ArrowDown,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
 import {
   ART_PALETTE,
   ART_STUDIO_LIMITS,
+  buildArtVisualExecutionTrace,
   createInitialTurtleState,
   emitPseudocodeTurtle,
   emitPythonTurtleCode,
@@ -32,6 +34,11 @@ import {
   type ArtExecutionResult,
   type TurtleState,
 } from '@/lib/art-studio/turtle-engine';
+
+const VisualExecutionInspector = dynamic(
+  () => import('@/components/coding-platform/VisualExecutionInspector'),
+  { ssr: false },
+);
 import {
   ART_FREE_DRAW_TEMPLATES,
   ART_STUDIO_PILOT_PROJECTS,
@@ -215,6 +222,7 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
   const [redoStack, setRedoStack] = useState<ArtCommandNode[][]>([]);
   const [inputError, setInputError] = useState<string | null>(null);
   const [showGrid, setShowGrid] = useState(true);
+  const [showVisualTrace, setShowVisualTrace] = useState(false);
   const [codeTab, setCodeTab] = useState<'python' | 'pseudocode'>('python');
   const [statusMessage, setStatusMessage] = useState<string>('Ready. Click Run or Step to draw.');
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
@@ -1358,6 +1366,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               </button>
               <button
                 type="button"
+                onClick={() => setShowVisualTrace((v) => !v)}
+                aria-pressed={showVisualTrace}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900 hover:bg-indigo-100"
+              >
+                {showVisualTrace ? 'Hide Visual Trace' : 'Visual Trace'}
+              </button>
+              <button
+                type="button"
                 onClick={handleExportPng}
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
               >
@@ -1365,6 +1381,14 @@ export function ArtCodingStudio({ initialProjectId }: ArtCodingStudioProps) {
               </button>
             </div>
           </div>
+
+          {showVisualTrace && (
+            <VisualExecutionInspector
+              sourceCode={emitPythonTurtleCode(program)}
+              trace={buildArtVisualExecutionTrace(program, execResult)}
+              title="Art Studio Visual Execution Trace"
+            />
+          )}
 
           <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-inner">
             <svg

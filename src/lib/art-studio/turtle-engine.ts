@@ -1373,6 +1373,35 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
 }
 
 /**
+ * Maps each `ArtCommandNode.id` to its 1-based line number in `emitPythonTurtleCode(program)`
+ * and records whether it executes inside a `Repeat` block (for accurate Phase B `line` & `loop-iter` tracing).
+ */
+export function mapArtCommandsToPythonLines(
+  program: ArtCommandNode[],
+): Map<string, { line: number; repeatTimes?: number }> {
+  const map = new Map<string, { line: number; repeatTimes?: number }>();
+  // emitPythonTurtleCode emits 5 preamble lines before the first user command (line 6)
+  let currentLine = 5;
+  function walk(nodes: ArtCommandNode[], enclosingRepeat?: number) {
+    for (const n of nodes) {
+      currentLine += 1;
+      if (n.type === 'repeat') {
+        map.set(n.id, { line: currentLine, repeatTimes: n.times });
+        if (n.body.length === 0) {
+          currentLine += 1; // `pass`
+        } else {
+          walk(n.body, n.times);
+        }
+      } else {
+        map.set(n.id, { line: currentLine, ...(enclosingRepeat !== undefined ? { repeatTimes: enclosingRepeat } : {}) });
+      }
+    }
+  }
+  walk(program);
+  return map;
+}
+
+/**
  * Phase B — Builds a bounded, deterministic `VisualExecutionTrace` ('after-line' semantics)
  * from an existing `ArtExecutionResult` without altering `executeArtProgram` or `gradeArtProgram`.
  */
@@ -1386,12 +1415,14 @@ export function buildArtVisualExecutionTrace(
     Math.min(opts?.maxSteps ?? VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS, VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS),
   );
   const sourceCode = emitPythonTurtleCode(program);
+  const cmdMeta = mapArtCommandsToPythonLines(program);
   const sourceRevisionHash = computeRevisionHash(sourceCode);
   const inputRevisionHash = computeRevisionHash('');
   const executionSessionId = createExecutionSessionId('art-blocks', sourceRevisionHash, inputRevisionHash, opts?.sessionSeq ?? 0);
 
   const frames: VisualExecutionFrame[] = [];
   let prevVars: Record<string, string> = {};
+  const cmdRunCounts = new Map<string, number>();
   const totalTraceSteps = result.trace.length;
   const hitCap = totalTraceSteps > maxSteps || Boolean(result.limitHit);
   const takeCount = Math.min(totalTraceSteps, maxSteps);
@@ -1399,6 +1430,10 @@ export function buildArtVisualExecutionTrace(
   for (let i = 0; i < takeCount; i++) {
     const ev = result.trace[i];
     const st = ev.stateAfter;
+    const meta = ev.commandId ? cmdMeta.get(ev.commandId) : undefined;
+    const count = ev.commandId ? (cmdRunCounts.get(ev.commandId) ?? 0) + 1 : 1;
+    if (ev.commandId) cmdRunCounts.set(ev.commandId, count);
+
     const curVars: Record<string, string> = {
       x: String(st.x),
       y: String(st.y),
@@ -1417,14 +1452,25 @@ export function buildArtVisualExecutionTrace(
     ];
     prevVars = curVars;
 
+    const isLoopIter = meta?.repeatTimes !== undefined;
     frames.push({
       stepIndex: i,
-      commandId: ev.commandId,
+      ...(ev.commandId ? { commandId: ev.commandId } : {}),
+      ...(meta?.line !== undefined ? { line: meta.line } : {}),
       label: ev.label,
       ...(ev.detail ? { detail: ev.detail } : {}),
-      eventKind: ev.eventKind === 'repeat' ? 'loop-iter' : 'line',
+      eventKind: isLoopIter ? 'loop-iter' : 'line',
       locals,
       callStack: [{ fnName: '<art-studio>', depth: 0, argsPreview: '' }],
+      ...(isLoopIter
+        ? {
+            controlFlow: {
+              loopLabel: `Repeat ${meta.repeatTimes}`,
+              iteration: count,
+              maxIterationsHint: meta.repeatTimes,
+            },
+          }
+        : {}),
     });
   }
 

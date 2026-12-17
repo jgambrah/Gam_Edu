@@ -5,6 +5,7 @@ import { useUser, useFirestore } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
+import type { VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
 import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
 import { PythonRuntimeStatusBanner } from '@/components/coding-platform/PythonRuntimeStatusBanner';
 import {
@@ -39,6 +40,11 @@ const Editor = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
   loading: () => <div className="flex h-64 items-center justify-center bg-slate-950 text-slate-400">Loading editor compiler...</div>,
 });
+
+const VisualExecutionInspector = dynamic(
+  () => import('@/components/coding-platform/VisualExecutionInspector'),
+  { ssr: false },
+);
 
 interface Mission {
   id: string;
@@ -176,7 +182,8 @@ function PythonAcademy() {
   const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [isPassed, setIsPassed] = useState(false);
   const [checkNote, setCheckNote] = useState<string | null>(null);
-  const [consoleTab, setConsoleTab] = useState<'console' | 'visuals'>('console');
+  const [consoleTab, setConsoleTab] = useState<'console' | 'visuals' | 'trace'>('console');
+  const [visualTrace, setVisualTrace] = useState<VisualExecutionTrace | null>(null);
 
   const [aiQuestion, setAiQuestion] = useState("");
   const [tutorResponse, setTutorResponse] = useState<any>(null);
@@ -344,8 +351,10 @@ function PythonAcademy() {
                 stdin: stdinText,
                 strictInput: Boolean(activeLesson.strictInput),
                 timeoutMs: 10000,
+                captureTrace: consoleTab === 'trace',
                 onRunId: (id) => setActiveRunId(id),
             });
+            if (result.visualTrace) setVisualTrace(result.visualTrace);
             const consoleText = (result.consoleOutput ?? result.output).replace(/\n$/, '');
             const lines = consoleText ? consoleText.split('\n') : [];
             if (result.error) lines.push(`❌ ${result.error}`);
@@ -732,6 +741,7 @@ function PythonAcademy() {
                         <TabsList className="bg-slate-900/60 p-0.5 border border-slate-800 rounded-lg">
                             <TabsTrigger value="console" className="text-[10px] font-bold uppercase py-1 px-3 data-[state=active]:bg-fuchsia-500/10 data-[state=active]:text-fuchsia-400">Terminal Output</TabsTrigger>
                             <TabsTrigger value="visuals" className="text-[10px] font-bold uppercase py-1 px-3 data-[state=active]:bg-fuchsia-500/10 data-[state=active]:text-fuchsia-400">Matplotlib Graph</TabsTrigger>
+                            <TabsTrigger value="trace" className="text-[10px] font-bold uppercase py-1 px-3 data-[state=active]:bg-fuchsia-500/10 data-[state=active]:text-fuchsia-400">Visual Trace</TabsTrigger>
                         </TabsList>
                         {output.length > 0 && <button onClick={() => setOutput([])} className="text-[9px] font-bold uppercase text-slate-500 hover:text-white">Clear</button>}
                     </div>
@@ -752,6 +762,14 @@ function PythonAcademy() {
                         {plotImage
                             ? <img className="max-h-full max-w-full rounded-lg shadow-md border border-slate-800 bg-white" alt="Your chart" src={plotImage} />
                             : <span className="text-[11px] text-slate-500 italic">Charts drawn with matplotlib appear here.</span>}
+                    </TabsContent>
+                    <TabsContent value="trace" className="flex-1 p-3 overflow-y-auto mt-0 bg-slate-100">
+                        <VisualExecutionInspector
+                          sourceCode={code}
+                          stdin={stdinText}
+                          trace={visualTrace}
+                          title="Python Visual Execution Trace"
+                        />
                     </TabsContent>
                 </Tabs>
             </div>

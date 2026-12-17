@@ -459,3 +459,57 @@ test('P2A-074: bounded JS-bridge buffer & WebAssembly.Memory bypasses are blocke
   expect(r.np.ok).toBe(true);
   expect(r.np.out).toBe('49995000');
 });
+
+test('Phase B real Pyodide visual execution tracing: true after-line frames, scope isolation, dict insertion order, >120-char mutation, ok:false on error, tamper & truncate-then-error', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const seq = await PR.runPython('x = 2\ny = x * 3\nx = x + y\nprint(x)', { captureTrace: true, timeoutMs: 30_000 });
+    const dictRes = await PR.runPython('d = {"b": 1, "a": 2, 10: 3, 2: 4}\nprint(len(d))', { captureTrace: true, timeoutMs: 30_000 });
+    const longMut = await PR.runPython('a = ["x" * 50, "x" * 50, "x" * 50]\na.append("y")\nprint(len(a))', { captureTrace: true, timeoutMs: 30_000 });
+    const scopeRes = await PR.runPython('def dbl(n):\n    return n * 2\nx = 1\nr = dbl(4)\nprint(x, r)', { captureTrace: true, timeoutMs: 30_000 });
+    const errRes = await PR.runPython('x = 1\ny = 1 / 0', { captureTrace: true, timeoutMs: 30_000 });
+    const tamperRes = await PR.runPython('import sys\nx = 1\nsys.settrace(None)\ny = 2\nprint(y)', { captureTrace: true, timeoutMs: 30_000 });
+    const truncErr = await PR.runPython('s = 0\nfor i in range(600):\n    s += i\nraise ValueError("boom")', { captureTrace: true, timeoutMs: 30_000 });
+    return { seq, dictRes, longMut, scopeRes, errRes, tamperRes, truncErr };
+  });
+
+  // 1. DB1: True after-line frames (L1 x=2, L2 y=6, L3 x=8, L4 output 8)
+  expect(r.seq.ok).toBe(true);
+  expect(r.seq.output.trim()).toBe('8');
+  expect(r.seq.visualTrace.status).toBe('complete');
+  expect(r.seq.visualTrace.frames[0].line).toBe(1);
+  expect(r.seq.visualTrace.frames[0].locals.find((v: any) => v.name === 'x')?.valuePreview).toBe('2');
+  expect(r.seq.visualTrace.frames[1].line).toBe(2);
+  expect(r.seq.visualTrace.frames[1].locals.find((v: any) => v.name === 'y')?.valuePreview).toBe('6');
+  expect(r.seq.visualTrace.frames[2].line).toBe(3);
+  expect(r.seq.visualTrace.frames[2].locals.find((v: any) => v.name === 'x')?.valuePreview).toBe('8');
+  expect(r.seq.visualTrace.frames[3].eventKind).toBe('output');
+  expect(r.seq.visualTrace.frames[3].stdoutDelta).toContain('8');
+
+  // 2. DB3: Dict insertion order preserved ("b", "a", "10", "2")
+  const dView = r.dictRes.visualTrace.frames[0].collectionViews?.find((c: any) => c.name === 'd');
+  expect(dView.entries.map((e: any) => e.key)).toEqual(['b', 'a', '10', '2']);
+
+  // 3. DB3/DB6: Mutation beyond 120 chars detected via full-value fingerprint
+  const aAfterAppend = r.longMut.visualTrace.frames[1].locals.find((v: any) => v.name === 'a');
+  expect(aAfterAppend.changed).toBe(true);
+
+  // 4. DB6: Scope isolation — caller variable x NOT spuriously marked changed after returning from dbl(4)
+  const lastScopeFrame = r.scopeRes.visualTrace.frames[r.scopeRes.visualTrace.frames.length - 1];
+  expect(lastScopeFrame.locals.find((v: any) => v.name === 'x')?.changed).toBe(false);
+
+  // 5. DB5/B7: Failing program returns ok: false and error (never ok: true)
+  expect(r.errRes.ok).toBe(false);
+  expect(r.errRes.error).toContain('ZeroDivisionError');
+  expect(r.errRes.visualTrace.status).toBe('failed');
+
+  // 6. B7: sys.settrace(None) detected as tampered (never complete)
+  expect(r.tamperRes.visualTrace.status).toBe('tampered');
+
+  // 7. DB5/B7: Truncate-then-error preserves captured frames, returns ok: false, and leaks NO sentinel JSON
+  expect(r.truncErr.ok).toBe(false);
+  expect(r.truncErr.visualTrace.status).toBe('truncated');
+  expect(r.truncErr.visualTrace.frames.length).toBeGreaterThan(100);
+  expect(r.truncErr.output).not.toContain('__GAM_VEX_');
+});

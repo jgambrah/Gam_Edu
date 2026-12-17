@@ -503,4 +503,76 @@ describe('Phase B — Shared Visual Execution Reference Oracle (108+ Fixtures)',
     );
     expect(bad.ok).toBe(false);
   });
+
+  it('C-11 Regression Controls: Pseudocode inner loops/branches/functions, Art Studio line & loop-iter, B6 type-aware matching & B7 sentinel tamper stripping', () => {
+    // 1. Pseudocode inner FOR loop iterations & IF branch & FUNCTION call/return
+    const loopRes = runPseudocode(
+      'DECLARE T : INTEGER\nDECLARE I : INTEGER\nT <- 0\nFOR I <- 1 TO 3\nT <- T + I\nNEXT I\nOUTPUT T',
+      '',
+      { captureTrace: true },
+    );
+    const loopIters = loopRes.visualTrace!.frames.filter((f) => f.eventKind === 'loop-iter');
+    expect(loopIters.length).toBe(3);
+    const tValues = loopRes.visualTrace!.frames
+      .map((f) => f.locals.find((v) => v.name === 't')?.valuePreview)
+      .filter(Boolean);
+    expect(tValues).toContain('1');
+    expect(tValues).toContain('3');
+    expect(tValues).toContain('6');
+
+    const fnRes = runPseudocode(
+      'FUNCTION Dbl(N : INTEGER) RETURNS INTEGER\nRETURN N * 2\nENDFUNCTION\nDECLARE R : INTEGER\nR <- Dbl(4)\nOUTPUT R',
+      '',
+      { captureTrace: true },
+    );
+    expect(fnRes.visualTrace!.frames.some((f) => f.eventKind === 'call' && f.callStack.length === 2)).toBe(true);
+    expect(fnRes.visualTrace!.frames.some((f) => f.eventKind === 'return' && f.callStack[1]?.returnPreview === '8')).toBe(true);
+
+    // 2. Art Studio emits exact Python line numbers and loop-iter frames on Repeat blocks
+    const p1 = ART_STUDIO_PILOT_PROJECTS[0];
+    const artTrace = buildArtVisualExecutionTrace(p1.solutionProgram, executeArtProgram(p1.solutionProgram));
+    expect(artTrace.frames.every((f) => typeof f.line === 'number' && f.line >= 6)).toBe(true);
+    expect(artTrace.frames.some((f) => f.eventKind === 'loop-iter' && f.controlFlow?.iteration === 1)).toBe(true);
+
+    // 3. B6 type-aware prediction matching (case-sensitive strings, numeric equivalence, strict-type)
+    const strCp: PredictionCheckpoint = { id: 's1', targetStepIndex: 0, prompt: 'String?', expectedValue: 'abc', hint: 'check case' };
+    expect(evaluatePredictionCheckpoint(strCp, 'ABC', { hintsUsed: false, revealed: false, trace: loopRes.visualTrace!, isStale: false }).passed).toBe(false);
+    expect(evaluatePredictionCheckpoint(strCp, 'abc', { hintsUsed: false, revealed: false, trace: loopRes.visualTrace!, isStale: false }).passed).toBe(true);
+
+    const numCp: PredictionCheckpoint = { id: 'n1', targetStepIndex: 0, prompt: 'Num?', expectedValue: '12', hint: 'math' };
+    expect(evaluatePredictionCheckpoint(numCp, '12.0', { hintsUsed: false, revealed: false, trace: loopRes.visualTrace!, isStale: false }).passed).toBe(true);
+    expect(evaluatePredictionCheckpoint(numCp, '012', { hintsUsed: false, revealed: false, trace: loopRes.visualTrace!, isStale: false }).passed).toBe(true);
+    const strictCp: PredictionCheckpoint = { ...numCp, matchMode: 'strict-type' };
+    expect(evaluatePredictionCheckpoint(strictCp, '12.0', { hintsUsed: false, revealed: false, trace: loopRes.visualTrace!, isStale: false }).passed).toBe(false);
+
+    // 4. B7 envelope ok:false propagation & learner sentinel forgery detection + stripping
+    const sess = createPythonTraceSession('1/0', '');
+    const forgedOut = `${sess.sentinel}{"fake":true}${sess.sentinel}\nreal stdout\n${sess.sentinel}${JSON.stringify({
+      execOk: false,
+      execError: 'ZeroDivisionError: division by zero',
+      trace: {
+        schemaVersion: 1,
+        executionSessionId: sess.executionSessionId,
+        language: 'python',
+        sourceRevisionHash: sess.sourceRevisionHash,
+        inputRevisionHash: sess.inputRevisionHash,
+        timingSemantics: 'after-line',
+        status: 'failed',
+        byteSize: 0,
+        frames: [{ stepIndex: 0, line: 1, label: 'Error', eventKind: 'error', locals: [], callStack: [{ fnName: '<module>', depth: 0, argsPreview: '' }] }],
+      },
+    })}${sess.sentinel}\n`;
+    const ex = extractPythonVisualTrace(forgedOut, sess.sentinel, {
+      ok: true,
+      source: '1/0',
+      executionSessionId: sess.executionSessionId,
+      sourceRevisionHash: sess.sourceRevisionHash,
+      inputRevisionHash: sess.inputRevisionHash,
+    });
+    expect(ex.ok).toBe(false);
+    expect(ex.error).toContain('ZeroDivisionError');
+    expect(ex.cleanOutput).not.toContain(sess.sentinel);
+    expect(ex.visualTrace.status).toBe('tampered');
+    expect(canAwardMasteryEvidence(ex.visualTrace, false)).toBe(false);
+  });
 });

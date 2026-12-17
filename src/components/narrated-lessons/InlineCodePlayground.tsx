@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import type { VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
 import {
   CheckCircle2,
   ChevronDown,
@@ -29,6 +31,11 @@ import { executeIgcseSql, type SqlExecutionResult } from '@/lib/sql-practice/igc
 import { storedSchoolFor } from '@/lib/session-school';
 
 type PlaygroundMode = 'pseudocode' | 'python' | 'sql';
+
+const VisualExecutionInspector = dynamic(
+  () => import('@/components/coding-platform/VisualExecutionInspector'),
+  { ssr: false },
+);
 
 interface InlineCodePlaygroundProps {
   lesson: NarratedLesson;
@@ -243,6 +250,8 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
   const [textOutput, setTextOutput] = useState<string[]>([]);
   const [sqlResult, setSqlResult] = useState<SqlExecutionResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [traceEnabled, setTraceEnabled] = useState<boolean>(Boolean(interactiveConfig?.enableVisualTrace));
+  const [visualTrace, setVisualTrace] = useState<VisualExecutionTrace | null>(null);
   const [checkBanner, setCheckBanner] = useState<{ passed: boolean; message: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -340,8 +349,10 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
     setCheckBanner(null);
 
     try {
+      setVisualTrace(null);
       if (mode === 'pseudocode') {
-        const res = runPseudocode(code, stdinText);
+        const res = runPseudocode(code, stdinText, { captureTrace: traceEnabled });
+        if (traceEnabled && res.visualTrace) setVisualTrace(res.visualTrace);
         if (res.ok) {
           setTextOutput(res.output.length > 0 ? res.output : ['(Program finished with no OUTPUT)']);
         } else {
@@ -360,7 +371,9 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
           stdin: stdinText,
           strictInput: true,
           timeoutMs: 10000,
+          captureTrace: traceEnabled,
         });
+        if (traceEnabled && res.visualTrace) setVisualTrace(res.visualTrace);
         if (res.ok) {
           setPyStatus('ready');
           const lines = res.output ? res.output.split('\n') : [];
@@ -790,6 +803,30 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
               <pre className="whitespace-pre-wrap font-mono text-xs text-emerald-300">
                 {textOutput.join('\n')}
               </pre>
+            </div>
+          )}
+
+          {/* Phase B: Shared Visual Execution Inspector Toggle & Panel (Python & Pseudocode) */}
+          {mode !== 'sql' && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setTraceEnabled((v) => !v)}
+                aria-pressed={traceEnabled}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-400/50 bg-indigo-950/60 px-3 py-2 text-xs font-bold text-indigo-100 hover:bg-indigo-900/70"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {traceEnabled ? 'Visual Trace: On (Re-run to update)' : 'Enable Step-by-Step Visual Trace'}
+              </button>
+              {traceEnabled && visualTrace && (
+                <VisualExecutionInspector
+                  sourceCode={code}
+                  stdin={stdinText}
+                  trace={visualTrace}
+                  predictionCheckpoint={interactiveConfig?.predictionCheckpoint}
+                  title={mode === 'python' ? 'Python Visual Execution Trace' : 'Pseudocode Visual Execution Trace'}
+                />
+              )}
             </div>
           )}
 

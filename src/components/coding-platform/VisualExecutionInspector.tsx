@@ -64,7 +64,17 @@ export function VisualExecutionInspector({
   const playTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const totalFrames = trace?.frames.length ?? 0;
-  const safeIndex = clampStepIndex(stepIndex, totalFrames);
+  // DB4: Compute the highest navigable step — NEVER allow scrubber, End key, Play, or direct jump past an unanswered deduction checkpoint.
+  const isDeductionCheckpointPending = Boolean(
+    predictionCheckpoint &&
+      (predictionCheckpoint.interactionMode ?? 'deduction') === 'deduction' &&
+      !predictionResult?.passed &&
+      totalFrames > 0,
+  );
+  const maxAllowedStep = isDeductionCheckpointPending
+    ? clampStepIndex(predictionCheckpoint!.targetStepIndex, totalFrames)
+    : Math.max(0, totalFrames - 1);
+  const safeIndex = Math.min(clampStepIndex(stepIndex, totalFrames), maxAllowedStep);
   const activeFrame = totalFrames > 0 && trace ? trace.frames[safeIndex] : null;
   const stale = useMemo(() => isTraceStale(trace, sourceCode, stdin), [trace, sourceCode, stdin]);
   const masteryEligible = useMemo(() => canAwardMasteryEvidence(trace, stale), [trace, stale]);
@@ -91,27 +101,24 @@ export function VisualExecutionInspector({
 
   // Check whether the current step is gated by an unsolved deduction prediction checkpoint
   const isPredictionLockedAtCurrentStep = Boolean(
-    predictionCheckpoint &&
-      (predictionCheckpoint.interactionMode ?? 'deduction') === 'deduction' &&
+    isDeductionCheckpointPending &&
       activeFrame &&
-      activeFrame.stepIndex === predictionCheckpoint.targetStepIndex &&
-      !predictionResult?.passed,
+      activeFrame.stepIndex === predictionCheckpoint!.targetStepIndex,
   );
 
-  // Playback interval (stops automatically at end or when hitting a locked prediction checkpoint)
+  // Playback interval (stops automatically at maxAllowedStep or when hitting a locked prediction checkpoint)
   useEffect(() => {
     if (!isPlaying || totalFrames <= 1) return;
-    if (isPredictionLockedAtCurrentStep) {
+    if (isPredictionLockedAtCurrentStep || safeIndex >= maxAllowedStep) {
       stopPlayback();
       return;
     }
     const speedMs = SPEEDS.find((s) => s.id === speedId)?.ms ?? 650;
     playTimerRef.current = setInterval(() => {
       setStepIndex((prev) => {
-        const next = prev + 1;
-        if (next >= totalFrames) {
+        const next = Math.min(prev + 1, maxAllowedStep);
+        if (next >= maxAllowedStep) {
           stopPlayback();
-          return totalFrames - 1;
         }
         return next;
       });
@@ -122,7 +129,7 @@ export function VisualExecutionInspector({
         playTimerRef.current = null;
       }
     };
-  }, [isPlaying, speedId, totalFrames, isPredictionLockedAtCurrentStep, stopPlayback]);
+  }, [isPlaying, speedId, totalFrames, isPredictionLockedAtCurrentStep, safeIndex, maxAllowedStep, stopPlayback]);
 
   const activeCaption = useMemo(() => {
     if (!activeFrame) return 'Run your code to inspect step-by-step execution.';
@@ -152,8 +159,8 @@ export function VisualExecutionInspector({
   const handleStepForward = useCallback(() => {
     stopPlayback();
     if (isPredictionLockedAtCurrentStep) return;
-    setStepIndex((prev) => clampStepIndex(prev + 1, totalFrames));
-  }, [stopPlayback, totalFrames, isPredictionLockedAtCurrentStep]);
+    setStepIndex((prev) => Math.min(clampStepIndex(prev + 1, totalFrames), maxAllowedStep));
+  }, [stopPlayback, totalFrames, isPredictionLockedAtCurrentStep, maxAllowedStep]);
 
   const handleReset = useCallback(() => {
     stopPlayback();
@@ -180,14 +187,15 @@ export function VisualExecutionInspector({
     } else if (e.key === 'Home') {
       e.preventDefault();
       handleReset();
-    } else if (e.key === 'End' && totalFrames > 0 && !isPredictionLockedAtCurrentStep) {
+    } else if (e.key === 'End' && totalFrames > 0) {
       e.preventDefault();
       stopPlayback();
-      setStepIndex(totalFrames - 1);
+      // DB4: Never jump past an unanswered deduction checkpoint
+      setStepIndex(maxAllowedStep);
     } else if (e.key === ' ' && totalFrames > 1) {
       e.preventDefault();
       if (isPlaying) stopPlayback();
-      else setIsPlaying(true);
+      else if (!isPredictionLockedAtCurrentStep && safeIndex < maxAllowedStep) setIsPlaying(true);
     }
   };
 
@@ -203,7 +211,17 @@ export function VisualExecutionInspector({
   };
 
   const codeLines = useMemo(() => sourceCode.replace(/\r\n/g, '\n').split('\n'), [sourceCode]);
-  const lowDataTable = useMemo(() => (trace ? buildLowDataTraceTable(trace) : ''), [trace]);
+  // DB4: Redact locked checkpoint step & hide all steps beyond it in Low-Data Table so Low-Data never leaks answers
+  const lowDataTable = useMemo(() => {
+    if (!trace) return '';
+    if (!isDeductionCheckpointPending) return buildLowDataTraceTable(trace);
+    const visibleFrames = trace.frames.slice(0, maxAllowedStep + 1).map((f) =>
+      f.stepIndex === maxAllowedStep
+        ? { ...f, locals: [], stdoutDelta: undefined, label: '[Prediction checkpoint — submit answer to reveal]' }
+        : f,
+    );
+    return buildLowDataTraceTable({ ...trace, frames: visibleFrames });
+  }, [trace, isDeductionCheckpointPending, maxAllowedStep]);
 
   return (
     <section
@@ -349,12 +367,12 @@ export function VisualExecutionInspector({
             id="vex-step-scrubber"
             type="range"
             min={0}
-            max={totalFrames - 1}
+            max={maxAllowedStep}
             value={safeIndex}
-            disabled={isPredictionLockedAtCurrentStep}
+            disabled={maxAllowedStep === 0}
             onChange={(e) => {
               stopPlayback();
-              setStepIndex(clampStepIndex(Number(e.target.value), totalFrames));
+              setStepIndex(Math.min(clampStepIndex(Number(e.target.value), totalFrames), maxAllowedStep));
             }}
             className="h-11 w-full cursor-pointer accent-indigo-600"
           />

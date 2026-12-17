@@ -24,6 +24,7 @@ export const VALID_VISUAL_STATUSES = [
   'failed',
   'timed-out',
   'cancelled',
+  'tampered',
 ] as const;
 export type VisualExecutionStatus = (typeof VALID_VISUAL_STATUSES)[number];
 
@@ -121,6 +122,14 @@ export interface VisualExecutionTrace {
   frames: ReadonlyArray<VisualExecutionFrame>;
 }
 
+export type PredictionMatchMode =
+  | 'auto'
+  | 'exact-string'
+  | 'numeric'
+  | 'boolean'
+  | 'collection'
+  | 'strict-type';
+
 export interface PredictionCheckpoint {
   id: string;
   /** Zero-based stepIndex in `trace.frames` where the learner is prompted BEFORE revealing the frame's variables/output. */
@@ -132,6 +141,10 @@ export interface PredictionCheckpoint {
   hint: string;
   /** Defaults to `'deduction'` (withholds target value until submission). `'exploration'` allows guided observation. */
   interactionMode?: 'deduction' | 'exploration';
+  /** Type-aware answer matching mode (defaults to `'auto'`: exact case-sensitive strings, numeric equivalence, explicit booleans, structured collections). */
+  matchMode?: PredictionMatchMode;
+  /** Optional: allow error-as-lesson checkpoints on `'failed'` traces (never awards full concept mastery). */
+  allowOnFailedTrace?: boolean;
 }
 
 export type PredictionOutcomeTier =
@@ -210,7 +223,10 @@ export function clampStepIndex(index: number, totalFrames: number): number {
   return floored;
 }
 
-export function truncatePreview(text: string, maxChars = VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS): string {
+export function truncatePreview(
+  text: string,
+  maxChars: number = VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS,
+): string {
   if (text.length <= maxChars) return text;
   return text.slice(0, Math.max(0, maxChars - 1)) + '…';
 }
@@ -365,8 +381,8 @@ export function sanitizeVisualExecutionTrace(
         return { ok: false, error: `Frame ${i} contains unknown field "${k}".` };
       }
     }
-    if (typeof fObj.stepIndex !== 'number' || !Number.isFinite(fObj.stepIndex) || fObj.stepIndex < 0) {
-      return { ok: false, error: `Frame ${i} has invalid stepIndex.` };
+    if (typeof fObj.stepIndex !== 'number' || !Number.isFinite(fObj.stepIndex) || fObj.stepIndex !== i) {
+      return { ok: false, error: `Frame ${i} has non-monotonic or invalid stepIndex (${String(fObj.stepIndex)}).` };
     }
     if (typeof fObj.label !== 'string') {
       return { ok: false, error: `Frame ${i} missing label.` };
@@ -491,6 +507,12 @@ export function sanitizeVisualExecutionTrace(
       return { ok: false, error: 'Truncated trace must end with an explicit truncated marker frame.' };
     }
   }
+  if (obj.status === 'complete' && frames.some((f) => f.eventKind === 'truncated' || f.eventKind === 'error')) {
+    return { ok: false, error: 'Complete trace cannot contain error or truncated frames.' };
+  }
+  if (typeof obj.byteSize === 'number' && (!Number.isFinite(obj.byteSize) || obj.byteSize < 0)) {
+    return { ok: false, error: 'Trace byteSize must be a non-negative finite number.' };
+  }
 
   return {
     ok: true,
@@ -512,12 +534,96 @@ export function sanitizeVisualExecutionTrace(
   };
 }
 
+function stripOuterQuotes(s: string): { unquoted: string; wasQuoted: boolean } {
+  const t = s.trim();
+  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
+    return { unquoted: t.slice(1, -1), wasQuoted: true };
+  }
+  return { unquoted: t, wasQuoted: false };
+}
+
+function parseFiniteNumber(s: string): number | null {
+  const t = s.trim();
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeCollectionToken(s: string): string | null {
+  const t = s.trim();
+  if (!(t.startsWith('[') && t.endsWith(']')) && !(t.startsWith('{') && t.endsWith('}')) && !(t.startsWith('(') && t.endsWith(')'))) {
+    return null;
+  }
+  // Normalize whitespace around delimiters while preserving exact string case & element order
+  return t.replace(/\s*,\s*/g, ', ').replace(/\s*:\s*/g, ': ').replace(/\[\s+/g, '[').replace(/\s+\]/g, ']');
+}
+
+/**
+ * Type-aware prediction comparison (PHASEB-C11-B6):
+ * - `'strict-type'`: exact trimmed string match (`12` !== `12.0`, `"12"` !== `12`, `"abc"` !== `"ABC"`).
+ * - `'exact-string'`: case-sensitive string comparison (optional outer quote stripping).
+ * - `'numeric'`: finite numeric equivalence (`12` == `12.0` == `012`, `-0` == `0`).
+ * - `'boolean'`: explicit boolean match (`True`/`False` or `true`/`false`, never accepts `1`/`0`).
+ * - `'collection'`: structured delimiter-normalized comparison preserving element order & case.
+ * - `'auto'` (default): detects numeric/boolean/collection/quoted-string from `expectedValue` and compares accurately without case-folding strings.
+ */
+export function matchPredictionAnswer(
+  learnerAnswer: string,
+  expectedValue: string,
+  matchMode: PredictionMatchMode = 'auto',
+): boolean {
+  const rawLearner = learnerAnswer.trim();
+  const rawExpected = expectedValue.trim();
+  if (!rawLearner) return false;
+
+  if (matchMode === 'strict-type') {
+    return rawLearner === rawExpected;
+  }
+  if (matchMode === 'exact-string') {
+    return stripOuterQuotes(rawLearner).unquoted === stripOuterQuotes(rawExpected).unquoted;
+  }
+  if (matchMode === 'numeric') {
+    const a = parseFiniteNumber(rawLearner);
+    const b = parseFiniteNumber(rawExpected);
+    return a !== null && b !== null && Math.abs(a - b) <= 1e-9;
+  }
+  if (matchMode === 'boolean') {
+    const normBool = (s: string) => (s === 'True' || s === 'true' ? 'true' : s === 'False' || s === 'false' ? 'false' : null);
+    const a = normBool(rawLearner);
+    const b = normBool(rawExpected);
+    return a !== null && b !== null && a === b;
+  }
+  if (matchMode === 'collection') {
+    const a = normalizeCollectionToken(rawLearner);
+    const b = normalizeCollectionToken(rawExpected);
+    return a !== null && b !== null && a === b;
+  }
+
+  // 'auto' mode: infer type from expectedValue without ever case-folding strings
+  const expQuoted = stripOuterQuotes(rawExpected);
+  if (expQuoted.wasQuoted) {
+    return stripOuterQuotes(rawLearner).unquoted === expQuoted.unquoted;
+  }
+  if (rawExpected === 'True' || rawExpected === 'False' || rawExpected === 'true' || rawExpected === 'false') {
+    return matchPredictionAnswer(rawLearner, rawExpected, 'boolean');
+  }
+  const expNum = parseFiniteNumber(rawExpected);
+  if (expNum !== null) {
+    return matchPredictionAnswer(rawLearner, rawExpected, 'numeric');
+  }
+  const expCol = normalizeCollectionToken(rawExpected);
+  if (expCol !== null) {
+    return matchPredictionAnswer(rawLearner, rawExpected, 'collection');
+  }
+  // Plain unquoted string: case-sensitive exact match
+  return stripOuterQuotes(rawLearner).unquoted === rawExpected;
+}
+
 /**
  * Evaluates a Predict-Next-State checkpoint.
- * - Blocks credit when trace is stale or non-complete.
+ * - Blocks credit when trace is stale or non-complete (unless `allowOnFailedTrace` for error-as-lesson).
  * - Never prints `expectedValue` in wrong-answer feedback.
- * - Explicitly distinguishes Guided Exploration, Guided Completion, and Independent Step Prediction
- *   (evidence for this step only — not automatic mastery of an entire programming concept).
+ * - Uses type-aware matching (`matchPredictionAnswer`) — never case-folds strings.
  */
 export function evaluatePredictionCheckpoint(
   checkpoint: PredictionCheckpoint,
@@ -538,17 +644,19 @@ export function evaluatePredictionCheckpoint(
       feedback: 'The source code or input changed. Run the program again so the trace matches your current code.',
     };
   }
-  if (opts.trace.status !== 'complete') {
+  const traceAllowed =
+    opts.trace.status === 'complete' ||
+    (opts.trace.status === 'failed' && Boolean(checkpoint.allowOnFailedTrace));
+  if (!traceAllowed) {
     return {
       passed: false,
       outcomeTier: 'blocked-invalid-trace',
-      outcomeLabel: '[Partial Trace — cannot award independent prediction credit]',
+      outcomeLabel: '[Partial or Unverified Trace — cannot award independent prediction credit]',
       feedback: `This trace ended with status "${opts.trace.status}". Fix or bound the program so it completes cleanly.`,
     };
   }
 
-  const normalize = (s: string) => s.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
-  const isCorrect = normalize(learnerAnswer) === normalize(checkpoint.expectedValue);
+  const isCorrect = matchPredictionAnswer(learnerAnswer, checkpoint.expectedValue, checkpoint.matchMode ?? 'auto');
 
   if (!isCorrect) {
     return {
@@ -556,7 +664,7 @@ export function evaluatePredictionCheckpoint(
       outcomeTier: 'needs-work',
       outcomeLabel: '[Not Yet — check the previous step state and try again]',
       feedback:
-        'Not quite yet. Trace the previous line carefully using the variables shown before this step and try again.',
+        'Not quite yet. Trace the previous line carefully using the variables shown before this step (watch exact letter case and data type) and try again.',
     };
   }
 

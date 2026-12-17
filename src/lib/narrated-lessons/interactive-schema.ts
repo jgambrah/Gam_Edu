@@ -160,11 +160,11 @@ export const INTERACTIVE_RESOURCE_LIMITS = {
 export const SUPPORTED_INTERACTIVE_ENGINES: Record<InteractiveEngineId, InteractiveEngineMeta> = {
   'code-playground': {
     id: 'code-playground',
-    engineVersion: '1.0.0',
+    engineVersion: '1.1.0',
     productionVersion: '1.0.0',
     supportedSchemaVersions: [1],
     implemented: true,
-    description: 'Reuses InlineCodePlayground (Python 3, Cambridge Pseudocode, Read-Only SQL).',
+    description: 'Reuses InlineCodePlayground (Python 3, Cambridge Pseudocode, Read-Only SQL; v1.1.0 adds optional Phase B Shared Visual Execution tracing & prediction checkpoints).',
   },
   'construction-lab': {
     id: 'construction-lab',
@@ -253,6 +253,10 @@ export interface CodePlaygroundInteractiveConfig extends SlideInteractiveBase {
   pseudocodeStarter?: string;
   sqlStarter?: string;
   publicTests?: Array<{ stdin: string; expectedStdout: string }>;
+  /** Phase B (minEngineVersion '1.1.0'): enables shared VisualExecutionInspector for Python & Pseudocode. */
+  enableVisualTrace?: boolean;
+  /** Phase B (minEngineVersion '1.1.0'): optional Predict-Next-State checkpoint in VisualExecutionInspector. */
+  predictionCheckpoint?: import('@/lib/coding-platform/visual-execution').PredictionCheckpoint;
 }
 
 export type {
@@ -902,7 +906,7 @@ const BASE_ALLOWED_KEYS = new Set([
 
 const ENGINE_EXTRA_KEYS: Record<InteractiveEngineId, ReadonlySet<string>> = {
   'rule-explorer': new Set(['subjectTag', 'inputs', 'rule', 'output']),
-  'code-playground': new Set(['languages', 'pythonStarter', 'pseudocodeStarter', 'sqlStarter', 'publicTests']),
+  'code-playground': new Set(['languages', 'pythonStarter', 'pseudocodeStarter', 'sqlStarter', 'publicTests', 'enableVisualTrace', 'predictionCheckpoint']),
   'construction-lab': new Set(['labKind', 'activityId']),
   'graph-slider': new Set([
     'subjectTag',

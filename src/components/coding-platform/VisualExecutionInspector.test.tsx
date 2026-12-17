@@ -102,4 +102,36 @@ describe('VisualExecutionInspector (Step 5H Phase B)', () => {
     expect(screen.getByTestId('prediction-result').getAttribute('data-outcome-tier')).toBe('independent-step-prediction');
     expect(screen.queryByTestId('variables-hidden-for-prediction')).toBeNull();
   });
+
+  it('DB4: blocks End key, Step Scrubber, and Low-Data Table from bypassing an unanswered deduction checkpoint from step 0', () => {
+    const res = runPseudocode(sampleCode, '', { captureTrace: true });
+    const trace = res.visualTrace!;
+    const cp: PredictionCheckpoint = {
+      id: 'cp-b-db4',
+      targetStepIndex: 3,
+      prompt: 'What will B equal after B <- A * 3?',
+      expectedValue: '12',
+      hint: 'Multiply A (4) by 3.',
+    };
+
+    render(<VisualExecutionInspector sourceCode={sampleCode} trace={trace} predictionCheckpoint={cp} />);
+    const root = screen.getByTestId('visual-execution-inspector');
+    expect(root.getAttribute('data-active-step')).toBe('0');
+
+    // End key from step 0 must clamp to targetStepIndex (3) and NEVER expose 12
+    fireEvent.keyDown(root, { key: 'End' });
+    expect(root.getAttribute('data-active-step')).toBe('3');
+    expect(screen.getByTestId('variables-hidden-for-prediction')).toBeInTheDocument();
+    expect(screen.getByTestId('step-caption').textContent).not.toContain('12');
+
+    // Scrubber attempt to jump past checkpoint (to last step) must stay clamped to 3
+    const scrubber = screen.getByLabelText(/Scrub execution step/i) as HTMLInputElement;
+    expect(Number(scrubber.max)).toBe(3);
+    fireEvent.change(scrubber, { target: { value: String(trace.frames.length - 1) } });
+    expect(root.getAttribute('data-active-step')).toBe('3');
+
+    // Low-Data Table must redact locked checkpoint & hide all steps beyond it (no "12" leak)
+    fireEvent.click(screen.getByRole('button', { name: /Low-Data Table/i }));
+    expect(screen.getByTestId('low-data-trace-table').textContent).not.toContain('12');
+  });
 });

@@ -1987,6 +1987,8 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
     });
     return {
       ...innerRes,
+      ok: extracted.ok,
+      ...(extracted.error ? { error: extracted.error } : {}),
       output: extracted.cleanOutput,
       visualTrace: extracted.visualTrace,
     };

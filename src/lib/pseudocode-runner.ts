@@ -52,6 +52,8 @@ interface SubDef {
   name: string;
   params: string[];
   body: string[];
+  bodyLineNums?: number[];
+  headerLineNum?: number;
 }
 
 interface Env {
@@ -244,6 +246,17 @@ function tokenizeExpr(src: string): ETok[] {
   return toks;
 }
 
+type PseudoTraceCallback = (ev: {
+  lineNum?: number;
+  label: string;
+  kind: VisualEventKind;
+  env: Env;
+  controlFlow?: VisualControlFlow;
+  stdoutDelta?: string;
+  pushStack?: { fnName: string; argsPreview: string };
+  popStackReturn?: string;
+}) => void;
+
 class Runtime {
   output: string[] = [];
   stdinLines: string[];
@@ -252,6 +265,7 @@ class Runtime {
   subs = new Map<string, SubDef>();
   files = new Map<string, { mode: 'READ' | 'WRITE' | 'APPEND'; lines: string[]; pos: number }>();
   fileStore = new Map<string, string[]>();
+  onTrace?: PseudoTraceCallback;
 
   constructor(stdin: string) {
     const normalized = stdin.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -575,19 +589,37 @@ class Runtime {
       throw new Error(`Unknown function "${name}".`);
     }
     const localEnv = createEnv(callerEnv);
+    const argsParts: string[] = [];
     sub.params.forEach((p, i) => {
-      localEnv.vars.set(p.toLowerCase(), args[i] ?? null);
+      const argVal = args[i] ?? null;
+      localEnv.vars.set(p.toLowerCase(), argVal);
+      argsParts.push(`${p}=${formatCanonicalValuePreview(argVal).valuePreview}`);
     });
-    const ret = this.execBlock(sub.body, localEnv);
-    if (ret.returned) return ret.returnValue ?? null;
-    return null;
+    this.onTrace?.({
+      lineNum: sub.headerLineNum,
+      label: `Enter FUNCTION ${sub.name}(${argsParts.join(', ')})`,
+      kind: 'call',
+      env: localEnv,
+      pushStack: { fnName: sub.name, argsPreview: truncatePreview(argsParts.join(', ')) },
+    });
+    const ret = this.execBlock(sub.body, localEnv, sub.bodyLineNums);
+    const retVal = ret.returned ? (ret.returnValue ?? null) : null;
+    this.onTrace?.({
+      lineNum: sub.headerLineNum,
+      label: `Return from ${sub.name}()`,
+      kind: 'return',
+      env: localEnv,
+      popStackReturn: formatCanonicalValuePreview(retVal).valuePreview,
+    });
+    return retVal;
   }
 
-  execBlock(lines: string[], env: Env): { returned?: boolean; returnValue?: PValue } {
+  execBlock(lines: string[], env: Env, lineNums?: number[]): { returned?: boolean; returnValue?: PValue } {
     let i = 0;
     while (i < lines.length) {
       this.tick();
       const line = lines[i].trim();
+      const curLineNum = lineNums?.[i];
       if (!line) { i++; continue; }
 
       const upper = line.toUpperCase();
@@ -638,6 +670,7 @@ class Runtime {
             if (!env.vars.has(key)) env.vars.set(key, defaultValueForType(tName));
           }
         }
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -650,6 +683,7 @@ class Runtime {
         const key = m[1].toLowerCase();
         env.vars.set(key, this.evalExpr(m[2], env));
         env.constants.add(key);
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -668,6 +702,7 @@ class Runtime {
           const vType = getType(env, target);
           setVar(env, target, this.readInput(vType));
         }
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -684,6 +719,7 @@ class Runtime {
           })
           .join(' ');
         this.output.push(rendered);
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'output', env, stdoutDelta: rendered });
         i++;
         continue;
       }
@@ -756,10 +792,27 @@ class Runtime {
         if (!sub || sub.kind !== 'PROCEDURE') throw new Error(`Unknown procedure "${m[1]}".`);
         const argExprs = m[2] && m[2].trim() ? splitTopLevelCommas(m[2]) : [];
         const localEnv = createEnv(env);
+        const argsParts: string[] = [];
         sub.params.forEach((p, idx) => {
-          localEnv.vars.set(p.toLowerCase(), argExprs[idx] ? this.evalExpr(argExprs[idx], env) : null);
+          const argVal = argExprs[idx] ? this.evalExpr(argExprs[idx], env) : null;
+          localEnv.vars.set(p.toLowerCase(), argVal);
+          argsParts.push(`${p}=${formatCanonicalValuePreview(argVal).valuePreview}`);
         });
-        this.execBlock(sub.body, localEnv);
+        this.onTrace?.({
+          lineNum: sub.headerLineNum ?? curLineNum,
+          label: `CALL ${sub.name}(${argsParts.join(', ')})`,
+          kind: 'call',
+          env: localEnv,
+          pushStack: { fnName: sub.name, argsPreview: truncatePreview(argsParts.join(', ')) },
+        });
+        this.execBlock(sub.body, localEnv, sub.bodyLineNums);
+        this.onTrace?.({
+          lineNum: sub.headerLineNum ?? curLineNum,
+          label: `Return from ${sub.name}()`,
+          kind: 'return',
+          env: localEnv,
+          popStackReturn: 'None',
+        });
         i++;
         continue;
       }
@@ -804,12 +857,18 @@ class Runtime {
         }
         if (endIdx === -1) throw new Error('Missing ENDIF for IF statement.');
         const condVal = Boolean(this.evalExpr(condMatch[1], env));
-        const branch = condVal
-          ? lines.slice(thenStart, elseIdx !== -1 ? elseIdx : endIdx)
-          : elseIdx !== -1
-            ? lines.slice(elseIdx + 1, endIdx)
-            : [];
-        const res = this.execBlock(branch, env);
+        this.onTrace?.({
+          lineNum: curLineNum,
+          label: line,
+          kind: 'branch',
+          env,
+          controlFlow: { branchCondition: truncatePreview(condMatch[1].trim(), 80), branchTaken: condVal },
+        });
+        const branchStart = condVal ? thenStart : elseIdx + 1;
+        const branchEnd = condVal ? (elseIdx !== -1 ? elseIdx : endIdx) : endIdx;
+        const branch = condVal || elseIdx !== -1 ? lines.slice(branchStart, branchEnd) : [];
+        const branchLineNums = condVal || elseIdx !== -1 ? lineNums?.slice(branchStart, branchEnd) : undefined;
+        const res = this.execBlock(branch, env, branchLineNums);
         if (res.returned) return res;
         i = endIdx + 1;
         continue;
@@ -892,14 +951,25 @@ class Runtime {
         }
         if (endIdx === -1) throw new Error(`Missing NEXT ${loopVar} for FOR loop.`);
         const body = lines.slice(i + 1, endIdx);
+        const bodyLineNums = lineNums?.slice(i + 1, endIdx);
+        let iter = 0;
+        const estIters = Math.max(0, Math.floor((endVal - startVal) / stepVal) + 1);
         for (
           let v = startVal;
           stepVal > 0 ? v <= endVal : v >= endVal;
           v += stepVal
         ) {
           this.tick();
+          iter += 1;
           setVar(env, loopVar, v);
-          const res = this.execBlock(body, env);
+          this.onTrace?.({
+            lineNum: curLineNum,
+            label: `${line} (${loopVar}=${v})`,
+            kind: 'loop-iter',
+            env,
+            controlFlow: { loopLabel: truncatePreview(line, 80), iteration: iter, maxIterationsHint: estIters > 0 ? estIters : undefined },
+          });
+          const res = this.execBlock(body, env, bodyLineNums);
           if (res.returned) return res;
         }
         i = endIdx + 1;
@@ -923,9 +993,19 @@ class Runtime {
         }
         if (endIdx === -1) throw new Error('Missing ENDWHILE for WHILE loop.');
         const body = lines.slice(bodyStart, endIdx);
+        const bodyLineNums = lineNums?.slice(bodyStart, endIdx);
+        let iter = 0;
         while (Boolean(this.evalExpr(condExpr, env))) {
           this.tick();
-          const res = this.execBlock(body, env);
+          iter += 1;
+          this.onTrace?.({
+            lineNum: curLineNum,
+            label: line,
+            kind: 'loop-iter',
+            env,
+            controlFlow: { loopLabel: truncatePreview(line, 80), iteration: iter, branchCondition: truncatePreview(condExpr, 80), branchTaken: true },
+          });
+          const res = this.execBlock(body, env, bodyLineNums);
           if (res.returned) return res;
         }
         i = endIdx + 1;
@@ -947,9 +1027,19 @@ class Runtime {
         if (endIdx === -1) throw new Error('Missing UNTIL <condition> for REPEAT loop.');
         const untilCond = lines[endIdx].trim().slice(6).trim();
         const body = lines.slice(i + 1, endIdx);
+        const bodyLineNums = lineNums?.slice(i + 1, endIdx);
+        let iter = 0;
         do {
           this.tick();
-          const res = this.execBlock(body, env);
+          iter += 1;
+          this.onTrace?.({
+            lineNum: curLineNum,
+            label: `REPEAT (iteration ${iter})`,
+            kind: 'loop-iter',
+            env,
+            controlFlow: { loopLabel: 'REPEAT', iteration: iter },
+          });
+          const res = this.execBlock(body, env, bodyLineNums);
           if (res.returned) return res;
         } while (!Boolean(this.evalExpr(untilCond, env)));
         i = endIdx + 1;
@@ -980,6 +1070,7 @@ class Runtime {
         } else {
           setVar(env, name, rhsVal);
         }
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -1041,6 +1132,19 @@ export function runPseudocode(
           highlighted: prevMap.get(prevKey) !== fmt.valuePreview,
         };
       });
+      const preview = truncatePreview(
+        `[${colEntries.map((e) => e.valuePreview).join(', ')}${sortedKeys.length > VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS ? ', …' : ''}]`,
+      );
+      const arrKey = `__arr__${arrName}`;
+      nextMap.set(arrKey, `${sortedKeys.length}:${sortedKeys.map((k) => `${k}=${meta.data.get(k)}`).join('|')}`);
+      if (locals.length < VISUAL_EXECUTION_LIMITS.MAX_LOCALS_PER_FRAME) {
+        locals.push({
+          name: arrName,
+          typeTag: 'array',
+          valuePreview: preview,
+          changed: prevMap.get(arrKey) !== nextMap.get(arrKey),
+        });
+      }
       collections.push({
         name: arrName,
         kind: 'array',
@@ -1163,6 +1267,8 @@ export function runPseudocode(
           name,
           params,
           body: cleanLines.slice(i + 1, endIdx),
+          bodyLineNums: indexedLines.slice(i + 1, endIdx).map((x) => x.lineNum),
+          headerLineNum: indexedLines[i].lineNum,
         });
         i = endIdx;
       } else {
@@ -1177,82 +1283,35 @@ export function runPseudocode(
       return { ok: true, output: rt.output };
     }
 
-    // Instrument execBlock via a lightweight line-stepping wrapper on the same Runtime
-    const origExecBlock = rt.execBlock.bind(rt);
     const callStack: VisualStackFrame[] = [{ fnName: '<main>', depth: 0, argsPreview: '' }];
-    let lastOutputCount = 0;
-    rt.execBlock = (lines: string[], env: Env) => {
-      // Execute statement-by-statement at top level when possible, or wrap block calls
-      if (lines === mainLines) {
-        // Group compound blocks cleanly by delegating single statements and tracing after each top-level step
-        let idx = 0;
-        while (idx < lines.length) {
-          const stmt = lines[idx];
-          const upper = stmt.toUpperCase();
-          const lineNum = mainLineNums[idx];
-          let endIdx = idx;
-          if (/^IF\b/.test(upper)) {
-            let depth = 1;
-            for (let j = idx + 1; j < lines.length; j++) {
-              const u = lines[j].toUpperCase();
-              if (/^IF\b/.test(u)) depth++;
-              else if (u === 'ENDIF') { depth--; if (depth === 0) { endIdx = j; break; } }
-            }
-          } else if (/^FOR\b/.test(upper)) {
-            let depth = 1;
-            for (let j = idx + 1; j < lines.length; j++) {
-              const u = lines[j].toUpperCase();
-              if (/^FOR\b/.test(u)) depth++;
-              else if (/^NEXT\b/.test(u)) { depth--; if (depth === 0) { endIdx = j; break; } }
-            }
-          } else if (/^WHILE\b/.test(upper)) {
-            let depth = 1;
-            for (let j = idx + 1; j < lines.length; j++) {
-              const u = lines[j].toUpperCase();
-              if (/^WHILE\b/.test(u)) depth++;
-              else if (u === 'ENDWHILE') { depth--; if (depth === 0) { endIdx = j; break; } }
-            }
-          } else if (upper === 'REPEAT') {
-            let depth = 1;
-            for (let j = idx + 1; j < lines.length; j++) {
-              const u = lines[j].toUpperCase();
-              if (u === 'REPEAT') depth++;
-              else if (/^UNTIL\b/.test(u)) { depth--; if (depth === 0) { endIdx = j; break; } }
-            }
-          } else if (/^CASE\b/.test(upper)) {
-            let depth = 1;
-            for (let j = idx + 1; j < lines.length; j++) {
-              const u = lines[j].toUpperCase();
-              if (/^CASE\b/.test(u)) depth++;
-              else if (u === 'ENDCASE') { depth--; if (depth === 0) { endIdx = j; break; } }
-            }
-          }
-          const slice = lines.slice(idx, endIdx + 1);
-          const res = origExecBlock(slice, env);
-          const newOut = rt!.output.slice(lastOutputCount);
-          lastOutputCount = rt!.output.length;
-          const kind: VisualEventKind =
-            newOut.length > 0
-              ? 'output'
-              : /^(FOR|WHILE|REPEAT)\b/.test(upper)
-                ? 'loop-iter'
-                : /^(IF|CASE)\b/.test(upper)
-                  ? 'branch'
-                  : /^CALL\b/.test(upper)
-                    ? 'call'
-                    : 'line';
-          recordTraceFrame(lineNum, stmt, kind, env, callStack, {
-            ...(newOut.length > 0 ? { stdoutDelta: newOut.join('\n') } : {}),
-          });
-          if (res.returned) return res;
-          idx = endIdx + 1;
-        }
-        return {};
+    const prevSnapshotStack: Array<Map<string, string>> = [new Map()];
+    rt.onTrace = (ev) => {
+      if (ev.pushStack) {
+        callStack.push({
+          fnName: ev.pushStack.fnName,
+          depth: callStack.length,
+          argsPreview: ev.pushStack.argsPreview,
+        });
+        prevSnapshotStack.push(new Map());
       }
-      return origExecBlock(lines, env);
+      const stackCopy = callStack.map((sf, idx) =>
+        ev.popStackReturn !== undefined && idx === callStack.length - 1
+          ? { ...sf, returnPreview: ev.popStackReturn }
+          : { ...sf },
+      );
+      prevSnapshotMap = prevSnapshotStack[prevSnapshotStack.length - 1] ?? new Map();
+      recordTraceFrame(ev.lineNum, ev.label, ev.kind, ev.env, stackCopy, {
+        ...(ev.controlFlow ? { controlFlow: ev.controlFlow } : {}),
+        ...(ev.stdoutDelta !== undefined ? { stdoutDelta: ev.stdoutDelta } : {}),
+      });
+      prevSnapshotStack[prevSnapshotStack.length - 1] = prevSnapshotMap;
+      if (ev.popStackReturn !== undefined && callStack.length > 1) {
+        callStack.pop();
+        if (prevSnapshotStack.length > 1) prevSnapshotStack.pop();
+      }
     };
 
-    rt.execBlock(mainLines, rootEnv);
+    rt.execBlock(mainLines, rootEnv, mainLineNums);
     return { ok: true, output: rt.output, visualTrace: finalizeTrace('complete') };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'Pseudocode runtime error.';

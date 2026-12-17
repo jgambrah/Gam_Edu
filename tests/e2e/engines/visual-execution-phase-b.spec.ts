@@ -34,9 +34,20 @@ test.describe('Step 5H Phase B — VisualExecutionInspector Real-Browser Verific
       });
       expect(smallButtons, `Sub-44px buttons on ${vp.name}`).toEqual([]);
 
-      // 3. Step forward via keyboard & buttons through array snapshot to prediction checkpoint (step 4)
+      // 3. DB4 negative control: End key from step 0 clamps to checkpoint (step 4) and hides answer "12"
       const inspector = page.getByTestId('visual-execution-inspector');
       await inspector.focus();
+      const t0 = await page.evaluate(() => performance.now());
+      await page.keyboard.press('End');
+      const stepMs = await page.evaluate((start) => performance.now() - start, t0);
+      expect(stepMs).toBeLessThan(200);
+      await expect(inspector).toHaveAttribute('data-active-step', '4');
+      await expect(page.getByTestId('variables-hidden-for-prediction')).toBeVisible();
+      await expect(page.getByTestId('step-caption')).not.toContainText('12');
+
+      // Reset to step 0 and verify stepping forward + Value Snapshot collection view
+      await page.keyboard.press('Home');
+      await expect(inspector).toHaveAttribute('data-active-step', '0');
       await page.keyboard.press('ArrowRight'); // step 1
       await expect(inspector).toHaveAttribute('data-active-step', '1');
       await page.keyboard.press('ArrowRight'); // step 2 (Nums[1] <- 5)
