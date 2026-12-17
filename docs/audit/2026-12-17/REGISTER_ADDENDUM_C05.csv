@@ -1,0 +1,10 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+D031-F5,C-05,Low,JOINT_REVIEW,Existing step4f circle-theorem slides default to deduction (live readout lost) and tangent-radius prompt states the answer,OPEN,Coordinator/author to set interactionMode explicitly,0b9070c8,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D031-F6,C-05,Low,GEMINI_BUILD,No learner-visible distinction of guided vs independent mastery in geometry,OPEN,Pilot-stage validation,0b9070c8,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D031-F7,C-05,Low,GEMINI_BUILD,42x44 minus-5 degree control below 44px AAA (passes 24px AA),DEFERRED,WCAG 2.5.8 met; 2.5.5 enhanced only,0b9070c8,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D053-G1,C-05,Medium,GEMINI_BUILD,d053 rules suite has 5 tests; no full collection x role matrix,OPEN,Matrix test required,82c42f41,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D053-G2,C-05,Medium,VERIFICATION_REQUIRED,Finance page queries not exercised against stricter rules,OPEN,Workflow regression required before promotion,82c42f41,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D053-G3,C-05,Medium,VERIFICATION_REQUIRED,Subcollections and catch-all matches not mapped for school scope,OPEN,Map required,82c42f41,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D053-G4,C-05,Low,OWNER_DECISION,Cook/Mess Manager roles absent from isShopStaff,OPEN,Confirm intended access,82c42f41,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D053-G6,C-05,Medium,OWNER_DECISION,Legacy schoolId completeness unmeasured; unstamped owned records inaccessible,OPEN,Aggregate run needs separate owner approval,82c42f41,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md
+D053-S1,C-05,Medium,GEMINI_BUILD,Aggregate script lumps absent/null/empty/non-string schoolId,OPEN,Split counts required,82c42f41,docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md

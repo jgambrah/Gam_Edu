@@ -115,3 +115,21 @@ Owner decisions pending: dispatch both workflow runs (or approve supersession of
 | Phase A | 9c6ef790 | **not exit-complete; Phase B may not commence** | C04 s5, s7 |
 Owner decisions pending: dispatch the three workflows; dispositions P2A-087, P2A-123, P2A-094; approve a JRE install on the audit machine (needed for emulator tests); separate confirmation before any production schoolId assessment.
 Next (C-05): read dispatched runs and artifacts; verify D-031 successor; re-verify Phase A on deb40ed8; D-053 independent emulator verification of Gemini remediation.
+
+## 14. C-05 update (2026-12-17)
+**Java for emulators.** Eclipse Temurin JDK 21.0.13.1+2 (x64 Windows zip), source: Adoptium API `v3/assets/latest/21/hotspot`, SHA-256 `bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2` (matched vendor checksum). Extracted to `C:/Users/LENOVO/tools/temurin21/jdk-21.0.13.1+2` (user directory, no admin, system PATH untouched). Gemini can use the same path on this machine. Per session only:
+```
+export JAVA_HOME="C:/Users/LENOVO/tools/temurin21/jdk-21.0.13.1+2" PATH="$JAVA_HOME/bin:$PATH"
+java -version   # expect Temurin-21.0.13.1+2
+npm ci && npm run test:rules   # firebase-tools 15.35.0, demo-gam-edu, firestore+storage emulators
+```
+Result on `82c42f41`: 24 files, 1372 passed, 1 skipped, exit 0.
+
+| Item | C-05 verdict |
+|---|---|
+| D-031 `0b9070c8` | Accepted with minor residuals (F5 content, guided/independent signal, 42x44 control deferred) |
+| D-058 `7f59e6cd` | Accepted pending exact-SHA CI |
+| D-053 `82c42f41` | Verified scope only; gaps G1-G6, S1 open; not closed |
+| Baseline `deb40ed8` | Clean merge with all candidates; tests on merge result not yet run |
+| P2A-092 | Still OPEN |
+Full report: `docs/audit/2026-12-17/C05_FINAL_FOUNDATION_ACCEPTANCE_REPORT.md`.
