@@ -210,3 +210,29 @@
 - **Authoring Kit `v2.11`:** Preserved as **candidate** pending Claude's independent audit (not yet accepted).
 - **D-053 Continuation:** Preserved Claude R1 (`d6d6bb68`, 10/10 synthetic emulator tests) and added the mandatory **offboarding lifecycle requirement** (atomic revocation of custom claims + removal/neutralisation of all profile documents across `staff`, `users`, `students`, `parents`) to `docs/G07_D053_SECURITY_CONTINUATION_ROADMAP.md`.
 - **Standing Gates:** No Phase C, no speculative Phase B edits during freeze, Student Enrichment Under Construction, no `fixed-version` merge, production promotion, rules/index deployment, production assessment, content seeding, or paid narration.
+
+
+---
+
+## Step 5H Phase B — Consolidated Corrective Iteration 1 (`C-11` Resolution) — 17 December 2026
+
+- **Authoritative C-11 Audit Addressed:** `origin/audit/office-c02-continuity-2026-12-17` @ `82ffe19fba224c022390679855786627e1f172ef` (`C11_PHASE_B_CONSOLIDATED_ACCEPTANCE_REPORT.md` + `REGISTER_ADDENDUM_C11.csv`).
+- **Frozen Checkpoints Preserved Unchanged:** Accepted Phase A `b3c4d515`, documentation successor `ef065a27`, Phase B design `cb3a03e6`, rejected Phase B candidate `8320530a`, evidence matrix `901d6532`, Art Studio `v1.9`/`v1.10`, Authoring Kits `v2.9`/`v2.10`/`v2.10r2`/initial `v2.11`, and separate D-053 (`fdfa6fa9`, `c6f6bd43`, Claude R1 `d6d6bb68`).
+- **Corrective Successor Branch & Exact SHA:** `origin/feat/step5h-phase-b-corrective-1` @ `b1195e21ce3ee325c6d13fda27695f49226e1cf8` (parent `8320530a`; **pending independent Claude audit — not yet accepted**).
+- **Resolved C-11 Findings (14/14):**
+  - `PHASEB-C11-B1`: Fixed `truncatePreview` literal-`120` type and `turtle-engine.ts` `ev.eventKind` TS error → `node scripts/audit/tsc-report.mjs --ratchet` passes **`351 <= 351` (Exit 0)**.
+  - `PHASEB-DB1` & `PHASEB-DB6`: True `'after-line'` Python snapshots via `_pending_stack` + per-frame `_prev_fp_stack` with caller flush on call/return.
+  - `PHASEB-DB3`: Python 3.7+ dict insertion order preserved (`list(val.keys())`) and full-value `_full_fp(val)` mutation detection beyond 120-char previews.
+  - `PHASEB-DB4`: `maxAllowedStep` hard-clamps `safeIndex`, scrubber (`max={maxAllowedStep}`), `End` key, playback, `Step Forward`, Low-Data table (`slice(0, maxAllowedStep + 1)` + redacted checkpoint row), and `onNarrationSync`.
+  - `PHASEB-DB5` & `PHASEB-C11-B7`: Isolated `_exec_isolated` namespace, `sys.gettrace() is not _tracer` tamper check → `status: 'tampered'`, structured `{ execOk, execError, trace }` envelope so failed Python runs stay `ok: false` + `error`, preserved truncated frames on truncate-then-error, unconditional sentinel stripping from `cleanOutput`, and strict `sanitizeVisualExecutionTrace` validation (`stepIndex`, `byteSize >= 0`, `complete` consistency).
+  - `PHASEB-C11-B5`: Representative learner-facing integration in `InlineCodePlayground.tsx` (Python/Pseudocode inside `NarratedLessonPlayer` + `code-playground` schema `1.1.0`), `python-academy/page.tsx` (`"Visual Trace"` tab), and `ArtCodingStudio.tsx` (`"Visual Trace"` toggle).
+  - `PHASEB-C11-B6`: Type-aware `matchPredictionAnswer()` (`exact-string`, `numeric`, `boolean`, `collection`, `strict-type`, `auto`) and `allowOnFailedTrace`.
+  - `PHASEB-C11-H1`: Real Python `branch`/`loop-iter`/`output` (`_StdoutTee`) events, Pseudocode inner loop/procedure/function/array tracing, and Art Studio `mapArtCommandsToPythonLines` + `loop-iter` events.
+  - `PHASEB-C11-H2`: Real Pyodide `captureTrace: true` browser test added to `tests/e2e/python-sandbox.spec.ts`; `tests/e2e/engines/visual-execution-phase-b.spec.ts` wired into mandatory CI (`e2e-physics-workbench`).
+  - `PHASEB-C11-K1` & `PHASEB-C11-K2`: Corrected cumulative **Authoring Kit `v2.11r2`** (`docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.11r2.zip`, **183 entries**, **0 backslash entries / 100% portable `/` ZIP paths**, raw SHA-256 `aae8ad72615b0b8155ec17281d5056639a6bdb8757a62f336aa37f4146feb8ba` + `.sha256` sidecar) with schema-valid `NarratedLesson` example verified via `assertValidLessonInteractives(..., { allowDevOnlyEngines: true })`.
+- **Verification & Exact-SHA CI:**
+  - Local Vitest: **6/6 files, 83/83 tests PASS** (`visual-execution.oracle.test.ts` 52/52, `VisualExecutionInspector.test.tsx` 4/4, `svg-sanitizer.test.ts` 4/4, `architecture-boundaries.test.ts` 3/3, `art-studio` 20/20).
+  - Local Playwright (Chromium ONLY — Firefox/WebKit/physical Safari/iOS not executed): `visual-execution-phase-b.spec.ts` **4/4 viewports PASS (7.9s)** incl. `End`-from-step-0 DB4 negative control and `< 200ms` frame-transition timing.
+  - TypeScript Ratchet: **`351 <= 351` (Exit 0)**.
+  - Exact-SHA 7-Job Foundation Verification CI: **Run #157 (ID `50100737656`)** on `b1195e21ce3ee325c6d13fda27695f49226e1cf8` — https://github.com/jgambrah/Gam_Edu/actions/runs/50100737656 (all 7/7 jobs running: `verify`, `academic-integrity-gate`, `rules`, `e2e-academics-app-emulator`, `e2e-physics-workbench`, `e2e-python-sandbox`, `e2e-python-sandbox-adversarial`).
+- **Next Executable Assignment:** Independent Claude verification of `b1195e21ce3ee325c6d13fda27695f49226e1cf8`, CI Run #157 final results, and Authoring Kit `v2.11r2`. Separate D-053 Gates G2 (page-level), G5, G6 remain open. Standing restrictions maintained.
