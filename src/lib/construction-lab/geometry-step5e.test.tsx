@@ -298,13 +298,16 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
         },
       };
       render(<GeometryConstructorLab config={protCfg} />);
-      fireEvent.change(screen.getByLabelText('Protractor angle in degrees'), { target: { value: '52' } });
+      // Must NOT pre-fill the target answer angle (no answer leak)
+      const angleInput = screen.getByLabelText('Protractor angle in degrees') as HTMLInputElement;
+      expect(angleInput.value).not.toBe('52');
+      fireEvent.change(angleInput, { target: { value: '52' } });
       fireEvent.click(screen.getByRole('button', { name: 'Plot Protractor Ray' }));
       fireEvent.click(screen.getByRole('button', { name: /Check/i }));
       expect(screen.getByText(/Verified virtual-protractor angle/i)).toBeTruthy();
     });
 
-    it('renders SVG geometry for alternate-segment, equal-tangents, and chord-perp-bisector circle theorems (D-031)', () => {
+    it('renders SVG geometry for alternate-segment, equal-tangents, and chord-perp-bisector circle theorems without leaking expectedAngleDeg (D-031)', () => {
       const theorems: Array<{ theorem: 'alternate-segment' | 'equal-tangents' | 'chord-perp-bisector'; fixed: number[]; mov: number; ans: string }> = [
         { theorem: 'alternate-segment', fixed: [270, 30], mov: 150, ans: '60' },
         { theorem: 'equal-tangents', fixed: [0, 2], mov: 0, ans: '60' },
@@ -327,19 +330,24 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
             theorem: tc.theorem,
             fixedAnglesDeg: tc.fixed,
             movablePointAngleDeg: tc.mov,
+            expectedAngleDeg: Number(tc.ans),
             targetPrompt: 'Enter angle in degrees.',
           },
         };
         const { container, unmount } = render(<GeometryConstructorLab config={cfg} />);
         expect(container.querySelectorAll('svg line').length).toBeGreaterThanOrEqual(4);
-        fireEvent.change(screen.getByLabelText('Deduced angle in degrees'), { target: { value: tc.ans } });
+        const input = screen.getByLabelText('Deduced angle in degrees') as HTMLInputElement;
+        // Must NOT pre-fill expectedAngleDeg
+        expect(input.value).toBe('');
+        fireEvent.change(input, { target: { value: tc.ans } });
         fireEvent.click(screen.getByRole('button', { name: /Check/i }));
         expect(screen.getByText(/Verified: derived angle/i)).toBeTruthy();
         unmount();
       }
     });
 
-    it('renders SVG locus boundaries, finite-segment endpoint arcs, shaded feasible region, and Congruence/Similarity readout (D-031)', () => {
+    it('renders SVG locus boundaries, finite-segment endpoint arcs, intersecting-lines bisectors, shaded feasible region, and full Similarity outcome verification (D-031)', () => {
+      // 1. Finite-segment stadium + feasible region (positive & negative outcomes)
       const lociCfg: GeometryLociRegionConfig = {
         id: 'ui-loci-1',
         engine: 'construction-lab',
@@ -362,12 +370,53 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
       const { container, unmount } = render(<GeometryConstructorLab config={lociCfg} />);
       expect(container.querySelector('[aria-label="Finite segment stadium locus with semicircular endpoint arcs"]')).toBeTruthy();
       expect(container.querySelector('[aria-label="Shaded feasible region"]')).toBeTruthy();
+      // Valid interior point
       fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '1' } });
       fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '1' } });
       fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
       expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      // Negative control: corner point outside semicircular endpoint cap & closer to p2
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '6' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/violates locus constraint/i)).toBeTruthy();
       unmount();
 
+      // 2. Intersecting-lines locus renders BOTH perpendicular angle-bisector locus lines and assesses both internal & external bisectors
+      const interCfg: GeometryLociRegionConfig = {
+        id: 'ui-loci-inter',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'loci-regions',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Intersecting Lines Loci',
+        instructions: 'Place a point equidistant from both axes.',
+        accessibilityLabel: 'Intersecting lines locus plane',
+        fallbackText: 'Points on y = x or y = -x are equidistant.',
+        gridBounds: { xMin: -5, xMax: 5, yMin: -5, yMax: 5, step: 1 },
+        locusConstraints: [
+          {
+            kind: 'equidistant-intersecting-lines',
+            l1p1: { x: -5, y: 0 },
+            l1p2: { x: 5, y: 0 },
+            l2p1: { x: 0, y: -5 },
+            l2p2: { x: 0, y: 5 },
+          },
+        ],
+        targetPrompt: 'Place a point on either angle bisector.',
+      };
+      const interRender = render(<GeometryConstructorLab config={interCfg} />);
+      expect(interRender.container.querySelector('[aria-label="Intersecting lines angle-bisector loci"]')).toBeTruthy();
+      expect(interRender.container.querySelectorAll('[data-locus-bisector]').length).toBe(2);
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '-3' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      interRender.unmount();
+
+      // 3. Similarity investigation: learner enters enlarged vertices, checks live side & area (k^2) ratios, and verifies outcome
       const simCfg: GeometryTransformationConfig = {
         id: 'ui-sim-1',
         engine: 'construction-lab',
@@ -388,9 +437,44 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
         ],
         transformation: { kind: 'enlargement', cx: 0, cy: 0, scaleFactor: 2 },
       };
-      render(<GeometryConstructorLab config={simCfg} />);
+      const simRender = render(<GeometryConstructorLab config={simCfg} />);
       expect(screen.getByText(/Congruence & Similarity Readout/i)).toBeTruthy();
-      expect(screen.getByText(/scale factor k = 2/i)).toBeTruthy();
+      // Set A'=(2,2), B'=(6,2), C'=(2,4)
+      fireEvent.change(screen.getByLabelText("A' x coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("A' y coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("B' x coordinate"), { target: { value: '6' } });
+      fireEvent.change(screen.getByLabelText("B' y coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("C' x coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("C' y coordinate"), { target: { value: '4' } });
+      expect(screen.getByText(/Area ratio: 4\.00×/i)).toBeTruthy();
+      expect(screen.getByText(/Similar \(2\.00×/i)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Check/i }));
+      expect(simRender.container.querySelector('[data-construction-feedback="passed"]')).toBeTruthy();
+      simRender.unmount();
+
+      // 4. Cube-net interactive toggling: valid cross passes, invalid 2x3 block fails
+      const netCfg: GeometryCubeNetConfig = {
+        id: 'ui-net-toggle',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'cube-nets',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'introductory',
+        title: 'Interactive Cube Net Test',
+        instructions: 'Toggle squares to test foldability.',
+        accessibilityLabel: 'Interactive cube net test',
+        fallbackText: '2x3 block overlaps in 3D.',
+        initialCells: [
+          { r: 0, c: 0 }, { r: 0, c: 1 }, { r: 0, c: 2 },
+          { r: 1, c: 0 }, { r: 1, c: 1 },
+        ],
+      };
+      render(<GeometryConstructorLab config={netCfg} />);
+      // Click row 2 col 3 (r=1, c=2) to complete an invalid 2x3 block
+      fireEvent.click(screen.getByRole('button', { name: 'Grid cell row 2 col 3' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Test 3D Foldability' }));
+      expect(screen.getByText(/overlap|cannot fold|invalid/i)).toBeTruthy();
     });
   });
 });
