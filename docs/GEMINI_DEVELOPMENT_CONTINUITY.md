@@ -93,3 +93,33 @@
 - **Claude C-07 Final Certificate:** Verify `bc06c49a` (P2A-087 Option A + Art Studio v1.10), `b3c4d515` (final foundation successor on `088b724c` + Authoring Kit v2.10), and Run #155 (`50066643092`), alongside owner written dispositions for P2A-092/P2A-123/P2A-094.
 - **D-053 Security Track:** Proceed with Gate G2 (authenticated synthetic app workflow verification against Auth + Firestore emulators + reconcile with `088b724c`) per `docs/G07_D053_SECURITY_CONTINUATION_ROADMAP.md`.
 - **Restrictions Honoured:** Student Enrichment remains Under Construction; Phase B remains planning-only; no Geometry/Physics redesign; no `fixed-version` merge, production promotion, rules/index deployment, production DB access, content seeding, or paid narration generation.
+
+
+---
+
+## G-07 Final Candidate Freeze, Run #155 7/7 Pass & D-053 Gate G2 Continuation — 17 December 2026
+
+### 1. Frozen Educational Foundation Checkpoints (Confirmed Untouched & Ready for Claude C-07)
+- **Final Foundation Successor:** `origin/integration/foundation-successor-on-088b724c` @ `b3c4d515ae193d6b471daeff18cf06d930c36a23`
+  - **Foundation Verification Run #155 (`50066643092`):** **ALL 7/7 JOBS `completed / success`** (`verify`, `academic-integrity-gate`, `rules`, `e2e-academics-app-emulator`, `e2e-physics-workbench`, `e2e-python-sandbox`, `e2e-python-sandbox-adversarial`) — https://github.com/jgambrah/Gam_Edu/actions/runs/50066643092.
+- **P2A-087 Option A + Art Studio v1.10:** `origin/fix/p2a087-art-studio-v110` @ `bc06c49a211bcb6557f1e64e87e457c41adb7f2d` (frozen).
+- **Art Studio v1.10 / v1.9 & Authoring Kit v2.10 / v2.9:** Preserved unchanged with SHA-256 hashes recorded above.
+- **Historical Frozen Candidates:** `088b724c`, `deb40ed8`, `2201cb1b`, `68fa6404`, `7f59e6cd`, `9c6ef790`, `f96c1250`, and `fdfa6fa9` all preserved unchanged.
+- **No further educational foundation edits undertaken** while Claude resumes C-07 with consolidated owner dispositions.
+
+### 2. Separate D-053 Gate G2 Defensive Continuation (Synthetic Data Only)
+- **Previous Preserved D-053 Checkpoint:** `origin/fix/d053-least-privilege-finance-remediation` @ `fdfa6fa92249f018444f720250e0e21b9f3b06d4` (preserved unchanged).
+- **New Isolated Gate G2 Branch:** `origin/fix/d053-g2-workflow-verification` @ `c6f6bd43569ceac091a9c5d89ea2449be93aa146`
+  - Cleanly reconciled with latest `fixed-version` (`088b724c`, zero rules conflicts; `firestore.rules` === `src/firestore.rules`).
+  - Added `tests/rules/d053-g2-workflow-and-fallback.rules.test.ts` exercising:
+    - `staff/{uid}` and `users/{uid}` Firestore profile-document auth fallback with **zero custom token claims** across `Accountant`, `Director`, `Storekeeper`, `Procurement Officer`, `Parent`, `Cook`, `Mess Manager`, and `Teacher`.
+    - Four synthetic end-to-end client workflows: Budget + `budget_items` composite `schoolId+budgetId` query + Director-vs-Accountant delete separation; Inventory + `inventory/{id}/transactions` stock movement; Payroll run + own-staff payslip isolation; School Shop storefront + Parent own-order isolation + Finance fulfilment.
+  - **Java 21 Emulator Verification:** Full 25-file suite verified (`24/24` existing files `1,387 passed, 1 skipped` + `d053-g2-workflow-and-fallback.rules.test.ts` `6/6 passed` = **25/25 files, 1,393 passed, 1 skipped, 0 failed**, Exit 0).
+  - **Remaining D-053 Gates:** Authenticated Next.js browser UI pass against emulator (remaining part of G2), wider non-finance PII/catch-all wave (G5), and owner-gated production aggregate `schoolId` count run (G6).
+
+### 3. Phase B Coordinator Review Package (Planning Only — Zero Phase B Code)
+- Prepared `docs/PHASE_B_COORDINATOR_REVIEW_PACKAGE.md` anchoring `docs/audit/2026-12-17/G03_PHASE_B_SHARED_VISUAL_EXECUTION_PLAN.md` to closed Phase A (`b3c4d515`, Run #155 7/7 PASS, Art Studio v1.10, Authoring Kit v2.10), with explicit C-07 & owner-authorisation prerequisites before any Phase B code is written.
+
+### 4. Standing Gates Honoured
+- Student Enrichment remains Under Construction (`NEXT_PUBLIC_STUDENT_ENRICHMENT_RELEASED` unset).
+- No `fixed-version` merge, production promotion, rules/index deployment, production ownership assessment, content seeding, paid narration generation, or Phase B implementation code.
