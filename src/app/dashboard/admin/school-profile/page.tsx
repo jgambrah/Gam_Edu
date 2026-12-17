@@ -364,16 +364,50 @@ export default function SchoolProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 500 * 1024) {
-        toast({ variant: 'destructive', title: 'File too large', description: 'Signature image must be under 500KB.' });
+    if (!file.type.startsWith('image/')) {
+        toast({ variant: 'destructive', title: 'Invalid file', description: 'Please upload a PNG, JPG, or WebP signature image.' });
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        toast({ variant: 'destructive', title: 'File too large', description: 'Please choose an image under 5MB.' });
         return;
     }
 
     const reader = new FileReader();
     reader.onloadend = () => {
-        setHeadmasterSignature(reader.result as string);
+        const rawDataUrl = reader.result as string;
+        if (file.size <= 150 * 1024) {
+            setHeadmasterSignature(rawDataUrl);
+            toast({ title: 'Signature Ready', description: 'Click "Save Changes" at the bottom to apply this signature to report cards.' });
+            return;
+        }
+        // Automatically downscale larger photos so they fit cleanly in Firestore & report cards
+        const img = new Image();
+        img.onload = () => {
+            const maxW = 600;
+            const maxH = 240;
+            const scale = Math.min(1, maxW / img.width, maxH / img.height);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const compressed = canvas.toDataURL('image/png');
+                setHeadmasterSignature(compressed.length <= 350000 ? compressed : canvas.toDataURL('image/jpeg', 0.82));
+                toast({ title: 'Signature Ready', description: 'Image automatically optimized. Click "Save Changes" to apply.' });
+            } else {
+                setHeadmasterSignature(rawDataUrl);
+            }
+        };
+        img.onerror = () => {
+            toast({ variant: 'destructive', title: 'Upload Failed', description: 'Could not read that image file. Try a PNG or JPG.' });
+        };
+        img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -732,15 +766,62 @@ export default function SchoolProfilePage() {
                             <div className="space-y-2"><Label className="font-bold">School Name</Label><Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sunnyside International School" className="h-12 border-2 rounded-xl" required /></div>
                             <div className="space-y-2"><Label className="font-bold">Motto / Slogan</Label><Input value={motto} onChange={e => setMotto(e.target.value)} placeholder="e.g. Excellence & Integrity" className="h-12 border-2 rounded-xl" /></div>
                         </div>
-                        <div className="space-y-2">
-                            <Label className="font-bold">Headmaster / Headmistress Name (Shown on Report Cards)</Label>
-                            <Input
-                                value={headmasterName}
-                                onChange={e => setHeadmasterName(e.target.value)}
-                                placeholder="e.g. Mrs. Abena Osei or Mr. Kwame Mensah"
-                                className="h-12 border-2 rounded-xl"
-                            />
-                            <p className="text-[11px] text-slate-500">Appears directly below the Headmaster / Headmistress signature on student report cards.</p>
+                        <div className="p-5 rounded-2xl border-2 border-indigo-100 bg-indigo-50/30 space-y-4">
+                            <div className="flex items-center gap-2">
+                                <PenTool className="h-4 w-4 text-indigo-600" />
+                                <Label className="text-sm font-black uppercase tracking-tight text-indigo-900">Head of School Name &amp; Official Signature (Report Cards &amp; Term Bills)</Label>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                                <div className="space-y-2">
+                                    <Label className="font-bold">Headmaster / Headmistress Name</Label>
+                                    <Input
+                                        value={headmasterName}
+                                        onChange={e => setHeadmasterName(e.target.value)}
+                                        placeholder="e.g. Mrs. Abena Osei or Mr. Kwame Mensah"
+                                        className="h-12 border-2 rounded-xl bg-white"
+                                    />
+                                    <p className="text-[11px] text-slate-500">Appears directly below the Head of School signature on student report cards.</p>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="font-bold">Official Signature Image</Label>
+                                    <div className="flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-indigo-200 bg-white min-h-[68px]">
+                                        {headmasterSignature ? (
+                                            <img
+                                                src={headmasterSignature}
+                                                alt="Head of School Signature"
+                                                className="h-12 max-w-[180px] object-contain mix-blend-multiply"
+                                            />
+                                        ) : (
+                                            <span className="text-xs text-slate-400 italic">No signature uploaded yet</span>
+                                        )}
+                                        <div className="ml-auto flex items-center gap-2 shrink-0">
+                                            <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                                                <Upload className="h-3.5 w-3.5" />
+                                                <span>{headmasterSignature ? 'Replace' : 'Upload'}</span>
+                                                <input
+                                                    type="file"
+                                                    accept="image/png,image/jpeg,image/webp"
+                                                    onChange={handleSignatureUpload}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                            {headmasterSignature && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-8 px-2 text-rose-600 border-rose-200 hover:bg-rose-50"
+                                                    onClick={() => setHeadmasterSignature('')}
+                                                    title="Remove signature"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500">PNG or JPG (white/transparent background works best; auto-optimized up to 5MB). Click <strong>Save Changes</strong> to publish.</p>
+                                </div>
+                            </div>
                         </div>
                         <div className="space-y-2"><Label className="font-bold">Physical Address</Label><Textarea value={address} onChange={e => setAddress(e.target.value)} placeholder="e.g. 123 Education Street, Accra, Ghana" rows={3} className="border-2 rounded-xl" /></div>
                         <div className="space-y-1 rounded-xl border-2 border-dashed p-4" data-testid="term-bill-settings">
