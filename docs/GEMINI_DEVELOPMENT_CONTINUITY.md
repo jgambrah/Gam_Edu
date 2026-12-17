@@ -148,3 +148,29 @@
 - **D-053:** `fdfa6fa9` and `c6f6bd43` preserved untouched; rules-level workflow & profile-fallback tests (`1,393 passed, 1 skipped, 0 failed`) do NOT by themselves close Gate G2 (end-to-end authenticated browser UI workflow remains open alongside G5 and G6).
 - **Phase B:** `docs/PHASE_B_COORDINATOR_REVIEW_PACKAGE.md` updated to state clearly that Phase A is **not yet exit-complete** until Claude accepts `v2.10r2` and issues the final certificate. Zero Phase B code written.
 - **Ready for Claude:** Immediate verification of `origin/docs/authoring-kit-v210r2-and-exporter` @ `ef065a27`.
+
+
+---
+
+## Phase A Freeze & Phase B Development Readiness — 17 December 2026
+
+### 1. Accepted & Frozen Phase A Checkpoints (Machine-Independent Resumption)
+- **Independent Final Phase A Exit Certificate:** Claude C-08 @ `1755dbc0cd4dfb9c99a423c61b03d2bf6f079aa0` (`origin/audit/office-c02-continuity-2026-12-17`, `docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md`).
+- **Accepted Application Foundation:** `origin/integration/foundation-successor-on-088b724c` @ `b3c4d515ae193d6b471daeff18cf06d930c36a23` (Run #155 `50066643092`: 7/7 jobs PASS; P2A-087 & P2A-092 closed within documented scopes).
+- **Accepted Docs & Tooling Successor:** `origin/docs/authoring-kit-v210r2-and-exporter` @ `ef065a27ffeefa8b39414da4ec50d099c25fec05` (B1, ART-E1, KIT-M1 CLOSED; Art Studio v1.10 canonical LF SHA-256 `5858acbd7fbc57ff87db944e669a9f105d67409a4fd0522ad7c8da9f0f687a77`; Authoring Kit v2.10r2 SHA-256 `b1f46a254b13d2bc7a5c618ffb69b789bf9b537a6884becd9e1ecb2f11a5596b`).
+- **School Management Baseline:** `origin/fixed-version` @ `088b724c86947ec22dcda29df55208a0207e6dc5`.
+- **Minor Deferred Findings Recorded (`docs/audit/2026-12-17/GEMINI_REGISTER_ADDENDUM_PHASE_A_CLOSURE.csv`):** `KIT-N1` (preview-mode caveat for Step 5E geometry example) and `SCHEMA-IM1` (strict `'deduction' | 'exploration'` enum validation for `interactionMode`) — deferred to Authoring Kit `v2.11` / next schema pass; no standalone Phase A iteration.
+
+### 2. Phase B Coordinator Review Submitted (Zero Phase B Code Written)
+- Updated and submitted complete contents of `docs/PHASE_B_COORDINATOR_REVIEW_PACKAGE.md` and `docs/audit/2026-12-17/G03_PHASE_B_SHARED_VISUAL_EXECUTION_PLAN.md` (covering all 18 required subsections, anchored to `b3c4d515`, `ef065a27`, and `1755dbc0`).
+- **Strict Gate:** Do NOT start Phase B code until ChatGPT coordinator review completes and the owner issues explicit commencement approval.
+
+### 3. Separate D-053 Security Track (Isolated)
+- Preserved `origin/fix/d053-least-privilege-finance-remediation` @ `fdfa6fa92249f018444f720250e0e21b9f3b06d4` and `origin/fix/d053-g2-workflow-verification` @ `c6f6bd43569ceac091a9c5d89ea2449be93aa146` (1,393 emulator tests pass; reproduced by Claude C-08).
+- Next synthetic D-053 work: authenticated Next.js browser UI workflow verification against Auth+Firestore emulators (remaining part of G2), wider non-finance PII/catch-all wave (G5), and owner-gated production aggregate `schoolId` completeness prerequisite (G6). Zero production access or deployment.
+
+### 4. Resuming From Home or Office Computer
+1. `git fetch origin --prune`
+2. Verify exact checkpoints: `b3c4d515`, `ef065a27`, `1755dbc0`, `088b724c`, `c6f6bd43`, and this branch (`origin/docs/g03-continuity-d053-design-phase-b-plan`).
+3. Create clean worktrees (`git worktree add`) and run `npm ci --no-audit --no-fund`; Java 21 LTS required for `npm run test:rules`.
+4. **Standing Gates:** Student Enrichment remains Under Construction; no `fixed-version` merge, production promotion, rules/index deployment, content seeding, or paid narration generation.
