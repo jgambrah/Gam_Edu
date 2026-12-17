@@ -2129,6 +2129,13 @@ service cloud.firestore {
       allow create: if isShopStaff() && strictSchoolCreate();
       allow update: if isShopStaff() && strictSchoolUpdate();
       allow delete: if isShopStaff() && strictSchoolDelete();
+
+      // D-053 G3: explicit school-scoped subcollection rules for inventory stock movements
+      match /transactions/{transId} {
+        allow read, list: if isShopStaff() && parentDocInMySchool(/databases/$(database)/documents/inventory/$(itemId));
+        allow create: if isShopStaff() && parentDocInMySchool(/databases/$(database)/documents/inventory/$(itemId));
+        allow update, delete: if isSuperAdmin();
+      }
     }
 
     match /suppliers/{id} {
@@ -2178,6 +2185,13 @@ service cloud.firestore {
       allow create: if isShopStaff() && strictSchoolCreate();
       allow update: if isShopStaff() && strictSchoolUpdate();
       allow delete: if isShopStaff() && strictSchoolDelete();
+
+      // D-053 G3: explicit school-scoped subcollection rules for shop item stock movements
+      match /transactions/{transId} {
+        allow read, list: if isShopStaff() && parentDocInMySchool(/databases/$(database)/documents/school_shop_items/$(itemId));
+        allow create: if isShopStaff() && parentDocInMySchool(/databases/$(database)/documents/school_shop_items/$(itemId));
+        allow update, delete: if isSuperAdmin();
+      }
     }
 
     match /school_shop_transactions/{transId} {
