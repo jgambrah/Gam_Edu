@@ -8,6 +8,13 @@
  * - Each run starts with a clean set of variables, so an old run cannot make a new answer "pass".
  */
 
+import {
+  buildPythonTraceWrappedCode,
+  createPythonTraceSession,
+  extractPythonVisualTrace,
+} from '@/lib/coding-platform/python-trace-adapter';
+import type { VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
+
 const PYODIDE_VERSION = '0.25.1';
 const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
@@ -34,6 +41,10 @@ export type PythonRunOptions = {
   bootInactivityMs?: number;
   /** Synchronous callback receiving this execution's unique runId for scoped cancellation & status tracking (P2A-065). */
   onRunId?: (runId: number) => void;
+  /** Phase B: when true, captures a bounded deterministic `VisualExecutionTrace` inside the opaque-origin sandbox. */
+  captureTrace?: boolean;
+  /** Optional trace step cap (clamped to `VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS = 500`). */
+  maxTraceSteps?: number;
 };
 
 /**
@@ -103,6 +114,8 @@ export type PythonRunResult = {
   stoppedByUser?: boolean;
   /** Count of fallback inputs invented in legacy non-strict stdin mode (P2A-023). */
   inventedInputCount?: number;
+  /** Optional Phase B bounded visual execution trace (present only when `opts.captureTrace === true`). */
+  visualTrace?: VisualExecutionTrace;
 };
 
 const PYODIDE_BOOTSTRAP = `
@@ -1951,6 +1964,34 @@ export function onPythonReady(fn: (ok: boolean) => void) {
 }
 
 export async function runPython(code: string, opts: PythonRunOptions = {}): Promise<PythonRunResult> {
+  if (opts.captureTrace) {
+    const session = createPythonTraceSession(code, opts.stdin ?? '');
+    const wrapped = buildPythonTraceWrappedCode(code, {
+      sentinel: session.sentinel,
+      executionSessionId: session.executionSessionId,
+      sourceRevisionHash: session.sourceRevisionHash,
+      inputRevisionHash: session.inputRevisionHash,
+      maxSteps: opts.maxTraceSteps,
+    });
+    const innerRes = await runPython(wrapped, { ...opts, captureTrace: false, validation: undefined });
+    const extracted = extractPythonVisualTrace(innerRes.output, session.sentinel, {
+      ok: innerRes.ok,
+      error: innerRes.error,
+      timedOut: innerRes.timedOut,
+      stoppedByUser: innerRes.stoppedByUser,
+      source: code,
+      stdin: opts.stdin,
+      executionSessionId: session.executionSessionId,
+      sourceRevisionHash: session.sourceRevisionHash,
+      inputRevisionHash: session.inputRevisionHash,
+    });
+    return {
+      ...innerRes,
+      output: extracted.cleanOutput,
+      visualTrace: extracted.visualTrace,
+    };
+  }
+
   const limits = PYTHON_SANDBOX_LIMITS;
   if (
     typeof code !== 'string' || code.length > limits.maxCodeChars ||

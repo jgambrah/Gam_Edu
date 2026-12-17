@@ -62,6 +62,8 @@ export interface SharedCodingResult {
   stoppedByUser?: boolean;
   passed?: boolean | null;
   traceEvents?: ExecutionTraceEvent[];
+  /** Optional Phase B bounded visual execution trace (backward-compatible; omitted when trace capture is off). */
+  visualTrace?: import('./visual-execution').VisualExecutionTrace;
 }
 
 export interface DrawingPoint {

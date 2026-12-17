@@ -1,0 +1,633 @@
+/**
+ * Step 5H Phase B — Shared Visual Execution Contract, Validator & Deterministic Replay Engine.
+ *
+ * Pure TypeScript, zero external dependencies, zero eval/new Function, zero Firestore/network/AI calls.
+ * Backward-compatible additive extension to `ExecutionTraceEvent` (`execution-contract.ts`).
+ */
+import type { CodingLanguage, ExecutionTraceEvent } from './execution-contract';
+
+/** Exact binary-unit resource limits enforced in runtimes AND validated on host receipt. */
+export const VISUAL_EXECUTION_LIMITS = {
+  MAX_TRACE_STEPS: 500,
+  MAX_LOCALS_PER_FRAME: 24,
+  MAX_VALUE_PREVIEW_CHARS: 120,
+  MAX_CALL_STACK_DEPTH: 16,
+  MAX_COLLECTION_ITEMS: 32,
+  MAX_STDOUT_CHARS: 200_000,
+  /** 512 KiB (512 * 1024 UTF-8 bytes). */
+  MAX_TRACE_PAYLOAD_BYTES: 524_288,
+} as const;
+
+export const VALID_VISUAL_STATUSES = [
+  'complete',
+  'truncated',
+  'failed',
+  'timed-out',
+  'cancelled',
+] as const;
+export type VisualExecutionStatus = (typeof VALID_VISUAL_STATUSES)[number];
+
+export const VALID_VISUAL_EVENT_KINDS = [
+  'start',
+  'line',
+  'call',
+  'return',
+  'branch',
+  'loop-iter',
+  'output',
+  'error',
+  'truncated',
+] as const;
+export type VisualEventKind = (typeof VALID_VISUAL_EVENT_KINDS)[number];
+
+export const VALID_VISUAL_TYPE_TAGS = [
+  'int',
+  'float',
+  'str',
+  'bool',
+  'list',
+  'dict',
+  'tuple',
+  'set',
+  'None',
+  'array',
+  'turtle',
+  'other',
+] as const;
+export type VisualTypeTag = (typeof VALID_VISUAL_TYPE_TAGS)[number];
+
+export interface VisualLocalSnapshot {
+  name: string;
+  typeTag: VisualTypeTag;
+  valuePreview: string;
+  changed: boolean;
+  /** Deterministic session-local alias (e.g., "ref#1") for shared mutable containers; NEVER a raw memory address. */
+  refId?: string;
+}
+
+export interface VisualStackFrame {
+  fnName: string;
+  depth: number;
+  argsPreview: string;
+  returnPreview?: string;
+}
+
+export interface VisualControlFlow {
+  loopLabel?: string;
+  iteration?: number;
+  maxIterationsHint?: number;
+  branchCondition?: string;
+  branchTaken?: boolean;
+}
+
+export interface VisualCollectionEntry {
+  key: string;
+  valuePreview: string;
+  highlighted: boolean;
+}
+
+export interface VisualCollectionSnapshot {
+  name: string;
+  kind: 'list' | 'dict' | 'array';
+  /** Explicitly signals learners that this panel is a value snapshot, not physical RAM layout. */
+  displayMode: 'value-snapshot';
+  refId?: string;
+  entries: ReadonlyArray<VisualCollectionEntry>;
+  totalLength: number;
+  truncated: boolean;
+}
+
+export interface VisualExecutionFrame extends ExecutionTraceEvent {
+  eventKind: VisualEventKind;
+  locals: ReadonlyArray<VisualLocalSnapshot>;
+  callStack: ReadonlyArray<VisualStackFrame>;
+  controlFlow?: VisualControlFlow;
+  collectionViews?: ReadonlyArray<VisualCollectionSnapshot>;
+  stdoutDelta?: string;
+}
+
+export interface VisualExecutionTrace {
+  schemaVersion: 1;
+  executionSessionId: string;
+  language: CodingLanguage;
+  sourceRevisionHash: string;
+  inputRevisionHash: string;
+  /** Consistent across Python, Pseudocode, and Art Studio: frame captures state immediately after executing `line`/`commandId`. */
+  timingSemantics: 'after-line';
+  status: VisualExecutionStatus;
+  truncatedReason?: string;
+  nonDeterministicSources?: ReadonlyArray<string>;
+  byteSize: number;
+  frames: ReadonlyArray<VisualExecutionFrame>;
+}
+
+export interface PredictionCheckpoint {
+  id: string;
+  /** Zero-based stepIndex in `trace.frames` where the learner is prompted BEFORE revealing the frame's variables/output. */
+  targetStepIndex: number;
+  targetLine?: number;
+  prompt: string;
+  variableName?: string;
+  expectedValue: string;
+  hint: string;
+  /** Defaults to `'deduction'` (withholds target value until submission). `'exploration'` allows guided observation. */
+  interactionMode?: 'deduction' | 'exploration';
+}
+
+export type PredictionOutcomeTier =
+  | 'guided-exploration'
+  | 'guided-completion'
+  | 'independent-step-prediction'
+  | 'needs-work'
+  | 'blocked-invalid-trace';
+
+export interface PredictionEvaluationResult {
+  passed: boolean;
+  outcomeTier: PredictionOutcomeTier;
+  outcomeLabel: string;
+  /** Never prints `expectedValue` on wrong answers. */
+  feedback: string;
+}
+
+export interface NarrationSyncEvent {
+  executionSessionId: string;
+  stepIndex: number;
+  line?: number;
+  eventKind: VisualEventKind;
+  caption: string;
+}
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Deterministic 64-bit FNV-1a hex hash over LF-normalized UTF-8 text (zero external/async deps). */
+export function computeRevisionHash(text: string): string {
+  const normalized = (text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5;
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch ^ ((i + 1) & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0'));
+}
+
+export function createExecutionSessionId(language: CodingLanguage, sourceHash: string, inputHash: string, seq = 0): string {
+  return `vex-${language}-${sourceHash.slice(0, 8)}-${inputHash.slice(0, 6)}-${seq}`;
+}
+
+export function isTraceStale(
+  trace: VisualExecutionTrace | null | undefined,
+  currentSource: string,
+  currentInput = '',
+): boolean {
+  if (!trace) return true;
+  return (
+    trace.sourceRevisionHash !== computeRevisionHash(currentSource) ||
+    trace.inputRevisionHash !== computeRevisionHash(currentInput)
+  );
+}
+
+/**
+ * Partial, truncated, failed, timed-out, cancelled, or stale traces can NEVER
+ * be represented as complete execution or mastery evidence.
+ */
+export function canAwardMasteryEvidence(
+  trace: VisualExecutionTrace | null | undefined,
+  stale: boolean,
+): boolean {
+  if (!trace || stale) return false;
+  return trace.status === 'complete' && trace.frames.length > 0;
+}
+
+export function clampStepIndex(index: number, totalFrames: number): number {
+  if (!Number.isFinite(index) || totalFrames <= 0) return 0;
+  const floored = Math.floor(index);
+  if (floored < 0) return 0;
+  if (floored >= totalFrames) return totalFrames - 1;
+  return floored;
+}
+
+export function truncatePreview(text: string, maxChars = VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS): string {
+  if (text.length <= maxChars) return text;
+  return text.slice(0, Math.max(0, maxChars - 1)) + '…';
+}
+
+/** Canonical value formatter — normalizes -0/NaN/Infinity, caps length, never leaks addresses. */
+export function formatCanonicalValuePreview(value: unknown): { typeTag: VisualTypeTag; valuePreview: string } {
+  if (value === null || value === undefined) {
+    return { typeTag: 'None', valuePreview: 'None' };
+  }
+  if (typeof value === 'boolean') {
+    return { typeTag: 'bool', valuePreview: value ? 'True' : 'False' };
+  }
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return { typeTag: 'float', valuePreview: 'NaN' };
+    if (!Number.isFinite(value)) return { typeTag: 'float', valuePreview: value > 0 ? 'Infinity' : '-Infinity' };
+    const normalized = Object.is(value, -0) ? 0 : value;
+    return {
+      typeTag: Number.isInteger(normalized) ? 'int' : 'float',
+      valuePreview: truncatePreview(String(normalized)),
+    };
+  }
+  if (typeof value === 'string') {
+    return { typeTag: 'str', valuePreview: truncatePreview(JSON.stringify(value)) };
+  }
+  if (Array.isArray(value)) {
+    const items = value
+      .slice(0, VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS)
+      .map((v) => formatCanonicalValuePreview(v).valuePreview);
+    const suffix = value.length > VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS ? ', …' : '';
+    return { typeTag: 'list', valuePreview: truncatePreview(`[${items.join(', ')}${suffix}]`) };
+  }
+  return { typeTag: 'other', valuePreview: '<object>' };
+}
+
+export function measureUtf8Bytes(value: unknown): number {
+  const json = JSON.stringify(value);
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(json).byteLength;
+  }
+  return Buffer.byteLength(json, 'utf8');
+}
+
+function hasForbiddenKeysDeep(obj: unknown, depth = 0): boolean {
+  if (depth > 12 || obj === null || typeof obj !== 'object') return false;
+  if (Array.isArray(obj)) {
+    return obj.some((item) => hasForbiddenKeysDeep(item, depth + 1));
+  }
+  for (const key of Object.keys(obj as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(key)) return true;
+    if (hasForbiddenKeysDeep((obj as Record<string, unknown>)[key], depth + 1)) return true;
+  }
+  return false;
+}
+
+const ALLOWED_TRACE_KEYS = new Set([
+  'schemaVersion',
+  'executionSessionId',
+  'language',
+  'sourceRevisionHash',
+  'inputRevisionHash',
+  'timingSemantics',
+  'status',
+  'truncatedReason',
+  'nonDeterministicSources',
+  'byteSize',
+  'frames',
+]);
+
+const ALLOWED_FRAME_KEYS = new Set([
+  'stepIndex',
+  'commandId',
+  'line',
+  'label',
+  'detail',
+  'eventKind',
+  'locals',
+  'callStack',
+  'controlFlow',
+  'collectionViews',
+  'stdoutDelta',
+]);
+
+/**
+ * Strict host-side validator & sanitizer for any `VisualExecutionTrace` crossing `postMessage` or runtime boundaries.
+ * Rejects prototype pollution, extra fields, non-finite numbers, invalid enums, and over-cap payloads.
+ */
+export function sanitizeVisualExecutionTrace(
+  raw: unknown,
+): { ok: true; trace: VisualExecutionTrace } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Trace payload must be a plain object.' };
+  }
+  if (hasForbiddenKeysDeep(raw)) {
+    return { ok: false, error: 'Trace payload contains forbidden prototype keys.' };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (!ALLOWED_TRACE_KEYS.has(key)) {
+      return { ok: false, error: `Unknown top-level trace field: "${key}".` };
+    }
+  }
+
+  if (obj.schemaVersion !== 1) return { ok: false, error: 'Unsupported trace schemaVersion.' };
+  if (typeof obj.executionSessionId !== 'string' || !obj.executionSessionId.trim()) {
+    return { ok: false, error: 'Missing executionSessionId.' };
+  }
+  if (!['python', 'pseudocode', 'sql', 'art-blocks'].includes(String(obj.language))) {
+    return { ok: false, error: 'Invalid trace language.' };
+  }
+  if (typeof obj.sourceRevisionHash !== 'string' || typeof obj.inputRevisionHash !== 'string') {
+    return { ok: false, error: 'Missing revision hashes.' };
+  }
+  if (obj.timingSemantics !== 'after-line') {
+    return { ok: false, error: 'Invalid timingSemantics; expected "after-line".' };
+  }
+  if (!VALID_VISUAL_STATUSES.includes(obj.status as VisualExecutionStatus)) {
+    return { ok: false, error: `Invalid trace status: "${String(obj.status)}".` };
+  }
+  if (!Array.isArray(obj.frames)) {
+    return { ok: false, error: 'Trace frames must be an array.' };
+  }
+  // Allow +1 slot exclusively for the explicit terminal truncation marker frame when status === 'truncated'
+  const maxAllowedFrames =
+    obj.status === 'truncated'
+      ? VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS + 1
+      : VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS;
+  if (obj.frames.length > maxAllowedFrames) {
+    return {
+      ok: false,
+      error: `Trace frame count ${obj.frames.length} exceeds limit ${maxAllowedFrames}.`,
+    };
+  }
+
+  const bytes = measureUtf8Bytes(obj);
+  if (bytes > VISUAL_EXECUTION_LIMITS.MAX_TRACE_PAYLOAD_BYTES) {
+    return {
+      ok: false,
+      error: `Trace payload (${bytes} bytes) exceeds 512 KiB limit (${VISUAL_EXECUTION_LIMITS.MAX_TRACE_PAYLOAD_BYTES} bytes).`,
+    };
+  }
+
+  const frames: VisualExecutionFrame[] = [];
+  for (let i = 0; i < obj.frames.length; i++) {
+    const f = obj.frames[i];
+    if (!f || typeof f !== 'object' || Array.isArray(f)) {
+      return { ok: false, error: `Frame ${i} is not an object.` };
+    }
+    const fObj = f as Record<string, unknown>;
+    for (const k of Object.keys(fObj)) {
+      if (!ALLOWED_FRAME_KEYS.has(k)) {
+        return { ok: false, error: `Frame ${i} contains unknown field "${k}".` };
+      }
+    }
+    if (typeof fObj.stepIndex !== 'number' || !Number.isFinite(fObj.stepIndex) || fObj.stepIndex < 0) {
+      return { ok: false, error: `Frame ${i} has invalid stepIndex.` };
+    }
+    if (typeof fObj.label !== 'string') {
+      return { ok: false, error: `Frame ${i} missing label.` };
+    }
+    if (!VALID_VISUAL_EVENT_KINDS.includes(fObj.eventKind as VisualEventKind)) {
+      return { ok: false, error: `Frame ${i} has invalid eventKind "${String(fObj.eventKind)}".` };
+    }
+    if (fObj.line !== undefined && (typeof fObj.line !== 'number' || !Number.isFinite(fObj.line) || fObj.line < 0)) {
+      return { ok: false, error: `Frame ${i} has invalid line number.` };
+    }
+    if (!Array.isArray(fObj.locals) || fObj.locals.length > VISUAL_EXECUTION_LIMITS.MAX_LOCALS_PER_FRAME) {
+      return { ok: false, error: `Frame ${i} locals invalid or exceeds ${VISUAL_EXECUTION_LIMITS.MAX_LOCALS_PER_FRAME}.` };
+    }
+    const locals: VisualLocalSnapshot[] = [];
+    for (const loc of fObj.locals) {
+      if (!loc || typeof loc !== 'object') return { ok: false, error: `Frame ${i} has invalid local entry.` };
+      const l = loc as Record<string, unknown>;
+      if (typeof l.name !== 'string' || typeof l.valuePreview !== 'string' || typeof l.changed !== 'boolean') {
+        return { ok: false, error: `Frame ${i} local missing required fields.` };
+      }
+      if (!VALID_VISUAL_TYPE_TAGS.includes(l.typeTag as VisualTypeTag)) {
+        return { ok: false, error: `Frame ${i} local has invalid typeTag.` };
+      }
+      if (l.valuePreview.length > VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS) {
+        return { ok: false, error: `Frame ${i} local valuePreview exceeds ${VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS} chars.` };
+      }
+      if (/0x[0-9a-f]{6,}/i.test(l.valuePreview)) {
+        return { ok: false, error: `Frame ${i} local valuePreview leaked a raw memory address.` };
+      }
+      locals.push({
+        name: l.name,
+        typeTag: l.typeTag as VisualTypeTag,
+        valuePreview: l.valuePreview,
+        changed: l.changed,
+        ...(typeof l.refId === 'string' ? { refId: l.refId } : {}),
+      });
+    }
+
+    if (!Array.isArray(fObj.callStack) || fObj.callStack.length > VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH) {
+      return { ok: false, error: `Frame ${i} callStack invalid or exceeds depth ${VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH}.` };
+    }
+    const callStack: VisualStackFrame[] = [];
+    for (const sf of fObj.callStack) {
+      if (!sf || typeof sf !== 'object') return { ok: false, error: `Frame ${i} has invalid stack frame.` };
+      const s = sf as Record<string, unknown>;
+      if (
+        typeof s.fnName !== 'string' ||
+        typeof s.depth !== 'number' ||
+        !Number.isFinite(s.depth) ||
+        typeof s.argsPreview !== 'string' ||
+        s.argsPreview.length > VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS
+      ) {
+        return { ok: false, error: `Frame ${i} stack frame invalid.` };
+      }
+      callStack.push({
+        fnName: s.fnName,
+        depth: s.depth,
+        argsPreview: s.argsPreview,
+        ...(typeof s.returnPreview === 'string'
+          ? { returnPreview: truncatePreview(s.returnPreview) }
+          : {}),
+      });
+    }
+
+    let collectionViews: VisualCollectionSnapshot[] | undefined;
+    if (fObj.collectionViews !== undefined) {
+      if (!Array.isArray(fObj.collectionViews)) {
+        return { ok: false, error: `Frame ${i} collectionViews must be an array.` };
+      }
+      collectionViews = [];
+      for (const cv of fObj.collectionViews) {
+        if (!cv || typeof cv !== 'object') return { ok: false, error: `Frame ${i} invalid collectionView.` };
+        const c = cv as Record<string, unknown>;
+        if (
+          typeof c.name !== 'string' ||
+          !['list', 'dict', 'array'].includes(String(c.kind)) ||
+          c.displayMode !== 'value-snapshot' ||
+          !Array.isArray(c.entries) ||
+          c.entries.length > VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS ||
+          typeof c.totalLength !== 'number' ||
+          !Number.isFinite(c.totalLength) ||
+          typeof c.truncated !== 'boolean'
+        ) {
+          return { ok: false, error: `Frame ${i} collectionView failed schema or cap validation.` };
+        }
+        collectionViews.push({
+          name: c.name,
+          kind: c.kind as 'list' | 'dict' | 'array',
+          displayMode: 'value-snapshot',
+          ...(typeof c.refId === 'string' ? { refId: c.refId } : {}),
+          entries: (c.entries as VisualCollectionEntry[]).map((e) => ({
+            key: String(e.key),
+            valuePreview: truncatePreview(String(e.valuePreview)),
+            highlighted: Boolean(e.highlighted),
+          })),
+          totalLength: c.totalLength,
+          truncated: c.truncated,
+        });
+      }
+    }
+
+    frames.push({
+      stepIndex: fObj.stepIndex,
+      ...(typeof fObj.commandId === 'string' ? { commandId: fObj.commandId } : {}),
+      ...(typeof fObj.line === 'number' ? { line: fObj.line } : {}),
+      label: fObj.label,
+      ...(typeof fObj.detail === 'string' ? { detail: fObj.detail } : {}),
+      eventKind: fObj.eventKind as VisualEventKind,
+      locals,
+      callStack,
+      ...(fObj.controlFlow && typeof fObj.controlFlow === 'object'
+        ? { controlFlow: fObj.controlFlow as VisualControlFlow }
+        : {}),
+      ...(collectionViews ? { collectionViews } : {}),
+      ...(typeof fObj.stdoutDelta === 'string' ? { stdoutDelta: fObj.stdoutDelta } : {}),
+    });
+  }
+
+  if (obj.status === 'truncated') {
+    const last = frames[frames.length - 1];
+    if (!last || last.eventKind !== 'truncated') {
+      return { ok: false, error: 'Truncated trace must end with an explicit truncated marker frame.' };
+    }
+  }
+
+  return {
+    ok: true,
+    trace: {
+      schemaVersion: 1,
+      executionSessionId: obj.executionSessionId,
+      language: obj.language as CodingLanguage,
+      sourceRevisionHash: obj.sourceRevisionHash,
+      inputRevisionHash: obj.inputRevisionHash,
+      timingSemantics: 'after-line',
+      status: obj.status as VisualExecutionStatus,
+      ...(typeof obj.truncatedReason === 'string' ? { truncatedReason: obj.truncatedReason } : {}),
+      ...(Array.isArray(obj.nonDeterministicSources)
+        ? { nonDeterministicSources: obj.nonDeterministicSources.map(String) }
+        : {}),
+      byteSize: bytes,
+      frames,
+    },
+  };
+}
+
+/**
+ * Evaluates a Predict-Next-State checkpoint.
+ * - Blocks credit when trace is stale or non-complete.
+ * - Never prints `expectedValue` in wrong-answer feedback.
+ * - Explicitly distinguishes Guided Exploration, Guided Completion, and Independent Step Prediction
+ *   (evidence for this step only — not automatic mastery of an entire programming concept).
+ */
+export function evaluatePredictionCheckpoint(
+  checkpoint: PredictionCheckpoint,
+  learnerAnswer: string,
+  opts: {
+    hintsUsed: boolean;
+    revealed: boolean;
+    trace: VisualExecutionTrace | null;
+    isStale: boolean;
+  },
+): PredictionEvaluationResult {
+  const mode = checkpoint.interactionMode ?? 'deduction';
+  if (!opts.trace || opts.isStale) {
+    return {
+      passed: false,
+      outcomeTier: 'blocked-invalid-trace',
+      outcomeLabel: '[Stale Trace — re-run before checking prediction]',
+      feedback: 'The source code or input changed. Run the program again so the trace matches your current code.',
+    };
+  }
+  if (opts.trace.status !== 'complete') {
+    return {
+      passed: false,
+      outcomeTier: 'blocked-invalid-trace',
+      outcomeLabel: '[Partial Trace — cannot award independent prediction credit]',
+      feedback: `This trace ended with status "${opts.trace.status}". Fix or bound the program so it completes cleanly.`,
+    };
+  }
+
+  const normalize = (s: string) => s.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+  const isCorrect = normalize(learnerAnswer) === normalize(checkpoint.expectedValue);
+
+  if (!isCorrect) {
+    return {
+      passed: false,
+      outcomeTier: 'needs-work',
+      outcomeLabel: '[Not Yet — check the previous step state and try again]',
+      feedback:
+        'Not quite yet. Trace the previous line carefully using the variables shown before this step and try again.',
+    };
+  }
+
+  if (mode === 'exploration') {
+    return {
+      passed: true,
+      outcomeTier: 'guided-exploration',
+      outcomeLabel: '[Guided Exploration — formative observation, not independent mastery]',
+      feedback: 'Good observation! You confirmed how this step updates program state.',
+    };
+  }
+
+  if (opts.hintsUsed || opts.revealed) {
+    return {
+      passed: true,
+      outcomeTier: 'guided-completion',
+      outcomeLabel: '[Guided Completion (hints used) — formative practice, not independent mastery]',
+      feedback: 'Correct after reviewing guidance. Try predicting the next step independently without hints.',
+    };
+  }
+
+  return {
+    passed: true,
+    outcomeTier: 'independent-step-prediction',
+    outcomeLabel: '[Independent Step Prediction — evidence for this step only, not full concept mastery]',
+    feedback: 'Spot on! You accurately predicted this step without hints.',
+  };
+}
+
+export function buildDeterministicStepCaption(frame: VisualExecutionFrame): string {
+  const linePrefix = frame.line ? `Line ${frame.line}: ` : '';
+  if (frame.eventKind === 'truncated') {
+    return frame.detail || 'Trace limit reached — remaining execution steps were not captured.';
+  }
+  if (frame.eventKind === 'error') {
+    return `${linePrefix}${frame.detail || frame.label}`;
+  }
+  const changedVars = frame.locals.filter((v) => v.changed);
+  if (frame.eventKind === 'branch' && frame.controlFlow?.branchCondition) {
+    const taken = frame.controlFlow.branchTaken ? 'True (enters branch)' : 'False (skips branch)';
+    return `${linePrefix}Checked condition (${frame.controlFlow.branchCondition}) → ${taken}.`;
+  }
+  if (frame.eventKind === 'loop-iter' && frame.controlFlow?.iteration !== undefined) {
+    const bound = frame.controlFlow.maxIterationsHint ? ` of ${frame.controlFlow.maxIterationsHint}` : '';
+    const updates = changedVars.length > 0 ? ` (${changedVars.map((v) => `${v.name}=${v.valuePreview}`).join(', ')})` : '';
+    return `${linePrefix}Loop iteration ${frame.controlFlow.iteration}${bound}${updates}.`;
+  }
+  if (frame.eventKind === 'call' && frame.callStack.length > 0) {
+    const top = frame.callStack[frame.callStack.length - 1];
+    return `${linePrefix}Called ${top.fnName}(${top.argsPreview}).`;
+  }
+  if (frame.eventKind === 'return' && frame.callStack.length > 0) {
+    const top = frame.callStack[frame.callStack.length - 1];
+    return `${linePrefix}${top.fnName} returned ${top.returnPreview ?? 'None'}.`;
+  }
+  if (frame.eventKind === 'output' && frame.stdoutDelta !== undefined) {
+    return `${linePrefix}Printed ${truncatePreview(frame.stdoutDelta, 80)}.`;
+  }
+  if (changedVars.length > 0) {
+    const summary = changedVars.slice(0, 3).map((v) => `${v.name} = ${v.valuePreview} (${v.typeTag})`).join(', ');
+    return `${linePrefix}Updated ${summary}.`;
+  }
+  return `${linePrefix}${frame.label}`;
+}
+
+export function buildLowDataTraceTable(trace: VisualExecutionTrace): string {
+  const header = `Step | Line | Event | Variables | Output\n---- | ---- | ----- | --------- | ------`;
+  const rows = trace.frames.map((f) => {
+    const vars = f.locals.map((v) => `${v.name}=${v.valuePreview}${v.changed ? '*' : ''}`).join(', ') || '—';
+    const out = f.stdoutDelta ? f.stdoutDelta.replace(/\n/g, '\\n') : '—';
+    return `${f.stepIndex} | ${f.line ?? '—'} | ${f.eventKind} | ${vars} | ${out}`;
+  });
+  return `${header}\n${rows.join('\n')}`;
+}

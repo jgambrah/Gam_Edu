@@ -21,6 +21,16 @@ import {
   type DrawingSegment,
   type ExecutionTraceEvent,
 } from '@/lib/coding-platform/execution-contract';
+import {
+  VISUAL_EXECUTION_LIMITS,
+  computeRevisionHash,
+  createExecutionSessionId,
+  measureUtf8Bytes,
+  type VisualExecutionFrame,
+  type VisualExecutionStatus,
+  type VisualExecutionTrace,
+  type VisualLocalSnapshot,
+} from '@/lib/coding-platform/visual-execution';
 
 export const ART_STUDIO_LIMITS = {
   canvasWidth: 600,
@@ -1359,5 +1369,106 @@ export function gradeArtProgram(result: ArtExecutionResult, goal: ArtChallengeGo
     passed: checks.length > 0 && checks.every((c) => c.passed),
     checks,
     ...(techniqueHints.length > 0 ? { techniqueHints } : {}),
+  };
+}
+
+/**
+ * Phase B — Builds a bounded, deterministic `VisualExecutionTrace` ('after-line' semantics)
+ * from an existing `ArtExecutionResult` without altering `executeArtProgram` or `gradeArtProgram`.
+ */
+export function buildArtVisualExecutionTrace(
+  program: ArtCommandNode[],
+  result: ArtExecutionResult,
+  opts?: { maxSteps?: number; sessionSeq?: number },
+): VisualExecutionTrace {
+  const maxSteps = Math.max(
+    1,
+    Math.min(opts?.maxSteps ?? VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS, VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS),
+  );
+  const sourceCode = emitPythonTurtleCode(program);
+  const sourceRevisionHash = computeRevisionHash(sourceCode);
+  const inputRevisionHash = computeRevisionHash('');
+  const executionSessionId = createExecutionSessionId('art-blocks', sourceRevisionHash, inputRevisionHash, opts?.sessionSeq ?? 0);
+
+  const frames: VisualExecutionFrame[] = [];
+  let prevVars: Record<string, string> = {};
+  const totalTraceSteps = result.trace.length;
+  const hitCap = totalTraceSteps > maxSteps || Boolean(result.limitHit);
+  const takeCount = Math.min(totalTraceSteps, maxSteps);
+
+  for (let i = 0; i < takeCount; i++) {
+    const ev = result.trace[i];
+    const st = ev.stateAfter;
+    const curVars: Record<string, string> = {
+      x: String(st.x),
+      y: String(st.y),
+      heading: `${st.heading}°`,
+      penDown: st.penDown ? 'True' : 'False',
+      color: JSON.stringify(st.color),
+      width: String(st.width),
+    };
+    const locals: VisualLocalSnapshot[] = [
+      { name: 'x', typeTag: Number.isInteger(st.x) ? 'int' : 'float', valuePreview: curVars.x, changed: prevVars.x !== curVars.x },
+      { name: 'y', typeTag: Number.isInteger(st.y) ? 'int' : 'float', valuePreview: curVars.y, changed: prevVars.y !== curVars.y },
+      { name: 'heading', typeTag: 'turtle', valuePreview: curVars.heading, changed: prevVars.heading !== curVars.heading },
+      { name: 'penDown', typeTag: 'bool', valuePreview: curVars.penDown, changed: prevVars.penDown !== curVars.penDown },
+      { name: 'color', typeTag: 'str', valuePreview: curVars.color, changed: prevVars.color !== curVars.color },
+      { name: 'width', typeTag: 'int', valuePreview: curVars.width, changed: prevVars.width !== curVars.width },
+    ];
+    prevVars = curVars;
+
+    frames.push({
+      stepIndex: i,
+      commandId: ev.commandId,
+      label: ev.label,
+      ...(ev.detail ? { detail: ev.detail } : {}),
+      eventKind: ev.eventKind === 'repeat' ? 'loop-iter' : 'line',
+      locals,
+      callStack: [{ fnName: '<art-studio>', depth: 0, argsPreview: '' }],
+    });
+  }
+
+  let status: VisualExecutionStatus = result.ok ? 'complete' : 'failed';
+  let truncatedReason: string | undefined;
+
+  if (!result.ok && !result.limitHit) {
+    frames.push({
+      stepIndex: frames.length,
+      label: 'Art Studio runtime error',
+      detail: result.error ?? 'Execution failed.',
+      eventKind: 'error',
+      locals: frames.length > 0 ? frames[frames.length - 1].locals : [],
+      callStack: [{ fnName: '<art-studio>', depth: 0, argsPreview: '' }],
+    });
+  } else if (hitCap) {
+    status = 'truncated';
+    truncatedReason = result.limitHit
+      ? (result.error ?? 'Art Studio execution limit reached.')
+      : `Trace cap reached (${maxSteps} steps of ${totalTraceSteps}).`;
+    frames.push({
+      stepIndex: frames.length,
+      label: 'Trace truncated',
+      detail: truncatedReason,
+      eventKind: 'truncated',
+      locals: frames.length > 0 ? frames[frames.length - 1].locals : [],
+      callStack: [{ fnName: '<art-studio>', depth: 0, argsPreview: '' }],
+    });
+  }
+
+  const baseTrace: VisualExecutionTrace = {
+    schemaVersion: 1,
+    executionSessionId,
+    language: 'art-blocks',
+    sourceRevisionHash,
+    inputRevisionHash,
+    timingSemantics: 'after-line',
+    status,
+    ...(truncatedReason ? { truncatedReason } : {}),
+    byteSize: 0,
+    frames,
+  };
+  return {
+    ...baseTrace,
+    byteSize: measureUtf8Bytes(baseTrace),
   };
 }

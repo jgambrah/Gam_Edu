@@ -4,10 +4,37 @@
  * never freeze the UI.
  */
 
+import {
+  VISUAL_EXECUTION_LIMITS,
+  computeRevisionHash,
+  createExecutionSessionId,
+  formatCanonicalValuePreview,
+  measureUtf8Bytes,
+  truncatePreview,
+  type VisualCollectionSnapshot,
+  type VisualControlFlow,
+  type VisualEventKind,
+  type VisualExecutionFrame,
+  type VisualExecutionStatus,
+  type VisualExecutionTrace,
+  type VisualLocalSnapshot,
+  type VisualStackFrame,
+} from './coding-platform/visual-execution';
+
+export interface PseudocodeRunOptions {
+  /** Phase B: when true, captures a bounded deterministic `VisualExecutionTrace` ('after-line' semantics). */
+  captureTrace?: boolean;
+  /** Optional trace step cap (clamped to `VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS = 500`). */
+  maxTraceSteps?: number;
+  sessionSeq?: number;
+}
+
 export interface PseudocodeRunResult {
   ok: boolean;
   output: string[];
   error?: string;
+  /** Optional Phase B visual execution trace (present only when `options.captureTrace === true`). */
+  visualTrace?: VisualExecutionTrace;
 }
 
 type PValue = number | string | boolean | null;
@@ -963,17 +990,155 @@ class Runtime {
   }
 }
 
-export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
+export function runPseudocode(
+  source: string,
+  stdin = '',
+  options?: PseudocodeRunOptions,
+): PseudocodeRunResult {
   let rt: Runtime | null = null;
+  const captureTrace = Boolean(options?.captureTrace);
+  const maxTraceSteps = Math.max(
+    1,
+    Math.min(options?.maxTraceSteps ?? VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS, VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS),
+  );
+  const sourceRevisionHash = captureTrace ? computeRevisionHash(source) : '';
+  const inputRevisionHash = captureTrace ? computeRevisionHash(stdin) : '';
+  const executionSessionId = captureTrace
+    ? createExecutionSessionId('pseudocode', sourceRevisionHash, inputRevisionHash, options?.sessionSeq ?? 0)
+    : '';
+  const traceFrames: VisualExecutionFrame[] = [];
+  let traceTruncated = false;
+  let truncatedReason: string | undefined;
+
+  const snapshotScope = (
+    env: Env,
+    prevMap: Map<string, string>,
+  ): { locals: VisualLocalSnapshot[]; collections: VisualCollectionSnapshot[]; nextMap: Map<string, string> } => {
+    const locals: VisualLocalSnapshot[] = [];
+    const nextMap = new Map<string, string>();
+    const entries = Array.from(env.vars.entries()).slice(0, VISUAL_EXECUTION_LIMITS.MAX_LOCALS_PER_FRAME);
+    for (const [k, v] of entries) {
+      const fmt = formatCanonicalValuePreview(v);
+      nextMap.set(k, fmt.valuePreview);
+      locals.push({
+        name: k,
+        typeTag: fmt.typeTag,
+        valuePreview: fmt.valuePreview,
+        changed: prevMap.get(k) !== fmt.valuePreview,
+      });
+    }
+    const collections: VisualCollectionSnapshot[] = [];
+    for (const [arrName, meta] of env.arrays.entries()) {
+      const sortedKeys = Array.from(meta.data.keys()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const sliced = sortedKeys.slice(0, VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS);
+      const colEntries = sliced.map((idxKey) => {
+        const fmt = formatCanonicalValuePreview(meta.data.get(idxKey));
+        const prevKey = `${arrName}[${idxKey}]`;
+        nextMap.set(prevKey, fmt.valuePreview);
+        return {
+          key: idxKey,
+          valuePreview: fmt.valuePreview,
+          highlighted: prevMap.get(prevKey) !== fmt.valuePreview,
+        };
+      });
+      collections.push({
+        name: arrName,
+        kind: 'array',
+        displayMode: 'value-snapshot',
+        entries: colEntries,
+        totalLength: sortedKeys.length,
+        truncated: sortedKeys.length > VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS,
+      });
+    }
+    return { locals, collections, nextMap };
+  };
+
+  let prevSnapshotMap = new Map<string, string>();
+
+  const recordTraceFrame = (
+    lineNum: number | undefined,
+    label: string,
+    eventKind: VisualEventKind,
+    env: Env,
+    callStack: VisualStackFrame[],
+    extra?: { detail?: string; controlFlow?: VisualControlFlow; stdoutDelta?: string },
+  ) => {
+    if (!captureTrace || traceTruncated) return;
+    if (traceFrames.length >= maxTraceSteps) {
+      traceTruncated = true;
+      truncatedReason = `Trace cap reached (${maxTraceSteps} steps).`;
+      traceFrames.push({
+        stepIndex: traceFrames.length,
+        label: 'Trace truncated',
+        detail: truncatedReason,
+        eventKind: 'truncated',
+        locals: traceFrames.length > 0 ? traceFrames[traceFrames.length - 1].locals : [],
+        callStack: callStack.slice(0, VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH),
+      });
+      return;
+    }
+    const snap = snapshotScope(env, prevSnapshotMap);
+    prevSnapshotMap = snap.nextMap;
+    traceFrames.push({
+      stepIndex: traceFrames.length,
+      ...(lineNum !== undefined ? { line: lineNum } : {}),
+      label: truncatePreview(label, 120),
+      ...(extra?.detail ? { detail: truncatePreview(extra.detail, 240) } : {}),
+      eventKind,
+      locals: snap.locals,
+      callStack: callStack.slice(0, VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH),
+      ...(extra?.controlFlow ? { controlFlow: extra.controlFlow } : {}),
+      ...(snap.collections.length > 0 ? { collectionViews: snap.collections } : {}),
+      ...(extra?.stdoutDelta !== undefined ? { stdoutDelta: truncatePreview(extra.stdoutDelta, 200) } : {}),
+    });
+  };
+
+  const finalizeTrace = (status: VisualExecutionStatus, errMsg?: string): VisualExecutionTrace | undefined => {
+    if (!captureTrace) return undefined;
+    const finalStatus: VisualExecutionStatus = traceTruncated ? 'truncated' : status;
+    if (finalStatus === 'failed' && errMsg) {
+      traceFrames.push({
+        stepIndex: traceFrames.length,
+        label: 'Pseudocode runtime error',
+        detail: truncatePreview(errMsg, 240),
+        eventKind: 'error',
+        locals: traceFrames.length > 0 ? traceFrames[traceFrames.length - 1].locals : [],
+        callStack: [{ fnName: '<main>', depth: 0, argsPreview: '' }],
+      });
+    }
+    const base: VisualExecutionTrace = {
+      schemaVersion: 1,
+      executionSessionId,
+      language: 'pseudocode',
+      sourceRevisionHash,
+      inputRevisionHash,
+      timingSemantics: 'after-line',
+      status: finalStatus,
+      ...(truncatedReason ? { truncatedReason } : {}),
+      byteSize: 0,
+      frames: traceFrames,
+    };
+    return { ...base, byteSize: measureUtf8Bytes(base) };
+  };
+
   try {
     const rawLines = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-    const cleanLines = rawLines.map((l) => stripComment(l).trim()).filter((l) => l.length > 0);
+    const indexedLines = rawLines
+      .map((l, idx) => ({ text: stripComment(l).trim(), lineNum: idx + 1 }))
+      .filter((l) => l.text.length > 0);
+    const cleanLines = indexedLines.map((l) => l.text);
     if (cleanLines.length === 0) {
-      return { ok: false, output: [], error: 'Write some Cambridge pseudocode first.' };
+      return {
+        ok: false,
+        output: [],
+        error: 'Write some Cambridge pseudocode first.',
+        ...(captureTrace ? { visualTrace: finalizeTrace('failed', 'Write some Cambridge pseudocode first.') } : {}),
+      };
     }
 
     rt = new Runtime(stdin);
     const mainLines: string[] = [];
+    const mainLineNums: number[] = [];
 
     // Extract PROCEDURE and FUNCTION definitions first
     for (let i = 0; i < cleanLines.length; i++) {
@@ -1002,18 +1167,100 @@ export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
         i = endIdx;
       } else {
         mainLines.push(line);
+        mainLineNums.push(indexedLines[i].lineNum);
       }
     }
 
     const rootEnv = createEnv();
+    if (!captureTrace) {
+      rt.execBlock(mainLines, rootEnv);
+      return { ok: true, output: rt.output };
+    }
+
+    // Instrument execBlock via a lightweight line-stepping wrapper on the same Runtime
+    const origExecBlock = rt.execBlock.bind(rt);
+    const callStack: VisualStackFrame[] = [{ fnName: '<main>', depth: 0, argsPreview: '' }];
+    let lastOutputCount = 0;
+    rt.execBlock = (lines: string[], env: Env) => {
+      // Execute statement-by-statement at top level when possible, or wrap block calls
+      if (lines === mainLines) {
+        // Group compound blocks cleanly by delegating single statements and tracing after each top-level step
+        let idx = 0;
+        while (idx < lines.length) {
+          const stmt = lines[idx];
+          const upper = stmt.toUpperCase();
+          const lineNum = mainLineNums[idx];
+          let endIdx = idx;
+          if (/^IF\b/.test(upper)) {
+            let depth = 1;
+            for (let j = idx + 1; j < lines.length; j++) {
+              const u = lines[j].toUpperCase();
+              if (/^IF\b/.test(u)) depth++;
+              else if (u === 'ENDIF') { depth--; if (depth === 0) { endIdx = j; break; } }
+            }
+          } else if (/^FOR\b/.test(upper)) {
+            let depth = 1;
+            for (let j = idx + 1; j < lines.length; j++) {
+              const u = lines[j].toUpperCase();
+              if (/^FOR\b/.test(u)) depth++;
+              else if (/^NEXT\b/.test(u)) { depth--; if (depth === 0) { endIdx = j; break; } }
+            }
+          } else if (/^WHILE\b/.test(upper)) {
+            let depth = 1;
+            for (let j = idx + 1; j < lines.length; j++) {
+              const u = lines[j].toUpperCase();
+              if (/^WHILE\b/.test(u)) depth++;
+              else if (u === 'ENDWHILE') { depth--; if (depth === 0) { endIdx = j; break; } }
+            }
+          } else if (upper === 'REPEAT') {
+            let depth = 1;
+            for (let j = idx + 1; j < lines.length; j++) {
+              const u = lines[j].toUpperCase();
+              if (u === 'REPEAT') depth++;
+              else if (/^UNTIL\b/.test(u)) { depth--; if (depth === 0) { endIdx = j; break; } }
+            }
+          } else if (/^CASE\b/.test(upper)) {
+            let depth = 1;
+            for (let j = idx + 1; j < lines.length; j++) {
+              const u = lines[j].toUpperCase();
+              if (/^CASE\b/.test(u)) depth++;
+              else if (u === 'ENDCASE') { depth--; if (depth === 0) { endIdx = j; break; } }
+            }
+          }
+          const slice = lines.slice(idx, endIdx + 1);
+          const res = origExecBlock(slice, env);
+          const newOut = rt!.output.slice(lastOutputCount);
+          lastOutputCount = rt!.output.length;
+          const kind: VisualEventKind =
+            newOut.length > 0
+              ? 'output'
+              : /^(FOR|WHILE|REPEAT)\b/.test(upper)
+                ? 'loop-iter'
+                : /^(IF|CASE)\b/.test(upper)
+                  ? 'branch'
+                  : /^CALL\b/.test(upper)
+                    ? 'call'
+                    : 'line';
+          recordTraceFrame(lineNum, stmt, kind, env, callStack, {
+            ...(newOut.length > 0 ? { stdoutDelta: newOut.join('\n') } : {}),
+          });
+          if (res.returned) return res;
+          idx = endIdx + 1;
+        }
+        return {};
+      }
+      return origExecBlock(lines, env);
+    };
+
     rt.execBlock(mainLines, rootEnv);
-    return { ok: true, output: rt.output };
+    return { ok: true, output: rt.output, visualTrace: finalizeTrace('complete') };
   } catch (err) {
-    // Preserve partial output emitted before a runtime error or step limit (P2A-026).
+    const errMsg = err instanceof Error ? err.message : 'Pseudocode runtime error.';
     return {
       ok: false,
       output: rt ? rt.output : [],
-      error: err instanceof Error ? err.message : 'Pseudocode runtime error.',
+      error: errMsg,
+      ...(captureTrace ? { visualTrace: finalizeTrace('failed', errMsg) } : {}),
     };
   }
 }

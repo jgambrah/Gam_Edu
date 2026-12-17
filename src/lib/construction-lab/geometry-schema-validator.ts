@@ -423,6 +423,11 @@ export function validateGeometryConstructorConfig(
     errors.push('circleTheorem.movablePointAngleDeg must be a finite angle in degrees.');
     return;
   }
+  if (ct.interactionMode !== undefined && ct.interactionMode !== 'deduction' && ct.interactionMode !== 'exploration') {
+    errors.push(
+      `circleTheorem.interactionMode must be "deduction" or "exploration" when specified (got "${String(ct.interactionMode)}").`,
+    );
+  }
   if (ct.theorem === 'semicircle-90' && fixed.length >= 2) {
     const diff = Math.abs((((fixed[1] as number) - (fixed[0] as number)) % 360 + 360) % 360 - 180);
     if (diff > 1) {
