@@ -78,4 +78,50 @@ test.describe('Step 5G Physics Workbench — Real-Browser 6-Mode Functional Veri
     await expect(page.getByRole('button', { name: /Need a hint/i })).toHaveCount(0);
     expect([...errors, ...errorsAssess]).toEqual([]);
   });
+
+  test('D-058 WCAG 2.2 touch-target accessibility across Desktop, Tablet, and Mobile (all 10 slides)', async ({ page }) => {
+    const viewports = [
+      { name: 'desktop', width: 1280, height: 800 },
+      { name: 'tablet', width: 768, height: 1024 },
+      { name: 'mobile', width: 360, height: 800 },
+    ];
+    const slides = ['p01', 'p02', 'p03', 'p04', 'p05', 'p06', 'p07', 'p08', 'p09', 'p10'];
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      for (const slideId of slides) {
+        const errors = await openSlide(page, slideId);
+        expect(errors, `${vp.name}/${slideId} console/page errors`).toEqual([]);
+
+        const audit = await page.evaluate(() => {
+          const root = document.querySelector('[data-interactive-engine="construction-lab"]');
+          if (!root) return { count: 0, under24: [] as string[], under44: [] as string[], overflowPx: 0 };
+          const els = Array.from(root.querySelectorAll('button, input, select, [role="tab"]'));
+          const under24: string[] = [];
+          const under44: string[] = [];
+          let count = 0;
+          for (const el of els) {
+            const rect = el.getBoundingClientRect();
+            const style = window.getComputedStyle(el);
+            if (rect.width === 0 || rect.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
+            count++;
+            const label = el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 32) || el.tagName;
+            if (rect.height < 24 || rect.width < 24) {
+              under24.push(`${label} (${rect.width.toFixed(1)}x${rect.height.toFixed(1)})`);
+            }
+            if (rect.height < 43.5 || rect.width < 43.5) {
+              under44.push(`${label} (${rect.width.toFixed(1)}x${rect.height.toFixed(1)})`);
+            }
+          }
+          const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+          return { count, under24, under44, overflowPx };
+        });
+
+        expect(audit.count, `${vp.name}/${slideId} should render interactive controls`).toBeGreaterThan(0);
+        expect(audit.under24, `${vp.name}/${slideId} WCAG 2.2 SC 2.5.8 (>=24px)`).toEqual([]);
+        expect(audit.under44, `${vp.name}/${slideId} WCAG 2.2 SC 2.5.5 (>=44px)`).toEqual([]);
+        expect(audit.overflowPx, `${vp.name}/${slideId} horizontal overflow`).toBeLessThanOrEqual(2);
+      }
+    }
+  });
 });
