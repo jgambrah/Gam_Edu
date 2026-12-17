@@ -1,5 +1,7 @@
 # GAM EDU independent audit continuity record
 
+> **C-03 update (2026-12-17):** see section 12. Verdicts there supersede the open items in sections 3, 7 and 8 where stated. Full report: `docs/audit/2026-12-17/C03_INDEPENDENT_ACCEPTANCE_REPORT.md`.
+
 Machine-independent. Repository-relative paths only. Updated by assignment **C-02**, 2026-12-17 (office machine). Evidence labels: **[R]** reproduced this session; **[A]** earlier audit report, read not re-run; **[C]** coordinator/developer-reported, not independently confirmed; **[U]** unverified.
 
 ## 1. Exact audited candidate
@@ -85,3 +87,16 @@ Frozen-candidate CI or approved supersession; academic browser job via dispatch;
 
 ## 11. Constraints in force
 No production change, no `fixed-version` merge, no rules or functions deployment, no content seeding, no paid narration, no Student Enrichment activation. Finance frozen except approved security work.
+
+## 12. C-03 update (2026-12-17)
+| Item | Candidate | Verdict | Evidence |
+|---|---|---|---|
+| Frozen exact-SHA CI | `f96c1250` | **OPEN, not dispatched** (0 runs by API) | C03 report s1 |
+| Integrated CI | `9c6ef790` run #148 | jobs success; academic browser job skipped, **not dispatched**; per-browser artifacts unread | C03 s1 |
+| D-031 geometry | `fd95235f0709a7cb3dd993c17e91f6e16d02d620` | **PARTIAL**: 283 construction-lab tests pass [R]; F1 answer disclosure in circle-theorem readout and hints (Medium), F2 test gaps, F4 no real-browser/mobile evidence; capabilities 3, 4, 5 incomplete, 7 unevidenced | C03 s2 |
+| D-058 physics touch targets | `b9de23aafad10db321249c0d7a844fce728cf4f4` | **Accepted for Chromium rendered size** (30/30 viewport-slide combos, 0 targets under 43.5px) [R]; committed E2E raced (p04) and is fixed at `5a4dc8e2` on `fix/d058-e2e-wait-for-lab-c03`; CI and WebKit/Firefox pending | C03 s3 |
+| D-053 Tier 1 | `b511b7b4` + parity `8aab0b15` | **Not sufficient** (own audit): T1-R1 reads not role-limited, T1-R2 unstamped docs claimable, T1-R3 POS create by any role | C03 s5 |
+| Register | 254 reconciled | mapping proposed, awaiting Gemini; not applied | C03 s4 |
+| Phase A exit | integrated 9c6ef790 | **Not exit-complete; Phase B must not commence** | C03 s6 |
+Next assignment (C-04): read both dispatched CI runs and artifacts; verify the academic browser suite; D-031 re-audit after F1/F2/F4 fixes; D-053 re-audit once the owner grants the security exception; apply register mapping jointly with Gemini.
+Owner decisions pending: dispatch both workflow runs (or approve supersession of frozen run); pedagogy decision for F1/F3; security exception for D-053 remediation; separate authorisation for aggregate-only schoolId assessment.
