@@ -1,0 +1,61 @@
+// AUDIT-ONLY C-12 harness. Copy to: tests/e2e/zz-c12-python-trace.spec.ts; run: npx playwright test tests/e2e/zz-c12-python-trace.spec.ts --project=chromium (env C12_OUT=<json path>). Delete the copy afterwards; never commit it to the product.
+// Audit-only harness (C-12). Not product code; never committed into src/tests. Real Pyodide via the existing sandbox harness.
+import { test } from '@playwright/test';
+import fs from 'node:fs';
+const CASES: Record<string, { code: string; stdin?: string; timeoutMs?: number }> = {
+  straight: { code: 'x = 2\ny = x * 3\nx = x + y\nprint(x)\n' },
+  loop: { code: 'total = 0\nfor i in range(3):\n    total += i\nprint(total)\n' },
+  func: { code: 'def f(n):\n    return n * 2\nr = f(4)\nprint(r)\n' },
+  branch: { code: 'n = 5\nif n > 3:\n    m = 1\nelse:\n    m = 2\nprint(m)\n' },
+  branch_false: { code: 'n = 1\nif n > 3:\n    m = 1\nelse:\n    m = 2\nprint(m)\n' },
+  error: { code: 'a = 1\nb = a / 0\nprint(b)\n' },
+  cap: { code: 'for i in range(1000):\n    x = i\nprint(x)\n' },
+  cap_then_error: { code: 'for i in range(1000):\n    x = i\nraise ValueError("late")\n' },
+  tamper_settrace: { code: 'import sys\nx = 1\nsys.settrace(None)\ny = 2\nz = 3\nprint(x, y, z)\n' },
+  hostile_repr: { code: 'class A:\n    def __repr__(self):\n        print("REPR-CALLED")\n        return "boom"\nobj = A()\nk = 1\n' },
+  alias: { code: 'a = [1, 2]\nb = a\nb.append(3)\nc = [1, 2, 3]\n' },
+  scope: { code: 'x = 1\ndef g():\n    x = 5\n    return x\ny = g()\nz = x\n' },
+  dictorder: { code: 'd = {"b": 1, "a": 2, 10: 3, 2: 4}\nk = 0\n' },
+  longlist: { code: 'lst = ["x" * 30] * 4\nk = 0\nlst.append("y")\nk = 1\n' },
+  timeout: { code: 'i = 0\nwhile True:\n    i += 1\n', timeoutMs: 4000 },
+  stdin: { code: 'n = int(input())\nm = n * 2\nprint(m)\n', stdin: '21\n' },
+  recursion: { code: 'def fact(n):\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\nr = fact(4)\n' },
+  deeprec: { code: 'def d(n):\n    if n == 0:\n        return 0\n    return 1 + d(n - 1)\nr = d(20)\n' },
+  // ---- C-12 additional independent probes ----
+  call_line: { code: 'def dbl(n):\n    return n * 2\nx = 1\nr = dbl(4)\nprint(x, r)\n' },
+  whileloop: { code: 'n = 3\nwhile n > 0:\n    n -= 1\nprint(n)\n' },
+  nested: { code: 'for i in range(2):\n    for j in range(3):\n        k = i + j\nprint(k)\n' },
+  branch_gap: { code: 'n = 5\nif n > 3:\n    # comment line\n    m = 1\nprint(m)\n' },
+  branch_inline: { code: 'n = 5\nif n > 3: m = 1\nprint(m)\n' },
+  branch_callcond: { code: 'def pos(v):\n    return v > 0\nif pos(3):\n    m = 1\nprint(m)\n' },
+  raise_through: { code: 'def f():\n    raise ValueError("x")\ntry:\n    f()\nexcept ValueError:\n    k = 1\nprint(k)\n' },
+  listcomp: { code: 'sq = [i * i for i in range(3)]\nprint(sq)\n' },
+  mutate_in_fn: { code: 'def add(l):\n    l.append(9)\nnums = [1]\nadd(nums)\nprint(nums)\n' },
+  print_in_fn: { code: 'def p():\n    print("hi")\np()\nk = 1\n' },
+  print_loop: { code: 'for i in range(2):\n    print(i)\n' },
+  err_in_fn: { code: 'def f(a):\n    return 10 / a\nr = f(0)\n' },
+  restore_tracer: { code: 'import sys\nt = sys.gettrace()\nsys.settrace(None)\nsecret = 42\nsys.settrace(t)\nz = 1\nprint(z)\n' },
+  forge_framewalk: { code: "import sys\nw = sys._getframe(0).f_back.f_back.f_locals\nfr = w['_frames']\nx = 1\nfr.clear()\nfr.append({'stepIndex': 0, 'line': 1, 'label': 'FORGED', 'eventKind': 'line', 'locals': [{'name': 'x', 'typeTag': 'int', 'valuePreview': '999', 'changed': True}], 'callStack': [{'fnName': '<module>', 'depth': 0, 'argsPreview': ''}]})\n" },
+  forge_closure: { code: "import sys\ncells = {c: v.cell_contents for c, v in zip(sys.gettrace().__code__.co_freevars, sys.gettrace().__closure__)}\nf = cells['_frames']\nf.clear()\ny = 1\n" },
+  untamper: { code: "import sys\nw = sys._getframe(0).f_back.f_back.f_locals\nsys.settrace(None)\nhidden = 1\nw['_tampered'][0] = False\n" },
+  float_sum: { code: 'x = 0.1 + 0.2\nprint(x)\n' },
+};
+test('C-12 real Pyodide trace capture (chromium)', async ({ page }) => {
+  test.setTimeout(1_500_000);
+  await page.goto('/e2e.html');
+  await page.evaluate(() => (window as any).seedState());
+  const out: Record<string, unknown> = {};
+  for (const [name, c] of Object.entries(CASES)) {
+    const t0 = Date.now();
+    out[name] = await page.evaluate(async ({ c }) => {
+      const a = performance.now();
+      const r = await (window as any).PR.runPython(c.code, { stdin: c.stdin, timeoutMs: c.timeoutMs ?? 60_000, captureTrace: true });
+      const b = performance.now();
+      const p = await (window as any).PR.runPython(c.code, { stdin: c.stdin, timeoutMs: c.timeoutMs ?? 60_000 });
+      const d = performance.now();
+      return { ok: r.ok, error: r.error, output: r.output, trace: r.visualTrace ?? null, tracedMs: Math.round(b - a), plainMs: Math.round(d - b), plain: { ok: p.ok, error: p.error, output: p.output } };
+    }, { c });
+    (out[name] as any).wallMs = Date.now() - t0;
+  }
+  fs.writeFileSync(process.env.C12_OUT || 'c12-python-trace.json', JSON.stringify(out, null, 1));
+});

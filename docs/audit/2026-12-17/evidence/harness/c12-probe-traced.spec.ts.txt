@@ -1,0 +1,20 @@
+// AUDIT-ONLY C-12 harness. Copy to: tests/e2e/zz-c12-probe-traced.spec.ts; same command form. Delete the copy afterwards; never commit it to the product.
+// Audit-only (C-12): existing capability probe run THROUGH the traced path (captureTrace:true). Not product code.
+import { test } from '@playwright/test';
+import fs from 'node:fs';
+const ATTACKER_LOG = 'http://localhost:4175/';
+test('C-12 capability probe with captureTrace (chromium)', async ({ page, request }) => {
+  test.setTimeout(600_000);
+  await request.get(`${ATTACKER_LOG}reset`);
+  await page.goto('/e2e.html');
+  await page.evaluate(() => (window as any).seedState());
+  await page.evaluate(async () => (window as any).PR.runPython('print("boot")', { timeoutMs: 180_000 }));
+  const r = await page.evaluate(async () => {
+    const res = await (window as any).PR.runPython((window as any).PROBE_SRC, { timeoutMs: 90_000, captureTrace: true });
+    return { ok: res.ok, error: res.error ?? null, output: res.output, status: res.visualTrace?.status, frames: res.visualTrace?.frames?.length };
+  });
+  const hits = await (await request.get(ATTACKER_LOG)).json();
+  let probes: any = null;
+  try { probes = JSON.parse(String(r.output).trim().split('\n').pop()!); } catch { probes = null; }
+  fs.writeFileSync(process.env.C12_OUT || 'c12-probe.json', JSON.stringify({ ok: r.ok, error: r.error, status: r.status, frames: r.frames, probes, attackerHits: hits }, null, 1));
+});

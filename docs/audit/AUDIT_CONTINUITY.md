@@ -1,5 +1,7 @@
 # GAM EDU independent audit continuity record
 
+> **C-12 final (2026-12-17, home machine):** see section 23 and `docs/audit/2026-12-17/C12_FINAL_PHASE_B_CORRECTIVE_ACCEPTANCE_REPORT.md`. Phase B corrective candidate `b1195e21` NOT ACCEPTED (7 blockers); CI #157 7/7 green.
+
 > **C-04 update (2026-12-17):** see section 13 and `docs/audit/2026-12-17/C04_FOUNDATION_ACCEPTANCE_REPORT.md`. Baseline `fixed-version` is now `deb40ed8`.
 >
 > **C-03 update (2026-12-17):** see section 12. Verdicts there supersede the open items in sections 3, 7 and 8 where stated. Full report: `docs/audit/2026-12-17/C03_INDEPENDENT_ACCEPTANCE_REPORT.md`.
@@ -181,3 +183,11 @@ Resume: Gemini fixes B1-B7 and the high items; I re-verify on the new SHA using 
 Feature branch still `8320530a`; no run after #156. Prepared `C12_ACCEPTANCE_MATRIX.md` (19 rows), saved the Pyodide harness (`evidence/harness/c11-python-trace.spec.ts.txt`), report `C12_INTERIM_REPORT.md`, `REGISTER_ADDENDUM_C12.csv`. Final C-12 verdict pending a corrective SHA; C-11 stands.
 D-053 on branch `audit/d053-r3-unrestricted-exposure` (`04467372`): R3 found unauthenticated write on `schools/{id}/campus_tours` (High) and unauthenticated reads incl. whole pupil doc by id (Medium), 9/9 emulator tests; R4 emulator-only aggregate census script, 2/2 dry-run tests, refuses without emulator; R2 not started. G2, G5, G6 open.
 Resume: `git fetch`; if the feat branch moved, work the matrix row by row (re-run the harness, RTL gate test, ratchet, kit extraction, CI job list).
+
+## 23. C-12 final (2026-12-17, home machine): corrective candidate NOT accepted
+Home machine: same paths as office (`C:\Users\DELL\Documents\GitHub\Gam_Edu`), GitHub Desktop git, Node 24.14.1, **no Java / Firebase emulator** (emulator work needs an owner-approved JDK install), Playwright Chromium executed only. Worktrees: `Gam_Edu_c12` (this branch), `Gam_Edu_pbc1` (detached `b1195e21`; `node_modules` is a junction to `Gam_Edu_phaseA_int` - remove the junction with `cmd /c rmdir`, never `Remove-Item -Recurse`, before deleting that worktree).
+Candidate `b1195e21` (parent `8320530a`; Gemini continuity `04659539`); run #157 id 50100737656: 7/7 jobs and all steps success, Phase B spec and real-Pyodide trace test executed. Ratchet 351. Developer tests 83/83 reproduced.
+Closed-verified: B1 ratchet, DB3, DB4 gate (real browser via lesson player), dict/mutation, real-Pyodide test + CI wiring, kit archive integrity (aae8ad72, 183, 182/182, portable, history intact), sandbox isolation with tracing (11/11 probes blocked). Pseudocode tracing 12/12.
+Open blockers (section 10 of report): Python call-line before-state; loop exit counted as an iteration and nested counters cumulative (Python; Art 224/415 captions); branchTaken heuristic; learner-editable trace stays `complete` (closure / tracer restore); Python Academy traced mode leaks sentinel JSON via consoleOutput, drops validation, fails large correct programs; kit example wrong checkpoint in Python and not a renderable lesson, checkpoint keys unvalidated, preview gate bypass; numeric matcher tolerance/precision. Python trace accuracy 12/30 programs. Educational: no dimension >95%; expert only.
+D-053: R1 `d6d6bb68` and R3/R4 `04467372` preserved; new static G5 inventory (124 signed-in-only allows on `088b724c`, 110 after Tier-1 `b511b7b4`; cross-tenant candidates listed). R2 NOT EXECUTED (no Java). G2/G5/G6 open. Tier-1 branch untouched.
+Resume: when Gemini pushes a successor, `git fetch`, check out detached in a worktree, copy `docs/audit/2026-12-17/evidence/harness/c12-*.txt` to their original paths (named in each file and the report), run them, compare with `evidence/c12-*.b1195e21.json`, delete the copies. The pathway spec needs the fixture built from the kit example (add `lessonId`, and a slide `visual` if still missing).

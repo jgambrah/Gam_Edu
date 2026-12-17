@@ -1,0 +1,29 @@
+// AUDIT-ONLY C-12 harness. Copy to: tests/e2e/zz-c12-payload.spec.ts; same command form. Delete the copy afterwards; never commit it to the product.
+// Audit-only (C-12). Not product code.
+import { test } from '@playwright/test';
+import fs from 'node:fs';
+test('C-12 payload/size probe (chromium)', async ({ page }) => {
+  test.setTimeout(900_000);
+  await page.goto('/e2e.html');
+  await page.evaluate(() => (window as any).seedState());
+  await page.evaluate(async () => (window as any).PR.runPython('print("boot")', { timeoutMs: 180_000 }));
+  const progs: Record<string, string> = {
+    lists1000: 'for i in range(1000):\n    x = [i, i * 2, str(i)]\n',
+    ints1000: 'for i in range(1000):\n    x = i\n',
+    list20x300: 'a = []\nfor i in range(300):\n    a.append(i)\n',
+    print300: 'for i in range(300):\n    print(i)\n',
+  };
+  const out: Record<string, unknown> = {};
+  for (const [k, code] of Object.entries(progs)) {
+    out[k] = await page.evaluate(async (code) => {
+      const t0 = performance.now();
+      const r = await (window as any).PR.runPython(code, { captureTrace: true, timeoutMs: 60_000 });
+      const t1 = performance.now();
+      const p = await (window as any).PR.runPython(code, { timeoutMs: 60_000 });
+      const t2 = performance.now();
+      return { ok: r.ok, error: r.error ?? null, status: r.visualTrace?.status, frames: r.visualTrace?.frames?.length, traceJsonBytes: new TextEncoder().encode(JSON.stringify(r.visualTrace)).length,
+        outputLen: (r.output ?? '').length, outputHasSentinel: /__GAM_VEX_/.test(r.output ?? ''), consoleHasSentinel: /__GAM_VEX_/.test(r.consoleOutput ?? ''), tracedMs: Math.round(t1 - t0), plainMs: Math.round(t2 - t1), plainOk: p.ok };
+    }, code);
+  }
+  fs.writeFileSync(process.env.C12_OUT || 'c12-payload.json', JSON.stringify(out, null, 1));
+});

@@ -1,0 +1,94 @@
+{
+ "Pseudocode": {
+  "consoleErrors": [],
+  "playgroundVisible": 1,
+  "traceToggleText": "Visual Trace: On (Re-run to update)",
+  "engineAttr": [],
+  "pageText": "zz-c12-kit-example\n\nPilot Pilot · Pilot fixture\n\nSettings\nSlide 1 of 1 ·\nPredict & Trace Counted Accumulator Loop\nAsk Teacher\nEnlarge\nTap the visual or Enlarge to zoom up to 250% & pan.\nListen to TeacherReplay1x\n0:000:00\nAudio is still loading or unavailable on this network. Open the transcript below to read along.\nRead Spoken ScriptShow Teacher Note\nWorkshop Activity: Step-by-Step Accumulator Trace1 task for this slide\nHide\nWorkshop:Step-by-Step Accumulator Trace (vex-s01)Free Sandbox\nStep-by-Step Accumulator TraceMapped to slide vex-s01\n\nEnable Step-by-Step Visual Trace, run the program, and predict Total before stepping past the checkpoint.\n\nPython 3Pseudocode\nResetLoading Python 3...RunCheck\nProgram Input (one value per line for input()):\nVisual Trace: On (Re-run to update)\nBack\nStep 1 of 2\nContinue",
+  "inspectorRendered": 1,
+  "initial": {
+   "activeStep": "0",
+   "caption": "Line 1: Updated total = 0 (int).",
+   "hidden": 0,
+   "checkpointPanel": 0,
+   "vars": [
+    "total:total intUpdated 0"
+   ],
+   "activeLine": [
+    "1DECLARE Total : INTEGER"
+   ]
+  },
+  "afterEnd": {
+   "activeStep": "4",
+   "caption": "Prediction checkpoint reached — submit your prediction before inspecting this step.",
+   "hidden": 1,
+   "checkpointPanel": 1,
+   "vars": [],
+   "activeLine": [
+    "5Total <- Total + I"
+   ]
+  },
+  "scrubberMax": "4",
+  "domHasAnswerOutsideInput": false,
+  "result": "independent-step-prediction",
+  "afterAnswer": {
+   "activeStep": "4",
+   "caption": "Line 5: Updated total = 1 (int).",
+   "hidden": 0,
+   "checkpointPanel": 1,
+   "vars": [
+    "total:total intUpdated 1",
+    "i:i int 1"
+   ],
+   "activeLine": [
+    "5Total <- Total + I"
+   ]
+  }
+ },
+ "Python 3": {
+  "consoleErrors": [],
+  "playgroundVisible": 1,
+  "traceToggleText": "Visual Trace: On (Re-run to update)",
+  "engineAttr": [],
+  "pageText": "zz-c12-kit-example\n\nPilot Pilot · Pilot fixture\n\nSettings\nSLIDE 1 OF 1 ·\nPredict & Trace Counted Accumulator Loop\nAsk Teacher\nEnlarge\nListen to Teacher\nReplay\n1x\n0:00\n0:00\nAudio is still loading or unavailable on this network. Open the transcript below to read along.\nRead Spoken Script\nShow Teacher Note\nWorkshop Activity: Step-by-Step Accumulator Trace\n1 task for this slide\nHide\nWORKSHOP:\nStep-by-Step Accumulator Trace (vex-s01)\nFree Sandbox\nStep-by-Step Accumulator Trace\nMapped to slide vex-s01\n\nEnable Step-by-Step Visual Trace, run the program, and predict Total before stepping past the checkpoint.\n\nPython 3\nPseudocode\nReset\nLoading Python 3...\nRun\nCheck\nProgram Input (one value per line for input()):\nVisual Trace: On (Re-run to update)\nBack\nStep 1 of 2\nContinue",
+  "inspectorRendered": 1,
+  "initial": {
+   "activeStep": "0",
+   "caption": "Line 1: Updated total = 0 (int).",
+   "hidden": 0,
+   "checkpointPanel": 0,
+   "vars": [
+    "total:total int Updated 0"
+   ],
+   "activeLine": [
+    "1 total = 0"
+   ]
+  },
+  "afterEnd": {
+   "activeStep": "4",
+   "caption": "Prediction checkpoint reached — submit your prediction before inspecting this step.",
+   "hidden": 1,
+   "checkpointPanel": 1,
+   "vars": [],
+   "activeLine": [
+    "3 total = total + i"
+   ]
+  },
+  "scrubberMax": "4",
+  "domHasAnswerOutsideInput": false,
+  "result": "independent-step-prediction",
+  "afterAnswer": {
+   "activeStep": "4",
+   "caption": "Line 3: Updated total = 3 (int).",
+   "hidden": 0,
+   "checkpointPanel": 1,
+   "vars": [
+    "total:total int Updated 3",
+    "i:i int 2"
+   ],
+   "activeLine": [
+    "3 total = total + i"
+   ]
+  }
+ }
+}

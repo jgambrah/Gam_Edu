@@ -1,0 +1,6915 @@
+{
+ "matching": [
+  {
+   "learner": "ABC",
+   "expected": "abc",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "abc",
+   "expected": "abc",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "\"abc\"",
+   "expected": "\"abc\"",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "12.0",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "5",
+   "expected": "5.0",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "\"12\"",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "-3",
+   "expected": "-3",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "3",
+   "expected": "-3",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "true",
+   "expected": "True",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "1",
+   "expected": "True",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "[1,2]",
+   "expected": "[1, 2]",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "[2, 1]",
+   "expected": "[1, 2]",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "0.3",
+   "expected": "0.30000000000000004",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": true,
+   "agree": false
+  },
+  {
+   "learner": "0.30000000000000004",
+   "expected": "0.30000000000000004",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "10000000000000000",
+   "expected": "10000000000000001",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": true,
+   "agree": false
+  },
+  {
+   "learner": "1e2",
+   "expected": "100",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "['a', 'b']",
+   "expected": "[\"a\", \"b\"]",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": false,
+   "agree": false
+  },
+  {
+   "learner": "  12  ",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "12",
+   "expected": "12",
+   "mode": "strict-type",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "12.0",
+   "expected": "12",
+   "mode": "strict-type",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "Abc",
+   "expected": "abc",
+   "mode": "exact-string",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "0",
+   "expected": "False",
+   "mode": "boolean",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "{\"a\": 1}",
+   "expected": "{\"a\":1}",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "None",
+   "expected": "None",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "none",
+   "expected": "None",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  }
+ ],
+ "tiering": {
+  "wrongFirst": "needs-work",
+  "correctSecondAttemptNoHint": "independent-step-prediction",
+  "errorAsLessonOnFailedTrace": "independent-step-prediction",
+  "tampered": "blocked-invalid-trace"
+ },
+ "pseudocode": {
+  "forloop": {
+   "ok": true,
+   "output": [
+    "6"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "t=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated t = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "t=0",
+     "stack": "<main>()",
+     "caption": "Line 2: T <- 0"
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=0 i=1*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 3",
+      "iteration": 1,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 1 of 3 (i=1)."
+    },
+    {
+     "i": 3,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=1* i=1",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 1 (int)."
+    },
+    {
+     "i": 4,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=1 i=2*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 3",
+      "iteration": 2,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 2 of 3 (i=2)."
+    },
+    {
+     "i": 5,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=3* i=2",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 3 (int)."
+    },
+    {
+     "i": 6,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=3 i=3*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 3",
+      "iteration": 3,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 3 of 3 (i=3)."
+    },
+    {
+     "i": 7,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=6* i=3",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 6 (int)."
+    },
+    {
+     "i": 8,
+     "line": 6,
+     "ev": "output",
+     "vars": "t=6 i=3",
+     "stack": "<main>()",
+     "out": "6",
+     "caption": "Line 6: Printed 6."
+    }
+   ]
+  },
+  "whileloop": {
+   "ok": true,
+   "output": [
+    "0"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "n=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated n = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "n=3*",
+     "stack": "<main>()",
+     "caption": "Line 2: Updated n = 3 (int)."
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "n=3",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "WHILE N > 0",
+      "iteration": 1,
+      "branchCondition": "N > 0",
+      "branchTaken": true
+     },
+     "caption": "Line 3: Loop iteration 1."
+    },
+    {
+     "i": 3,
+     "line": 4,
+     "ev": "line",
+     "vars": "n=2*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated n = 2 (int)."
+    },
+    {
+     "i": 4,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "n=2",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "WHILE N > 0",
+      "iteration": 2,
+      "branchCondition": "N > 0",
+      "branchTaken": true
+     },
+     "caption": "Line 3: Loop iteration 2."
+    },
+    {
+     "i": 5,
+     "line": 4,
+     "ev": "line",
+     "vars": "n=1*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated n = 1 (int)."
+    },
+    {
+     "i": 6,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "n=1",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "WHILE N > 0",
+      "iteration": 3,
+      "branchCondition": "N > 0",
+      "branchTaken": true
+     },
+     "caption": "Line 3: Loop iteration 3."
+    },
+    {
+     "i": 7,
+     "line": 4,
+     "ev": "line",
+     "vars": "n=0*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated n = 0 (int)."
+    },
+    {
+     "i": 8,
+     "line": 6,
+     "ev": "output",
+     "vars": "n=0",
+     "stack": "<main>()",
+     "out": "0",
+     "caption": "Line 6: Printed 0."
+    }
+   ]
+  },
+  "ifelse": {
+   "ok": true,
+   "output": [
+    "big"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "x=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated x = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "x=5*",
+     "stack": "<main>()",
+     "caption": "Line 2: Updated x = 5 (int)."
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "branch",
+     "vars": "x=5",
+     "stack": "<main>()",
+     "cf": {
+      "branchCondition": "X > 3",
+      "branchTaken": true
+     },
+     "caption": "Line 3: Checked condition (X > 3) → True (enters branch)."
+    },
+    {
+     "i": 3,
+     "line": 5,
+     "ev": "output",
+     "vars": "x=5",
+     "stack": "<main>()",
+     "out": "big",
+     "caption": "Line 5: Printed big."
+    }
+   ]
+  },
+  "ifelse_false": {
+   "ok": true,
+   "output": [
+    "small"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "x=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated x = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "x=1*",
+     "stack": "<main>()",
+     "caption": "Line 2: Updated x = 1 (int)."
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "branch",
+     "vars": "x=1",
+     "stack": "<main>()",
+     "cf": {
+      "branchCondition": "X > 3",
+      "branchTaken": false
+     },
+     "caption": "Line 3: Checked condition (X > 3) → False (skips branch)."
+    },
+    {
+     "i": 3,
+     "line": 7,
+     "ev": "output",
+     "vars": "x=1",
+     "stack": "<main>()",
+     "out": "small",
+     "caption": "Line 7: Printed small."
+    }
+   ]
+  },
+  "func": {
+   "ok": true,
+   "output": [
+    "8"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 4,
+     "ev": "line",
+     "vars": "r=0*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated r = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 1,
+     "ev": "call",
+     "vars": "n=4*",
+     "stack": "<main>()>Dbl(N=4)",
+     "caption": "Line 1: Called Dbl(N=4)."
+    },
+    {
+     "i": 2,
+     "line": 1,
+     "ev": "return",
+     "vars": "n=4",
+     "stack": "<main>()>Dbl(N=4)->8",
+     "caption": "Line 1: Dbl returned 8."
+    },
+    {
+     "i": 3,
+     "line": 5,
+     "ev": "line",
+     "vars": "r=8*",
+     "stack": "<main>()",
+     "caption": "Line 5: Updated r = 8 (int)."
+    },
+    {
+     "i": 4,
+     "line": 6,
+     "ev": "output",
+     "vars": "r=8",
+     "stack": "<main>()",
+     "out": "8",
+     "caption": "Line 6: Printed 8."
+    }
+   ]
+  },
+  "proc": {
+   "ok": true,
+   "output": [
+    "7"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "call",
+     "vars": "n=7*",
+     "stack": "<main>()>Show(N=7)",
+     "caption": "Line 1: Called Show(N=7)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "output",
+     "vars": "n=7",
+     "stack": "<main>()>Show(N=7)",
+     "out": "7",
+     "caption": "Line 2: Printed 7."
+    },
+    {
+     "i": 2,
+     "line": 1,
+     "ev": "return",
+     "vars": "n=7",
+     "stack": "<main>()>Show(N=7)->None",
+     "caption": "Line 1: Show returned None."
+    }
+   ]
+  },
+  "nested": {
+   "ok": true,
+   "output": [
+    "5"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "k=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated k = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "loop-iter",
+     "vars": "k=0 i=1*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 2",
+      "iteration": 1,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 2: Loop iteration 1 of 2 (i=1)."
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "k=0 i=1 j=1*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR J <- 1 TO 3",
+      "iteration": 1,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 1 of 3 (j=1)."
+    },
+    {
+     "i": 3,
+     "line": 4,
+     "ev": "line",
+     "vars": "k=2* i=1 j=1",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated k = 2 (int)."
+    },
+    {
+     "i": 4,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "k=2 i=1 j=2*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR J <- 1 TO 3",
+      "iteration": 2,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 2 of 3 (j=2)."
+    },
+    {
+     "i": 5,
+     "line": 4,
+     "ev": "line",
+     "vars": "k=3* i=1 j=2",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated k = 3 (int)."
+    },
+    {
+     "i": 6,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "k=3 i=1 j=3*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR J <- 1 TO 3",
+      "iteration": 3,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 3 of 3 (j=3)."
+    },
+    {
+     "i": 7,
+     "line": 4,
+     "ev": "line",
+     "vars": "k=4* i=1 j=3",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated k = 4 (int)."
+    },
+    {
+     "i": 8,
+     "line": 2,
+     "ev": "loop-iter",
+     "vars": "k=4 i=2* j=3",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 2",
+      "iteration": 2,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 2: Loop iteration 2 of 2 (i=2)."
+    },
+    {
+     "i": 9,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "k=4 i=2 j=1*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR J <- 1 TO 3",
+      "iteration": 1,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 1 of 3 (j=1)."
+    },
+    {
+     "i": 10,
+     "line": 4,
+     "ev": "line",
+     "vars": "k=3* i=2 j=1",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated k = 3 (int)."
+    },
+    {
+     "i": 11,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "k=3 i=2 j=2*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR J <- 1 TO 3",
+      "iteration": 2,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 2 of 3 (j=2)."
+    },
+    {
+     "i": 12,
+     "line": 4,
+     "ev": "line",
+     "vars": "k=4* i=2 j=2",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated k = 4 (int)."
+    },
+    {
+     "i": 13,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "k=4 i=2 j=3*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR J <- 1 TO 3",
+      "iteration": 3,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 3: Loop iteration 3 of 3 (j=3)."
+    },
+    {
+     "i": 14,
+     "line": 4,
+     "ev": "line",
+     "vars": "k=5* i=2 j=3",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated k = 5 (int)."
+    },
+    {
+     "i": 15,
+     "line": 7,
+     "ev": "output",
+     "vars": "k=5 i=2 j=3",
+     "stack": "<main>()",
+     "out": "5",
+     "caption": "Line 7: Printed 5."
+    }
+   ]
+  },
+  "repeatuntil": {
+   "ok": true,
+   "output": [
+    "3"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "c=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated c = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "c=0",
+     "stack": "<main>()",
+     "caption": "Line 2: C <- 0"
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "c=0",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "REPEAT",
+      "iteration": 1
+     },
+     "caption": "Line 3: Loop iteration 1."
+    },
+    {
+     "i": 3,
+     "line": 4,
+     "ev": "line",
+     "vars": "c=1*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated c = 1 (int)."
+    },
+    {
+     "i": 4,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "c=1",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "REPEAT",
+      "iteration": 2
+     },
+     "caption": "Line 3: Loop iteration 2."
+    },
+    {
+     "i": 5,
+     "line": 4,
+     "ev": "line",
+     "vars": "c=2*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated c = 2 (int)."
+    },
+    {
+     "i": 6,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "c=2",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "REPEAT",
+      "iteration": 3
+     },
+     "caption": "Line 3: Loop iteration 3."
+    },
+    {
+     "i": 7,
+     "line": 4,
+     "ev": "line",
+     "vars": "c=3*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated c = 3 (int)."
+    },
+    {
+     "i": 8,
+     "line": 6,
+     "ev": "output",
+     "vars": "c=3",
+     "stack": "<main>()",
+     "out": "3",
+     "caption": "Line 6: Printed 3."
+    }
+   ]
+  },
+  "recursion": {
+   "ok": true,
+   "output": [
+    "24"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "call",
+     "vars": "n=4*",
+     "stack": "<main>()>Fact(N=4)",
+     "caption": "Line 1: Called Fact(N=4)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "branch",
+     "vars": "n=4",
+     "stack": "<main>()>Fact(N=4)",
+     "cf": {
+      "branchCondition": "N <= 1",
+      "branchTaken": false
+     },
+     "caption": "Line 2: Checked condition (N <= 1) → False (skips branch)."
+    },
+    {
+     "i": 2,
+     "line": 1,
+     "ev": "call",
+     "vars": "n=3*",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)",
+     "caption": "Line 1: Called Fact(N=3)."
+    },
+    {
+     "i": 3,
+     "line": 2,
+     "ev": "branch",
+     "vars": "n=3",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)",
+     "cf": {
+      "branchCondition": "N <= 1",
+      "branchTaken": false
+     },
+     "caption": "Line 2: Checked condition (N <= 1) → False (skips branch)."
+    },
+    {
+     "i": 4,
+     "line": 1,
+     "ev": "call",
+     "vars": "n=2*",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)>Fact(N=2)",
+     "caption": "Line 1: Called Fact(N=2)."
+    },
+    {
+     "i": 5,
+     "line": 2,
+     "ev": "branch",
+     "vars": "n=2",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)>Fact(N=2)",
+     "cf": {
+      "branchCondition": "N <= 1",
+      "branchTaken": false
+     },
+     "caption": "Line 2: Checked condition (N <= 1) → False (skips branch)."
+    },
+    {
+     "i": 6,
+     "line": 1,
+     "ev": "call",
+     "vars": "n=1*",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)>Fact(N=2)>Fact(N=1)",
+     "caption": "Line 1: Called Fact(N=1)."
+    },
+    {
+     "i": 7,
+     "line": 2,
+     "ev": "branch",
+     "vars": "n=1",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)>Fact(N=2)>Fact(N=1)",
+     "cf": {
+      "branchCondition": "N <= 1",
+      "branchTaken": true
+     },
+     "caption": "Line 2: Checked condition (N <= 1) → True (enters branch)."
+    },
+    {
+     "i": 8,
+     "line": 1,
+     "ev": "return",
+     "vars": "n=1",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)>Fact(N=2)>Fact(N=1)->1",
+     "caption": "Line 1: Fact returned 1."
+    },
+    {
+     "i": 9,
+     "line": 1,
+     "ev": "return",
+     "vars": "n=2",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)>Fact(N=2)->2",
+     "caption": "Line 1: Fact returned 2."
+    },
+    {
+     "i": 10,
+     "line": 1,
+     "ev": "return",
+     "vars": "n=3",
+     "stack": "<main>()>Fact(N=4)>Fact(N=3)->6",
+     "caption": "Line 1: Fact returned 6."
+    },
+    {
+     "i": 11,
+     "line": 1,
+     "ev": "return",
+     "vars": "n=4",
+     "stack": "<main>()>Fact(N=4)->24",
+     "caption": "Line 1: Fact returned 24."
+    },
+    {
+     "i": 12,
+     "line": 8,
+     "ev": "output",
+     "vars": "",
+     "stack": "<main>()",
+     "out": "24",
+     "caption": "Line 8: Printed 24."
+    }
+   ]
+  },
+  "array": {
+   "ok": true,
+   "output": [
+    "9"
+   ],
+   "status": "complete",
+   "sanitizerOk": true,
+   "mastery": true,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "nums=[0, 0, 0]*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated nums = [0, 0, 0] (array)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "nums=[4, 0, 0]*",
+     "stack": "<main>()",
+     "caption": "Line 2: Updated nums = [4, 0, 0] (array)."
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "line",
+     "vars": "nums=[4, 5, 0]*",
+     "stack": "<main>()",
+     "caption": "Line 3: Updated nums = [4, 5, 0] (array)."
+    },
+    {
+     "i": 3,
+     "line": 4,
+     "ev": "line",
+     "vars": "nums=[4, 5, 9]*",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated nums = [4, 5, 9] (array)."
+    },
+    {
+     "i": 4,
+     "line": 5,
+     "ev": "output",
+     "vars": "nums=[4, 5, 9]",
+     "stack": "<main>()",
+     "out": "9",
+     "caption": "Line 5: Printed 9."
+    }
+   ]
+  },
+  "error": {
+   "ok": false,
+   "output": [],
+   "error": "Division by zero.",
+   "status": "failed",
+   "sanitizerOk": true,
+   "mastery": false,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "a=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated a = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "a=1*",
+     "stack": "<main>()",
+     "caption": "Line 2: Updated a = 1 (int)."
+    },
+    {
+     "i": 2,
+     "ev": "error",
+     "vars": "a=1*",
+     "stack": "<main>()",
+     "caption": "Division by zero."
+    }
+   ]
+  },
+  "caploop": {
+   "ok": true,
+   "output": [
+    "1000"
+   ],
+   "status": "truncated",
+   "sanitizerOk": true,
+   "mastery": false,
+   "frames": [
+    {
+     "i": 0,
+     "line": 1,
+     "ev": "line",
+     "vars": "t=0*",
+     "stack": "<main>()",
+     "caption": "Line 1: Updated t = 0 (int)."
+    },
+    {
+     "i": 1,
+     "line": 2,
+     "ev": "line",
+     "vars": "t=0",
+     "stack": "<main>()",
+     "caption": "Line 2: T <- 0"
+    },
+    {
+     "i": 2,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=0 i=1*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 1,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 1 of 1000 (i=1)."
+    },
+    {
+     "i": 3,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=1* i=1",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 1 (int)."
+    },
+    {
+     "i": 4,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=1 i=2*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 2,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 2 of 1000 (i=2)."
+    },
+    {
+     "i": 5,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=2* i=2",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 2 (int)."
+    },
+    {
+     "i": 6,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=2 i=3*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 3,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 3 of 1000 (i=3)."
+    },
+    {
+     "i": 7,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=3* i=3",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 3 (int)."
+    },
+    {
+     "i": 8,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=3 i=4*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 4,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 4 of 1000 (i=4)."
+    },
+    {
+     "i": 9,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=4* i=4",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 4 (int)."
+    },
+    {
+     "i": 10,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=4 i=5*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 5,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 5 of 1000 (i=5)."
+    },
+    {
+     "i": 11,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=5* i=5",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 5 (int)."
+    },
+    {
+     "i": 12,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=5 i=6*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 6,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 6 of 1000 (i=6)."
+    },
+    {
+     "i": 13,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=6* i=6",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 6 (int)."
+    },
+    {
+     "i": 14,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=6 i=7*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 7,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 7 of 1000 (i=7)."
+    },
+    {
+     "i": 15,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=7* i=7",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 7 (int)."
+    },
+    {
+     "i": 16,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=7 i=8*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 8,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 8 of 1000 (i=8)."
+    },
+    {
+     "i": 17,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=8* i=8",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 8 (int)."
+    },
+    {
+     "i": 18,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=8 i=9*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 9,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 9 of 1000 (i=9)."
+    },
+    {
+     "i": 19,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=9* i=9",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 9 (int)."
+    },
+    {
+     "i": 20,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=9 i=10*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 10,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 10 of 1000 (i=10)."
+    },
+    {
+     "i": 21,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=10* i=10",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 10 (int)."
+    },
+    {
+     "i": 22,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=10 i=11*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 11,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 11 of 1000 (i=11)."
+    },
+    {
+     "i": 23,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=11* i=11",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 11 (int)."
+    },
+    {
+     "i": 24,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=11 i=12*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 12,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 12 of 1000 (i=12)."
+    },
+    {
+     "i": 25,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=12* i=12",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 12 (int)."
+    },
+    {
+     "i": 26,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=12 i=13*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 13,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 13 of 1000 (i=13)."
+    },
+    {
+     "i": 27,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=13* i=13",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 13 (int)."
+    },
+    {
+     "i": 28,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=13 i=14*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 14,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 14 of 1000 (i=14)."
+    },
+    {
+     "i": 29,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=14* i=14",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 14 (int)."
+    },
+    {
+     "i": 30,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=14 i=15*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 15,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 15 of 1000 (i=15)."
+    },
+    {
+     "i": 31,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=15* i=15",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 15 (int)."
+    },
+    {
+     "i": 32,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=15 i=16*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 16,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 16 of 1000 (i=16)."
+    },
+    {
+     "i": 33,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=16* i=16",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 16 (int)."
+    },
+    {
+     "i": 34,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=16 i=17*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 17,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 17 of 1000 (i=17)."
+    },
+    {
+     "i": 35,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=17* i=17",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 17 (int)."
+    },
+    {
+     "i": 36,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=17 i=18*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 18,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 18 of 1000 (i=18)."
+    },
+    {
+     "i": 37,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=18* i=18",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 18 (int)."
+    },
+    {
+     "i": 38,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=18 i=19*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 19,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 19 of 1000 (i=19)."
+    },
+    {
+     "i": 39,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=19* i=19",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 19 (int)."
+    },
+    {
+     "i": 40,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=19 i=20*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 20,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 20 of 1000 (i=20)."
+    },
+    {
+     "i": 41,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=20* i=20",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 20 (int)."
+    },
+    {
+     "i": 42,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=20 i=21*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 21,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 21 of 1000 (i=21)."
+    },
+    {
+     "i": 43,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=21* i=21",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 21 (int)."
+    },
+    {
+     "i": 44,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=21 i=22*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 22,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 22 of 1000 (i=22)."
+    },
+    {
+     "i": 45,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=22* i=22",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 22 (int)."
+    },
+    {
+     "i": 46,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=22 i=23*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 23,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 23 of 1000 (i=23)."
+    },
+    {
+     "i": 47,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=23* i=23",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 23 (int)."
+    },
+    {
+     "i": 48,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=23 i=24*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 24,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 24 of 1000 (i=24)."
+    },
+    {
+     "i": 49,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=24* i=24",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 24 (int)."
+    },
+    {
+     "i": 50,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=24 i=25*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 25,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 25 of 1000 (i=25)."
+    },
+    {
+     "i": 51,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=25* i=25",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 25 (int)."
+    },
+    {
+     "i": 52,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=25 i=26*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 26,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 26 of 1000 (i=26)."
+    },
+    {
+     "i": 53,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=26* i=26",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 26 (int)."
+    },
+    {
+     "i": 54,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=26 i=27*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 27,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 27 of 1000 (i=27)."
+    },
+    {
+     "i": 55,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=27* i=27",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 27 (int)."
+    },
+    {
+     "i": 56,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=27 i=28*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 28,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 28 of 1000 (i=28)."
+    },
+    {
+     "i": 57,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=28* i=28",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 28 (int)."
+    },
+    {
+     "i": 58,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=28 i=29*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 29,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 29 of 1000 (i=29)."
+    },
+    {
+     "i": 59,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=29* i=29",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 29 (int)."
+    },
+    {
+     "i": 60,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=29 i=30*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 30,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 30 of 1000 (i=30)."
+    },
+    {
+     "i": 61,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=30* i=30",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 30 (int)."
+    },
+    {
+     "i": 62,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=30 i=31*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 31,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 31 of 1000 (i=31)."
+    },
+    {
+     "i": 63,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=31* i=31",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 31 (int)."
+    },
+    {
+     "i": 64,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=31 i=32*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 32,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 32 of 1000 (i=32)."
+    },
+    {
+     "i": 65,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=32* i=32",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 32 (int)."
+    },
+    {
+     "i": 66,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=32 i=33*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 33,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 33 of 1000 (i=33)."
+    },
+    {
+     "i": 67,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=33* i=33",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 33 (int)."
+    },
+    {
+     "i": 68,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=33 i=34*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 34,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 34 of 1000 (i=34)."
+    },
+    {
+     "i": 69,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=34* i=34",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 34 (int)."
+    },
+    {
+     "i": 70,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=34 i=35*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 35,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 35 of 1000 (i=35)."
+    },
+    {
+     "i": 71,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=35* i=35",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 35 (int)."
+    },
+    {
+     "i": 72,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=35 i=36*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 36,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 36 of 1000 (i=36)."
+    },
+    {
+     "i": 73,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=36* i=36",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 36 (int)."
+    },
+    {
+     "i": 74,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=36 i=37*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 37,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 37 of 1000 (i=37)."
+    },
+    {
+     "i": 75,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=37* i=37",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 37 (int)."
+    },
+    {
+     "i": 76,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=37 i=38*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 38,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 38 of 1000 (i=38)."
+    },
+    {
+     "i": 77,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=38* i=38",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 38 (int)."
+    },
+    {
+     "i": 78,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=38 i=39*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 39,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 39 of 1000 (i=39)."
+    },
+    {
+     "i": 79,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=39* i=39",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 39 (int)."
+    },
+    {
+     "i": 80,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=39 i=40*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 40,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 40 of 1000 (i=40)."
+    },
+    {
+     "i": 81,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=40* i=40",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 40 (int)."
+    },
+    {
+     "i": 82,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=40 i=41*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 41,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 41 of 1000 (i=41)."
+    },
+    {
+     "i": 83,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=41* i=41",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 41 (int)."
+    },
+    {
+     "i": 84,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=41 i=42*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 42,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 42 of 1000 (i=42)."
+    },
+    {
+     "i": 85,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=42* i=42",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 42 (int)."
+    },
+    {
+     "i": 86,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=42 i=43*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 43,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 43 of 1000 (i=43)."
+    },
+    {
+     "i": 87,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=43* i=43",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 43 (int)."
+    },
+    {
+     "i": 88,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=43 i=44*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 44,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 44 of 1000 (i=44)."
+    },
+    {
+     "i": 89,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=44* i=44",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 44 (int)."
+    },
+    {
+     "i": 90,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=44 i=45*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 45,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 45 of 1000 (i=45)."
+    },
+    {
+     "i": 91,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=45* i=45",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 45 (int)."
+    },
+    {
+     "i": 92,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=45 i=46*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 46,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 46 of 1000 (i=46)."
+    },
+    {
+     "i": 93,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=46* i=46",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 46 (int)."
+    },
+    {
+     "i": 94,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=46 i=47*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 47,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 47 of 1000 (i=47)."
+    },
+    {
+     "i": 95,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=47* i=47",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 47 (int)."
+    },
+    {
+     "i": 96,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=47 i=48*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 48,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 48 of 1000 (i=48)."
+    },
+    {
+     "i": 97,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=48* i=48",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 48 (int)."
+    },
+    {
+     "i": 98,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=48 i=49*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 49,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 49 of 1000 (i=49)."
+    },
+    {
+     "i": 99,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=49* i=49",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 49 (int)."
+    },
+    {
+     "i": 100,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=49 i=50*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 50,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 50 of 1000 (i=50)."
+    },
+    {
+     "i": 101,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=50* i=50",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 50 (int)."
+    },
+    {
+     "i": 102,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=50 i=51*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 51,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 51 of 1000 (i=51)."
+    },
+    {
+     "i": 103,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=51* i=51",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 51 (int)."
+    },
+    {
+     "i": 104,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=51 i=52*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 52,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 52 of 1000 (i=52)."
+    },
+    {
+     "i": 105,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=52* i=52",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 52 (int)."
+    },
+    {
+     "i": 106,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=52 i=53*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 53,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 53 of 1000 (i=53)."
+    },
+    {
+     "i": 107,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=53* i=53",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 53 (int)."
+    },
+    {
+     "i": 108,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=53 i=54*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 54,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 54 of 1000 (i=54)."
+    },
+    {
+     "i": 109,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=54* i=54",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 54 (int)."
+    },
+    {
+     "i": 110,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=54 i=55*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 55,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 55 of 1000 (i=55)."
+    },
+    {
+     "i": 111,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=55* i=55",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 55 (int)."
+    },
+    {
+     "i": 112,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=55 i=56*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 56,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 56 of 1000 (i=56)."
+    },
+    {
+     "i": 113,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=56* i=56",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 56 (int)."
+    },
+    {
+     "i": 114,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=56 i=57*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 57,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 57 of 1000 (i=57)."
+    },
+    {
+     "i": 115,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=57* i=57",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 57 (int)."
+    },
+    {
+     "i": 116,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=57 i=58*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 58,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 58 of 1000 (i=58)."
+    },
+    {
+     "i": 117,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=58* i=58",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 58 (int)."
+    },
+    {
+     "i": 118,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=58 i=59*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 59,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 59 of 1000 (i=59)."
+    },
+    {
+     "i": 119,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=59* i=59",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 59 (int)."
+    },
+    {
+     "i": 120,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=59 i=60*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 60,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 60 of 1000 (i=60)."
+    },
+    {
+     "i": 121,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=60* i=60",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 60 (int)."
+    },
+    {
+     "i": 122,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=60 i=61*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 61,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 61 of 1000 (i=61)."
+    },
+    {
+     "i": 123,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=61* i=61",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 61 (int)."
+    },
+    {
+     "i": 124,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=61 i=62*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 62,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 62 of 1000 (i=62)."
+    },
+    {
+     "i": 125,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=62* i=62",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 62 (int)."
+    },
+    {
+     "i": 126,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=62 i=63*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 63,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 63 of 1000 (i=63)."
+    },
+    {
+     "i": 127,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=63* i=63",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 63 (int)."
+    },
+    {
+     "i": 128,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=63 i=64*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 64,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 64 of 1000 (i=64)."
+    },
+    {
+     "i": 129,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=64* i=64",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 64 (int)."
+    },
+    {
+     "i": 130,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=64 i=65*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 65,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 65 of 1000 (i=65)."
+    },
+    {
+     "i": 131,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=65* i=65",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 65 (int)."
+    },
+    {
+     "i": 132,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=65 i=66*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 66,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 66 of 1000 (i=66)."
+    },
+    {
+     "i": 133,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=66* i=66",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 66 (int)."
+    },
+    {
+     "i": 134,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=66 i=67*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 67,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 67 of 1000 (i=67)."
+    },
+    {
+     "i": 135,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=67* i=67",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 67 (int)."
+    },
+    {
+     "i": 136,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=67 i=68*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 68,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 68 of 1000 (i=68)."
+    },
+    {
+     "i": 137,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=68* i=68",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 68 (int)."
+    },
+    {
+     "i": 138,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=68 i=69*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 69,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 69 of 1000 (i=69)."
+    },
+    {
+     "i": 139,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=69* i=69",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 69 (int)."
+    },
+    {
+     "i": 140,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=69 i=70*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 70,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 70 of 1000 (i=70)."
+    },
+    {
+     "i": 141,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=70* i=70",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 70 (int)."
+    },
+    {
+     "i": 142,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=70 i=71*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 71,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 71 of 1000 (i=71)."
+    },
+    {
+     "i": 143,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=71* i=71",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 71 (int)."
+    },
+    {
+     "i": 144,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=71 i=72*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 72,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 72 of 1000 (i=72)."
+    },
+    {
+     "i": 145,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=72* i=72",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 72 (int)."
+    },
+    {
+     "i": 146,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=72 i=73*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 73,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 73 of 1000 (i=73)."
+    },
+    {
+     "i": 147,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=73* i=73",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 73 (int)."
+    },
+    {
+     "i": 148,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=73 i=74*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 74,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 74 of 1000 (i=74)."
+    },
+    {
+     "i": 149,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=74* i=74",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 74 (int)."
+    },
+    {
+     "i": 150,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=74 i=75*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 75,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 75 of 1000 (i=75)."
+    },
+    {
+     "i": 151,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=75* i=75",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 75 (int)."
+    },
+    {
+     "i": 152,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=75 i=76*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 76,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 76 of 1000 (i=76)."
+    },
+    {
+     "i": 153,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=76* i=76",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 76 (int)."
+    },
+    {
+     "i": 154,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=76 i=77*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 77,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 77 of 1000 (i=77)."
+    },
+    {
+     "i": 155,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=77* i=77",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 77 (int)."
+    },
+    {
+     "i": 156,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=77 i=78*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 78,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 78 of 1000 (i=78)."
+    },
+    {
+     "i": 157,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=78* i=78",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 78 (int)."
+    },
+    {
+     "i": 158,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=78 i=79*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 79,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 79 of 1000 (i=79)."
+    },
+    {
+     "i": 159,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=79* i=79",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 79 (int)."
+    },
+    {
+     "i": 160,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=79 i=80*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 80,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 80 of 1000 (i=80)."
+    },
+    {
+     "i": 161,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=80* i=80",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 80 (int)."
+    },
+    {
+     "i": 162,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=80 i=81*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 81,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 81 of 1000 (i=81)."
+    },
+    {
+     "i": 163,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=81* i=81",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 81 (int)."
+    },
+    {
+     "i": 164,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=81 i=82*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 82,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 82 of 1000 (i=82)."
+    },
+    {
+     "i": 165,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=82* i=82",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 82 (int)."
+    },
+    {
+     "i": 166,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=82 i=83*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 83,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 83 of 1000 (i=83)."
+    },
+    {
+     "i": 167,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=83* i=83",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 83 (int)."
+    },
+    {
+     "i": 168,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=83 i=84*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 84,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 84 of 1000 (i=84)."
+    },
+    {
+     "i": 169,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=84* i=84",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 84 (int)."
+    },
+    {
+     "i": 170,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=84 i=85*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 85,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 85 of 1000 (i=85)."
+    },
+    {
+     "i": 171,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=85* i=85",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 85 (int)."
+    },
+    {
+     "i": 172,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=85 i=86*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 86,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 86 of 1000 (i=86)."
+    },
+    {
+     "i": 173,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=86* i=86",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 86 (int)."
+    },
+    {
+     "i": 174,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=86 i=87*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 87,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 87 of 1000 (i=87)."
+    },
+    {
+     "i": 175,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=87* i=87",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 87 (int)."
+    },
+    {
+     "i": 176,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=87 i=88*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 88,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 88 of 1000 (i=88)."
+    },
+    {
+     "i": 177,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=88* i=88",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 88 (int)."
+    },
+    {
+     "i": 178,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=88 i=89*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 89,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 89 of 1000 (i=89)."
+    },
+    {
+     "i": 179,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=89* i=89",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 89 (int)."
+    },
+    {
+     "i": 180,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=89 i=90*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 90,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 90 of 1000 (i=90)."
+    },
+    {
+     "i": 181,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=90* i=90",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 90 (int)."
+    },
+    {
+     "i": 182,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=90 i=91*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 91,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 91 of 1000 (i=91)."
+    },
+    {
+     "i": 183,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=91* i=91",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 91 (int)."
+    },
+    {
+     "i": 184,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=91 i=92*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 92,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 92 of 1000 (i=92)."
+    },
+    {
+     "i": 185,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=92* i=92",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 92 (int)."
+    },
+    {
+     "i": 186,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=92 i=93*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 93,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 93 of 1000 (i=93)."
+    },
+    {
+     "i": 187,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=93* i=93",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 93 (int)."
+    },
+    {
+     "i": 188,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=93 i=94*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 94,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 94 of 1000 (i=94)."
+    },
+    {
+     "i": 189,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=94* i=94",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 94 (int)."
+    },
+    {
+     "i": 190,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=94 i=95*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 95,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 95 of 1000 (i=95)."
+    },
+    {
+     "i": 191,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=95* i=95",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 95 (int)."
+    },
+    {
+     "i": 192,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=95 i=96*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 96,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 96 of 1000 (i=96)."
+    },
+    {
+     "i": 193,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=96* i=96",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 96 (int)."
+    },
+    {
+     "i": 194,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=96 i=97*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 97,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 97 of 1000 (i=97)."
+    },
+    {
+     "i": 195,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=97* i=97",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 97 (int)."
+    },
+    {
+     "i": 196,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=97 i=98*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 98,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 98 of 1000 (i=98)."
+    },
+    {
+     "i": 197,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=98* i=98",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 98 (int)."
+    },
+    {
+     "i": 198,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=98 i=99*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 99,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 99 of 1000 (i=99)."
+    },
+    {
+     "i": 199,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=99* i=99",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 99 (int)."
+    },
+    {
+     "i": 200,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=99 i=100*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 100,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 100 of 1000 (i=100)."
+    },
+    {
+     "i": 201,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=100* i=100",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 100 (int)."
+    },
+    {
+     "i": 202,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=100 i=101*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 101,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 101 of 1000 (i=101)."
+    },
+    {
+     "i": 203,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=101* i=101",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 101 (int)."
+    },
+    {
+     "i": 204,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=101 i=102*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 102,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 102 of 1000 (i=102)."
+    },
+    {
+     "i": 205,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=102* i=102",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 102 (int)."
+    },
+    {
+     "i": 206,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=102 i=103*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 103,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 103 of 1000 (i=103)."
+    },
+    {
+     "i": 207,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=103* i=103",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 103 (int)."
+    },
+    {
+     "i": 208,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=103 i=104*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 104,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 104 of 1000 (i=104)."
+    },
+    {
+     "i": 209,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=104* i=104",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 104 (int)."
+    },
+    {
+     "i": 210,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=104 i=105*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 105,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 105 of 1000 (i=105)."
+    },
+    {
+     "i": 211,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=105* i=105",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 105 (int)."
+    },
+    {
+     "i": 212,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=105 i=106*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 106,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 106 of 1000 (i=106)."
+    },
+    {
+     "i": 213,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=106* i=106",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 106 (int)."
+    },
+    {
+     "i": 214,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=106 i=107*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 107,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 107 of 1000 (i=107)."
+    },
+    {
+     "i": 215,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=107* i=107",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 107 (int)."
+    },
+    {
+     "i": 216,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=107 i=108*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 108,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 108 of 1000 (i=108)."
+    },
+    {
+     "i": 217,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=108* i=108",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 108 (int)."
+    },
+    {
+     "i": 218,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=108 i=109*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 109,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 109 of 1000 (i=109)."
+    },
+    {
+     "i": 219,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=109* i=109",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 109 (int)."
+    },
+    {
+     "i": 220,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=109 i=110*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 110,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 110 of 1000 (i=110)."
+    },
+    {
+     "i": 221,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=110* i=110",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 110 (int)."
+    },
+    {
+     "i": 222,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=110 i=111*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 111,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 111 of 1000 (i=111)."
+    },
+    {
+     "i": 223,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=111* i=111",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 111 (int)."
+    },
+    {
+     "i": 224,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=111 i=112*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 112,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 112 of 1000 (i=112)."
+    },
+    {
+     "i": 225,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=112* i=112",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 112 (int)."
+    },
+    {
+     "i": 226,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=112 i=113*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 113,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 113 of 1000 (i=113)."
+    },
+    {
+     "i": 227,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=113* i=113",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 113 (int)."
+    },
+    {
+     "i": 228,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=113 i=114*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 114,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 114 of 1000 (i=114)."
+    },
+    {
+     "i": 229,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=114* i=114",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 114 (int)."
+    },
+    {
+     "i": 230,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=114 i=115*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 115,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 115 of 1000 (i=115)."
+    },
+    {
+     "i": 231,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=115* i=115",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 115 (int)."
+    },
+    {
+     "i": 232,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=115 i=116*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 116,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 116 of 1000 (i=116)."
+    },
+    {
+     "i": 233,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=116* i=116",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 116 (int)."
+    },
+    {
+     "i": 234,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=116 i=117*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 117,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 117 of 1000 (i=117)."
+    },
+    {
+     "i": 235,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=117* i=117",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 117 (int)."
+    },
+    {
+     "i": 236,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=117 i=118*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 118,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 118 of 1000 (i=118)."
+    },
+    {
+     "i": 237,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=118* i=118",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 118 (int)."
+    },
+    {
+     "i": 238,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=118 i=119*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 119,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 119 of 1000 (i=119)."
+    },
+    {
+     "i": 239,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=119* i=119",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 119 (int)."
+    },
+    {
+     "i": 240,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=119 i=120*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 120,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 120 of 1000 (i=120)."
+    },
+    {
+     "i": 241,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=120* i=120",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 120 (int)."
+    },
+    {
+     "i": 242,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=120 i=121*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 121,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 121 of 1000 (i=121)."
+    },
+    {
+     "i": 243,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=121* i=121",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 121 (int)."
+    },
+    {
+     "i": 244,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=121 i=122*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 122,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 122 of 1000 (i=122)."
+    },
+    {
+     "i": 245,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=122* i=122",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 122 (int)."
+    },
+    {
+     "i": 246,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=122 i=123*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 123,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 123 of 1000 (i=123)."
+    },
+    {
+     "i": 247,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=123* i=123",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 123 (int)."
+    },
+    {
+     "i": 248,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=123 i=124*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 124,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 124 of 1000 (i=124)."
+    },
+    {
+     "i": 249,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=124* i=124",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 124 (int)."
+    },
+    {
+     "i": 250,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=124 i=125*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 125,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 125 of 1000 (i=125)."
+    },
+    {
+     "i": 251,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=125* i=125",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 125 (int)."
+    },
+    {
+     "i": 252,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=125 i=126*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 126,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 126 of 1000 (i=126)."
+    },
+    {
+     "i": 253,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=126* i=126",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 126 (int)."
+    },
+    {
+     "i": 254,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=126 i=127*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 127,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 127 of 1000 (i=127)."
+    },
+    {
+     "i": 255,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=127* i=127",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 127 (int)."
+    },
+    {
+     "i": 256,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=127 i=128*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 128,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 128 of 1000 (i=128)."
+    },
+    {
+     "i": 257,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=128* i=128",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 128 (int)."
+    },
+    {
+     "i": 258,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=128 i=129*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 129,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 129 of 1000 (i=129)."
+    },
+    {
+     "i": 259,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=129* i=129",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 129 (int)."
+    },
+    {
+     "i": 260,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=129 i=130*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 130,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 130 of 1000 (i=130)."
+    },
+    {
+     "i": 261,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=130* i=130",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 130 (int)."
+    },
+    {
+     "i": 262,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=130 i=131*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 131,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 131 of 1000 (i=131)."
+    },
+    {
+     "i": 263,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=131* i=131",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 131 (int)."
+    },
+    {
+     "i": 264,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=131 i=132*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 132,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 132 of 1000 (i=132)."
+    },
+    {
+     "i": 265,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=132* i=132",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 132 (int)."
+    },
+    {
+     "i": 266,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=132 i=133*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 133,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 133 of 1000 (i=133)."
+    },
+    {
+     "i": 267,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=133* i=133",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 133 (int)."
+    },
+    {
+     "i": 268,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=133 i=134*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 134,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 134 of 1000 (i=134)."
+    },
+    {
+     "i": 269,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=134* i=134",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 134 (int)."
+    },
+    {
+     "i": 270,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=134 i=135*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 135,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 135 of 1000 (i=135)."
+    },
+    {
+     "i": 271,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=135* i=135",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 135 (int)."
+    },
+    {
+     "i": 272,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=135 i=136*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 136,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 136 of 1000 (i=136)."
+    },
+    {
+     "i": 273,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=136* i=136",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 136 (int)."
+    },
+    {
+     "i": 274,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=136 i=137*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 137,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 137 of 1000 (i=137)."
+    },
+    {
+     "i": 275,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=137* i=137",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 137 (int)."
+    },
+    {
+     "i": 276,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=137 i=138*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 138,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 138 of 1000 (i=138)."
+    },
+    {
+     "i": 277,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=138* i=138",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 138 (int)."
+    },
+    {
+     "i": 278,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=138 i=139*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 139,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 139 of 1000 (i=139)."
+    },
+    {
+     "i": 279,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=139* i=139",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 139 (int)."
+    },
+    {
+     "i": 280,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=139 i=140*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 140,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 140 of 1000 (i=140)."
+    },
+    {
+     "i": 281,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=140* i=140",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 140 (int)."
+    },
+    {
+     "i": 282,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=140 i=141*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 141,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 141 of 1000 (i=141)."
+    },
+    {
+     "i": 283,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=141* i=141",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 141 (int)."
+    },
+    {
+     "i": 284,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=141 i=142*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 142,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 142 of 1000 (i=142)."
+    },
+    {
+     "i": 285,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=142* i=142",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 142 (int)."
+    },
+    {
+     "i": 286,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=142 i=143*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 143,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 143 of 1000 (i=143)."
+    },
+    {
+     "i": 287,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=143* i=143",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 143 (int)."
+    },
+    {
+     "i": 288,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=143 i=144*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 144,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 144 of 1000 (i=144)."
+    },
+    {
+     "i": 289,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=144* i=144",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 144 (int)."
+    },
+    {
+     "i": 290,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=144 i=145*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 145,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 145 of 1000 (i=145)."
+    },
+    {
+     "i": 291,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=145* i=145",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 145 (int)."
+    },
+    {
+     "i": 292,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=145 i=146*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 146,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 146 of 1000 (i=146)."
+    },
+    {
+     "i": 293,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=146* i=146",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 146 (int)."
+    },
+    {
+     "i": 294,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=146 i=147*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 147,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 147 of 1000 (i=147)."
+    },
+    {
+     "i": 295,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=147* i=147",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 147 (int)."
+    },
+    {
+     "i": 296,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=147 i=148*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 148,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 148 of 1000 (i=148)."
+    },
+    {
+     "i": 297,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=148* i=148",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 148 (int)."
+    },
+    {
+     "i": 298,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=148 i=149*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 149,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 149 of 1000 (i=149)."
+    },
+    {
+     "i": 299,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=149* i=149",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 149 (int)."
+    },
+    {
+     "i": 300,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=149 i=150*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 150,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 150 of 1000 (i=150)."
+    },
+    {
+     "i": 301,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=150* i=150",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 150 (int)."
+    },
+    {
+     "i": 302,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=150 i=151*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 151,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 151 of 1000 (i=151)."
+    },
+    {
+     "i": 303,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=151* i=151",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 151 (int)."
+    },
+    {
+     "i": 304,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=151 i=152*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 152,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 152 of 1000 (i=152)."
+    },
+    {
+     "i": 305,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=152* i=152",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 152 (int)."
+    },
+    {
+     "i": 306,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=152 i=153*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 153,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 153 of 1000 (i=153)."
+    },
+    {
+     "i": 307,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=153* i=153",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 153 (int)."
+    },
+    {
+     "i": 308,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=153 i=154*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 154,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 154 of 1000 (i=154)."
+    },
+    {
+     "i": 309,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=154* i=154",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 154 (int)."
+    },
+    {
+     "i": 310,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=154 i=155*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 155,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 155 of 1000 (i=155)."
+    },
+    {
+     "i": 311,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=155* i=155",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 155 (int)."
+    },
+    {
+     "i": 312,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=155 i=156*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 156,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 156 of 1000 (i=156)."
+    },
+    {
+     "i": 313,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=156* i=156",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 156 (int)."
+    },
+    {
+     "i": 314,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=156 i=157*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 157,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 157 of 1000 (i=157)."
+    },
+    {
+     "i": 315,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=157* i=157",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 157 (int)."
+    },
+    {
+     "i": 316,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=157 i=158*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 158,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 158 of 1000 (i=158)."
+    },
+    {
+     "i": 317,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=158* i=158",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 158 (int)."
+    },
+    {
+     "i": 318,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=158 i=159*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 159,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 159 of 1000 (i=159)."
+    },
+    {
+     "i": 319,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=159* i=159",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 159 (int)."
+    },
+    {
+     "i": 320,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=159 i=160*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 160,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 160 of 1000 (i=160)."
+    },
+    {
+     "i": 321,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=160* i=160",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 160 (int)."
+    },
+    {
+     "i": 322,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=160 i=161*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 161,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 161 of 1000 (i=161)."
+    },
+    {
+     "i": 323,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=161* i=161",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 161 (int)."
+    },
+    {
+     "i": 324,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=161 i=162*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 162,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 162 of 1000 (i=162)."
+    },
+    {
+     "i": 325,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=162* i=162",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 162 (int)."
+    },
+    {
+     "i": 326,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=162 i=163*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 163,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 163 of 1000 (i=163)."
+    },
+    {
+     "i": 327,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=163* i=163",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 163 (int)."
+    },
+    {
+     "i": 328,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=163 i=164*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 164,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 164 of 1000 (i=164)."
+    },
+    {
+     "i": 329,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=164* i=164",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 164 (int)."
+    },
+    {
+     "i": 330,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=164 i=165*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 165,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 165 of 1000 (i=165)."
+    },
+    {
+     "i": 331,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=165* i=165",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 165 (int)."
+    },
+    {
+     "i": 332,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=165 i=166*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 166,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 166 of 1000 (i=166)."
+    },
+    {
+     "i": 333,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=166* i=166",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 166 (int)."
+    },
+    {
+     "i": 334,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=166 i=167*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 167,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 167 of 1000 (i=167)."
+    },
+    {
+     "i": 335,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=167* i=167",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 167 (int)."
+    },
+    {
+     "i": 336,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=167 i=168*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 168,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 168 of 1000 (i=168)."
+    },
+    {
+     "i": 337,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=168* i=168",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 168 (int)."
+    },
+    {
+     "i": 338,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=168 i=169*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 169,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 169 of 1000 (i=169)."
+    },
+    {
+     "i": 339,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=169* i=169",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 169 (int)."
+    },
+    {
+     "i": 340,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=169 i=170*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 170,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 170 of 1000 (i=170)."
+    },
+    {
+     "i": 341,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=170* i=170",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 170 (int)."
+    },
+    {
+     "i": 342,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=170 i=171*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 171,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 171 of 1000 (i=171)."
+    },
+    {
+     "i": 343,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=171* i=171",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 171 (int)."
+    },
+    {
+     "i": 344,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=171 i=172*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 172,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 172 of 1000 (i=172)."
+    },
+    {
+     "i": 345,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=172* i=172",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 172 (int)."
+    },
+    {
+     "i": 346,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=172 i=173*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 173,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 173 of 1000 (i=173)."
+    },
+    {
+     "i": 347,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=173* i=173",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 173 (int)."
+    },
+    {
+     "i": 348,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=173 i=174*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 174,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 174 of 1000 (i=174)."
+    },
+    {
+     "i": 349,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=174* i=174",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 174 (int)."
+    },
+    {
+     "i": 350,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=174 i=175*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 175,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 175 of 1000 (i=175)."
+    },
+    {
+     "i": 351,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=175* i=175",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 175 (int)."
+    },
+    {
+     "i": 352,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=175 i=176*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 176,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 176 of 1000 (i=176)."
+    },
+    {
+     "i": 353,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=176* i=176",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 176 (int)."
+    },
+    {
+     "i": 354,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=176 i=177*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 177,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 177 of 1000 (i=177)."
+    },
+    {
+     "i": 355,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=177* i=177",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 177 (int)."
+    },
+    {
+     "i": 356,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=177 i=178*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 178,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 178 of 1000 (i=178)."
+    },
+    {
+     "i": 357,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=178* i=178",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 178 (int)."
+    },
+    {
+     "i": 358,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=178 i=179*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 179,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 179 of 1000 (i=179)."
+    },
+    {
+     "i": 359,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=179* i=179",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 179 (int)."
+    },
+    {
+     "i": 360,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=179 i=180*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 180,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 180 of 1000 (i=180)."
+    },
+    {
+     "i": 361,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=180* i=180",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 180 (int)."
+    },
+    {
+     "i": 362,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=180 i=181*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 181,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 181 of 1000 (i=181)."
+    },
+    {
+     "i": 363,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=181* i=181",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 181 (int)."
+    },
+    {
+     "i": 364,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=181 i=182*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 182,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 182 of 1000 (i=182)."
+    },
+    {
+     "i": 365,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=182* i=182",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 182 (int)."
+    },
+    {
+     "i": 366,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=182 i=183*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 183,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 183 of 1000 (i=183)."
+    },
+    {
+     "i": 367,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=183* i=183",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 183 (int)."
+    },
+    {
+     "i": 368,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=183 i=184*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 184,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 184 of 1000 (i=184)."
+    },
+    {
+     "i": 369,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=184* i=184",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 184 (int)."
+    },
+    {
+     "i": 370,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=184 i=185*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 185,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 185 of 1000 (i=185)."
+    },
+    {
+     "i": 371,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=185* i=185",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 185 (int)."
+    },
+    {
+     "i": 372,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=185 i=186*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 186,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 186 of 1000 (i=186)."
+    },
+    {
+     "i": 373,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=186* i=186",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 186 (int)."
+    },
+    {
+     "i": 374,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=186 i=187*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 187,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 187 of 1000 (i=187)."
+    },
+    {
+     "i": 375,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=187* i=187",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 187 (int)."
+    },
+    {
+     "i": 376,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=187 i=188*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 188,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 188 of 1000 (i=188)."
+    },
+    {
+     "i": 377,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=188* i=188",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 188 (int)."
+    },
+    {
+     "i": 378,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=188 i=189*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 189,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 189 of 1000 (i=189)."
+    },
+    {
+     "i": 379,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=189* i=189",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 189 (int)."
+    },
+    {
+     "i": 380,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=189 i=190*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 190,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 190 of 1000 (i=190)."
+    },
+    {
+     "i": 381,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=190* i=190",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 190 (int)."
+    },
+    {
+     "i": 382,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=190 i=191*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 191,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 191 of 1000 (i=191)."
+    },
+    {
+     "i": 383,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=191* i=191",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 191 (int)."
+    },
+    {
+     "i": 384,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=191 i=192*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 192,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 192 of 1000 (i=192)."
+    },
+    {
+     "i": 385,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=192* i=192",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 192 (int)."
+    },
+    {
+     "i": 386,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=192 i=193*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 193,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 193 of 1000 (i=193)."
+    },
+    {
+     "i": 387,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=193* i=193",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 193 (int)."
+    },
+    {
+     "i": 388,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=193 i=194*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 194,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 194 of 1000 (i=194)."
+    },
+    {
+     "i": 389,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=194* i=194",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 194 (int)."
+    },
+    {
+     "i": 390,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=194 i=195*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 195,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 195 of 1000 (i=195)."
+    },
+    {
+     "i": 391,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=195* i=195",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 195 (int)."
+    },
+    {
+     "i": 392,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=195 i=196*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 196,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 196 of 1000 (i=196)."
+    },
+    {
+     "i": 393,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=196* i=196",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 196 (int)."
+    },
+    {
+     "i": 394,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=196 i=197*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 197,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 197 of 1000 (i=197)."
+    },
+    {
+     "i": 395,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=197* i=197",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 197 (int)."
+    },
+    {
+     "i": 396,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=197 i=198*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 198,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 198 of 1000 (i=198)."
+    },
+    {
+     "i": 397,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=198* i=198",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 198 (int)."
+    },
+    {
+     "i": 398,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=198 i=199*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 199,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 199 of 1000 (i=199)."
+    },
+    {
+     "i": 399,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=199* i=199",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 199 (int)."
+    },
+    {
+     "i": 400,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=199 i=200*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 200,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 200 of 1000 (i=200)."
+    },
+    {
+     "i": 401,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=200* i=200",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 200 (int)."
+    },
+    {
+     "i": 402,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=200 i=201*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 201,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 201 of 1000 (i=201)."
+    },
+    {
+     "i": 403,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=201* i=201",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 201 (int)."
+    },
+    {
+     "i": 404,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=201 i=202*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 202,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 202 of 1000 (i=202)."
+    },
+    {
+     "i": 405,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=202* i=202",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 202 (int)."
+    },
+    {
+     "i": 406,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=202 i=203*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 203,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 203 of 1000 (i=203)."
+    },
+    {
+     "i": 407,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=203* i=203",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 203 (int)."
+    },
+    {
+     "i": 408,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=203 i=204*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 204,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 204 of 1000 (i=204)."
+    },
+    {
+     "i": 409,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=204* i=204",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 204 (int)."
+    },
+    {
+     "i": 410,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=204 i=205*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 205,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 205 of 1000 (i=205)."
+    },
+    {
+     "i": 411,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=205* i=205",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 205 (int)."
+    },
+    {
+     "i": 412,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=205 i=206*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 206,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 206 of 1000 (i=206)."
+    },
+    {
+     "i": 413,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=206* i=206",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 206 (int)."
+    },
+    {
+     "i": 414,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=206 i=207*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 207,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 207 of 1000 (i=207)."
+    },
+    {
+     "i": 415,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=207* i=207",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 207 (int)."
+    },
+    {
+     "i": 416,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=207 i=208*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 208,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 208 of 1000 (i=208)."
+    },
+    {
+     "i": 417,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=208* i=208",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 208 (int)."
+    },
+    {
+     "i": 418,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=208 i=209*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 209,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 209 of 1000 (i=209)."
+    },
+    {
+     "i": 419,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=209* i=209",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 209 (int)."
+    },
+    {
+     "i": 420,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=209 i=210*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 210,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 210 of 1000 (i=210)."
+    },
+    {
+     "i": 421,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=210* i=210",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 210 (int)."
+    },
+    {
+     "i": 422,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=210 i=211*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 211,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 211 of 1000 (i=211)."
+    },
+    {
+     "i": 423,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=211* i=211",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 211 (int)."
+    },
+    {
+     "i": 424,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=211 i=212*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 212,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 212 of 1000 (i=212)."
+    },
+    {
+     "i": 425,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=212* i=212",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 212 (int)."
+    },
+    {
+     "i": 426,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=212 i=213*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 213,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 213 of 1000 (i=213)."
+    },
+    {
+     "i": 427,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=213* i=213",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 213 (int)."
+    },
+    {
+     "i": 428,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=213 i=214*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 214,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 214 of 1000 (i=214)."
+    },
+    {
+     "i": 429,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=214* i=214",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 214 (int)."
+    },
+    {
+     "i": 430,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=214 i=215*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 215,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 215 of 1000 (i=215)."
+    },
+    {
+     "i": 431,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=215* i=215",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 215 (int)."
+    },
+    {
+     "i": 432,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=215 i=216*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 216,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 216 of 1000 (i=216)."
+    },
+    {
+     "i": 433,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=216* i=216",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 216 (int)."
+    },
+    {
+     "i": 434,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=216 i=217*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 217,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 217 of 1000 (i=217)."
+    },
+    {
+     "i": 435,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=217* i=217",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 217 (int)."
+    },
+    {
+     "i": 436,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=217 i=218*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 218,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 218 of 1000 (i=218)."
+    },
+    {
+     "i": 437,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=218* i=218",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 218 (int)."
+    },
+    {
+     "i": 438,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=218 i=219*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 219,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 219 of 1000 (i=219)."
+    },
+    {
+     "i": 439,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=219* i=219",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 219 (int)."
+    },
+    {
+     "i": 440,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=219 i=220*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 220,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 220 of 1000 (i=220)."
+    },
+    {
+     "i": 441,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=220* i=220",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 220 (int)."
+    },
+    {
+     "i": 442,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=220 i=221*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 221,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 221 of 1000 (i=221)."
+    },
+    {
+     "i": 443,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=221* i=221",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 221 (int)."
+    },
+    {
+     "i": 444,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=221 i=222*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 222,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 222 of 1000 (i=222)."
+    },
+    {
+     "i": 445,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=222* i=222",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 222 (int)."
+    },
+    {
+     "i": 446,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=222 i=223*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 223,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 223 of 1000 (i=223)."
+    },
+    {
+     "i": 447,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=223* i=223",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 223 (int)."
+    },
+    {
+     "i": 448,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=223 i=224*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 224,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 224 of 1000 (i=224)."
+    },
+    {
+     "i": 449,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=224* i=224",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 224 (int)."
+    },
+    {
+     "i": 450,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=224 i=225*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 225,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 225 of 1000 (i=225)."
+    },
+    {
+     "i": 451,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=225* i=225",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 225 (int)."
+    },
+    {
+     "i": 452,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=225 i=226*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 226,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 226 of 1000 (i=226)."
+    },
+    {
+     "i": 453,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=226* i=226",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 226 (int)."
+    },
+    {
+     "i": 454,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=226 i=227*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 227,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 227 of 1000 (i=227)."
+    },
+    {
+     "i": 455,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=227* i=227",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 227 (int)."
+    },
+    {
+     "i": 456,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=227 i=228*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 228,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 228 of 1000 (i=228)."
+    },
+    {
+     "i": 457,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=228* i=228",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 228 (int)."
+    },
+    {
+     "i": 458,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=228 i=229*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 229,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 229 of 1000 (i=229)."
+    },
+    {
+     "i": 459,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=229* i=229",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 229 (int)."
+    },
+    {
+     "i": 460,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=229 i=230*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 230,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 230 of 1000 (i=230)."
+    },
+    {
+     "i": 461,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=230* i=230",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 230 (int)."
+    },
+    {
+     "i": 462,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=230 i=231*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 231,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 231 of 1000 (i=231)."
+    },
+    {
+     "i": 463,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=231* i=231",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 231 (int)."
+    },
+    {
+     "i": 464,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=231 i=232*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 232,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 232 of 1000 (i=232)."
+    },
+    {
+     "i": 465,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=232* i=232",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 232 (int)."
+    },
+    {
+     "i": 466,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=232 i=233*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 233,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 233 of 1000 (i=233)."
+    },
+    {
+     "i": 467,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=233* i=233",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 233 (int)."
+    },
+    {
+     "i": 468,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=233 i=234*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 234,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 234 of 1000 (i=234)."
+    },
+    {
+     "i": 469,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=234* i=234",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 234 (int)."
+    },
+    {
+     "i": 470,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=234 i=235*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 235,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 235 of 1000 (i=235)."
+    },
+    {
+     "i": 471,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=235* i=235",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 235 (int)."
+    },
+    {
+     "i": 472,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=235 i=236*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 236,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 236 of 1000 (i=236)."
+    },
+    {
+     "i": 473,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=236* i=236",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 236 (int)."
+    },
+    {
+     "i": 474,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=236 i=237*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 237,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 237 of 1000 (i=237)."
+    },
+    {
+     "i": 475,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=237* i=237",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 237 (int)."
+    },
+    {
+     "i": 476,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=237 i=238*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 238,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 238 of 1000 (i=238)."
+    },
+    {
+     "i": 477,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=238* i=238",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 238 (int)."
+    },
+    {
+     "i": 478,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=238 i=239*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 239,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 239 of 1000 (i=239)."
+    },
+    {
+     "i": 479,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=239* i=239",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 239 (int)."
+    },
+    {
+     "i": 480,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=239 i=240*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 240,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 240 of 1000 (i=240)."
+    },
+    {
+     "i": 481,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=240* i=240",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 240 (int)."
+    },
+    {
+     "i": 482,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=240 i=241*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 241,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 241 of 1000 (i=241)."
+    },
+    {
+     "i": 483,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=241* i=241",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 241 (int)."
+    },
+    {
+     "i": 484,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=241 i=242*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 242,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 242 of 1000 (i=242)."
+    },
+    {
+     "i": 485,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=242* i=242",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 242 (int)."
+    },
+    {
+     "i": 486,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=242 i=243*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 243,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 243 of 1000 (i=243)."
+    },
+    {
+     "i": 487,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=243* i=243",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 243 (int)."
+    },
+    {
+     "i": 488,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=243 i=244*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 244,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 244 of 1000 (i=244)."
+    },
+    {
+     "i": 489,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=244* i=244",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 244 (int)."
+    },
+    {
+     "i": 490,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=244 i=245*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 245,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 245 of 1000 (i=245)."
+    },
+    {
+     "i": 491,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=245* i=245",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 245 (int)."
+    },
+    {
+     "i": 492,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=245 i=246*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 246,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 246 of 1000 (i=246)."
+    },
+    {
+     "i": 493,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=246* i=246",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 246 (int)."
+    },
+    {
+     "i": 494,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=246 i=247*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 247,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 247 of 1000 (i=247)."
+    },
+    {
+     "i": 495,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=247* i=247",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 247 (int)."
+    },
+    {
+     "i": 496,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=247 i=248*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 248,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 248 of 1000 (i=248)."
+    },
+    {
+     "i": 497,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=248* i=248",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 248 (int)."
+    },
+    {
+     "i": 498,
+     "line": 3,
+     "ev": "loop-iter",
+     "vars": "t=248 i=249*",
+     "stack": "<main>()",
+     "cf": {
+      "loopLabel": "FOR I <- 1 TO 1000",
+      "iteration": 249,
+      "maxIterationsHint": 1000
+     },
+     "caption": "Line 3: Loop iteration 249 of 1000 (i=249)."
+    },
+    {
+     "i": 499,
+     "line": 4,
+     "ev": "line",
+     "vars": "t=249* i=249",
+     "stack": "<main>()",
+     "caption": "Line 4: Updated t = 249 (int)."
+    },
+    {
+     "i": 500,
+     "ev": "truncated",
+     "vars": "t=249* i=249",
+     "stack": "<main>()",
+     "caption": "Trace cap reached (500 steps)."
+    }
+   ]
+  }
+ },
+ "art": {
+  "maxRepeatNesting": 4,
+  "square": {
+   "ok": true,
+   "status": "complete",
+   "sanitizerOk": true,
+   "python": [
+    "# Read-only Python correspondence (Art Studio)",
+    "import turtle",
+    "t = turtle.Turtle()",
+    "t.pencolor(\"#4F46E5\")",
+    "t.pensize(3)",
+    "for _ in range(4):",
+    "    t.forward(50)",
+    "    t.right(90)"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "cmd": "c2",
+     "line": 7,
+     "pyLine": "    t.forward(50)",
+     "ev": "loop-iter",
+     "label": "Forward 50",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 1,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 7: Loop iteration 1 of 4 (x=50, y=0, heading=0°, penDown=True, color=\"#4F46E5\", width=3)."
+    },
+    {
+     "i": 1,
+     "cmd": "c3",
+     "line": 8,
+     "pyLine": "    t.right(90)",
+     "ev": "loop-iter",
+     "label": "Turn Right 90°",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 1,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 8: Loop iteration 1 of 4 (heading=270°)."
+    },
+    {
+     "i": 2,
+     "cmd": "c2",
+     "line": 7,
+     "pyLine": "    t.forward(50)",
+     "ev": "loop-iter",
+     "label": "Forward 50",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 2,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 7: Loop iteration 2 of 4 (y=-50)."
+    },
+    {
+     "i": 3,
+     "cmd": "c3",
+     "line": 8,
+     "pyLine": "    t.right(90)",
+     "ev": "loop-iter",
+     "label": "Turn Right 90°",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 2,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 8: Loop iteration 2 of 4 (heading=180°)."
+    },
+    {
+     "i": 4,
+     "cmd": "c2",
+     "line": 7,
+     "pyLine": "    t.forward(50)",
+     "ev": "loop-iter",
+     "label": "Forward 50",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 3,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 7: Loop iteration 3 of 4 (x=0)."
+    },
+    {
+     "i": 5,
+     "cmd": "c3",
+     "line": 8,
+     "pyLine": "    t.right(90)",
+     "ev": "loop-iter",
+     "label": "Turn Right 90°",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 3,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 8: Loop iteration 3 of 4 (heading=90°)."
+    },
+    {
+     "i": 6,
+     "cmd": "c2",
+     "line": 7,
+     "pyLine": "    t.forward(50)",
+     "ev": "loop-iter",
+     "label": "Forward 50",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 4,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 7: Loop iteration 4 of 4 (y=0)."
+    },
+    {
+     "i": 7,
+     "cmd": "c3",
+     "line": 8,
+     "pyLine": "    t.right(90)",
+     "ev": "loop-iter",
+     "label": "Turn Right 90°",
+     "cf": {
+      "loopLabel": "Repeat 4",
+      "iteration": 4,
+      "maxIterationsHint": 4
+     },
+     "caption": "Line 8: Loop iteration 4 of 4 (heading=0°)."
+    }
+   ]
+  },
+  "nested": {
+   "ok": true,
+   "status": "complete",
+   "sanitizerOk": true,
+   "python": [
+    "# Read-only Python correspondence (Art Studio)",
+    "import turtle",
+    "t = turtle.Turtle()",
+    "t.pencolor(\"#4F46E5\")",
+    "t.pensize(3)",
+    "for _ in range(3):",
+    "    for _ in range(2):",
+    "        t.forward(10)",
+    "    t.left(120)"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "cmd": "c6",
+     "line": 8,
+     "pyLine": "        t.forward(10)",
+     "ev": "loop-iter",
+     "label": "Forward 10",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 1,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 8: Loop iteration 1 of 2 (x=10, y=0, heading=0°, penDown=True, color=\"#4F46E5\", width=3)."
+    },
+    {
+     "i": 1,
+     "cmd": "c6",
+     "line": 8,
+     "pyLine": "        t.forward(10)",
+     "ev": "loop-iter",
+     "label": "Forward 10",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 2,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 8: Loop iteration 2 of 2 (x=20)."
+    },
+    {
+     "i": 2,
+     "cmd": "c7",
+     "line": 9,
+     "pyLine": "    t.left(120)",
+     "ev": "loop-iter",
+     "label": "Turn Left 120°",
+     "cf": {
+      "loopLabel": "Repeat 3",
+      "iteration": 1,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 9: Loop iteration 1 of 3 (heading=120°)."
+    },
+    {
+     "i": 3,
+     "cmd": "c6",
+     "line": 8,
+     "pyLine": "        t.forward(10)",
+     "ev": "loop-iter",
+     "label": "Forward 10",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 3,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 8: Loop iteration 3 of 2 (x=15, y=8.66)."
+    },
+    {
+     "i": 4,
+     "cmd": "c6",
+     "line": 8,
+     "pyLine": "        t.forward(10)",
+     "ev": "loop-iter",
+     "label": "Forward 10",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 4,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 8: Loop iteration 4 of 2 (x=10, y=17.32)."
+    },
+    {
+     "i": 5,
+     "cmd": "c7",
+     "line": 9,
+     "pyLine": "    t.left(120)",
+     "ev": "loop-iter",
+     "label": "Turn Left 120°",
+     "cf": {
+      "loopLabel": "Repeat 3",
+      "iteration": 2,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 9: Loop iteration 2 of 3 (heading=240°)."
+    },
+    {
+     "i": 6,
+     "cmd": "c6",
+     "line": 8,
+     "pyLine": "        t.forward(10)",
+     "ev": "loop-iter",
+     "label": "Forward 10",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 5,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 8: Loop iteration 5 of 2 (x=5, y=8.66)."
+    },
+    {
+     "i": 7,
+     "cmd": "c6",
+     "line": 8,
+     "pyLine": "        t.forward(10)",
+     "ev": "loop-iter",
+     "label": "Forward 10",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 6,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 8: Loop iteration 6 of 2 (x=0, y=0)."
+    },
+    {
+     "i": 8,
+     "cmd": "c7",
+     "line": 9,
+     "pyLine": "    t.left(120)",
+     "ev": "loop-iter",
+     "label": "Turn Left 120°",
+     "cf": {
+      "loopLabel": "Repeat 3",
+      "iteration": 3,
+      "maxIterationsHint": 3
+     },
+     "caption": "Line 9: Loop iteration 3 of 3 (heading=0°)."
+    }
+   ]
+  },
+  "flat_then_loop": {
+   "ok": true,
+   "status": "complete",
+   "sanitizerOk": true,
+   "python": [
+    "# Read-only Python correspondence (Art Studio)",
+    "import turtle",
+    "t = turtle.Turtle()",
+    "t.pencolor(\"#4F46E5\")",
+    "t.pensize(3)",
+    "t.penup()",
+    "t.goto(10, 10)",
+    "t.pendown()",
+    "for _ in range(2):",
+    "    t.forward(5)",
+    "t.pencolor(\"#000000\")"
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "cmd": "c8",
+     "line": 6,
+     "pyLine": "t.penup()",
+     "ev": "line",
+     "label": "Pen Up",
+     "caption": "Line 6: Updated x = 0 (int), y = 0 (int), heading = 0° (turtle)."
+    },
+    {
+     "i": 1,
+     "cmd": "c9",
+     "line": 7,
+     "pyLine": "t.goto(10, 10)",
+     "ev": "line",
+     "label": "Go to (10, 10)",
+     "caption": "Line 7: Updated x = 10 (int), y = 10 (int)."
+    },
+    {
+     "i": 2,
+     "cmd": "c10",
+     "line": 8,
+     "pyLine": "t.pendown()",
+     "ev": "line",
+     "label": "Pen Down",
+     "caption": "Line 8: Updated penDown = True (bool)."
+    },
+    {
+     "i": 3,
+     "cmd": "c12",
+     "line": 10,
+     "pyLine": "    t.forward(5)",
+     "ev": "loop-iter",
+     "label": "Forward 5",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 1,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 10: Loop iteration 1 of 2 (x=15)."
+    },
+    {
+     "i": 4,
+     "cmd": "c12",
+     "line": 10,
+     "pyLine": "    t.forward(5)",
+     "ev": "loop-iter",
+     "label": "Forward 5",
+     "cf": {
+      "loopLabel": "Repeat 2",
+      "iteration": 2,
+      "maxIterationsHint": 2
+     },
+     "caption": "Line 10: Loop iteration 2 of 2 (x=20)."
+    },
+    {
+     "i": 5,
+     "cmd": "c13",
+     "line": 11,
+     "pyLine": "t.pencolor(\"#000000\")",
+     "ev": "line",
+     "label": "Colour #000000",
+     "caption": "Line 11: Updated color = \"#000000\" (str)."
+    }
+   ]
+  }
+ },
+ "artPilot": [
+  {
+   "id": "art-primary-square-garden",
+   "kind": "starter",
+   "frames": 8,
+   "lineOk": 8,
+   "loopFrames": 6,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-square-garden",
+   "kind": "solution",
+   "frames": 10,
+   "lineOk": 10,
+   "loopFrames": 8,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-colourful-triangle",
+   "kind": "starter",
+   "frames": 9,
+   "lineOk": 9,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-colourful-triangle",
+   "kind": "solution",
+   "frames": 10,
+   "lineOk": 10,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-adinkra-cross",
+   "kind": "starter",
+   "frames": 12,
+   "lineOk": 12,
+   "loopFrames": 9,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-adinkra-cross",
+   "kind": "solution",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 12,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-hexagon-kente",
+   "kind": "starter",
+   "frames": 14,
+   "lineOk": 14,
+   "loopFrames": 12,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-hexagon-kente",
+   "kind": "solution",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 12,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-coordinate-diamond",
+   "kind": "starter",
+   "frames": 8,
+   "lineOk": 8,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-coordinate-diamond",
+   "kind": "solution",
+   "frames": 9,
+   "lineOk": 9,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-kente-band",
+   "kind": "starter",
+   "frames": 37,
+   "lineOk": 37,
+   "loopFrames": 24,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-kente-band",
+   "kind": "solution",
+   "frames": 37,
+   "lineOk": 37,
+   "loopFrames": 24,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-rosette-mandala",
+   "kind": "starter",
+   "frames": 56,
+   "lineOk": 56,
+   "loopFrames": 54,
+   "iterOverHint": 40,
+   "nestedRepeat": 1,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-rosette-mandala",
+   "kind": "solution",
+   "frames": 110,
+   "lineOk": 110,
+   "loopFrames": 108,
+   "iterOverHint": 88,
+   "nestedRepeat": 1,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-star-polygon",
+   "kind": "starter",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 10,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-star-polygon",
+   "kind": "solution",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 10,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-adinkra-sunburst",
+   "kind": "starter",
+   "frames": 44,
+   "lineOk": 44,
+   "loopFrames": 42,
+   "iterOverHint": 30,
+   "nestedRepeat": 1,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-adinkra-sunburst",
+   "kind": "solution",
+   "frames": 86,
+   "lineOk": 86,
+   "loopFrames": 84,
+   "iterOverHint": 66,
+   "nestedRepeat": 1,
+   "status": "complete"
+  }
+ ],
+ "kitExample": {
+  "exampleHasLessonId": "false",
+  "exampleTopKeys": "id,title,subject,grade,curriculum,slides",
+  "interactivesAsIs_dev": "PASS",
+  "interactivesAsIs_prod": "REJECT: Interactive schema validation FAILED for undefined:\n - Slide vex-s01: Engine \"code-playground\" requires minEngineVersion \"1.1.0\" which exceeds productionVersion \"1.0.0\". Deploy and activate this capability before publishing.",
+  "curriculumMetadata": "PASS",
+  "malformedCheckpoint_dev": "PASS",
+  "malformedEnable_dev": "PASS",
+  "noMinEngine_prod": "PASS",
+  "matcherWithNumberExpected": "REJECT: expectedValue.trim is not a function",
+  "pseudoCheckpointFrame": "{\"line\":5,\"ev\":\"line\",\"vars\":[\"total=1\",\"i=1\"]}"
+ }
+}

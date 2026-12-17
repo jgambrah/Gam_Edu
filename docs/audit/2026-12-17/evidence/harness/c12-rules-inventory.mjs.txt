@@ -1,0 +1,22 @@
+// AUDIT-ONLY C-12 harness. Copy to: anywhere outside the repo; run: node rules-inventory.mjs <firestore.rules copy>. Delete the copy afterwards; never commit it to the product.
+// Static (not emulator) inventory of firestore.rules allow-statements whose whole condition is "signed in" or "true".
+import fs from 'node:fs';
+const src = fs.readFileSync(process.argv[2], 'utf8').split('\n');
+const stack = []; let depth = 0; const rows = [];
+for (let i = 0; i < src.length; i++) {
+  const line = src[i].replace(/\/\/.*$/, '');
+  const m = line.match(/match\s+(\S+)\s*\{/);
+  const a = line.match(/allow\s+([a-z, ]+):\s*if\s+(.+?);\s*$/);
+  if (a) {
+    const cond = a[2].trim();
+    const kind = /^true$/.test(cond) ? 'TRUE' : /^(isSignedIn\(\)|request\.auth\s*!=\s*null|isAuthenticated\(\))$/.test(cond) ? 'SIGNED_IN' : null;
+    if (kind) rows.push({ line: i + 1, kind, ops: a[1].replace(/\s+/g, ''), path: stack.map((s) => s.p).join('') });
+  }
+  for (const ch of line) {
+    if (ch === '{') { depth++; }
+    if (ch === '}') { if (stack.length && stack[stack.length - 1].d === depth) stack.pop(); depth--; }
+  }
+  if (m) stack.push({ p: m[1], d: depth });
+}
+for (const r of rows) console.log(`${r.line}\t${r.kind}\t${r.ops}\t${r.path.replace('/databases/{database}/documents', '')}`);
+console.error(`TRUE=${rows.filter((r) => r.kind === 'TRUE').length} SIGNED_IN=${rows.filter((r) => r.kind === 'SIGNED_IN').length}`);

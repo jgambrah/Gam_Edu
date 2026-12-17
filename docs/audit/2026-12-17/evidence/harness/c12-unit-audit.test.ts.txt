@@ -1,0 +1,189 @@
+// AUDIT-ONLY C-12 harness. Copy to: src/lib/coding-platform/zz-c12-audit.test.ts; run: npx vitest run <that path> (env C12_UNIT_OUT, C12_KIT_EXAMPLE=<extracted kit>/v2.11/examples/phase-b-visual-execution-lesson.json). Delete the copy afterwards; never commit it to the product.
+// AUDIT-ONLY probe (C-12). Temporary; not committed to product. Writes measured results to C12_UNIT_OUT.
+import { test } from 'vitest';
+import fs from 'node:fs';
+import { runPseudocode } from '../pseudocode-runner';
+import {
+  matchPredictionAnswer,
+  evaluatePredictionCheckpoint,
+  buildDeterministicStepCaption,
+  sanitizeVisualExecutionTrace,
+  canAwardMasteryEvidence,
+} from './visual-execution';
+import {
+  executeArtProgram,
+  buildArtVisualExecutionTrace,
+  emitPythonTurtleCode,
+  ART_STUDIO_LIMITS,
+} from '../art-studio/turtle-engine';
+
+const out: Record<string, unknown> = {};
+
+test('matching table', () => {
+  const rows: [string, string, string | undefined, boolean][] = [
+    // learner, expected, mode, independently expected verdict
+    ['ABC', 'abc', undefined, false],
+    ['abc', 'abc', undefined, true],
+    ['"abc"', '"abc"', undefined, true],
+    ['12.0', '12', undefined, true],
+    ['5', '5.0', undefined, true],
+    ['"12"', '12', undefined, false],
+    ['-3', '-3', undefined, true],
+    ['3', '-3', undefined, false],
+    ['true', 'True', undefined, true],
+    ['1', 'True', undefined, false],
+    ['[1,2]', '[1, 2]', undefined, true],
+    ['[2, 1]', '[1, 2]', undefined, false],
+    ['0.3', '0.30000000000000004', undefined, false],
+    ['0.30000000000000004', '0.30000000000000004', undefined, true],
+    ['10000000000000000', '10000000000000001', undefined, false],
+    ['1e2', '100', undefined, true],
+    ["['a', 'b']", '["a", "b"]', undefined, true],
+    ['  12  ', '12', undefined, true],
+    ['', '12', undefined, false],
+    ['12', '12', 'strict-type', true],
+    ['12.0', '12', 'strict-type', false],
+    ['Abc', 'abc', 'exact-string', false],
+    ['0', 'False', 'boolean', false],
+    ['{"a": 1}', '{"a":1}', undefined, true],
+    ['None', 'None', undefined, true],
+    ['none', 'None', undefined, false],
+  ];
+  out.matching = rows.map(([l, e, m, exp]) => {
+    const got = matchPredictionAnswer(l, e, (m as any) ?? 'auto');
+    return { learner: l, expected: e, mode: m ?? 'auto', independentExpectation: exp, got, agree: got === exp };
+  });
+});
+
+test('tiering', () => {
+  const trace: any = { status: 'complete', frames: [{}], sourceRevisionHash: '', inputRevisionHash: '' };
+  const cp: any = { id: 'c', targetStepIndex: 0, prompt: 'p', expectedValue: 'True', hint: 'h' };
+  const wrong = evaluatePredictionCheckpoint(cp, 'False', { hintsUsed: false, revealed: false, trace, isStale: false });
+  const right2nd = evaluatePredictionCheckpoint(cp, 'True', { hintsUsed: false, revealed: false, trace, isStale: false });
+  const failedTrace = { ...trace, status: 'failed' };
+  const errLesson = evaluatePredictionCheckpoint({ ...cp, allowOnFailedTrace: true }, 'True', { hintsUsed: false, revealed: false, trace: failedTrace, isStale: false });
+  const tampered = evaluatePredictionCheckpoint(cp, 'True', { hintsUsed: false, revealed: false, trace: { ...trace, status: 'tampered' }, isStale: false });
+  out.tiering = { wrongFirst: wrong.outcomeTier, correctSecondAttemptNoHint: right2nd.outcomeTier, errorAsLessonOnFailedTrace: errLesson.outcomeTier, tampered: tampered.outcomeTier };
+});
+
+const PSEUDO: Record<string, string> = {
+  forloop: 'DECLARE T : INTEGER\nT <- 0\nFOR I <- 1 TO 3\n  T <- T + I\nNEXT I\nOUTPUT T',
+  whileloop: 'DECLARE N : INTEGER\nN <- 3\nWHILE N > 0\n  N <- N - 1\nENDWHILE\nOUTPUT N',
+  ifelse: 'DECLARE X : INTEGER\nX <- 5\nIF X > 3\n  THEN\n    OUTPUT "big"\n  ELSE\n    OUTPUT "small"\nENDIF',
+  ifelse_false: 'DECLARE X : INTEGER\nX <- 1\nIF X > 3\n  THEN\n    OUTPUT "big"\n  ELSE\n    OUTPUT "small"\nENDIF',
+  func: 'FUNCTION Dbl(N : INTEGER) RETURNS INTEGER\n  RETURN N * 2\nENDFUNCTION\nDECLARE R : INTEGER\nR <- Dbl(4)\nOUTPUT R',
+  proc: 'PROCEDURE Show(N : INTEGER)\n  OUTPUT N\nENDPROCEDURE\nCALL Show(7)',
+  nested: 'DECLARE K : INTEGER\nFOR I <- 1 TO 2\n  FOR J <- 1 TO 3\n    K <- I + J\n  NEXT J\nNEXT I\nOUTPUT K',
+  repeatuntil: 'DECLARE C : INTEGER\nC <- 0\nREPEAT\n  C <- C + 1\nUNTIL C = 3\nOUTPUT C',
+  recursion: 'FUNCTION Fact(N : INTEGER) RETURNS INTEGER\n  IF N <= 1\n    THEN\n      RETURN 1\n  ENDIF\n  RETURN N * Fact(N - 1)\nENDFUNCTION\nOUTPUT Fact(4)',
+  array: 'DECLARE Nums : ARRAY[1:3] OF INTEGER\nNums[1] <- 4\nNums[2] <- 5\nNums[3] <- Nums[1] + Nums[2]\nOUTPUT Nums[3]',
+  error: 'DECLARE A : INTEGER\nA <- 1\nOUTPUT A / 0',
+  caploop: 'DECLARE T : INTEGER\nT <- 0\nFOR I <- 1 TO 1000\n  T <- T + 1\nNEXT I\nOUTPUT T',
+};
+
+test('pseudocode traces', () => {
+  const res: Record<string, unknown> = {};
+  for (const [k, code] of Object.entries(PSEUDO)) {
+    const r: any = runPseudocode(code, '', { captureTrace: true });
+    const t = r.visualTrace;
+    res[k] = {
+      ok: r.ok, output: r.output, error: r.error, status: t?.status,
+      sanitizerOk: t ? sanitizeVisualExecutionTrace(t).ok : null,
+      mastery: t ? canAwardMasteryEvidence(t, false) : null,
+      frames: (t?.frames ?? []).map((f: any) => ({
+        i: f.stepIndex, line: f.line, ev: f.eventKind,
+        vars: f.locals.map((v: any) => `${v.name}=${v.valuePreview}${v.changed ? '*' : ''}`).join(' '),
+        stack: f.callStack.map((s: any) => `${s.fnName}(${s.argsPreview})${s.returnPreview !== undefined ? '->' + s.returnPreview : ''}`).join('>'),
+        cf: f.controlFlow, out: f.stdoutDelta, caption: buildDeterministicStepCaption(f),
+      })),
+    };
+  }
+  out.pseudocode = res;
+});
+
+test('art traces', () => {
+  let n = 0;
+  const id = () => `c${++n}`;
+  const progs: Record<string, any[]> = {
+    square: [{ id: id(), type: 'repeat', times: 4, body: [{ id: id(), type: 'forward', steps: 50 }, { id: id(), type: 'turnRight', degrees: 90 }] }],
+    nested: [{ id: id(), type: 'repeat', times: 3, body: [{ id: id(), type: 'repeat', times: 2, body: [{ id: id(), type: 'forward', steps: 10 }] }, { id: id(), type: 'turnLeft', degrees: 120 }] }],
+    flat_then_loop: [{ id: id(), type: 'penUp' }, { id: id(), type: 'goto', x: 10, y: 10 }, { id: id(), type: 'penDown' }, { id: id(), type: 'repeat', times: 2, body: [{ id: id(), type: 'forward', steps: 5 }] }, { id: id(), type: 'setColor', color: '#000000' }],
+  };
+  const res: Record<string, unknown> = { maxRepeatNesting: ART_STUDIO_LIMITS.maxRepeatNesting };
+  for (const [k, prog] of Object.entries(progs)) {
+    const r = executeArtProgram(prog as any);
+    const t = buildArtVisualExecutionTrace(prog as any, r);
+    const py = emitPythonTurtleCode(prog as any).split('\n');
+    res[k] = {
+      ok: r.ok, status: t.status, sanitizerOk: sanitizeVisualExecutionTrace(t).ok,
+      python: py,
+      frames: t.frames.map((f: any) => ({ i: f.stepIndex, cmd: f.commandId, line: f.line, pyLine: f.line ? py[f.line - 1] : null, ev: f.eventKind, label: f.label, cf: f.controlFlow, caption: buildDeterministicStepCaption(f) })),
+    };
+  }
+  out.art = res;
+});
+
+test('art pilot sweep', async () => {
+  const { ART_STUDIO_PILOT_PROJECTS } = await import('../art-studio/pilot-projects');
+  const cmdText: Record<string, RegExp> = {
+    forward: /t\.forward\(/, backward: /t\.backward\(/, turnRight: /t\.right\(/, turnLeft: /t\.left\(/, setHeading: /t\.setheading\(/,
+    penUp: /t\.penup\(/, penDown: /t\.pendown\(/, setColor: /t\.pencolor\(/, setWidth: /t\.pensize\(/, goto: /t\.goto\(/, clear: /t\.clear\(/,
+  };
+  const all: any[] = [];
+  for (const p of ART_STUDIO_PILOT_PROJECTS as any[]) {
+    for (const [kind, prog] of [['starter', p.starterProgram], ['solution', p.solutionProgram]] as const) {
+      const byId = new Map<string, any>();
+      const walk = (ns: any[], nested: number) => ns.forEach((n) => { byId.set(n.id, { ...n, nested }); if (n.type === 'repeat') walk(n.body, nested + 1); });
+      walk(prog, 0);
+      const r = executeArtProgram(prog);
+      const t = buildArtVisualExecutionTrace(prog, r);
+      const py = emitPythonTurtleCode(prog).split('\n');
+      let frames = 0, lineOk = 0, loopFrames = 0, iterOverHint = 0, nestedRepeat = 0;
+      for (const f of t.frames as any[]) {
+        if (f.eventKind !== 'line' && f.eventKind !== 'loop-iter') continue;
+        frames++;
+        const node = byId.get(f.commandId);
+        if (node && f.line && cmdText[node.type]?.test(py[f.line - 1] ?? '')) lineOk++;
+        if (f.eventKind === 'loop-iter') loopFrames++;
+        if (f.controlFlow && f.controlFlow.iteration > f.controlFlow.maxIterationsHint) iterOverHint++;
+      }
+      for (const n of byId.values()) if (n.type === 'repeat' && n.nested > 0) nestedRepeat++;
+      all.push({ id: p.id, kind, frames, lineOk, loopFrames, iterOverHint, nestedRepeat, status: t.status });
+    }
+  }
+  out.artPilot = all;
+});
+
+test('kit example schema', async () => {
+  const { assertValidLessonInteractives } = await import('../narrated-lessons/interactive-schema');
+  const { assertValidLessonCurriculumMetadata } = await import('../narrated-lessons/curriculum-metadata');
+  const ex = JSON.parse(fs.readFileSync(process.env.C12_KIT_EXAMPLE as string, 'utf8'));
+  const tryIt = (fn: () => void) => { try { fn(); return 'PASS'; } catch (e: any) { return 'REJECT: ' + String(e?.message ?? e).slice(0, 300); } };
+  const r: Record<string, string> = {};
+  r.exampleHasLessonId = String('lessonId' in ex);
+  r.exampleTopKeys = Object.keys(ex).join(',');
+  r.interactivesAsIs_dev = tryIt(() => assertValidLessonInteractives(ex, { allowDevOnlyEngines: true }));
+  r.interactivesAsIs_prod = tryIt(() => assertValidLessonInteractives(ex));
+  r.curriculumMetadata = tryIt(() => assertValidLessonCurriculumMetadata(ex));
+  const bad = JSON.parse(JSON.stringify(ex));
+  bad.slides[0].interactive[0].predictionCheckpoint = { id: 1, targetStepIndex: 'x', expectedValue: 12, hint: null, interactionMode: 'cheat', matchMode: 'nope', evil: '<script>' };
+  r.malformedCheckpoint_dev = tryIt(() => assertValidLessonInteractives(bad, { allowDevOnlyEngines: true }));
+  const bad2 = JSON.parse(JSON.stringify(ex));
+  bad2.slides[0].interactive[0].enableVisualTrace = 'yes please';
+  r.malformedEnable_dev = tryIt(() => assertValidLessonInteractives(bad2, { allowDevOnlyEngines: true }));
+  const noMin = JSON.parse(JSON.stringify(ex));
+  delete noMin.slides[0].interactive[0].minEngineVersion;
+  r.noMinEngine_prod = tryIt(() => assertValidLessonInteractives(noMin));
+  // crash probe: numeric expectedValue reaching the matcher
+  r.matcherWithNumberExpected = tryIt(() => { matchPredictionAnswer('12', 12 as any); });
+  // Example checkpoint against the real pseudocode trace
+  const cfg = ex.slides[0].interactive[0];
+  const pt: any = runPseudocode(cfg.pseudocodeStarter, '', { captureTrace: true }).visualTrace;
+  const f = pt.frames[cfg.predictionCheckpoint.targetStepIndex];
+  r.pseudoCheckpointFrame = JSON.stringify({ line: f.line, ev: f.eventKind, vars: f.locals.map((v: any) => `${v.name}=${v.valuePreview}`) });
+  out.kitExample = r;
+});
+
+test('write', () => {
+  fs.writeFileSync(process.env.C12_UNIT_OUT || 'c12-unit.json', JSON.stringify(out, null, 1));
+});

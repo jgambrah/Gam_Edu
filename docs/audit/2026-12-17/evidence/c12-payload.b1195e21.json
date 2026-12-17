@@ -1,0 +1,54 @@
+{
+ "lists1000": {
+  "ok": false,
+  "error": null,
+  "status": "failed",
+  "frames": 1,
+  "traceJsonBytes": 441,
+  "outputLen": 0,
+  "outputHasSentinel": false,
+  "consoleHasSentinel": true,
+  "tracedMs": 4009,
+  "plainMs": 3925,
+  "plainOk": true
+ },
+ "ints1000": {
+  "ok": true,
+  "error": null,
+  "status": "truncated",
+  "frames": 501,
+  "traceJsonBytes": 155643,
+  "outputLen": 0,
+  "outputHasSentinel": false,
+  "consoleHasSentinel": true,
+  "tracedMs": 4225,
+  "plainMs": 4445,
+  "plainOk": true
+ },
+ "list20x300": {
+  "ok": true,
+  "error": null,
+  "status": "truncated",
+  "frames": 21,
+  "traceJsonBytes": 14587,
+  "outputLen": 0,
+  "outputHasSentinel": false,
+  "consoleHasSentinel": true,
+  "tracedMs": 4825,
+  "plainMs": 4315,
+  "plainOk": true
+ },
+ "print300": {
+  "ok": true,
+  "error": null,
+  "status": "truncated",
+  "frames": 501,
+  "traceJsonBytes": 129254,
+  "outputLen": 1090,
+  "outputHasSentinel": false,
+  "consoleHasSentinel": true,
+  "tracedMs": 4596,
+  "plainMs": 4115,
+  "plainOk": true
+ }
+}

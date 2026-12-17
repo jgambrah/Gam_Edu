@@ -41,3 +41,11 @@ Exact SHA and CI run recorded; browsers executed vs not executed listed; artifac
 
 ## 5. Preconditions
 Coordinator review of C-08/C-09, explicit owner authorisation to start Phase B, and no change to production restrictions.
+
+## 6. Status at C-12 final (2026-12-17)
+- G-B1 contract/schema: trace contract and sanitizer accepted; **lesson schema keys (`predictionCheckpoint`, `enableVisualTrace`) not validated** and the preview gate is bypassable without `minEngineVersion`. Open.
+- G-B2 tracer: Pseudocode accepted (12/12). Python **not accepted**: call-line timing, loop-exit count, branch outcome, exception presentation, learner-editable trace. Art: line mapping accepted (510/510); nested-repeat iteration captions wrong (224/415).
+- G-B3 inspector UI: DB4 gate accepted in a real browser for both languages through the lesson player.
+- G-B4 feedback/mastery: labels honest; retry-to-independent and forged-complete credit open.
+- G-B5 integration: CI 7/7 accepted (run #157). Kit v2.11r2 integrity accepted, content not. Python Academy traced mode regression open. Art Studio browser verification and Next.js-route verification not executed.
+- Next gate: one corrective iteration closing C-12 blockers 1-7 and the High items, then a re-run of `evidence/harness/c12-*` on the exact SHA. Phase C remains unauthorised until that passes.

@@ -1,5 +1,7 @@
 # C-12 Phase B Corrective Acceptance Matrix (prepared concurrently; no corrective delivery yet)
 
+> **Worked at C-12 final against `b1195e21`:** row-by-row results are in `C12_FINAL_PHASE_B_CORRECTIVE_ACCEPTANCE_REPORT.md` section 3. This file keeps the original acceptance criteria unchanged.
+
 Status at preparation: `origin/feat/step5h-phase-b-shared-visual-execution` is still `8320530a` (checked after `git fetch`); no corrective commit, no new CI run. Gemini's `901d6532` (`docs/g03-continuity-d053-design-phase-b-plan`) is documentation only. **Nothing below is verified as corrected; every row is OPEN until a SHA exists.**
 Retained: C-09 roadmap, DB1-DB6, C-11 evidence (`evidence/c11-*.json`), reference harness (`evidence/harness/c11-python-trace.spec.ts.txt`).
 

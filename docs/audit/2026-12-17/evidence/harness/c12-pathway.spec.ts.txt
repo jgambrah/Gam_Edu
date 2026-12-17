@@ -1,0 +1,66 @@
+// AUDIT-ONLY C-12 harness. Copy to: tests/e2e/engines/zz-c12-pathway.spec.ts plus fixture public/preview-fixtures/zz-c12-kit-example.json (kit example + lessonId + slide visual); run: npx playwright test -c playwright.engines.config.ts tests/e2e/engines/zz-c12-pathway.spec.ts --project=desktop-chromium --workers=1 (env C12_PATH_OUT). Delete the copy afterwards; never commit it to the product.
+// AUDIT-ONLY (C-12): kit v2.11r2 example rendered through the REAL NarratedLessonPlayer -> engine registry -> InlineCodePlayground
+// -> VisualExecutionInspector. Not Next.js routing / auth / release gate. Temporary; never committed to the product.
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+
+const OUT = process.env.C12_PATH_OUT || 'c12-pathway.json';
+const results: Record<string, unknown> = {};
+
+async function openLesson(page: any) {
+  await page.goto('/?fixture=zz-c12-kit-example&slide=vex-s01');
+  await page.waitForFunction(() => (window as any).__ready === true);
+  await page.waitForSelector('[data-interactive-engine="code-playground"]', { timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+}
+
+async function inspectorState(page: any) {
+  const insp = page.getByTestId('visual-execution-inspector');
+  return {
+    activeStep: await insp.getAttribute('data-active-step'),
+    caption: await page.getByTestId('step-caption').innerText(),
+    hidden: await page.getByTestId('variables-hidden-for-prediction').count(),
+    checkpointPanel: await page.getByTestId('prediction-checkpoint').count(),
+    vars: await page.locator('[data-var-name]').evaluateAll((els: any[]) => els.map((e) => `${e.getAttribute('data-var-name')}:${e.innerText.replace(/\s+/g, ' ')}`)),
+    activeLine: await page.locator('[data-active-line="true"]').evaluateAll((els: any[]) => els.map((e) => e.innerText.replace(/\s+/g, ' '))),
+  };
+}
+
+for (const mode of ['Pseudocode', 'Python 3']) {
+  test(`kit example via player: ${mode}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const r: any = { consoleErrors: [] };
+    page.on('pageerror', (e: any) => r.consoleErrors.push(String(e)));
+    await openLesson(page);
+    r.playgroundVisible = await page.getByRole('button', { name: /^Run$/ }).count();
+    r.traceToggleText = await page.getByRole('button', { name: /Visual Trace/ }).first().innerText({ timeout: 5000 }).catch(() => 'absent');
+    r.engineAttr = await page.locator('[data-interactive-engine]').evaluateAll((els: any[]) => els.map((e) => e.getAttribute('data-interactive-engine')));
+    r.pageText = (await page.evaluate(() => document.body.innerText)).slice(0, 3000);
+    results[mode] = r;
+    fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
+    await page.getByRole('button', { name: mode, exact: true }).click({ timeout: 10_000 });
+    await page.getByRole('button', { name: /^Run$/ }).click();
+    const insp = page.getByTestId('visual-execution-inspector');
+    await insp.waitFor({ timeout: 200_000 }).catch(() => {});
+    r.inspectorRendered = await insp.count();
+    if (r.inspectorRendered) {
+      r.initial = await inspectorState(page);
+      await insp.focus();
+      await page.keyboard.press('End');
+      r.afterEnd = await inspectorState(page);
+      // scrubber max attribute
+      r.scrubberMax = await page.locator('#vex-step-scrubber').getAttribute('max');
+      r.domHasAnswerOutsideInput = await page.evaluate(() => document.body.innerText.includes('total=1') || document.body.innerText.includes('Total = 1'));
+      // answer the checkpoint (expected "1")
+      if (r.afterEnd.checkpointPanel) {
+        await page.locator('#vex-prediction-input').fill('1');
+        await page.getByRole('button', { name: 'Check Prediction' }).click();
+        r.result = await page.getByTestId('prediction-result').getAttribute('data-outcome-tier');
+        r.afterAnswer = await inspectorState(page);
+      }
+      // Re-render: edit code -> stale
+    }
+    results[mode] = r;
+    fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
+  });
+}

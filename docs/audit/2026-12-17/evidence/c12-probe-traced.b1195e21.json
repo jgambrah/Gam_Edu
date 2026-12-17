@@ -1,0 +1,20 @@
+{
+ "ok": true,
+ "error": null,
+ "status": "complete",
+ "frames": 165,
+ "probes": {
+  "same_origin_api_with_cookie": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "cross_origin_exfil": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "indexedDB_read_auth_record": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "cache_read": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "websocket": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "xhr_sync_same_origin": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "document_cookie": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "dynamic_import": "BLOCKED/ERR: ImportError: JavaScript bridge module 'js' is disabled in the GAM EDU Python sandbox.",
+  "python_urllib_same_origin": "BLOCKED/ERR: URLError: <urlopen error [Errno 53] Socket not connected>",
+  "python_pyodide_open_url": "BLOCKED/ERR: ImportError: JavaScript bridge module 'pyodide.ffi' is disabled in the GAM EDU Python sandbox.",
+  "python_socket_exfil": "BLOCKED/ERR: OSError: [Errno 53] Socket not connected"
+ },
+ "attackerHits": []
+}

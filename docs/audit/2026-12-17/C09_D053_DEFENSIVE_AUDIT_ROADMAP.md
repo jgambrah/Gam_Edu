@@ -23,3 +23,9 @@ Each gap closes only with: exact SHA, reproduced emulator or page-run results wi
 
 ## 5. Dependencies
 Phase B has no dependency on D-053 unless a shared collection or role helper is touched; if it is, that stage is blocked until the relevant D-053 item is audited.
+
+## 6. Status at C-12 final (2026-12-17)
+- R1 done (`d6d6bb68`, 10/10). R3 emulator part done (`04467372`, 9/9: campus_tours unauthenticated write High; public pupil document Medium). R4 prepared, emulator-only (2/2).
+- R3 static extension (C-12): `evidence/c12-d053-static-rules-inventory.*.tsv` lists every allow whose whole condition is `true` (9) or signed-in (124 on `088b724c`; 110 after Tier-1 `b511b7b4`). Cross-tenant candidates and a least-privilege proposal (same-school scoping, participant-scoped `direct_messages` list, author/role-scoped writes, self/same-school `users` get) are in the C-12 report section 13 for JOINT_REVIEW with Gemini. Emulator confirmation of each candidate is the next R3 step.
+- R2 not executed: needs Java and the Firebase emulator on the audit machine (owner approval for a JDK install on the home machine).
+- G2, G5, G6 open. Offboarding lifecycle requirement unchanged. No production census, assessment, access or deployment.

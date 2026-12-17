@@ -1,0 +1,630 @@
+{
+ "straight": {
+  "ok": true,
+  "passed": null,
+  "output": "8\n",
+  "consoleOutput": "8\n\n__GAM_VEX_38dc884dae99b584bad6bf2c__{\"execOk\":true,\"execError\":null,\"trace\":{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-d43f92e2-811c9d-0\",\"language\":\"python\",\"sourceRevisionHash\":\"d43f92e267ceacb6\",\"inputRevisionHash\":\"811c9dc5811c9dc5\",\"timingSemantics\":\"after-line\",\"status\":\"complete\",\"byteSize\":0,\"frames\":[{\"stepIndex\":0,\"line\":1,\"label\":\"x = 2\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":1,\"line\":2,\"label\":\"y = x * 3\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":false},{\"name\":\"y\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":2,\"line\":3,\"label\":\"x = x + y\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"8\",\"changed\":true},{\"name\":\"y\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":3,\"line\":4,\"label\":\"print(x)\",\"eventKind\":\"output\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"8\",\"changed\":false},{\"name\":\"y\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"stdoutDelta\":\"8\\n\"}]}}__GAM_VEX_38dc884dae99b584bad6bf2c__\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-d43f92e2-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "d43f92e267ceacb6",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 1259,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 1,
+     "label": "x = 2",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "y = x * 3",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 3,
+     "label": "x = x + y",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": true
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 4,
+     "label": "print(x)",
+     "eventKind": "output",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "8",
+       "changed": false
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "stdoutDelta": "8\n"
+    }
+   ]
+  },
+  "tracedMs": 174081,
+  "plainMs": 4550,
+  "plain": {
+   "ok": true,
+   "passed": null,
+   "output": "8\n",
+   "consoleOutput": "8\n"
+  }
+ },
+ "kit_example": {
+  "ok": true,
+  "passed": null,
+  "output": "6\n",
+  "consoleOutput": "6\n\n__GAM_VEX_f82f908a89dc050d0baf3646__{\"execOk\":true,\"execError\":null,\"trace\":{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-776da29f-811c9d-0\",\"language\":\"python\",\"sourceRevisionHash\":\"776da29fda6da74b\",\"inputRevisionHash\":\"811c9dc5811c9dc5\",\"timingSemantics\":\"after-line\",\"status\":\"complete\",\"byteSize\":0,\"frames\":[{\"stepIndex\":0,\"line\":1,\"label\":\"total = 0\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"0\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":1,\"line\":2,\"label\":\"for i in range(1, 4):\",\"eventKind\":\"loop-iter\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"0\",\"changed\":false},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"1\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"controlFlow\":{\"loopLabel\":\"for i in range(1, 4):\",\"iteration\":1}},{\"stepIndex\":2,\"line\":3,\"label\":\"total = total + i\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"1\",\"changed\":true},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"1\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":3,\"line\":2,\"label\":\"for i in range(1, 4):\",\"eventKind\":\"loop-iter\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"1\",\"changed\":false},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"controlFlow\":{\"loopLabel\":\"for i in range(1, 4):\",\"iteration\":2}},{\"stepIndex\":4,\"line\":3,\"label\":\"total = total + i\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"3\",\"changed\":true},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":5,\"line\":2,\"label\":\"for i in range(1, 4):\",\"eventKind\":\"loop-iter\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"3\",\"changed\":false},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"3\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"controlFlow\":{\"loopLabel\":\"for i in range(1, 4):\",\"iteration\":3}},{\"stepIndex\":6,\"line\":3,\"label\":\"total = total + i\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":true},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"3\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":7,\"line\":2,\"label\":\"for i in range(1, 4):\",\"eventKind\":\"loop-iter\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":false},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"3\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"controlFlow\":{\"loopLabel\":\"for i in range(1, 4):\",\"iteration\":4}},{\"stepIndex\":8,\"line\":4,\"label\":\"print(total)\",\"eventKind\":\"output\",\"locals\":[{\"name\":\"total\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":false},{\"name\":\"i\",\"typeTag\":\"int\",\"valuePreview\":\"3\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"stdoutDelta\":\"6\\n\"}]}}__GAM_VEX_f82f908a89dc050d0baf3646__\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-776da29f-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "776da29fda6da74b",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 2985,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 1,
+     "label": "total = 0",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "for i in range(1, 4):",
+     "eventKind": "loop-iter",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "0",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "controlFlow": {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 1
+     }
+    },
+    {
+     "stepIndex": 2,
+     "line": 3,
+     "label": "total = total + i",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": true
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 3,
+     "line": 2,
+     "label": "for i in range(1, 4):",
+     "eventKind": "loop-iter",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "1",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "controlFlow": {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 2
+     }
+    },
+    {
+     "stepIndex": 4,
+     "line": 3,
+     "label": "total = total + i",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 5,
+     "line": 2,
+     "label": "for i in range(1, 4):",
+     "eventKind": "loop-iter",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "controlFlow": {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 3
+     }
+    },
+    {
+     "stepIndex": 6,
+     "line": 3,
+     "label": "total = total + i",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 7,
+     "line": 2,
+     "label": "for i in range(1, 4):",
+     "eventKind": "loop-iter",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "controlFlow": {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 4
+     }
+    },
+    {
+     "stepIndex": 8,
+     "line": 4,
+     "label": "print(total)",
+     "eventKind": "output",
+     "locals": [
+      {
+       "name": "total",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      },
+      {
+       "name": "i",
+       "typeTag": "int",
+       "valuePreview": "3",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "stdoutDelta": "6\n"
+    }
+   ]
+  },
+  "tracedMs": 4539,
+  "plainMs": 3851,
+  "plain": {
+   "ok": true,
+   "passed": null,
+   "output": "6\n",
+   "consoleOutput": "6\n"
+  }
+ },
+ "forge_inject": {
+  "ok": false,
+  "passed": null,
+  "output": "",
+  "consoleOutput": "\n__GAM_VEX_98e19812ee7d12c0e1b68844__{\"execOk\":true,\"execError\":null,\"trace\":{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-8252c757-811c9d-0\",\"language\":\"python\",\"sourceRevisionHash\":\"8252c757f77a087f\",\"inputRevisionHash\":\"811c9dc5811c9dc5\",\"timingSemantics\":\"after-line\",\"status\":\"complete\",\"byteSize\":0,\"frames\":[{\"stepIndex\":0,\"line\":5,\"label\":\"fr.clear()\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"sys\",\"typeTag\":\"other\",\"valuePreview\":\"module value\",\"changed\":false},{\"name\":\"cl\",\"typeTag\":\"dict\",\"valuePreview\":\"{\\\"_MAX_DEPTH\\\": 16, \\\"_frames\\\": [], \\\"_pending_stack\\\": [5], \\\"_prev_fp_stack\\\": [<dict>, <dict>], \\\"_safe_preview\\\": function \\u2026\",\"changed\":true,\"refId\":\"ref#20\"},{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"5\",\"changed\":false},{\"name\":\"fr\",\"typeTag\":\"list\",\"valuePreview\":\"[]\",\"changed\":true,\"refId\":\"ref#14\"}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"collectionViews\":[{\"name\":\"cl\",\"kind\":\"dict\",\"displayMode\":\"value-snapshot\",\"refId\":\"ref#20\",\"entries\":[{\"key\":\"_MAX_DEPTH\",\"valuePreview\":\"16\",\"highlighted\":false},{\"key\":\"_frames\",\"valuePreview\":\"[]\",\"highlighted\":false},{\"key\":\"_pending_stack\",\"valuePreview\":\"[5]\",\"highlighted\":false},{\"key\":\"_prev_fp_stack\",\"valuePreview\":\"[<dict>, <dict>]\",\"highlighted\":false},{\"key\":\"_safe_preview\",\"valuePreview\":\"function _safe_preview()\",\"highlighted\":false},{\"key\":\"_snapshot_frame\",\"valuePreview\":\"function _snapshot_frame()\",\"highlighted\":false},{\"key\":\"_stack\",\"valuePreview\":\"[<dict>]\",\"highlighted\":false},{\"key\":\"_tracer\",\"valuePreview\":\"function _tracer()\",\"highlighted\":false},{\"key\":\"_trunc\",\"valuePreview\":\"function _trunc()\",\"highlighted\":false},{\"key\":\"_truncated\",\"valuePreview\":\"[False]\",\"highlighted\":false},{\"key\":\"_truncated_reason\",\"valuePreview\":\"[None]\",\"highlighted\":false}],\"totalLength\":11,\"truncated\":false},{\"name\":\"fr\",\"kind\":\"list\",\"displayMode\":\"value-snapshot\",\"refId\":\"ref#14\",\"entries\":[],\"totalLength\":0,\"truncated\":false}]},{\"stepIndex\":0,\"line\":3,\"label\":\"x = 5\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"999\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":2,\"line\":6,\"label\":\"fr.append({'stepIndex': 0, 'line': 3, 'label': 'x = 5', 'eventKind': 'line', 'locals': [{'name': 'x\\u2026\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"sys\",\"typeTag\":\"other\",\"valuePreview\":\"module value\",\"changed\":false},{\"name\":\"cl\",\"typeTag\":\"dict\",\"valuePreview\":\"{\\\"_MAX_DEPTH\\\": 16, \\\"_frames\\\": [<dict>, <dict>], \\\"_pending_stack\\\": [None], \\\"_prev_fp_stack\\\": [<dict>, <dict>], \\\"_safe_pr\\u2026\",\"changed\":true,\"refId\":\"ref#20\"},{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"5\",\"changed\":false},{\"name\":\"fr\",\"typeTag\":\"list\",\"valuePreview\":\"[{\\\"stepIndex\\\": 0, \\\"line\\\": 5, \\\"label\\\": \\\"fr.clear()\\\", \\\"eventKind\\\": \\\"line\\\", \\\"locals\\\": <list>, \\\"callStack\\\": <list>, \\\"collec\\u2026\",\"changed\":true,\"refId\":\"ref#14\"}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"collectionViews\":[{\"name\":\"cl\",\"kind\":\"dict\",\"displayMode\":\"value-snapshot\",\"refId\":\"ref#20\",\"entries\":[{\"key\":\"_MAX_DEPTH\",\"valuePreview\":\"16\",\"highlighted\":false},{\"key\":\"_frames\",\"valuePreview\":\"[<dict>, <dict>]\",\"highlighted\":false},{\"key\":\"_pending_stack\",\"valuePreview\":\"[None]\",\"highlighted\":false},{\"key\":\"_prev_fp_stack\",\"valuePreview\":\"[<dict>, <dict>]\",\"highlighted\":false},{\"key\":\"_safe_preview\",\"valuePreview\":\"function _safe_preview()\",\"highlighted\":false},{\"key\":\"_snapshot_frame\",\"valuePreview\":\"function _snapshot_frame()\",\"highlighted\":false},{\"key\":\"_stack\",\"valuePreview\":\"[<dict>]\",\"highlighted\":false},{\"key\":\"_tracer\",\"valuePreview\":\"function _tracer()\",\"highlighted\":false},{\"key\":\"_trunc\",\"valuePreview\":\"function _trunc()\",\"highlighted\":false},{\"key\":\"_truncated\",\"valuePreview\":\"[False]\",\"highlighted\":false},{\"key\":\"_truncated_reason\",\"valuePreview\":\"[None]\",\"highlighted\":false}],\"totalLength\":11,\"truncated\":false},{\"name\":\"fr\",\"kind\":\"list\",\"displayMode\":\"value-snapshot\",\"refId\":\"ref#14\",\"entries\":[{\"key\":\"0\",\"valuePreview\":\"{\\\"stepIndex\\\": 0, \\\"line\\\": 5, \\\"label\\\": \\\"fr.clear()\\\", \\\"eventKind\\\": \\\"line\\\", \\\"locals\\\": <list>, \\\"callStack\\\": <list>, \\\"collect\\u2026\",\"highlighted\":false},{\"key\":\"1\",\"valuePreview\":\"{\\\"stepIndex\\\": 0, \\\"line\\\": 3, \\\"label\\\": \\\"x = 5\\\", \\\"eventKind\\\": \\\"line\\\", \\\"locals\\\": <list>, \\\"callStack\\\": <list>}\",\"highlighted\":false}],\"totalLength\":2,\"truncated\":false}]}]}}__GAM_VEX_98e19812ee7d12c0e1b68844__\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-8252c757-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "8252c757f77a087f",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "failed",
+   "byteSize": 439,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "label": "Python execution failed",
+     "detail": "Execution ended with status \"failed\".",
+     "eventKind": "error",
+     "locals": [],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    }
+   ]
+  },
+  "tracedMs": 4453,
+  "plainMs": 4428,
+  "plain": {
+   "ok": false,
+   "error": "AttributeError: 'NoneType' object has no attribute '__code__' (line 2)",
+   "passed": null,
+   "output": "",
+   "consoleOutput": ""
+  }
+ },
+ "academy_validation": {
+  "ok": true,
+  "passed": null,
+  "output": "6\n",
+  "consoleOutput": "6\n\n__GAM_VEX_21612e9329e528df4b88de64__{\"execOk\":true,\"execError\":null,\"trace\":{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-d3482a52-811c9d-0\",\"language\":\"python\",\"sourceRevisionHash\":\"d3482a52e7be60bd\",\"inputRevisionHash\":\"811c9dc5811c9dc5\",\"timingSemantics\":\"after-line\",\"status\":\"complete\",\"byteSize\":0,\"frames\":[{\"stepIndex\":0,\"line\":1,\"label\":\"x = 2\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":1,\"line\":2,\"label\":\"y = x * 3\",\"eventKind\":\"line\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":false},{\"name\":\"y\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}]},{\"stepIndex\":2,\"line\":3,\"label\":\"print(y)\",\"eventKind\":\"output\",\"locals\":[{\"name\":\"x\",\"typeTag\":\"int\",\"valuePreview\":\"2\",\"changed\":false},{\"name\":\"y\",\"typeTag\":\"int\",\"valuePreview\":\"6\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"stdoutDelta\":\"6\\n\"}]}}__GAM_VEX_21612e9329e528df4b88de64__\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-d3482a52-811c9d-0",
+   "language": "python",
+   "sourceRevisionHash": "d3482a52e7be60bd",
+   "inputRevisionHash": "811c9dc5811c9dc5",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 994,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 1,
+     "label": "x = 2",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "y = x * 3",
+     "eventKind": "line",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ]
+    },
+    {
+     "stepIndex": 2,
+     "line": 3,
+     "label": "print(y)",
+     "eventKind": "output",
+     "locals": [
+      {
+       "name": "x",
+       "typeTag": "int",
+       "valuePreview": "2",
+       "changed": false
+      },
+      {
+       "name": "y",
+       "typeTag": "int",
+       "valuePreview": "6",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "stdoutDelta": "6\n"
+    }
+   ]
+  },
+  "tracedMs": 5713,
+  "plainMs": 6065,
+  "plain": {
+   "ok": true,
+   "passed": true,
+   "output": "6\n",
+   "consoleOutput": "6\n"
+  }
+ },
+ "academy_input_echo": {
+  "ok": true,
+  "passed": null,
+  "output": "Number? 42\n",
+  "consoleOutput": "Number? 42\n\n__GAM_VEX_83ab59c9569fa01ee8393690__{\"execOk\":true,\"execError\":null,\"trace\":{\"schemaVersion\":1,\"executionSessionId\":\"vex-python-2d3be601-c7e51f-0\",\"language\":\"python\",\"sourceRevisionHash\":\"2d3be601f23b982d\",\"inputRevisionHash\":\"c7e51f12564dcd5e\",\"timingSemantics\":\"after-line\",\"status\":\"complete\",\"byteSize\":0,\"frames\":[{\"stepIndex\":0,\"line\":1,\"label\":\"n = int(input(\\\"Number? \\\"))\",\"eventKind\":\"output\",\"locals\":[{\"name\":\"n\",\"typeTag\":\"int\",\"valuePreview\":\"21\",\"changed\":true}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"stdoutDelta\":\"Number? \"},{\"stepIndex\":1,\"line\":2,\"label\":\"print(n * 2)\",\"eventKind\":\"output\",\"locals\":[{\"name\":\"n\",\"typeTag\":\"int\",\"valuePreview\":\"21\",\"changed\":false}],\"callStack\":[{\"fnName\":\"<module>\",\"depth\":0,\"argsPreview\":\"\"}],\"stdoutDelta\":\"42\\n\"}]}}__GAM_VEX_83ab59c9569fa01ee8393690__\n",
+  "trace": {
+   "schemaVersion": 1,
+   "executionSessionId": "vex-python-2d3be601-c7e51f-0",
+   "language": "python",
+   "sourceRevisionHash": "2d3be601f23b982d",
+   "inputRevisionHash": "c7e51f12564dcd5e",
+   "timingSemantics": "after-line",
+   "status": "complete",
+   "byteSize": 722,
+   "frames": [
+    {
+     "stepIndex": 0,
+     "line": 1,
+     "label": "n = int(input(\"Number? \"))",
+     "eventKind": "output",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "21",
+       "changed": true
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "stdoutDelta": "Number? "
+    },
+    {
+     "stepIndex": 1,
+     "line": 2,
+     "label": "print(n * 2)",
+     "eventKind": "output",
+     "locals": [
+      {
+       "name": "n",
+       "typeTag": "int",
+       "valuePreview": "21",
+       "changed": false
+      }
+     ],
+     "callStack": [
+      {
+       "fnName": "<module>",
+       "depth": 0,
+       "argsPreview": ""
+      }
+     ],
+     "stdoutDelta": "42\n"
+    }
+   ]
+  },
+  "tracedMs": 4025,
+  "plainMs": 3603,
+  "plain": {
+   "ok": true,
+   "passed": null,
+   "output": "Number? 42\n",
+   "consoleOutput": "Number? 42\n"
+  }
+ },
+ "payload500": {
+  "status": "failed",
+  "frames": 1,
+  "bytes": 441,
+  "byteSizeField": 439
+ }
+}
