@@ -1,0 +1,114 @@
+﻿meta: {"runner":"C:\\Users\\DELL\\AppData\\Local\\Temp\\wt319\\src\\lib\\python-runner.ts"}
+PASS   output trailing newline -> accept :: got=true
+PASS   output CRLF -> accept :: got=true
+PASS   output trailing spaces on lines -> accept :: got=true
+PASS   output surrounding blank lines -> accept :: got=true
+PASS   output double inner space -> accept :: got=true
+PASS   output identical multi-line -> accept :: got=true
+PASS   output empty vs empty -> accept :: got=true
+PASS   output unicode identical -> accept :: got=true
+PASS   output single line vs three lines -> reject :: got=false
+PASS   output three lines vs single line -> reject :: got=false
+PASS   output two lines vs one line (words) -> reject :: got=false
+PASS   output extra text -> reject :: got=false
+PASS   output missing text -> reject :: got=false
+PASS   output case difference -> reject :: got=false
+PASS   output different number -> reject :: got=false
+PASS   output float vs int text -> reject :: got=false
+PASS   output float noise -> reject :: got=false
+PASS   output empty actual -> reject :: got=false
+PASS   output empty expected, text actual -> reject :: got=false
+PASS   output extra blank line inside -> reject :: got=false
+PASS   output missing blank line inside -> reject :: got=false
+PASS   output lines in wrong order -> reject :: got=false
+POLICY output leading spaces on a line (indentation) differ :: outputMatches=true
+POLICY output tab vs space inside a line :: outputMatches=true
+POLICY output whitespace-only vs empty :: outputMatches=true
+POLICY output NFC vs NFD accent :: outputMatches=false
+PASS   output prompt text echoed before the answer -> reject :: got=false
+meta: {"techMode":"technique-validator.ts (both pages call it)"}
+PASS   mustUse academy-rule: int( not satisfied by print( :: desired=false got=false
+PASS   mustUse logic-rule: int( not satisfied by print( :: desired=false got=false
+PASS   mustUse academy-rule: int( satisfied by a real int() call :: desired=true got=true
+PASS   mustUse logic-rule: int( satisfied by a real int() call :: desired=true got=true
+FAIL   mustUse academy-rule: int( inside f-string expression :: desired=true got=false
+FAIL   mustUse logic-rule: int( inside f-string expression :: desired=true got=false
+PASS   mustUse academy-rule: int( only in a comment :: desired=false got=false
+PASS   mustUse logic-rule: int( only in a comment :: desired=false got=false
+PASS   mustUse academy-rule: int( only in a string literal :: desired=false got=false
+PASS   mustUse logic-rule: int( only in a string literal :: desired=false got=false
+PASS   mustUse academy-rule: int( not satisfied by isinstance(x, int) :: desired=false got=false
+PASS   mustUse logic-rule: int( not satisfied by isinstance(x, int) :: desired=false got=false
+PASS   mustUse academy-rule: int( not satisfied by point( :: desired=false got=false
+PASS   mustUse logic-rule: int( not satisfied by point( :: desired=false got=false
+PASS   mustUse academy-rule: int ( with space is a real call :: desired=true got=true
+PASS   mustUse logic-rule: int ( with space is a real call :: desired=true got=true
+PASS   mustUse academy-rule: while not satisfied by a string :: desired=false got=false
+PASS   mustUse logic-rule: while not satisfied by a string :: desired=false got=false
+PASS   mustUse academy-rule: while not satisfied by an identifier :: desired=false got=false
+PASS   mustUse logic-rule: while not satisfied by an identifier :: desired=false got=false
+PASS   mustUse academy-rule: while real loop :: desired=true got=true
+PASS   mustUse logic-rule: while real loop :: desired=true got=true
+PASS   mustUse academy-rule: for not satisfied by "format" :: desired=false got=false
+PASS   mustUse logic-rule: for not satisfied by "format" :: desired=false got=false
+PASS   mustUse academy-rule: for not satisfied by identifier forward :: desired=false got=false
+PASS   mustUse logic-rule: for not satisfied by identifier forward :: desired=false got=false
+PASS   mustUse academy-rule: for real loop :: desired=true got=true
+PASS   mustUse logic-rule: for real loop :: desired=true got=true
+PASS   mustUse academy-rule: for satisfied by comprehension (valid technique for p3-1-7) :: desired=true got=true
+PASS   mustUse logic-rule: for satisfied by comprehension (valid technique for p3-1-7) :: desired=true got=true
+PASS   mustUse academy-rule: if not satisfied by "elif" alone :: desired=true got=true
+PASS   mustUse logic-rule: if not satisfied by "elif" alone :: desired=true got=true
+PASS   mustUse academy-rule: if not satisfied by identifier diff :: desired=false got=false
+PASS   mustUse logic-rule: if not satisfied by identifier diff :: desired=false got=false
+PASS   mustUse academy-rule: def not satisfied by default identifier :: desired=false got=false
+PASS   mustUse logic-rule: def not satisfied by default identifier :: desired=false got=false
+PASS   mustUse academy-rule: def real function :: desired=true got=true
+PASS   mustUse logic-rule: def real function :: desired=true got=true
+PASS   mustUse academy-rule: elif satisfied only by a real elif :: desired=false got=false
+PASS   mustUse logic-rule: elif satisfied only by a real elif :: desired=false got=false
+FAIL   mustUse academy-rule: import math satisfied by from-import alternative (valid approach) :: desired=true got=false
+FAIL   mustUse logic-rule: import math satisfied by from-import alternative (valid approach) :: desired=true got=false
+PASS   mustUse academy-rule: import math in a comment :: desired=false got=false
+PASS   mustUse logic-rule: import math in a comment :: desired=false got=false
+FAIL   mustUse academy-rule: class Dog: satisfied by class Dog(object): :: desired=true got=false
+FAIL   mustUse logic-rule: class Dog: satisfied by class Dog(object): :: desired=true got=false
+PASS   mustUse academy-rule: class Dog: real :: desired=true got=true
+PASS   mustUse logic-rule: class Dog: real :: desired=true got=true
+FAIL   mustUse academy-rule: 1 / 0 satisfied by 1/0 (valid spacing) :: desired=true got=false
+FAIL   mustUse logic-rule: 1 / 0 satisfied by 1/0 (valid spacing) :: desired=true got=false
+FAIL   mustUse academy-rule: except: satisfied by except Exception: (valid approach) :: desired=true got=false
+FAIL   mustUse logic-rule: except: satisfied by except Exception: (valid approach) :: desired=true got=false
+PASS   mustUse academy-rule: print( real call :: desired=true got=true
+PASS   mustUse logic-rule: print( real call :: desired=true got=true
+PASS   mustUse academy-rule: print( only in a string :: desired=false got=false
+PASS   mustUse logic-rule: print( only in a string :: desired=false got=false
+PASS   mustUse academy-rule: print( not satisfied by pprint( :: desired=false got=false
+PASS   mustUse logic-rule: print( not satisfied by pprint( :: desired=false got=false
+PASS   mustUse academy-rule: .get( real call :: desired=true got=true
+PASS   mustUse logic-rule: .get( real call :: desired=true got=true
+PASS   mustUse academy-rule: .get( only in a comment :: desired=false got=false
+PASS   mustUse logic-rule: .get( only in a comment :: desired=false got=false
+PASS   mustUse academy-rule: lambda real :: desired=true got=true
+PASS   mustUse logic-rule: lambda real :: desired=true got=true
+PASS   mustUse academy-rule: lambda only in a string :: desired=false got=false
+PASS   mustUse logic-rule: lambda only in a string :: desired=false got=false
+PASS   mustUse academy-rule: yield real :: desired=true got=true
+PASS   mustUse logic-rule: yield real :: desired=true got=true
+PASS   mustUse academy-rule: yield only in a comment :: desired=false got=false
+PASS   mustUse logic-rule: yield only in a comment :: desired=false got=false
+PASS   mustUse academy-rule: range( real :: desired=true got=true
+PASS   mustUse logic-rule: range( real :: desired=true got=true
+PASS   mustUse academy-rule: range( not satisfied by arrange( :: desired=false got=false
+PASS   mustUse logic-rule: range( not satisfied by arrange( :: desired=false got=false
+PASS   mustUse academy-rule: try: real :: desired=true got=true
+PASS   mustUse logic-rule: try: real :: desired=true got=true
+PASS   mustUse academy-rule: try: only in a string :: desired=false got=false
+PASS   mustUse logic-rule: try: only in a string :: desired=false got=false
+INFO   bypass audit: tokens (distinct) :: 90
+FAIL   bypass audit: tokens satisfied by merely printing them inside a string literal (both page rules) :: 1/90
+FAIL   bypass audit: tokens satisfied by a comment under the Logic Lab rule (comments not stripped) :: 2/90
+FAIL   bypass audit: tokens satisfied by a comment under the Academy rule (comments stripped) :: 1/90
+FAIL   substring look-alikes between real tokens and common constructs :: "int(" in "print(" (LL2,p1-2-7); "while" in "while " (LL7,p2-2-1,p2-2-4,p9-3-2); "for" in "format(" (LL8,LL12,p2-2-2,p3-1-7,p9-1-2); "for" in "for " (LL8,LL12,p2-2-2,p3-1-7,p9-1-2); "if" in "elif " (LL10,p2-1-1,p2-1-2); "if" in "if " (LL10,p2-1-1,p2-1-2); "elif" in "elif " (LL11,p2-1-3); "def" in "default" (LL13,LL14,LL16,LL17); "def" in "def " (LL13,LL14,LL16,LL17); "else" in "else:" (p2-1-2); "sort" in "sorted(" (p3-1-4)
+FAIL   valid starter rejected by its own mustUse (Academy) :: p1-3-2 needs "\""; p2-2-4 needs "remove("; p3-1-3 needs "pop("; p7-1-1 needs "siddhartha.txt"; p7-1-2 needs "'w'"; p7-1-2 needs "'a'"; p8-2-1 needs "spritecollideany"; p9-1-1 needs "f\""
+tally: {"PASS":91,"POLICY":4,"FAIL":15,"INFO":1} mustUse mismatches: {"academy":5,"logic":5}

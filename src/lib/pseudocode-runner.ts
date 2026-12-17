@@ -481,12 +481,25 @@ class Runtime {
         return String(args[0] ?? '').toUpperCase();
       case 'LCASE':
         return String(args[0] ?? '').toLowerCase();
-      case 'SUBSTRING': {
-        // Cambridge IGCSE SUBSTRING(s, start1Based, length)
+      case 'SUBSTRING':
+      case 'MID': {
+        // Cambridge 0478 / 9618 MID(ThisString, x, y) — 1-based start position x, length y (SUBSTRING kept as alias)
         const s = String(args[0] ?? '');
-        const start = Math.max(1, Number(args[1] ?? 1)) - 1;
-        const len = Math.max(0, Number(args[2] ?? 0));
+        const start = Math.max(1, Math.floor(Number(args[1] ?? 1))) - 1;
+        const len = Math.max(0, Math.floor(Number(args[2] ?? 0)));
         return s.slice(start, start + len);
+      }
+      case 'LEFT': {
+        // Cambridge 0478 / 9618 LEFT(ThisString, x) — leftmost x characters
+        const s = String(args[0] ?? '');
+        const len = Math.max(0, Math.floor(Number(args[1] ?? 0)));
+        return s.slice(0, len);
+      }
+      case 'RIGHT': {
+        // Cambridge 0478 / 9618 RIGHT(ThisString, x) — rightmost x characters
+        const s = String(args[0] ?? '');
+        const len = Math.max(0, Math.floor(Number(args[1] ?? 0)));
+        return len === 0 ? '' : s.slice(-len);
       }
       case 'ROUND': {
         const n = Number(args[0] ?? 0);
@@ -495,6 +508,15 @@ class Runtime {
       }
       case 'RANDOM':
         return Math.random();
+      case 'RAND': {
+        // Cambridge AS & A Level 9618 (2026 guide, p.18): RAND(x) returns a real in [0, x)
+        if (args.length < 1) throw new Error('RAND requires one numeric argument: RAND(x).');
+        const upper = Number(args[0]);
+        if (!Number.isFinite(upper) || upper < 0) {
+          throw new Error('RAND(x) requires a non-negative finite number.');
+        }
+        return Math.random() * upper;
+      }
       case 'DIV': {
         if (args.length < 2) throw new Error('DIV requires two arguments: DIV(A, B).');
         const divisor = Number(args[1]);
@@ -596,7 +618,7 @@ class Runtime {
       // CONSTANT
       if (upper.startsWith('CONSTANT ')) {
         const rest = line.slice(9).trim();
-        const m = rest.match(/^([A-Za-z_]\w*)\s*(?:=|←|<-)\s*(.+)$/);
+        const m = rest.match(/^([A-Za-z_]\w*)\s*(?:=|\u2190|<-)\s*(.+)$/);
         if (!m) throw new Error(`Invalid CONSTANT syntax: "${line}".`);
         const key = m[1].toLowerCase();
         env.vars.set(key, this.evalExpr(m[2], env));
@@ -823,7 +845,7 @@ class Runtime {
 
       // FOR var ← start TO end [STEP step] ... NEXT var
       if (upper.startsWith('FOR ')) {
-        const m = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:←|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
+        const m = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:\u2190|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
         if (!m) throw new Error(`Invalid FOR loop header: "${line}".`);
         const loopVar = m[1];
         const startVal = Number(this.evalExpr(m[2], env));
@@ -908,7 +930,7 @@ class Runtime {
       }
 
       // Assignment: Var ← expr  OR  Arr[i] ← expr  OR  Grid[r, c] ← expr
-      const assignM = line.match(/^([A-Za-z_]\w*)(?:\s*\[(.+?)\])?\s*(?:←|<-)\s*(.+)$/);
+      const assignM = line.match(/^([A-Za-z_]\w*)(?:\s*\[(.+?)\])?\s*(?:\u2190|<-)\s*(.+)$/);
       if (assignM) {
         const name = assignM[1];
         const idxExpr = assignM[2];
@@ -935,13 +957,14 @@ class Runtime {
         continue;
       }
 
-      throw new Error(`Unrecognised pseudocode statement: "${line}". Use ← (or <-) for assignment.`);
+      throw new Error(`Unrecognised pseudocode statement: "${line}". Use \u2190 (or <-) for assignment.`);
     }
     return {};
   }
 }
 
 export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
+  let rt: Runtime | null = null;
   try {
     const rawLines = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const cleanLines = rawLines.map((l) => stripComment(l).trim()).filter((l) => l.length > 0);
@@ -949,7 +972,7 @@ export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
       return { ok: false, output: [], error: 'Write some Cambridge pseudocode first.' };
     }
 
-    const rt = new Runtime(stdin);
+    rt = new Runtime(stdin);
     const mainLines: string[] = [];
 
     // Extract PROCEDURE and FUNCTION definitions first
@@ -986,9 +1009,10 @@ export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
     rt.execBlock(mainLines, rootEnv);
     return { ok: true, output: rt.output };
   } catch (err) {
+    // Preserve partial output emitted before a runtime error or step limit (P2A-026).
     return {
       ok: false,
-      output: [],
+      output: rt ? rt.output : [],
       error: err instanceof Error ? err.message : 'Pseudocode runtime error.',
     };
   }

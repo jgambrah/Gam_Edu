@@ -1,0 +1,68 @@
+﻿meta: {"aud":"C:\\Users\\DELL\\Documents\\GitHub\\Gam_Edu","projects":9,"ids":["art-primary-square-garden","art-primary-colourful-triangle","art-jhs-hexagon-kente","art-jhs-coordinate-diamond","art-advanced-rosette-mandala","art-advanced-star-polygon","art-primary-adinkra-cross","art-jhs-kente-band","art-advanced-adinkra-sunburst"]}
+PASS  art-primary-square-garden starter: engine segments equal independent simulation
+PASS  art-primary-square-garden solution: engine segments equal independent simulation
+PASS  art-primary-square-garden starter fails the goal
+PASS  art-primary-square-garden solution passes the goal
+PASS  art-primary-square-garden solution is closed (independent)
+PASS  art-primary-square-garden equal sides (independent)
+PASS  art-primary-square-garden net turning 360 vs declared 360
+PASS  art-primary-square-garden unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-primary-square-garden mutation: 5 mutants, accepted despite violating closed/equal-side requirement
+PASS  art-primary-colourful-triangle starter: engine segments equal independent simulation
+PASS  art-primary-colourful-triangle solution: engine segments equal independent simulation
+PASS  art-primary-colourful-triangle starter fails the goal
+PASS  art-primary-colourful-triangle solution passes the goal
+PASS  art-primary-colourful-triangle solution is closed (independent)
+PASS  art-primary-colourful-triangle equal sides (independent)
+PASS  art-primary-colourful-triangle unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-primary-colourful-triangle mutation: 15 mutants, accepted despite violating closed/equal-side requirement
+PASS  art-jhs-hexagon-kente starter: engine segments equal independent simulation
+PASS  art-jhs-hexagon-kente solution: engine segments equal independent simulation
+PASS  art-jhs-hexagon-kente starter fails the goal
+PASS  art-jhs-hexagon-kente solution passes the goal
+PASS  art-jhs-hexagon-kente solution is closed (independent)
+PASS  art-jhs-hexagon-kente equal sides (independent)
+PASS  art-jhs-hexagon-kente net turning 360 vs declared 360
+PASS  art-jhs-hexagon-kente unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-jhs-hexagon-kente mutation: 5 mutants, accepted despite violating closed/equal-side requirement
+PASS  art-jhs-coordinate-diamond starter: engine segments equal independent simulation
+PASS  art-jhs-coordinate-diamond solution: engine segments equal independent simulation
+PASS  art-jhs-coordinate-diamond starter fails the goal
+PASS  art-jhs-coordinate-diamond solution passes the goal
+PASS  art-jhs-coordinate-diamond solution is closed (independent)
+PASS  art-jhs-coordinate-diamond equal sides (independent)
+PASS  art-jhs-coordinate-diamond unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-jhs-coordinate-diamond mutation: 0 mutants, accepted despite violating closed/equal-side requirement
+PASS  art-advanced-rosette-mandala starter: engine segments equal independent simulation
+PASS  art-advanced-rosette-mandala solution: engine segments equal independent simulation
+PASS  art-advanced-rosette-mandala starter fails the goal
+PASS  art-advanced-rosette-mandala solution passes the goal
+PASS  art-advanced-rosette-mandala unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-advanced-star-polygon starter: engine segments equal independent simulation
+PASS  art-advanced-star-polygon solution: engine segments equal independent simulation
+PASS  art-advanced-star-polygon starter fails the goal
+PASS  art-advanced-star-polygon solution passes the goal
+PASS  art-advanced-star-polygon solution is closed (independent)
+PASS  art-advanced-star-polygon equal sides (independent)
+PASS  art-advanced-star-polygon net turning -720 vs declared 720
+PASS  art-advanced-star-polygon unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-advanced-star-polygon mutation: 5 mutants, accepted despite violating closed/equal-side requirement
+PASS  art-primary-adinkra-cross starter: engine segments equal independent simulation
+PASS  art-primary-adinkra-cross solution: engine segments equal independent simulation
+PASS  art-primary-adinkra-cross starter fails the goal
+PASS  art-primary-adinkra-cross solution passes the goal
+PASS  art-primary-adinkra-cross net turning 360 vs declared 360
+PASS  art-primary-adinkra-cross unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-primary-adinkra-cross mutation: 14 mutants, accepted despite violating closed/equal-side requirement
+PASS  art-jhs-kente-band starter: engine segments equal independent simulation
+PASS  art-jhs-kente-band solution: engine segments equal independent simulation
+PASS  art-jhs-kente-band starter fails the goal
+PASS  art-jhs-kente-band solution passes the goal
+PASS  art-jhs-kente-band unrolled solution still passes (no false rejection of valid geometry)
+PASS  art-advanced-adinkra-sunburst starter: engine segments equal independent simulation
+PASS  art-advanced-adinkra-sunburst solution: engine segments equal independent simulation
+PASS  art-advanced-adinkra-sunburst starter fails the goal
+FAIL  art-advanced-adinkra-sunburst solution passes the goal :: [{"label":"Forms a rotated-polygon rosette pattern","passed":false,"detail":"Only 23 sharp polygon corners (≥ 45°) found — looks like a smooth circle rather than a rotated-polygon rosette."}]
+FAIL  art-advanced-adinkra-sunburst unrolled solution still passes (no false rejection of valid geometry) :: [{"label":"Forms a rotated-polygon rosette pattern","passed":false,"detail":"Only 23 sharp polygon corners (≥ 45°) found — looks like a smooth circle rather tha
+PASS  random differential: 400 valid programs, 0 mismatches (skipped 0 invalid/limit)
+tally: checks=66 fails=2

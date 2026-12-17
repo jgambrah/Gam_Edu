@@ -1,0 +1,9 @@
+browser: webkit 27.2
+U0 drawing commands in preview after 3 nested adds: 5
+U1 Undo once -> commands: 4
+U2 Undo again -> commands: 3
+U3 Redo once -> commands: 4
+U4 Redo again -> commands (expect 3): 5
+U5 new edit after undo clears redo stack (Redo disabled?): {"redoDisabled":true,"commands":5}
+U6 delete a nested child then Undo -> commands: {"before":5,"afterDelete":4,"afterUndo":5}
+U7 Undo/Redo accessible names + min size: {"w":65,"h":26}

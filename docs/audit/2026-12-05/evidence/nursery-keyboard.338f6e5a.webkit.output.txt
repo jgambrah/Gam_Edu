@@ -1,0 +1,9 @@
+﻿browser: webkit 27.2
+K0 non-white before: 0
+K1 focus canvas + 3x ArrowRight + 2x ArrowDown draws: 416
+K2 Space places a dot (more pixels): {"before":416,"after":452}
+K3 page scroll not triggered by Space/Arrows (scrollY): 0
+K4 Undo reverts the last keyboard action: {"before":452,"after":416}
+K5 keyboard strokes stay inside canvas after 60 ArrowRight: {"pos":{"x":884,"y":290},"width":888}
+K6 Tab leaves the canvas (no keyboard trap): BODY
+K7 canvas keyboard works when color/brush changed? role=img with handlers: {"role":"img","tabindex":0}

@@ -1,0 +1,16 @@
+PASS         chromium E1 rendered iframe attributes :: {"sandbox":"allow-scripts allow-same-origin","allow":"camera 'none'; microphone 'none'; midi 'none'; geolocation 'none'; payment 'none'; usb 'none'","referrerpolicy":"no-referrer","src":"https://turbowarp.org/60917032/embed"}
+PASS         chromium E2 embed still loads and renders (compatibility) :: {"canvas":2,"title":"Embedded Project - TurboWarp","origin":"https://turbowarp.org"}
+PASS         chromium E3 camera denied inside embed :: {"getUserMedia":"NotSupportedError","cam":false,"mic":false,"midi":false}
+PASS         chromium E4 embed cannot navigate or read the parent :: {"topNav":"blocked:SecurityError","topDoc":"blocked:SecurityError"}
+PASS         chromium E5 embed cannot open popups :: blocked
+PASS         chromium E6 referrer not leaked to third party :: (empty)
+INFO         chromium E7 fullscreen inside embed (compatibility note) :: {"fullscreenEnabled":false}
+PASS         webkit E1 rendered iframe attributes :: {"sandbox":"allow-scripts allow-same-origin","allow":"camera 'none'; microphone 'none'; midi 'none'; geolocation 'none'; payment 'none'; usb 'none'","referrerpolicy":"no-referrer","src":"https://turbowarp.org/60917032/embed"}
+PASS         webkit E2 embed still loads and renders (compatibility) :: {"canvas":2,"title":"Embedded Project - TurboWarp","origin":"https://turbowarp.org"}
+PASS         webkit E3 camera denied inside embed :: {"getUserMedia":"TypeError","cam":"n/a","mic":"n/a","midi":"n/a"}
+PASS         webkit E4 embed cannot navigate or read the parent :: {"topNav":"blocked:SecurityError","topDoc":"blocked:SecurityError"}
+PASS         webkit E5 embed cannot open popups :: blocked
+PASS         webkit E6 referrer not leaked to third party :: (empty)
+INFO         webkit E7 fullscreen inside embed (compatibility note) :: {"fullscreenEnabled":false}
+UNAVAILABLE  firefox launch :: browserType.launch: spawn UNKNOWN
+tally: fails=0 inconclusive=0

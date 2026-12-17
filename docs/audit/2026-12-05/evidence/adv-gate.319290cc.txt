@@ -1,0 +1,3 @@
+chromium: browser="chromium 159.0.8154.6" bootGate=true mandatory=29/29 tally={"PASS":31,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":2} repoHead=319290ccdbe73f2f9a20b704d5939ea4088338ee harness=959f44c4bb09
+webkit: browser="webkit 27.2" bootGate=true mandatory=29/29 tally={"PASS":31,"INCONCLUSIVE":1,"EXPECTED_LIMITATION":1,"FAIL":2} repoHead=319290ccdbe73f2f9a20b704d5939ea4088338ee harness=959f44c4bb09
+ADVERSARIAL CI GATE ACCEPTED (all manifest checks passed for all required browsers).

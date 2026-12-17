@@ -1,0 +1,101 @@
+[
+ {
+  "id": "art-primary-square-garden",
+  "tier": "primary",
+  "solutionCommands": "setColor,setWidth,repeat,forward,turnLeft",
+  "newCommandsVsEarlierProjects": "setColor,setWidth,repeat,forward,turnLeft",
+  "words": 92,
+  "sentences": 7,
+  "grade": 4.4,
+  "avgWordsPerSentence": 13.1,
+  "segments": 4
+ },
+ {
+  "id": "art-primary-colourful-triangle",
+  "tier": "primary",
+  "solutionCommands": "setColor,setWidth,forward,turnLeft",
+  "newCommandsVsEarlierProjects": "-",
+  "words": 89,
+  "sentences": 7,
+  "grade": 6.7,
+  "avgWordsPerSentence": 12.7,
+  "segments": 3
+ },
+ {
+  "id": "art-primary-adinkra-cross",
+  "tier": "primary",
+  "solutionCommands": "setColor,setWidth,repeat,forward,backward,turnLeft",
+  "newCommandsVsEarlierProjects": "backward",
+  "words": 105,
+  "sentences": 8,
+  "grade": 7.7,
+  "avgWordsPerSentence": 13.1,
+  "segments": 8
+ },
+ {
+  "id": "art-jhs-hexagon-kente",
+  "tier": "jhs",
+  "solutionCommands": "setColor,setWidth,repeat,forward,turnLeft",
+  "newCommandsVsEarlierProjects": "-",
+  "words": 87,
+  "sentences": 8,
+  "grade": 5.9,
+  "avgWordsPerSentence": 10.9,
+  "segments": 6
+ },
+ {
+  "id": "art-jhs-coordinate-diamond",
+  "tier": "jhs",
+  "solutionCommands": "setColor,setWidth,penUp,goto,penDown",
+  "newCommandsVsEarlierProjects": "penUp,goto,penDown",
+  "words": 85,
+  "sentences": 7,
+  "grade": 5.2,
+  "avgWordsPerSentence": 12.1,
+  "segments": 4
+ },
+ {
+  "id": "art-jhs-kente-band",
+  "tier": "jhs",
+  "solutionCommands": "setWidth,penUp,goto,penDown,setColor,repeat,forward,turnLeft",
+  "newCommandsVsEarlierProjects": "-",
+  "words": 127,
+  "sentences": 9,
+  "grade": 7.3,
+  "avgWordsPerSentence": 14.1,
+  "segments": 12
+ },
+ {
+  "id": "art-advanced-rosette-mandala",
+  "tier": "advanced",
+  "solutionCommands": "setColor,setWidth,repeat,forward,turnLeft",
+  "newCommandsVsEarlierProjects": "-",
+  "words": 90,
+  "sentences": 7,
+  "grade": 8.7,
+  "avgWordsPerSentence": 12.9,
+  "segments": 48
+ },
+ {
+  "id": "art-advanced-star-polygon",
+  "tier": "advanced",
+  "solutionCommands": "setColor,setWidth,penUp,goto,penDown,repeat,forward,turnRight",
+  "newCommandsVsEarlierProjects": "turnRight",
+  "words": 85,
+  "sentences": 8,
+  "grade": 4.9,
+  "avgWordsPerSentence": 10.6,
+  "segments": 5
+ },
+ {
+  "id": "art-advanced-adinkra-sunburst",
+  "tier": "advanced",
+  "solutionCommands": "setColor,setWidth,repeat,forward,turnLeft",
+  "newCommandsVsEarlierProjects": "-",
+  "words": 110,
+  "sentences": 7,
+  "grade": 9.8,
+  "avgWordsPerSentence": 15.7,
+  "segments": 36
+ }
+]

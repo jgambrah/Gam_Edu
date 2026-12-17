@@ -1,0 +1,13 @@
+﻿browser: chromium 159.0.8154.6
+N1 drawing then Color Lab -> Freestyle: non-white pixels before/after: {"before":1596,"after":0,"artworkLost":true}
+N2 canvas internal width vs CSS width after resize: {"canvasW":888,"cssW":754,"scale":1.178}
+N2 stamp lands at intended (scaled) point vs unscaled point: {"stampAtIntendedPoint":false,"stampAtUnscaledPoint":true,"scaledX":710,"rawX":603}
+N2 bucket fill of (nearly) empty canvas: synchronous UI-thread ms: 170
+N3 button label / download happened / toast: {"label":"Save Masterpiece","downloaded":false,"png":null,"toasts":["Artwork Saved!"]}
+N3 Clear All: confirm dialog? / canvas emptied immediately?: {"dialog":false,"nonWhiteAfter":0}
+N3 undo/redo control present: 0
+N4 axe desktop: [{"id":"button-name","impact":"critical","nodes":8},{"id":"color-contrast","impact":"serious","nodes":5},{"id":"label","impact":"critical","nodes":1}]
+N4 canvas keyboard/name/overflow desktop: {"canvasFocusable":false,"canvasName":null,"overflow":false}
+N4 axe mobile-360: [{"id":"button-name","impact":"critical","nodes":8},{"id":"color-contrast","impact":"serious","nodes":5},{"id":"label","impact":"critical","nodes":1}]
+N4 canvas keyboard/name/overflow mobile-360: {"canvasFocusable":false,"canvasName":null,"overflow":false}
+

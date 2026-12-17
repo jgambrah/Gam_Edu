@@ -1,0 +1,23 @@
+browser: webkit 27.2
+R0 after Clear blocks: block count: 0
+R0b Undo restores cleared blocks (count after Undo): 3
+R1 add Repeat from palette: 1
+R1b "Add ... inside Repeat" buttons present: 5
+R1c add Forward + Turn Right inside repeat: {"blocksTotal":1,"nestedInputs":2}
+R1d generated Python shows nested loop: # Read-only Python correspondence (Art Studio)
+import turtle
+t = turtle.Turtle()
+t.pencolor("#4F46E5")
+t.pensize(3)
+for _ in range(4):
+    t.forward(80)
+    t.left(90)
+    t.forward(80)
+    t.right(90)
+R1e set repeat 4 / forward 100 / turn 90 then Run: segments + status: {"segs":8,"status":"Completed 16 steps (8 lines drawn)."}
+R2 Undo twice then Redo once (block counts): {"start":1,"afterUndo1":1,"afterUndo2":1,"afterRedo":1}
+R3 delete nested child via aria-label then Undo: {"before":1,"afterDelete":1,"afterUndo":1}
+R4 Step button advances playback one block: Step 1/16: Forward 100 — Position (100, 0)
+R console/page errors: []
+R5 forward 1200 (off canvas): drawn segs, status, any off-canvas message: {"segs":3,"status":"Completed 8 steps (3 lines drawn). Pos: (0, 400) • Heading: 270° • Pen: Down","mentionsOffCanvas":true,"hint":"Note: 3 lines extended past the visible viewport edge (clipped visually; logical coordinates remain exact)"}
+R5b svg viewBox / overflow handling: {"viewBox":"0 0 600 420","overflow":"hidden"}

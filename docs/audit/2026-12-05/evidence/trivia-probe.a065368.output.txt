@@ -1,0 +1,79 @@
+﻿{
+ "Python Programming|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 9421,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": [
+   "What is the output of print(8 % 3) in Python? -> [\"2.667\",\"2\",\"5\"]",
+   "What is the output of print(8 % 3) in Python? -> [\"2\",\"2.667\",\"5\"]"
+  ]
+ },
+ "Python Programming|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 9396,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": [
+   "Consider the code: -> [\"6\",\"2\",\"4\"]",
+   "What is the output of print('JavaScript'[1]) in Python? -> [\"a\",\"v\",\"Error\"]"
+  ]
+ },
+ "Boolean Logic Gates|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Boolean Logic Gates|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Math Riddles|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 1712,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": [
+   "A coding book is originally priced at $100. If it is on a 50% sale, wh -> [\"$50\",\"$55\",\"$45\"]",
+   "A coding book is originally priced at $100. If it is on a 50% sale, wh -> [\"$45\",\"$55\",\"$50\"]"
+  ]
+ },
+ "Math Riddles|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 1633,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": [
+   "A coding book is originally priced at $100. If it is on a 50% sale, wh -> [\"$50\",\"$45\",\"$55\"]",
+   "A coding book is originally priced at $100. If it is on a 50% sale, wh -> [\"$45\",\"$55\",\"$50\"]"
+  ]
+ },
+ "Deductive Logic|Novice (Basic 1-3)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ },
+ "Deductive Logic|Scholar (JHS)": {
+  "questions": 200000,
+  "fewerThan4Distinct": 0,
+  "correctMissing": 0,
+  "duplicateOptions": 0,
+  "correctNotExactlyOnce": 0,
+  "examples": []
+ }
+}
+position counts of "def" (uniform would be ~20000 each): [ 28917, 13724, 12306, 25053 ]

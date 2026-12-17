@@ -1,0 +1,199 @@
+{
+ "sha": "96a185cd",
+ "machine": {
+  "cpus": 8,
+  "cpu": "Intel(R) Core(TM) i7-8565U CPU @ 1.80GHz",
+  "ramGiB": 16
+ },
+ "bytes": {
+  "note": "transfer bytes as served by next start (gzip), this machine; no CDN or school network",
+  "baselinePageScriptKiB": 354.6,
+  "baselineScriptCount": 42,
+  "studioPageInitialPlusLazyScriptKiB": 507.5,
+  "lazyStudioOnlyScriptKiB": 154.3,
+  "lazyChunks": [
+   {
+    "file": "layout-24f7ab78fc9e774f.js",
+    "gzipKiB": 23.8,
+    "brotliKiB": 20.3
+   },
+   {
+    "file": "1357.c4f5f19bcd962939.js",
+    "gzipKiB": 19.7,
+    "brotliKiB": 16.8
+   },
+   {
+    "file": "1173-f7ea2f313aab810c.js",
+    "gzipKiB": 14,
+    "brotliKiB": 12.1
+   },
+   {
+    "file": "4281-234ea3e53c27268a.js",
+    "gzipKiB": 11.4,
+    "brotliKiB": 9.8
+   },
+   {
+    "file": "9187-ea3339c1b6a02731.js",
+    "gzipKiB": 10.7,
+    "brotliKiB": 9.3
+   },
+   {
+    "file": "1729-c498a886aafef811.js",
+    "gzipKiB": 8.1,
+    "brotliKiB": 6.9
+   },
+   {
+    "file": "5502-0b138d5de2c402d5.js",
+    "gzipKiB": 7.6,
+    "brotliKiB": 6.4
+   },
+   {
+    "file": "page-50dfb47fd0b4e0eb.js",
+    "gzipKiB": 6.8,
+    "brotliKiB": 5.6
+   }
+  ],
+  "cssKiB": 55.1
+ },
+ "interaction": {
+  "x1": {
+   "addForward": {
+    "n": 6,
+    "medianMs": 63,
+    "maxMs": 83
+   },
+   "moveBlock": {
+    "n": 4,
+    "medianMs": 72,
+    "maxMs": 73
+   },
+   "undo": {
+    "n": 4,
+    "medianMs": 65,
+    "maxMs": 65
+   },
+   "redo": {
+    "n": 4,
+    "medianMs": 65,
+    "maxMs": 66
+   },
+   "selectProject": {
+    "n": 4,
+    "medianMs": 65,
+    "maxMs": 71
+   },
+   "step": {
+    "n": 6,
+    "medianMs": 65,
+    "maxMs": 66
+   },
+   "run": {
+    "n": 4,
+    "medianMs": 65,
+    "maxMs": 66
+   },
+   "backendRequestsDuringInteraction": [],
+   "jsHeapMiB": 28
+  },
+  "x4": {
+   "addForward": {
+    "n": 6,
+    "medianMs": 208,
+    "maxMs": 235
+   },
+   "moveBlock": {
+    "n": 4,
+    "medianMs": 170,
+    "maxMs": 227
+   },
+   "undo": {
+    "n": 4,
+    "medianMs": 162,
+    "maxMs": 180
+   },
+   "redo": {
+    "n": 4,
+    "medianMs": 145,
+    "maxMs": 163
+   },
+   "selectProject": {
+    "n": 4,
+    "medianMs": 177,
+    "maxMs": 251
+   },
+   "step": {
+    "n": 6,
+    "medianMs": 156,
+    "maxMs": 174
+   },
+   "run": {
+    "n": 4,
+    "medianMs": 242,
+    "maxMs": 255
+   },
+   "backendRequestsDuringInteraction": [],
+   "jsHeapMiB": 23
+  }
+ },
+ "engine": {
+  "validOk": true,
+  "segments": 1000,
+  "runOk": false,
+  "execGradeMs": [
+   6.4,
+   6.3,
+   1.8,
+   3.2,
+   3.7,
+   1.7,
+   3.4,
+   0.9,
+   3.5,
+   1
+  ],
+  "medianMs": 3.4,
+  "pathological360x4": {
+   "ok": false,
+   "ms": 1.5,
+   "error": "Stopped after 20000 loop iterations to keep the browser responsive."
+  }
+ },
+ "python": {
+  "coldBootRealCdn": {
+   "ok": true,
+   "ms": 4751,
+   "transferMiB": 5.13,
+   "files": 5,
+   "note": "real jsdelivr CDN from this machine, fresh context, includes first run"
+  },
+  "warmRunx1": {
+   "medianMs": 4210,
+   "maxMs": 5755,
+   "runs": [
+    3584,
+    5755,
+    5132,
+    4667,
+    3948,
+    3862,
+    4210,
+    3840
+   ]
+  },
+  "warmRunx4": {
+   "medianMs": 3666,
+   "maxMs": 4032,
+   "runs": [
+    4032,
+    3961,
+    3707,
+    3535,
+    3631,
+    3507,
+    3375,
+    3666
+   ]
+  }
+ },
+ "processMemoryMiBNow": 224
+}

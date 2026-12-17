@@ -1,0 +1,9 @@
+﻿blocked run (54 ms): {"ok":false,"err":"Python could not start. Check your internet connection and reload the page."}
+events: [{"t":8,"phase":"downloading","attempt":1,"msg":"Loading Python runtime..."},{"t":35,"phase":"failed","attempt":1,"msg":"Python worker failed to load."},{"t":35,"phase":"retrying","attempt":2,"msg":"Retrying Python startup (using cached assets)..."},{"t":36,"phase":"downloading","attempt":2,"msg":"Loading Python runtime..."},{"t":52,"phase":"failed","attempt":2,"msg":"Python worker failed to load."}]
+PASS L1 blocked network gives a clear, non-empty failure to the caller :: Python could not start. Check your internet connection and reload the page.
+PASS L2 a failed status event is emitted :: downloading>failed>retrying>downloading>failed
+PASS L3 an automatic retry is visible as a status event :: downloading>failed>retrying>downloading>failed
+recovery run: {"ok":true,"out":"recovered\n","err":""} events: downloading>downloading>initializing>initializing>ready
+PASS L4 after the network returns the next run succeeds without a page reload :: {"ok":true,"out":"recovered\n","err":""}
+PASS L5 final status is ready (banner hides) :: downloading>downloading>initializing>initializing>ready
+tally fails=0

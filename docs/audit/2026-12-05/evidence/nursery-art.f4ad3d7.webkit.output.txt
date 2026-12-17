@@ -1,0 +1,14 @@
+﻿browser: webkit 27.2
+N1 drawing then Color Lab -> Freestyle: non-white pixels before/after: {"before":1596,"after":1596,"artworkLost":false}
+N2 canvas internal width vs CSS width after resize: {"canvasW":754,"cssW":754,"scale":1}
+N2 stamp lands at intended (scaled) point vs unscaled point: {"stampAtIntendedPoint":true,"stampAtUnscaledPoint":true,"scaledX":603,"rawX":603}
+N2 bucket fill of (nearly) empty canvas: synchronous UI-thread ms: 35
+N3 button label / download happened / toast: {"label":"Export PNG Artwork","downloaded":true,"png":{"file":"sunnyside-art-studio-1796471877123.png","bytes":7379,"w":888,"h":500},"toasts":["Artwork Exported (PNG)"]}
+N3 exported PNG contains the drawing (non-white px): 1596
+N3 Clear All: confirm dialog? / canvas emptied immediately?: {"dialog":false,"nonWhiteAfter":1596}
+N3 undo/redo control present: 1
+N4 axe desktop: [{"id":"color-contrast","impact":"serious","nodes":5}]
+N4 canvas keyboard/name/overflow desktop: {"canvasFocusable":true,"canvasName":"Nursery Art Studio drawing canvas","overflow":false}
+N4 axe mobile-360: [{"id":"color-contrast","impact":"serious","nodes":5}]
+N4 canvas keyboard/name/overflow mobile-360: {"canvasFocusable":true,"canvasName":"Nursery Art Studio drawing canvas","overflow":false}
+

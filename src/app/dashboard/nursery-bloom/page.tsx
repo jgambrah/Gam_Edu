@@ -4908,6 +4908,9 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     const [tool, setTool] = useState<'brush' | 'bucket' | 'stamp' | 'pencil' | 'crayon' | 'paint_brush' | 'marker'>('brush');
     const [selectedShape, setSelectedShape] = useState<'circle' | 'square' | 'star'>('circle');
     const [symmetryMode, setSymmetryMode] = useState(false);
+    const [confirmClear, setConfirmClear] = useState(false);
+    const [canUndoCanvas, setCanUndoCanvas] = useState(false);
+    const undoSnapshots = useRef<ImageData[]>([]);
     const lastPoint = useRef<{ x: number; y: number } | null>(null);
     
     const AGE5_ART_QUESTS = useMemo(() => [
@@ -4927,17 +4930,32 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     // Challenges State
     const [challenge, setChallenge] = useState("Can you draw a house using 1 Square and 1 Triangle?");
     
-    // Fetch Dynamic Quests
+    // Fetch Dynamic Quests using authorized filtered queries compatible with P2A-007/P2A-037 rules
     const firestore = useFirestore();
     const juniorSchoolId = useJuniorSchoolId();
-    const questsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'junior_art_quests')) : null, [firestore]);
-    const { data: dbQuestsAll } = useCollection<any>(questsQuery);
-    const dbQuests = useMemo(() => visibleForSchool(dbQuestsAll, juniorSchoolId), [dbQuestsAll, juniorSchoolId]);
+    const centralQuestsQuery = useMemoFirebase(
+      () => (firestore ? query(collection(firestore, 'junior_art_quests'), where('isCentralPublished', '==', true)) : null),
+      [firestore],
+    );
+    const schoolQuestsQuery = useMemoFirebase(
+      () => (firestore && juniorSchoolId ? query(collection(firestore, 'junior_art_quests'), where('schoolId', '==', juniorSchoolId)) : null),
+      [firestore, juniorSchoolId],
+    );
+    const { data: centralQuests } = useCollection<any>(centralQuestsQuery);
+    const { data: schoolQuests } = useCollection<any>(schoolQuestsQuery);
+    const dbQuests = useMemo(() => {
+      const merged = new Map<string, any>();
+      for (const item of [...(centralQuests ?? []), ...(schoolQuests ?? [])]) {
+        if (item?.id) merged.set(item.id, item);
+      }
+      return Array.from(merged.values());
+    }, [centralQuests, schoolQuests]);
     const [currentQuestIdx, setCurrentQuestIdx] = useState(0);
 
     const { toast } = useToast();
 
 
+    // Initialize canvas ONCE on mount so switching Freestyle / Color Lab / Shape Quest preserves artwork (P2A-005)
     useEffect(() => {
         const canvas = canvasRef.current;
         if (canvas) {
@@ -4951,7 +4969,29 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
             }
         }
-    }, [activeTab]);
+    }, []);
+
+    const pushUndoSnapshot = () => {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (!canvas || !ctx || canvas.width === 0 || canvas.height === 0) return;
+        try {
+            const snap = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            undoSnapshots.current = [...undoSnapshots.current.slice(-14), snap];
+            setCanUndoCanvas(true);
+        } catch {
+            // Ignore snapshot errors on tainted canvases
+        }
+    };
+
+    const handleUndoCanvas = () => {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (!canvas || !ctx || undoSnapshots.current.length === 0) return;
+        const prev = undoSnapshots.current.pop()!;
+        ctx.putImageData(prev, 0, 0);
+        setCanUndoCanvas(undoSnapshots.current.length > 0);
+    };
 
     const getCanvasPos = (e: any) => {
         const canvas = canvasRef.current;
@@ -4975,6 +5015,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
         const { x, y } = getCanvasPos(e);
 
         if (tool === 'brush' || tool === 'pencil' || tool === 'crayon' || tool === 'paint_brush' || tool === 'marker') {
+            pushUndoSnapshot();
             ctx.beginPath();
             ctx.moveTo(x, y);
             ctx.strokeStyle = color;
@@ -5024,9 +5065,11 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     const clearCanvas = () => { 
         const canvas = canvasRef.current; 
         if(canvas){ 
+            pushUndoSnapshot();
             const ctx=canvas.getContext('2d'); 
             if(ctx){ctx.fillStyle="white"; ctx.fillRect(0,0,canvas.width,canvas.height);} 
-        } 
+        }
+        setConfirmClear(false);
     };
 
     const handleMix = (c: string) => {
@@ -5043,32 +5086,47 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
         return null;
     };
     
-    // --- FLOOD FILL ALGORITHM (Paint Bucket) ---
+    // --- BOUNDED FLOOD FILL ALGORITHM WITH TOLERANCE (P2A-006) ---
     const floodFill = (startX: number, startY: number, fillColor: string) => {
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
         if (!ctx || !canvas) return;
+        pushUndoSnapshot();
 
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const w = canvas.width;
+        const h = canvas.height;
+        const imageData = ctx.getImageData(0, 0, w, h);
         const data = imageData.data;
-        const targetColor = getPixelColor(data, startX, startY, canvas.width);
+        const targetColor = getPixelColor(data, startX, startY, w);
         const fillRGB = hexToRgb(fillColor);
+        const tol = 28;
+        const withinTol = (a: number[], b: number[]) =>
+            Math.abs((a[0] ?? 0) - (b[0] ?? 0)) <= tol &&
+            Math.abs((a[1] ?? 0) - (b[1] ?? 0)) <= tol &&
+            Math.abs((a[2] ?? 0) - (b[2] ?? 0)) <= tol;
 
-        if (colorsMatch(targetColor, fillRGB)) return;
+        if (withinTol(targetColor, fillRGB)) return;
 
-        const pixels = [{ x: startX, y: startY }];
-        while (pixels.length > 0) {
-            const { x, y } = pixels.pop()!;
-            if (x < 0 || x >= canvas.width || y < 0 || y >= canvas.height) continue;
-            const currentColor = getPixelColor(data, x, y, canvas.width);
-            
-            if (colorsMatch(currentColor, targetColor)) {
-                setPixelColor(data, x, y, canvas.width, fillRGB);
-                pixels.push({ x: x - 1, y });
-                pixels.push({ x: x + 1, y });
-                pixels.push({ x, y: y - 1 });
-                pixels.push({ x, y: y + 1 });
-            }
+        const visited = new Uint8Array(w * h);
+        const stack: number[] = [startY * w + startX];
+        let processed = 0;
+        const MAX_PIXELS = 400_000;
+
+        while (stack.length > 0 && processed < MAX_PIXELS) {
+            const idx = stack.pop()!;
+            if (visited[idx]) continue;
+            visited[idx] = 1;
+            const x = idx % w;
+            const y = (idx - x) / w;
+            const currentColor = getPixelColor(data, x, y, w);
+            if (!withinTol(currentColor, targetColor)) continue;
+
+            setPixelColor(data, x, y, w, fillRGB);
+            processed++;
+            if (x > 0 && !visited[idx - 1]) stack.push(idx - 1);
+            if (x + 1 < w && !visited[idx + 1]) stack.push(idx + 1);
+            if (y > 0 && !visited[idx - w]) stack.push(idx - w);
+            if (y + 1 < h && !visited[idx + w]) stack.push(idx + w);
         }
         ctx.putImageData(imageData, 0, 0);
     };
@@ -5077,6 +5135,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     const drawStamp = (x: number, y: number) => {
         const ctx = canvasRef.current?.getContext('2d');
         if (!ctx) return;
+        pushUndoSnapshot();
         ctx.fillStyle = color;
         ctx.beginPath();
         if (selectedShape === 'circle') ctx.arc(x, y, 30, 0, Math.PI * 2);
@@ -5093,12 +5152,32 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
     };
 
     const handleCanvasClick = (e: any) => {
-        const rect = canvasRef.current!.getBoundingClientRect();
-        const x = Math.floor(e.clientX - rect.left);
-        const y = Math.floor(e.clientY - rect.top);
-        
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const { x: rawX, y: rawY } = getCanvasPos(e);
+        const x = Math.max(0, Math.min(canvas.width - 1, Math.floor(rawX)));
+        const y = Math.max(0, Math.min(canvas.height - 1, Math.floor(rawY)));
+
         if (tool === 'bucket') floodFill(x, y, color);
         if (tool === 'stamp') drawStamp(x, y);
+    };
+
+    const handleExportArtwork = () => {
+        const canvas = canvasRef.current;
+        if (!canvas) {
+            toast({ title: 'Export unavailable', description: 'Canvas is not ready yet.', variant: 'destructive' });
+            return;
+        }
+        try {
+            const dataUrl = canvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = `sunnyside-art-studio-${Date.now()}.png`;
+            link.href = dataUrl;
+            link.click();
+            toast({ title: 'Artwork Exported (PNG)', description: 'Your drawing was downloaded to your device.' });
+        } catch {
+            toast({ title: 'Export failed', description: 'Could not export your drawing on this browser.', variant: 'destructive' });
+        }
     };
 
     return (
@@ -5194,12 +5273,12 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                             <div className="p-4 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
                                 <div className="flex justify-center items-center gap-2 mb-3">
                                     <div className="w-10 h-10 rounded-full border-2 border-white shadow-md" style={{backgroundColor: mix1 || '#eee'}} />
-                                    <span className="font-black text-xl text-slate-400">+</span>
+                                    <span className="font-black text-xl text-slate-700">+</span>
                                     <div className="w-10 h-10 rounded-full border-2 border-white shadow-md" style={{backgroundColor: mix2 || '#eee'}} />
                                 </div>
                                 {getMixedColor() && (
                                     <div className="animate-in zoom-in text-center space-y-2">
-                                        <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Result:</p>
+                                        <p className="text-xs font-black text-slate-700 uppercase tracking-widest">Result:</p>
                                         <button 
                                             onClick={() => setColor(getMixedColor()!.hex)}
                                             className="w-full py-2.5 rounded-xl text-white font-black border-b-4 shadow-md transition-all active:translate-y-0.5" 
@@ -5214,7 +5293,7 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                     ) : (
                         <div className="space-y-6">
                              <div className="space-y-2">
-                                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">Tools</label>
+                                <label className="text-xs font-black text-slate-700 uppercase tracking-widest">Tools</label>
                                 <div className="grid grid-cols-4 gap-2">
                                     <Button size="icon" variant={tool === 'brush' ? 'default' : 'outline'} onClick={() => setTool('brush')} title="Brush" className="rounded-xl font-bold"><PenTool className="w-4 h-4"/></Button>
                                     <Button size="icon" variant={tool === 'bucket' ? 'default' : 'outline'} onClick={() => setTool('bucket')} title="Paint Bucket" className="rounded-xl font-bold"><Database className="w-4 h-4"/></Button>
@@ -5235,20 +5314,29 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                 </div>
                             )}
                             <div className="space-y-2">
-                                <label className="text-xs font-black text-slate-400 uppercase tracking-widest">Brush Color</label>
+                                <label className="text-xs font-black text-slate-700 uppercase tracking-widest">Brush Color</label>
                                 <div className="grid grid-cols-4 gap-2 bg-slate-50 p-2 rounded-2xl border border-slate-100 shadow-inner">
-                                    {['#000000', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FFA500', '#FFC0CB', '#8B4513'].map(c => (
+                                    {[
+                                        { hex: '#000000', name: 'Black' },
+                                        { hex: '#FF0000', name: 'Red' },
+                                        { hex: '#00FF00', name: 'Green' },
+                                        { hex: '#0000FF', name: 'Blue' },
+                                        { hex: '#FFFF00', name: 'Yellow' },
+                                        { hex: '#FFA500', name: 'Orange' },
+                                        { hex: '#FFC0CB', name: 'Pink' },
+                                        { hex: '#8B4513', name: 'Brown' },
+                                    ].map(c => (
                                         <button 
-                                            key={c} onClick={() => setColor(c)} 
-                                            className={`aspect-square rounded-full border-4 transition-all hover:scale-110 ${color === c ? 'border-slate-800 scale-110 shadow-lg' : 'border-white'}`} 
-                                            style={{ backgroundColor: c }} 
+                                            key={c.hex} type="button" aria-label={`Select ${c.name} brush colour`} onClick={() => setColor(c.hex)} 
+                                            className={`aspect-square rounded-full border-4 transition-all hover:scale-110 ${color === c.hex ? 'border-slate-800 scale-110 shadow-lg' : 'border-white'}`} 
+                                            style={{ backgroundColor: c.hex }} 
                                         />
                                     ))}
                                 </div>
                             </div>
                             <div className="space-y-2">
                                 <div className="flex justify-between items-center">
-                                  <label className="text-xs font-black text-slate-400 uppercase tracking-widest">Brush Line Size ({brushSize}px)</label>
+                                  <label className="text-xs font-black text-slate-700 uppercase tracking-widest">Brush Line Size ({brushSize}px)</label>
                                 </div>
                                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-50 border border-slate-100 rounded-xl">
                                   {[
@@ -5270,15 +5358,28 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                     </button>
                                   ))}
                                 </div>
-                                <input type="range" min="1" max="25" value={brushSize} onChange={(e) => setBrushSize(parseInt(e.target.value))} className="w-full accent-indigo-500 bg-slate-100 h-2 rounded-full cursor-pointer mt-1" />
+                                <input type="range" aria-label="Brush size" min="1" max="25" value={brushSize} onChange={(e) => setBrushSize(parseInt(e.target.value))} className="w-full accent-indigo-500 bg-slate-100 h-2 rounded-full cursor-pointer mt-1" />
                             </div>
                              <div className="space-y-2 pt-4 border-t border-slate-100">
-                                <Button variant="outline" className="w-full font-black border-2 border-slate-200 hover:bg-slate-50 rounded-xl h-11" onClick={() => {toast({title:"Artwork Saved!"})}}>
-                                    <Save className="mr-2 h-4 w-4"/>Save Masterpiece
+                                <Button variant="outline" className="w-full font-black border-2 border-slate-200 hover:bg-slate-50 rounded-xl h-11" onClick={handleUndoCanvas} disabled={!canUndoCanvas}>
+                                    <RotateCcw className="mr-2 h-4 w-4"/>Undo Last Stroke
                                 </Button>
-                                <Button variant="destructive" onClick={clearCanvas} className="w-full font-black rounded-xl h-11 shadow-sm">
-                                    <Eraser className="mr-2 h-4 w-4" /> Clear All
+                                <Button variant="outline" className="w-full font-black border-2 border-slate-200 hover:bg-slate-50 rounded-xl h-11" onClick={handleExportArtwork}>
+                                    <Save className="mr-2 h-4 w-4"/>Export PNG Artwork
                                 </Button>
+                                {!confirmClear ? (
+                                    <Button variant="destructive" onClick={() => setConfirmClear(true)} className="w-full font-black rounded-xl h-11 shadow-sm bg-red-700 hover:bg-red-800 text-white">
+                                        <Eraser className="mr-2 h-4 w-4" /> Clear All
+                                    </Button>
+                                ) : (
+                                    <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-2.5 text-center space-y-2">
+                                        <p className="text-xs font-bold text-rose-800">Erase the whole drawing?</p>
+                                        <div className="flex gap-2">
+                                            <Button size="sm" variant="destructive" onClick={clearCanvas} className="flex-1 font-bold bg-red-700 hover:bg-red-800 text-white">Yes, Clear</Button>
+                                            <Button size="sm" variant="outline" onClick={() => setConfirmClear(false)} className="flex-1 font-bold">Cancel</Button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
@@ -5292,8 +5393,44 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-20 h-3 bg-amber-900/30 rounded-full"></div>
                         
                         <div className="bg-white rounded-2xl overflow-hidden shadow-inner border border-amber-900/10 w-full">
-                            <canvas 
-                                ref={canvasRef} 
+                            <canvas
+                                ref={canvasRef}
+                                role="img"
+                                tabIndex={0}
+                                aria-label="Nursery Art Studio drawing canvas. Use Arrow keys to draw strokes with the keyboard, or Space to place a dot."
+                                onKeyDown={(e) => {
+                                    const canvas = canvasRef.current;
+                                    const ctx = canvas?.getContext('2d');
+                                    if (!canvas || !ctx) return;
+                                    const step = 20;
+                                    const cur = (canvas as unknown as { __kbPos?: { x: number; y: number } }).__kbPos ?? {
+                                        x: Math.round(canvas.width / 2),
+                                        y: Math.round(canvas.height / 2),
+                                    };
+                                    let nx = cur.x;
+                                    let ny = cur.y;
+                                    if (e.key === 'ArrowRight') nx = Math.min(canvas.width - 4, cur.x + step);
+                                    else if (e.key === 'ArrowLeft') nx = Math.max(4, cur.x - step);
+                                    else if (e.key === 'ArrowDown') ny = Math.min(canvas.height - 4, cur.y + step);
+                                    else if (e.key === 'ArrowUp') ny = Math.max(4, cur.y - step);
+                                    else if (e.key !== ' ' && e.key !== 'Enter') return;
+                                    e.preventDefault();
+                                    pushUndoSnapshot();
+                                    ctx.strokeStyle = color;
+                                    ctx.fillStyle = color;
+                                    ctx.lineWidth = Math.max(4, brushSize);
+                                    ctx.lineCap = 'round';
+                                    ctx.beginPath();
+                                    if (e.key === ' ' || e.key === 'Enter') {
+                                        ctx.arc(cur.x, cur.y, Math.max(4, brushSize / 2), 0, Math.PI * 2);
+                                        ctx.fill();
+                                    } else {
+                                        ctx.moveTo(cur.x, cur.y);
+                                        ctx.lineTo(nx, ny);
+                                        ctx.stroke();
+                                    }
+                                    (canvas as unknown as { __kbPos?: { x: number; y: number } }).__kbPos = { x: nx, y: ny };
+                                }}
                                 onClick={handleCanvasClick} 
                                 onMouseDown={startDrawing}
                                 onMouseMove={draw}
@@ -5302,12 +5439,12 @@ function ArtStudio({ canEdit, activeAgeTier = 'ages2-3' }: { canEdit: boolean; a
                                 onTouchStart={startDrawing}
                                 onTouchMove={draw}
                                 onTouchEnd={stopDrawing}
-                                className="bg-white w-full h-[500px] cursor-crosshair touch-none"
+                                className="bg-white w-full h-[500px] cursor-crosshair touch-none focus:outline-none focus:ring-4 focus:ring-indigo-500"
                             />
                         </div>
                     </div>
-                    <p className="text-center text-xs text-slate-400 font-bold uppercase tracking-widest animate-pulse">
-                        ★ Practice makes perfect! ★
+                    <p className="text-center text-xs text-slate-600 font-bold uppercase tracking-widest">
+                        ★ Practice makes perfect! Use pointer or Arrow keys + Space to draw. ★
                     </p>
                 </div>
             </div>

@@ -11,6 +11,7 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Square,
   Terminal,
   XCircle,
 } from 'lucide-react';
@@ -22,7 +23,8 @@ import {
 } from '@/lib/narrated-lessons/ch11-workshop-activities';
 import { getCh10ActivitiesForLesson } from '@/lib/narrated-lessons/ch10-boolean-activities';
 import { runPseudocode } from '@/lib/pseudocode-runner';
-import { outputMatches, preparePython, runPython } from '@/lib/python-runner';
+import { outputMatches, preparePython, runPython, stopPython } from '@/lib/python-runner';
+import { formatFriendlyCodingError } from '@/lib/coding-platform/execution-contract';
 import { executeIgcseSql, type SqlExecutionResult } from '@/lib/sql-practice/igcse-sql-engine';
 import { storedSchoolFor } from '@/lib/session-school';
 
@@ -657,6 +659,21 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
                 {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
                 {running ? (mode === 'python' && pyStatus === 'loading' ? 'Loading Python...' : 'Running...') : 'Run'}
               </button>
+              {running && mode === 'python' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopPython();
+                    setRunning(false);
+                    setErrorMsg('Program stopped by user.');
+                  }}
+                  aria-label="Stop running Python program"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/60 bg-rose-950/70 px-2.5 py-1 text-xs font-bold text-rose-200 hover:bg-rose-900"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  Stop
+                </button>
+              )}
               {activeActivity && (
                 <button
                   type="button"
@@ -738,12 +755,30 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
             </div>
           )}
 
-          {/* Error Display */}
-          {errorMsg && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
-              {errorMsg}
-            </div>
-          )}
+          {/* Error Display with Student-Friendly Diagnostic Hint */}
+          {errorMsg && (() => {
+            const diag = formatFriendlyCodingError(errorMsg);
+            return (
+              <div
+                role="alert"
+                className="space-y-1.5 rounded-xl border border-rose-500/40 bg-rose-950/50 px-3 py-2.5 text-xs text-rose-100"
+              >
+                {diag && (
+                  <p className="font-bold text-rose-200">
+                    {diag.headline}
+                  </p>
+                )}
+                <pre className="whitespace-pre-wrap font-mono text-[11px] text-rose-200/90">
+                  {errorMsg}
+                </pre>
+                {diag && (
+                  <p className="text-[11px] text-amber-200">
+                    <span className="font-bold">Hint:</span> {diag.fixHint}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Text Output */}
           {textOutput.length > 0 && (

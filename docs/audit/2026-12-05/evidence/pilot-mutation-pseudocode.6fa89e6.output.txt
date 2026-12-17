@@ -1,0 +1,30 @@
+﻿ok  code-primary-canteen-receipt        reference                           publicTestsPass=true expected=true
+ok  code-primary-canteen-receipt        Price+Qty                           publicTestsPass=false expected=false
+ok  code-primary-canteen-receipt        Price*Qty+1                         publicTestsPass=false expected=false
+ok  code-primary-canteen-receipt        Price*Price                         publicTestsPass=false expected=false
+ok  code-primary-canteen-receipt        Qty*Qty                             publicTestsPass=false expected=false
+ok  code-primary-canteen-receipt        Price*(Qty+0) equivalent            publicTestsPass=true expected=true
+ok  code-primary-canteen-receipt        0 if Qty<1 else product (equivalent)publicTestsPass=true expected=true
+ok  code-primary-canteen-receipt        Price*Qty+Qty*0 (equiv)             publicTestsPass=true expected=true
+ok  code-primary-canteen-receipt        (Price+1)*Qty                       publicTestsPass=false expected=false
+ok  code-primary-canteen-receipt        Price*Qty + Price                   publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           reference                           publicTestsPass=true expected=true
+ok  code-jhs-grade-classifier           >80                                 publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           pass >50                            publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           >=79                                publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           >=81                                publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           pass >=49                           publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           pass >=51                           publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           pass >=40                           publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           dist >=90                           publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           dist >=100                          publicTestsPass=false expected=false
+ok  code-jhs-grade-classifier           pass >=1                            publicTestsPass=false expected=false
+ok  code-advanced-bounded-accumulator   reference                           publicTestsPass=true expected=true
+ok  code-advanced-bounded-accumulator   TO N-1                              publicTestsPass=false expected=false
+ok  code-advanced-bounded-accumulator   odd                                 publicTestsPass=false expected=false
+ok  code-advanced-bounded-accumulator   FROM 2 equiv                        publicTestsPass=true expected=true
+ok  code-advanced-bounded-accumulator   TO N+1                              publicTestsPass=false expected=false
+ok  code-advanced-bounded-accumulator   FROM 0 equiv                        publicTestsPass=true expected=true
+ok  code-advanced-bounded-accumulator   TO N-2                              publicTestsPass=false expected=false
+ok  code-advanced-bounded-accumulator   FROM 3 (skips 2: NOT equivalent)    publicTestsPass=false expected=false
+MUTATION ROWS 29 BAD 0

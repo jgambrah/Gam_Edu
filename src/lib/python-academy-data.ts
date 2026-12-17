@@ -287,7 +287,7 @@ export const PYTHON_ACADEMY_CURRICULUM: PythonAcademyPhase[] = [
           },
           {
             id: "p3-1-5",
-            mustUse: [":"],
+            mustUse: ["[:]"],
             title: "Slicing & Copying Lists",
             theory: "A slice grabs part of a list: `finishers[:3]` (first 3), `finishers[1:4]` (middle 3), `finishers[-3:]` (last 3), `finishers[:]` (full copy).",
             task: "Slice the first two items from finishers = ['sam', 'bob', 'ada', 'bea'] into first_two.",
@@ -636,10 +636,10 @@ export const PYTHON_ACADEMY_CURRICULUM: PythonAcademyPhase[] = [
         lessons: [
           {
             id: "p8-2-1",
-            mustUse: ["pg.Rect(", "spritecollideany"],
+            mustUse: ["pg.Rect(", "colliderect("],
             title: "Pygame Rectangles & Collisions",
-            theory: "In Pygame, `pg.Rect(left, top, width, height)` positions game objects and `pg.sprite.spritecollideany(ship, aliens)` detects collisions.",
-            task: "Create a screen, position a ship rect at screen_rect.midbottom, and check a bullet rect.",
+            theory: "In Pygame, `pg.Rect(left, top, width, height)` positions game objects and `rect.colliderect(other)` detects rectangular collisions. Note: this browser lesson runs on a lightweight educational Pygame shim (teaching Rect geometry and collision checks, not a full desktop game loop).",
+            task: "Create a screen, position a ship rect at screen_rect.midbottom, and check collision with a bullet rect using colliderect().",
             startingCode: "import pygame as pg\n\npg.init()\nscreen = pg.display.set_mode((1200, 800))\nscreen_rect = screen.get_rect()\n\nship = pg.image.load('images/ship.bmp')\nship_rect = ship.get_rect()\nship_rect.midbottom = screen_rect.midbottom\n\nbullet_rect = pg.Rect(600, 760, 3, 15)\nhit = ship_rect.colliderect(bullet_rect)\nprint('Ship center:', ship_rect.center, 'Collision:', hit)",
             validation: "globals().get('hit') is True"
           },
@@ -647,7 +647,7 @@ export const PYTHON_ACADEMY_CURRICULUM: PythonAcademyPhase[] = [
             id: "p8-2-2",
             mustUse: ["models.Model", "models.CharField"],
             title: "Django Models & Views",
-            theory: "In Django, models inherit from `models.Model` (`Topic`, `Entry`) and views use `render(request, template, context)` to return data.",
+            theory: "In Django, models inherit from `models.Model` (`Topic`, `Entry`) and views use `render(request, template, context)` to return data. Note: this browser lesson runs on a lightweight educational Django shim (in-memory model and render API only; no real SQL database, settings, or migrations).",
             task: "Define a Django Topic model with text = models.CharField(max_length=200), create a 'Chess' topic, and query Topic.objects.all().",
             startingCode: "from django.db import models\nfrom django.shortcuts import render\n\nclass Topic(models.Model):\n    text = models.CharField(max_length=200)\n    def __str__(self):\n        return self.text\n\nt = Topic.objects.create(text='Chess')\nall_topics = Topic.objects.all()\nprint(all_topics)",
             validation: "'all_topics' in globals() and len(globals()['all_topics']) >= 1 and str(globals()['all_topics'][0]) == 'Chess'"

@@ -1,0 +1,8 @@
+﻿old projects 6 new 9
+PASS art-primary-square-garden starter/solution programs, goals and segments byte-identical to edcb211e 
+PASS art-primary-colourful-triangle starter/solution programs, goals and segments byte-identical to edcb211e 
+PASS art-jhs-hexagon-kente starter/solution programs, goals and segments byte-identical to edcb211e 
+PASS art-jhs-coordinate-diamond starter/solution programs, goals and segments byte-identical to edcb211e 
+PASS art-advanced-rosette-mandala starter/solution programs, goals and segments byte-identical to edcb211e 
+PASS art-advanced-star-polygon starter/solution programs, goals and segments byte-identical to edcb211e 
+tally fails=0

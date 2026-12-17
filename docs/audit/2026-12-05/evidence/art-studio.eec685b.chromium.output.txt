@@ -1,0 +1,34 @@
+﻿browser: chromium 159.0.8154.6
+D1 projects: 6
+D1 badge-on-load: {"title":"Square Garden Path","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Two-Colour Triangle Pennant","badgeOnLoad":"Challenge Mastered!"}
+D1 badge-on-load: {"title":"Hexagon Kente Tile","badgeOnLoad":"In Progress"}
+D1 badge-on-load: {"title":"Four-Quadrant Coordinate Diamond","badgeOnLoad":"Challenge Mastered!"}
+D1 badge-on-load: {"title":"Nested-Loop Geometric Rosette","badgeOnLoad":"Challenge Mastered!"}
+D1 badge-on-load: {"title":"Five-Pointed Star Polygon","badgeOnLoad":"Challenge Mastered!"}
+D1 console errors: []
+D2 typed "-50" into goto X -> value shown: 050
+D2 after clearing field (Backspace) -> value: 0
+D2 forward input value after typing 500: 500
+D2 forward=500 -> drawn segments / status / checks: {"segs":3,"status":"Loaded project: Square Garden Path. Predict the result, then click Run or Step.","checks":"Runs within safe limits:\nforward steps must be a finite number between -400 and 400."}
+D3 after Reset: segments on canvas / badge: {"segsAfterReset":0,"badge":"Challenge Mastered!"}
+D3 export after Reset: {"downloaded":true,"png":{"file":"gam-edu-art-art-primary-colourful-triangle.png","bytes":23008,"sig":"PNG","width":1200,"height":840},"uiMessage":"Exported PNG image cleanly to your device."}
+D3 exported PNG non-white pixels after Reset (0 => blank image reported as success): 0
+D3 Clear blocks: confirm dialog shown?: false
+D3 Clear blocks: blocks left: PROGRAM BLOCKS (0)
+D3 undo control present?: 0
+D4 palette buttons: ["All Levels","Primary","JHS","Advanced","Forward","Turn Left","Turn Right","Repeat Loop","Colour","Width","Pen Up","Pen Down","Go To (x,y)","Run","Step","Stop","Reset"]
+D4 any "add inside repeat" control? (strict: buttons whose name starts with Add/+ and mentions inside/into): 0
+D5 reducedMotion=no-preference status 150ms after Run: Running drawing commands...
+D5 reducedMotion=reduce status 150ms after Run: Completed 8 steps (3 lines drawn).
+D6 edit during animation -> final status / drawn segments (rosette solution=48): {"status":"Completed 110 steps (48 lines drawn).","segs":48,"errors":[]}
+A1 axe desktop-1280: {"violations":[{"id":"color-contrast","impact":"serious","nodes":["<button type=\"button\" class=\"text-[11px] font-semibold text-rose-600 hover:underline\">Clear blocks</button> :: Element has insufficient color contrast of 4.48 (foreground color: #e11d48, background color: #f8fafc, font si","<span class=\"text-amber-700\">Turn Left</span> :: Element has insufficient color contrast of 4.49 (foreground color: #b45309, background color: #eef2ff, font si"]}],"incomplete":["color-contrast"]}
+A2 target size/overflow desktop-1280: {"controls":45,"under24":18,"under44":39,"textUnder12px":29,"horizontalOverflow":false,"scrollW":1280,"innerW":1280}
+A1 axe mobile-360: {"violations":[{"id":"color-contrast","impact":"serious","nodes":["<button type=\"button\" class=\"text-[11px] font-semibold text-rose-600 hover:underline\">Clear blocks</button> :: Element has insufficient color contrast of 4.48 (foreground color: #e11d48, background color: #f8fafc, font si","<span class=\"text-amber-700\">Turn Left</span> :: Element has insufficient color contrast of 4.49 (foreground color: #b45309, background color: #eef2ff, font si"]}],"incomplete":["color-contrast"]}
+A2 target size/overflow mobile-360: {"controls":45,"under24":18,"under44":39,"textUnder12px":29,"horizontalOverflow":false,"scrollW":360,"innerW":360}
+A1 axe tablet-768: {"violations":[{"id":"color-contrast","impact":"serious","nodes":["<button type=\"button\" class=\"text-[11px] font-semibold text-rose-600 hover:underline\">Clear blocks</button> :: Element has insufficient color contrast of 4.48 (foreground color: #e11d48, background color: #f8fafc, font si","<span class=\"text-amber-700\">Turn Left</span> :: Element has insufficient color contrast of 4.49 (foreground color: #b45309, background color: #eef2ff, font si"]}],"incomplete":["color-contrast"]}
+A2 target size/overflow tablet-768: {"controls":45,"under24":18,"under44":39,"textUnder12px":29,"horizontalOverflow":false,"scrollW":768,"innerW":768}
+K1 Tab presses to reach Run / controls without visible focus indicator: {"tabs":36,"reachedRun":true,"focusless":0}
+K1 status after keyboard Run: Running drawing commands...
+P1 rosette Run click -> first paint task ms: 3
+

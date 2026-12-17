@@ -1,0 +1,11 @@
+﻿boot ok: true
+{"label":"during run allocating 0 MB","workers":[{"type":"worker","url":"blob:null/68943dd5-0030-40df-98fd-8e56d3","usedMB":8.2,"totalMB":11.7}]}
+{"alloc":0,"result":{"ok":true,"err":"","out":"idle\n"},"reachable":true}
+{"label":"during run allocating 50 MB","workers":[{"type":"worker","url":"blob:null/88ac6730-8c13-4344-be90-a3e613","usedMB":8.7,"totalMB":13.9}]}
+{"alloc":50,"result":{"ok":true,"err":"","out":"allocated 50\n"},"reachable":true}
+{"label":"during run allocating 200 MB","workers":[{"type":"worker","url":"blob:null/aab08b6f-b9f2-432c-b6a3-bde0a4","usedMB":7.4,"totalMB":13.7}]}
+{"alloc":200,"result":{"ok":true,"err":"","out":"allocated 200\n"},"reachable":true}
+{"label":"during run allocating 600 MB","workers":[{"type":"worker","url":"blob:null/2a52a453-b9e0-4e54-add1-9f8619","usedMB":8.7,"totalMB":13.2}]}
+{"alloc":600,"result":{"ok":true,"err":"","out":"allocated 600\n"},"reachable":true}
+{"label":"during run allocating 1800 MB","workers":[{"type":"worker","url":"blob:null/4d78e568-a737-4377-9326-26161d","usedMB":8,"totalMB":13.4}]}
+{"alloc":1800,"result":{"ok":true,"err":"","out":"allocated 1800\n"},"reachable":true}
