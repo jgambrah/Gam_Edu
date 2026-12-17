@@ -1,0 +1,11 @@
+id,source,severity,class,title,current_disposition,disposition_basis,last_checkpoint,last_evidence
+KIT-B1,C-08,Medium,GEMINI_BUILD,Kit v2.10 guidance mismatches,CLOSED,v2.10r2 verified; example validated by runtime validator,ef065a27,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+ART-E1,C-08,Low,GEMINI_BUILD,Exporter overwrote v1.9 and lacked v1.10 generator,CLOSED,Version-aware exporter verified incl. refusal and tamper controls,ef065a27,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+KIT-M1,C-08,Low,GEMINI_BUILD,No sidecar and undocumented line-ending convention,CLOSED,Sidecar present; canonical LF hash 5858acbd reproduced,ef065a27,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+SCHEMA-IM1,C-08,Low,GEMINI_BUILD,Validator accepts unknown interactionMode (fails safe to deduction),DEFERRED,Add enum check in later schema pass,b3c4d515,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+KIT-N1,C-08,Low,GEMINI_BUILD,Example needs preview-mode caveat,DEFERRED,One-line doc note,ef065a27,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+EDU-PCT,C-08,High,OWNER_DECISION,More than 95% educational dimensions never scored (no second rater or learner sample),PILOT_REQUIREMENT,Recorded with P2A-116; not scored not waived,b3c4d515,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+PHASE-A-EXIT,C-08,High,OWNER_DECISION,Phase A exit,CERTIFIED_FOR_FOUNDATION,Certificate C08; coordinator and owner review pending,ef065a27,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+D053-G2,C-08,Medium,VERIFICATION_REQUIRED,Authenticated page workflows,OPEN_NARROWED,Rules-level fallback and 4 workflows verified (1393 tests); page-level run outstanding,c6f6bd43,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+D053-G5,C-08,High,OWNER_DECISION,Wider personal-data and unrestricted-write findings,OPEN,Unchanged,c6f6bd43,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
+D053-G6,C-08,Medium,OWNER_DECISION,Legacy schoolId completeness,OPEN,Unchanged,c6f6bd43,docs/audit/2026-12-17/C08_FINAL_PHASE_A_EXIT_CERTIFICATE.md
