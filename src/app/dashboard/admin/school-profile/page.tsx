@@ -10,6 +10,7 @@ import { logAuditEvent } from '@/lib/audit';
 import { getSchoolSecretStatusAction, saveSchoolSecretsAction, type SecretStatus } from '@/app/actions/school-secrets';
 import { getSchoolSMSBalanceAction } from '@/app/actions/sms';
 import type { SMSBalanceResult } from '@/lib/sms-balance';
+import { cleanSignatureDataUrl } from '@/lib/signature-cleanup';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -375,39 +376,30 @@ export default function SchoolProfilePage() {
     }
 
     const reader = new FileReader();
-    reader.onloadend = () => {
+    reader.onloadend = async () => {
         const rawDataUrl = reader.result as string;
-        if (file.size <= 150 * 1024) {
+        try {
+            const cleaned = await cleanSignatureDataUrl(rawDataUrl);
+            setHeadmasterSignature(cleaned);
+            toast({ title: 'Signature Cleaned & Ready', description: 'Paper background removed automatically. Click "Save Changes" to apply.' });
+        } catch {
             setHeadmasterSignature(rawDataUrl);
             toast({ title: 'Signature Ready', description: 'Click "Save Changes" at the bottom to apply this signature to report cards.' });
-            return;
         }
-        // Automatically downscale larger photos so they fit cleanly in Firestore & report cards
-        const img = new Image();
-        img.onload = () => {
-            const maxW = 600;
-            const maxH = 240;
-            const scale = Math.min(1, maxW / img.width, maxH / img.height);
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(img.width * scale));
-            canvas.height = Math.max(1, Math.round(img.height * scale));
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                const compressed = canvas.toDataURL('image/png');
-                setHeadmasterSignature(compressed.length <= 350000 ? compressed : canvas.toDataURL('image/jpeg', 0.82));
-                toast({ title: 'Signature Ready', description: 'Image automatically optimized. Click "Save Changes" to apply.' });
-            } else {
-                setHeadmasterSignature(rawDataUrl);
-            }
-        };
-        img.onerror = () => {
-            toast({ variant: 'destructive', title: 'Upload Failed', description: 'Could not read that image file. Try a PNG or JPG.' });
-        };
-        img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleCleanExistingSignature = async () => {
+    if (!headmasterSignature) return;
+    try {
+      const cleaned = await cleanSignatureDataUrl(headmasterSignature);
+      setHeadmasterSignature(cleaned);
+      toast({ title: 'Background Removed', description: 'Paper background stripped to clean transparent ink. Click "Save Changes" to apply.' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Could not clean image', description: 'Try re-uploading the signature image to strip the paper background.' });
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -806,16 +798,29 @@ export default function SchoolProfilePage() {
                                                 />
                                             </label>
                                             {headmasterSignature && (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="h-8 px-2 text-rose-600 border-rose-200 hover:bg-rose-50"
-                                                    onClick={() => setHeadmasterSignature('')}
-                                                    title="Remove signature"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
+                                                <>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 px-2.5 text-indigo-700 border-indigo-200 hover:bg-indigo-50 text-xs font-bold gap-1"
+                                                        onClick={handleCleanExistingSignature}
+                                                        title="Remove paper background"
+                                                    >
+                                                        <Eraser className="h-3.5 w-3.5" />
+                                                        Clean Bg
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 px-2 text-rose-600 border-rose-200 hover:bg-rose-50"
+                                                        onClick={() => setHeadmasterSignature('')}
+                                                        title="Remove signature"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </>
                                             )}
                                         </div>
                                     </div>
