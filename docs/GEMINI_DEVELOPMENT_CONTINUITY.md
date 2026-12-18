@@ -283,3 +283,23 @@
     firebase.cmd emulators:exec --only firestore --project demo-gam-edu-d053-r3-fix "npx vitest run -c vitest.rules.config.ts tests/rules/d053-r3-remediation.rules.test.ts"
     ```
   - **Unrelated local files preserved untouched** on the main checkout (`UniERP/`, `debug.log`, branch `maint/pronunciation-whole-word-matching`); all H-02 work performed in isolated worktrees.
+
+
+---
+
+## H-03 Phase B Consolidated Corrective Iteration 3 (CX-03 Resolution) — 18 December 2026
+
+- **Authoritative CX-03 Independent Audit Addressed:** `origin/audit/cx03-phase-b-final-acceptance` @ `5783cd81b0fbdc5d88b55fdddce4244926960ce9` (`CX03_PHASE_B_FINAL_ACCEPTANCE_REPORT.md`, `CX03_ACCEPTANCE_MATRIX.csv`, `CX03_DEFECT_REGISTER_ADDENDUM.csv`, `CODEX_AUDIT_CONTINUITY.md`).
+- **Frozen Checkpoints Preserved Unchanged:** Phase A `b3c4d515`, Phase A docs `ef065a27`, Phase B design `cb3a03e6`, rejected `8320530a`, corrective 1 `b1195e21`, corrective 2 `dd77f38d2fe3d0dd68a1b9c7d17ce1d99f9423bd`, H-02 continuity `2d30247d`, CX-03 audit `5783cd81`, and historical Authoring Kits (`v2.4`–`v2.10r2`, `v2.11` `157458d3`, `v2.11r2` `aae8ad72`, `v2.11r3` `149a75b1`).
+- **Phase B Corrective Iteration 3 Successor:**
+  - Branch: `origin/feat/step5h-phase-b-corrective-3` @ **`70acfa85b29ca94d6ed528f254754f7253dfafd8`** (parent `dd77f38d`; pending independent acceptance — NOT yet claimed accepted).
+  - **All 6 CX-03 Findings Resolved at Root Cause:**
+    - `CX03-01` (Branch accuracy): Pure AST instrumentation wraps `ast.If.test` in `_gam_vex_br(lineno, expr)` so actual branch outcomes are recorded ONCE without ever re-evaluating predicates, fixing inline mutations (`if x==1: x=2`), inline calls (`if pos(4): k=1`), multiline conditions, side-effect predicates, and retaining both `controlFlow` and `stdoutDelta` on inline prints (`if True: print(5)`).
+    - `CX03-02` (Obsolete prediction answers): `InlineCodePlayground` binds authored checkpoints to starter `expectedSourceHash`/`expectedInputHash`, and `checkPredictionCheckpointAlignment` verifies source/input hashes, target step/line, and runtime target variable value. Editing starter code/input suspends grading with an honest exploration banner so obsolete answers can NEVER receive credit.
+    - `CX03-03` (Assessment history integrity): Session-scoped `checkpointHistoryStore` keyed by lesson/activity/runtime + checkpoint ID persists wrong attempts and hint exposure across `Reset`, `Replay`, `Rerun`, view toggle, `Restore Starter`, and remount (`Wrong -> Reset -> Correct` stays `guided-completion`). Updated incorrect CI Reset expectation.
+    - `CX03-04` (Exact decimal comparison): Bounded `BigInt` decimal parser/comparator (`ES2017`-compatible `BigInt(...)`) with inclusive declared tolerance (`0.4` vs `0.3` at `0.1` -> `true`; `10000000000000001` vs `10000000000000000` and `1e-400` vs `0` at `0` -> `false`; adjacent unsafe exponents distinct; oversized inputs rejected safely).
+    - `CX03-05` (Exception context accuracy): Captures failing user frame (`line`, `locals`, full `callStack`) on `event == 'exception'` BEFORE stack unwind (`<module> > g > f` shows `line 2`, `a = 0`, full 3-frame stack, zero fictitious returns; caught exceptions clear snapshot and recover cleanly).
+    - `CX03-06` (Console output integrity): Out-of-band worker `ns` extraction (`traceEnvelopeJson`) separates final trace transport from learner `stdout`/`consoleOutput` (0 bytes leaked for no-print frame-inspection probes).
+  - **Corrected Cumulative Authoring Kit `v2.11r4`:** `docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.11r4.zip` (`183` entries, `1,001,297` bytes, byte-reproducible via `scripts/lessons/build-authoring-kit-v211r4.mjs`), raw SHA-256 **`e06576b16990bd48bba507f5fab468c8d25cca0010fb24f6917965588ba06812`** (+ `.sha256` sidecar), preserving `v2.11r3` (`149a75b1`) unchanged.
+  - **Local Verification:** TypeScript ratchet **`351 <= 351` (Exit 0)**; Vitest 6/6 files **84/84 PASS**; real-Pyodide `python-sandbox.spec.ts` **3/3 Chromium PASS**; `visual-execution-phase-b.spec.ts` **4/4 Chromium viewports PASS**; real `NarratedLessonPlayer` CX03-02 & CX03-03 **2/2 Chromium PASS** (Pseudocode & Python 3).
+  - **Exact-SHA 7-Job Foundation Verification CI:** Triggered on `70acfa85b29ca94d6ed528f254754f7253dfafd8` (0 skipped).
