@@ -1,7 +1,7 @@
 # GAM EDU — Development Continuity & Authoritative Programme Ledger
 
 **Repository:** `jgambrah/Gam_Edu`  
-**Last Updated:** 18 December 2026 (QG-03 Final Verification, Visual Acceptance & Integration Candidate)  
+**Last Updated:** 18 December 2026 (QG-04 Final Visual Correction & Controlled `fixed-version` Preview Integration)  
 **Purpose:** Machine-independent recovery and handoff ledger so any authorised workstation can resume GAM EDU development directly from GitHub without local session history, office paths, or stored credentials.
 
 ---
@@ -23,7 +23,8 @@
 | **QG-01 Quick Guides** | `origin/feat/contextual-quick-guides` | `d59daa56d51b32b17af2be8d6afa72690296e6a9` | **Preserved Unchanged** | 61 topics across 6 modules; Foundation Verification Run #165 (`50337549545`) 6/6 jobs green. |
 | **QG-02 Quick Guide Refinements** | `origin/feat/contextual-quick-guides-refinement` | `02368d0668f023a7b86aeb27de0fe7f0c1068eb7` | **CI Verified (6/6 Green)** | Foundation Verification Run #166 (`50368296481`) 6/6 jobs green (including `npm ci` + TypeScript ratchet). |
 | **QG-02 Operational Usability Corrections** | `origin/fix/qg02-school-management-usability` | `fdfd478d0bb5884e463191373ea4cdb569297240` | **CI Verified (6/6 Green)** | Foundation Verification Run #167 (`50368350961`) 6/6 jobs green + independent emulator E2E verified. |
-| **QG-03 Integrated Candidate** | `integration/qg03-guides-and-school-usability` | See latest HEAD on branch | **Ready for Owner & Independent Acceptance** | Cleanly integrates QG-02 Quick Guides + QG-02 Operational Fixes on `origin/fixed-version` (`6ab238cc`), plus QG-03 visual polish (`z-[90]`, single search clear control, solid mobile sheet, dark-mode `bg-card` alignment), guide-to-app text sync, illustrated PDF, and SB-1 plan. |
+| **QG-03 Integrated Candidate** | `origin/integration/qg03-guides-and-school-usability` | `682d0242fb69c181a20023665967cc1af1db462f` | **CI Verified (6/6 Green)** | Foundation Verification Run #168 (`50374725748`) 6/6 jobs green. |
+| **QG-04 Dark-Mode & Readability Preview** | `origin/fixed-version` | Integrated from `integration/qg03-guides-and-school-usability` | **Owner Preview Ready** | Resolved dark-mode drawer surface/contrast defect (WCAG AA `>= 4.5:1` computed verification), refined `13px`/`1.6` instructional readability, regenerated illustrated PDF, and integrated into `origin/fixed-version` for owner Vercel Preview (no production promotion). |
 | **Student Enrichment H-03** | `origin/feat/step5h-phase-b-corrective-3` | `d33de95c0227c4a316065755f65751b6522fba24` | **FROZEN (Under Construction)** | Frozen for Claude's independent acceptance; continuity SHA `a6e85cf72ab34ae575ddf4588252f2c5896abc8d`; Codex CX-03 audit `5783cd81b0fbdc5d88b55fdddce4244926960ce9`. |
 | **D-053 Isolated Successor** | `origin/fix/d053-r3-minimal-portfolio-g5-proposal` | `3bdfa819c3e248b982d30f43ba4c1f3243e60502` | **Proposal / Pending Acceptance** | Minimal `public_student_portfolios` projection & G5 rules reconciliation proposal. |
 

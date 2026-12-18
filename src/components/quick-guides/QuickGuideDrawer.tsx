@@ -202,7 +202,7 @@ export function QuickGuideDrawer({
         data-testid="quick-guide-drawer"
         className={cn(
           'pointer-events-auto fixed flex flex-col bg-card text-card-foreground shadow-2xl overflow-x-hidden',
-          'border-border dark:border-slate-800 animate-in slide-in-from-bottom-2 md:slide-in-from-right-2 duration-150',
+          'border-border animate-in slide-in-from-bottom-2 md:slide-in-from-right-2 duration-150',
           // Mobile: expandable bottom sheet
           'inset-x-0 bottom-0 max-h-[84vh] rounded-t-2xl border-t',
           // Tablet & Desktop: compact right-side panel (350px tablet, 360px desktop within 340-380px)
@@ -211,24 +211,30 @@ export function QuickGuideDrawer({
       >
         {/* Mobile grab handle */}
         <div
-          className="flex justify-center pt-2 pb-1 md:hidden"
+          className="flex justify-center pt-2 pb-1 bg-card md:hidden"
           aria-hidden="true"
         >
           <div className="h-1 w-10 rounded-full bg-muted-foreground/30" />
         </div>
 
         {/* Sticky header */}
-        <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-3 border-b border-border dark:border-slate-800 shrink-0">
+        <div
+          data-testid="quick-guide-header"
+          className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-3 border-b border-border bg-card text-card-foreground shrink-0"
+        >
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Quick Guide</span>
             </div>
-            <h2 className="mt-0.5 text-base font-semibold leading-snug text-card-foreground truncate">
+            <h2
+              data-testid="quick-guide-title"
+              className="mt-1 text-base font-bold leading-snug text-card-foreground truncate"
+            >
               {guide ? guide.title : 'Loading guide...'}
             </h2>
             {guide?.subtitle && (
-              <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground line-clamp-2">
                 {guide.subtitle}
               </p>
             )}
@@ -240,14 +246,14 @@ export function QuickGuideDrawer({
             aria-label="Close Quick Guide"
             aria-keyshortcuts="Escape"
             data-testid="quick-guide-close"
-            className="inline-flex h-10 w-10 md:h-8 md:w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+            className="inline-flex h-10 w-10 md:h-8 md:w-8 items-center justify-center rounded-md text-muted-foreground hover:text-card-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Search bar */}
-        <div className="px-4 py-2.5 border-b border-border/70 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 shrink-0">
+        <div className="px-4 py-2.5 border-b border-border bg-muted/60 shrink-0">
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
@@ -262,7 +268,7 @@ export function QuickGuideDrawer({
               placeholder="Search topics, buttons, or issues..."
               aria-label="Search Quick Guide topics"
               data-testid="quick-guide-search"
-              className="w-full h-9 rounded-md border border-input bg-background pl-8 pr-8 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full h-9 rounded-md border border-border bg-card pl-8 pr-8 text-[13px] text-card-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {searchQuery && (
               <button
@@ -270,7 +276,7 @@ export function QuickGuideDrawer({
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
                 data-testid="quick-guide-search-clear"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-card-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -278,10 +284,10 @@ export function QuickGuideDrawer({
           </div>
           <div
             aria-live="polite"
-            className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground"
+            className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="truncate">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="truncate font-medium">
                 {loading
                   ? 'Loading topics...'
                   : `${matchedTopics.length} ${
@@ -293,7 +299,7 @@ export function QuickGuideDrawer({
                   type="button"
                   onClick={toggleAllMatched}
                   data-testid="quick-guide-toggle-all"
-                  className="text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 shrink-0"
+                  className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 shrink-0"
                 >
                   {allMatchedExpanded ? 'Collapse all' : 'Expand all'}
                 </button>
@@ -302,7 +308,7 @@ export function QuickGuideDrawer({
             {effectiveRoles.length > 0 && (
               <span
                 data-testid="quick-guide-role-badge"
-                className="truncate max-w-[140px]"
+                className="truncate max-w-[140px] font-medium"
                 title={effectiveRoles.join(' · ')}
               >
                 Role: {effectiveRoles.join(' · ')}
@@ -313,7 +319,7 @@ export function QuickGuideDrawer({
 
         {/* Scrollable body */}
         <div
-          className="flex-1 overflow-y-auto px-4 py-3 space-y-4 overscroll-contain"
+          className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4 overscroll-contain bg-background text-foreground"
           data-testid="quick-guide-body"
         >
           {loading && (
@@ -359,14 +365,14 @@ export function QuickGuideDrawer({
               >
                 <h3
                   id={`quick-guide-cat-${group.category}`}
-                  className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5"
+                  className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-0.5"
                 >
                   <span>{group.label}</span>
-                  <span className="text-[10px] font-normal tabular-nums opacity-75">
+                  <span className="text-[11px] font-medium tabular-nums">
                     {group.topics.length}
                   </span>
                 </h3>
-                <div className="rounded-lg border border-border/80 divide-y divide-border/70 bg-card overflow-hidden">
+                <div className="rounded-lg border border-border divide-y divide-border bg-card dark:bg-slate-900 overflow-hidden shadow-xs">
                   {group.topics.map((topic) => (
                     <TopicAccordionItem
                       key={topic.id}
@@ -382,9 +388,9 @@ export function QuickGuideDrawer({
         </div>
 
         {/* Compact footer */}
-        <div className="px-4 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-border/70 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between shrink-0">
+        <div className="px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t border-border bg-muted/60 text-xs text-muted-foreground flex items-center justify-between shrink-0">
           <span>Press Esc to close</span>
-          {guide && <span>v{guide.version}</span>}
+          {guide && <span className="font-mono text-[11px]">v{guide.version}</span>}
         </div>
       </aside>
     </div>
@@ -420,13 +426,13 @@ function TopicAccordionItem({
         aria-expanded={isExpanded}
         aria-controls={panelId}
         data-testid={`quick-guide-topic-btn-${topic.id}`}
-        className="w-full flex items-center justify-between gap-2 px-3 py-3 min-h-[44px] md:min-h-0 md:py-2.5 text-left text-xs font-medium text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="w-full flex items-center justify-between gap-2.5 px-3.5 py-3 min-h-[44px] md:min-h-0 md:py-2.5 text-left text-[13px] font-semibold text-card-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="leading-snug break-words">{topic.title}</span>
         <ChevronDown
           className={cn(
             'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150',
-            isExpanded && 'rotate-180 text-primary'
+            isExpanded && 'rotate-180 text-indigo-600 dark:text-indigo-400'
           )}
           aria-hidden="true"
         />
@@ -438,16 +444,16 @@ function TopicAccordionItem({
           role="region"
           aria-label={topic.title}
           data-testid={`quick-guide-topic-panel-${topic.id}`}
-          className="px-3 pb-3 pt-1 text-xs leading-relaxed text-muted-foreground space-y-2.5 border-t border-border/50 bg-background/60"
+          className="px-3.5 pb-3.5 pt-2.5 text-[13px] leading-[1.6] text-card-foreground/90 space-y-3 border-t border-border bg-muted/25 dark:bg-slate-950/70"
         >
           {topic.summary && (
-            <p className="text-foreground/90">{topic.summary}</p>
+            <p className="text-[13px] leading-[1.6] text-card-foreground">{topic.summary}</p>
           )}
 
           {topic.steps && topic.steps.length > 0 && (
-            <ol className="list-decimal pl-4 space-y-1.5 text-foreground/90">
+            <ol className="list-decimal pl-5 space-y-2 text-[13px] leading-[1.6] text-card-foreground">
               {topic.steps.map((step, idx) => (
-                <li key={idx} className="pl-0.5">
+                <li key={idx} className="pl-1">
                   {step}
                 </li>
               ))}
@@ -455,42 +461,42 @@ function TopicAccordionItem({
           )}
 
           {topic.example && (
-            <div className="rounded-md border border-blue-200/80 bg-blue-50/70 dark:border-blue-900/60 dark:bg-blue-950/30 p-2.5 text-blue-950 dark:text-blue-100">
-              <div className="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wide mb-0.5">
-                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <div className="rounded-md border border-blue-200 bg-blue-50 dark:border-blue-800/80 dark:bg-blue-950/60 p-3 text-blue-950 dark:text-blue-100">
+              <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider mb-1 text-blue-800 dark:text-blue-300">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>School Example</span>
               </div>
-              <p className="text-xs leading-relaxed">{topic.example}</p>
+              <p className="text-[12.5px] leading-relaxed">{topic.example}</p>
             </div>
           )}
 
           {topic.tip && (
-            <div className="rounded-md border border-emerald-200/80 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30 p-2.5 text-emerald-950 dark:text-emerald-100">
-              <div className="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wide mb-0.5">
-                <Lightbulb className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 dark:border-emerald-800/80 dark:bg-emerald-950/60 p-3 text-emerald-950 dark:text-emerald-100">
+              <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider mb-1 text-emerald-800 dark:text-emerald-300">
+                <Lightbulb className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Tip</span>
               </div>
-              <p className="text-xs leading-relaxed">{topic.tip}</p>
+              <p className="text-[12.5px] leading-relaxed">{topic.tip}</p>
             </div>
           )}
 
           {topic.warning && (
-            <div className="rounded-md border border-amber-300/80 bg-amber-50/80 dark:border-amber-900/60 dark:bg-amber-950/30 p-2.5 text-amber-950 dark:text-amber-100">
-              <div className="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wide mb-0.5">
-                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <div className="rounded-md border border-amber-300 bg-amber-50 dark:border-amber-700/80 dark:bg-amber-950/60 p-3 text-amber-950 dark:text-amber-100">
+              <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider mb-1 text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Important</span>
               </div>
-              <p className="text-xs leading-relaxed">{topic.warning}</p>
+              <p className="text-[12.5px] leading-relaxed">{topic.warning}</p>
             </div>
           )}
 
           {topic.expectedResult && (
-            <div className="rounded-md border border-border bg-muted/40 p-2.5 text-foreground/90">
-              <div className="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wide text-muted-foreground mb-0.5">
-                <CheckCircle2 className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+            <div className="rounded-md border border-border bg-muted/60 dark:bg-slate-900 p-3 text-card-foreground">
+              <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                 <span>Expected Result</span>
               </div>
-              <p className="text-xs leading-relaxed">{topic.expectedResult}</p>
+              <p className="text-[12.5px] leading-relaxed">{topic.expectedResult}</p>
             </div>
           )}
         </div>

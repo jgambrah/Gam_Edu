@@ -317,9 +317,55 @@ test.describe('QG-02 Contextual Quick Guides real-browser verification', () => {
       });
     }
 
-    // Dark mode check on 1366px desktop
+    // Dark mode check on 1366px desktop — verify ACTUAL computed colors & WCAG AA contrast (>= 4.5:1)
     await page.setViewportSize({ width: 1366, height: 800 });
     await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await page.waitForTimeout(150);
+
+    const contrastReport = await page.evaluate(() => {
+      const parseRgb = (css: string) => {
+        const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!m) return [255, 255, 255];
+        return [Number(m[1]), Number(m[2]), Number(m[3])];
+      };
+      const lum = ([r, g, b]: number[]) => {
+        const f = (c: number) => {
+          const s = c / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ratio = (c1: number[], c2: number[]) => {
+        const l1 = lum(c1);
+        const l2 = lum(c2);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      };
+
+      const drawerEl = document.getElementById('gam-edu-quick-guide-drawer')!;
+      const headerEl = drawerEl.querySelector('[data-testid="quick-guide-header"]')!;
+      const titleEl = drawerEl.querySelector('[data-testid="quick-guide-title"]')!;
+      const bodyEl = drawerEl.querySelector('[data-testid="quick-guide-body"]')!;
+      const searchEl = drawerEl.querySelector('[data-testid="quick-guide-search"]')!;
+
+      const headerBg = parseRgb(getComputedStyle(headerEl).backgroundColor);
+      const titleFg = parseRgb(getComputedStyle(titleEl).color);
+      const bodyBg = parseRgb(getComputedStyle(bodyEl).backgroundColor);
+      const searchBg = parseRgb(getComputedStyle(searchEl).backgroundColor);
+      const searchFg = parseRgb(getComputedStyle(searchEl).color);
+
+      return {
+        headerBgLum: lum(headerBg),
+        bodyBgLum: lum(bodyBg),
+        titleContrast: ratio(titleFg, headerBg),
+        searchContrast: ratio(searchFg, searchBg),
+      };
+    });
+
+    expect(contrastReport.headerBgLum, 'dark header background must be dark').toBeLessThan(0.1);
+    expect(contrastReport.bodyBgLum, 'dark body background must be dark').toBeLessThan(0.1);
+    expect(contrastReport.titleContrast, 'dark title must meet WCAG AA >= 4.5:1').toBeGreaterThanOrEqual(4.5);
+    expect(contrastReport.searchContrast, 'dark search input must meet WCAG AA >= 4.5:1').toBeGreaterThanOrEqual(4.5);
+
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, `gradebook-expanded-dark-mode.png`),
       fullPage: false,
