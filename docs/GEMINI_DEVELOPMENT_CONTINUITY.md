@@ -254,3 +254,32 @@
   - Tightened `campus_tours` (bounded anonymous `create` only, same-school admin `read/update/delete`), `schools/{id}/classes`, `school_academic_bundles`, `students/{id}`, and BOTH duplicate `students/{id}/timeline` blocks (mirror parity `SHA-256: 21A62F5D36CC1A320638EFDD5901944FE668E4CF0F6F33020263F62828AADBCF`).
   - Verified locally in Java 21 Firestore Emulator: **4/4 files, 21/21 tests passed, exit code 0** (`d053-g2`, `d053-r1`, `d053-r3-remediation`, `d053-r4`).
 - **Phase C Readiness Inventory Prepared (Not Implemented):** 72 existing Python Academy lessons (`63` core + `9` IGCSE Ch8) inventoried for guided discovery integration once C-12 acceptance and explicit owner authorisation are granted.
+
+
+---
+
+## H-02 Phase B Consolidated Corrective Iteration 2 & Separate D-053 Continuation — 18 December 2026
+
+- **Authoritative C-12 Final Audit Addressed:** `origin/audit/office-c02-continuity-2026-12-17` @ `4401db6102f2f0940904de91d356cdcf617e8355` (`C12_FINAL_PHASE_B_CORRECTIVE_ACCEPTANCE_REPORT.md`, `C12_ACCEPTANCE_MATRIX.md`, `REGISTER_ADDENDUM_C12.csv`, and independent `evidence/harness/c12-*.txt`).
+- **Frozen Checkpoints Preserved Unchanged:** Phase A foundation `b3c4d515`, Phase A docs `ef065a27`, Phase B design `cb3a03e6`, rejected Phase B `8320530a`, corrective 1 `b1195e21ce3ee325c6d13fda27695f49226e1cf8`, H-01 continuity `dfbc6564f95b20a2331b38331144bbe2a412e59e`, final C-12 audit `4401db61`, D-053 R3 proposal `e81f04297252448c9f22f93b9241993c622701a3`, and historical Authoring Kits (`v2.4`–`v2.10r2`, `v2.11` `157458d3`, `v2.11r2` `aae8ad72`).
+- **Phase B Corrective Iteration 2 Successor:**
+  - Branch: `origin/feat/step5h-phase-b-corrective-2` @ **`dd77f38d2fe3d0dd68a1b9c7d17ce1d99f9423bd`** (parent chain from `b1195e21`; pending independent Claude verification — NOT yet claimed accepted).
+  - Resolved all 7 C-12 blockers (`PHASEB-C12-PY-CALLLINE`, `PHASEB-C12-LOOPCOUNT`, `PHASEB-C12-BRANCH`, `PHASEB-C12-INTEGRITY`, `PHASEB-C12-ACADEMY`, `PHASEB-C12-KIT`, `PHASEB-C12-MATCH`) and all 4 High items (`PHASEB-C12-TIER`, `PHASEB-C12-PARTIAL`, `PHASEB-C12-EXC`, `PHASEB-C12-TESTS`), plus key Medium residuals (comprehension/class-body frame filtering, Python `str.__repr__` quotes, binary-search payload budgeting, Art Studio initial-state frame 0 diffing, locked-step iteration badge & call-stack redaction).
+  - **Corrected Cumulative Authoring Kit `v2.11r3`:** `docs/audit/2026-12-17/GAM-EDU-Interactive-Lesson-Authoring-Kit-v2.11r3.zip` (`183` entries, `1,002,822` bytes, 0 backslash paths, byte-reproducible via `scripts/lessons/build-authoring-kit-v211r3.mjs`), raw SHA-256 **`149a75b19ca971d9230d264aaae502e7b18603288f736429339babe7a3ae0c06`** (+ `.sha256` sidecar). Complete schema-valid `NarratedLesson` example verified directly through the real `NarratedLessonPlayer` in Chromium for both Pseudocode (step 4 / line 5) and real-Pyodide Python 3 (step 2 / line 3).
+  - **Local Verification:** TypeScript ratchet **`351 <= 351` (Exit 0)**; Vitest Phase B + boundary + sanitizer + lifecycle suites 100% pass; Playwright `visual-execution-phase-b.spec.ts` **4/4 Chromium viewports PASS**; real-Pyodide `python-sandbox.spec.ts` Phase B + C-12 oracle **2/2 Chromium PASS**; real `NarratedLessonPlayer` `v2.11r3` pathway **2/2 Chromium PASS**.
+  - **Exact-SHA 7-Job Foundation Verification CI:** Triggered on `dd77f38d2fe3d0dd68a1b9c7d17ce1d99f9423bd` with all 7/7 jobs enabled (0 skipped).
+- **Separate D-053 Continuation (Strictly Isolated from Phase B):**
+  - Preserved `origin/fix/d053-r3-public-exposure-proposal` @ `e81f04297252448c9f22f93b9241993c622701a3`.
+  - Successor proposal branch: `origin/fix/d053-r3-minimal-portfolio-g5-proposal` @ **`3bdfa819c3e248b982d30f43ba4c1f3243e60502`** (synthetic proposal only — NOT deployed, NOT merged to `fixed-version`).
+  - Removes anonymous `students/{studentId}` read even with opt-in flag; introduces dedicated minimal non-PII `public_student_portfolios/{portfolioId}` projection; preserves bounded anonymous `campus_tours` create with same-school admin management; reconciles Claude's wider G5 static rules inventory (`124` on `088b724c` / `110` remaining after Tier-1 `b511b7b4`) into P1–P4 tranches; retains atomic offboarding lifecycle requirement; verified in local Java 21 Firestore Emulator (`3/3` passed, mirror parity `A94DF632548A520183B5CD75C2143E015ECFF36B1B2DF8F2FC670982F7B382EC`). Gates G2, G5, G6 remain OPEN.
+- **Shared Home Environment — Portable Java 21 & Firebase Emulator Details (for Claude — no duplicate install needed):**
+  - **Portable Temurin JDK 21 (LENOVO home machine):** `C:\Users\LENOVO\.local\jdk-21\jdk-21.0.13.1+2` (mirror also at `C:\Users\LENOVO\tools\temurin21\jdk-21.0.13.1+2`).
+  - **Portable Temurin JDK 21 (DELL home machine, from H-01):** `C:\Users\DELL\AppData\Local\ws02-jdk21\jdk-21.0.13.1+2`.
+  - **Firebase CLI (LENOVO home machine):** `C:\Users\LENOVO\AppData\Roaming\npm\firebase.cmd`.
+  - **PowerShell activation (per-session, no admin/system PATH modification required):**
+    ```powershell
+    $env:JAVA_HOME = "C:\Users\LENOVO\.local\jdk-21\jdk-21.0.13.1+2"
+    $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+    firebase.cmd emulators:exec --only firestore --project demo-gam-edu-d053-r3-fix "npx vitest run -c vitest.rules.config.ts tests/rules/d053-r3-remediation.rules.test.ts"
+    ```
+  - **Unrelated local files preserved untouched** on the main checkout (`UniERP/`, `debug.log`, branch `maint/pronunciation-whole-word-matching`); all H-02 work performed in isolated worktrees.
