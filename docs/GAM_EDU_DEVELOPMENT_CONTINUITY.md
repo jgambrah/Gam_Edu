@@ -1,0 +1,114 @@
+# GAM EDU — Development Continuity & Authoritative Programme Ledger
+
+**Repository:** `jgambrah/Gam_Edu`  
+**Last Updated:** 18 December 2026 (QG-02 Home Computer Continuation)  
+**Purpose:** Machine-independent recovery and handoff ledger so any authorised workstation can resume GAM EDU development directly from GitHub without local session history, office paths, or stored credentials.
+
+---
+
+## 1. Governance & Programme Roles
+
+- **Product Owner:** Retains exclusive authority over `fixed-version` merges, production deployments, Firebase rules/indexes/Functions deployments, and financial release gates (`GAM_EDU_ENABLE_BULK_BILLING_POST`).
+- **Gemini:** Primary developer.
+- **ChatGPT:** Technical and educational coordinator.
+- **Claude & Codex:** Independent acceptance and security audit.
+
+---
+
+## 2. Authoritative Checkpoints & Active Workstreams
+
+| Workstream | Branch | Authoritative SHA | Status | Notes |
+|---|---|---|---|---|
+| **Fixed-Version Baseline** | `origin/fixed-version` | `6ab238cc5a32894f69e099e50466ffad1258bf71` | **Accepted Baseline** | Includes accepted CX-02 Teacher Observation confidentiality correction. |
+| **QG-01 Quick Guides** | `origin/feat/contextual-quick-guides` | `d59daa56d51b32b17af2be8d6afa72690296e6a9` | **Preserved Unchanged** | 61 topics across 6 modules; Foundation Verification Run #165 (`50337549545`) 6/6 jobs green. |
+| **QG-02 Quick Guide Refinements** | `feat/contextual-quick-guides-refinement` | `84029d7b9d2df58dca531f70355c9fb21064d1f6` (+ continuity doc commit) | **Ready for Independent Acceptance** | Visual, dark-mode contrast, role-filter hardening, focus restoration, Expand/Collapse all, 360px mobile & print-hiding refinements + 23-screenshot visual package. |
+| **QG-02 Operational Usability Corrections** | `fix/qg02-school-management-usability` | `6b3126da7de7d293214e884f17d6748c08c929f0` (+ continuity doc commit) | **Ready for Independent Acceptance** | Isolated from Quick Guides & Finance freeze; fixes confirmed defects in Observations, Gradebook, Master Sheet, Report Card Manager + Finance & Smart Bell proposals. |
+| **Student Enrichment H-03** | `origin/feat/step5h-phase-b-corrective-3` | `d33de95c0227c4a316065755f65751b6522fba24` | **FROZEN (Under Construction)** | Frozen for Claude's independent acceptance; continuity SHA `a6e85cf72ab34ae575ddf4588252f2c5896abc8d`; Codex CX-03 audit `5783cd81b0fbdc5d88b55fdddce4244926960ce9`. |
+| **D-053 Isolated Successor** | `origin/fix/d053-r3-minimal-portfolio-g5-proposal` | `3bdfa819c3e248b982d30f43ba4c1f3243e60502` | **Proposal / Pending Acceptance** | Minimal `public_student_portfolios` projection & G5 rules reconciliation proposal. |
+
+---
+
+## 3. Completed QG-02 Corrections
+
+### A. Quick Guide Refinements (`feat/contextual-quick-guides-refinement`)
+1. **Dark-mode contrast fix (`QuickGuideDrawer.tsx`):** Fixed white-on-white drawer header under `html.dark` by using explicit `bg-white dark:bg-slate-950` and `text-slate-900 dark:text-slate-100` surfaces.
+2. **Header anti-wrap & print hygiene (`QuickGuideButton.tsx`, `QuickGuideInfoButton.tsx`, `accounts/page.tsx`):** Added `whitespace-nowrap print:hidden` and removed `ml-2` wrap indentation on Accounts header.
+3. **Role-filter & search usability (`QuickGuideDrawer.tsx`):** Added strict `allowedActiveTopicId` guard, full role display (`Role: Teacher · HoD`), category topic counts, `Expand all` / `Collapse all` toggle, and `44px` mobile touch targets.
+4. **Focus restoration (`QuickGuideProvider.tsx`):** Prevented overwriting `lastTriggerRef` when focus is already inside `#gam-edu-quick-guide-drawer`.
+5. **E2E & Visual Review Package (`tests/e2e/quick-guides.spec.ts`, `docs/evidence/qg02-visual-review/`):** Verified all 6 modules across `1366px`, `768px`, `390px`, `360px`, dark mode, live search, contextual info-icon deep-links, and 0 extra Firestore reads.
+
+### B. Operational Usability Corrections (`fix/qg02-school-management-usability`)
+1. **Teacher Observation & Appraisal (`src/app/api/observations/route.ts`, `[id]/route.ts`, `observations/page.tsx`):**
+   - Exposed `scope.canManageRubrics` from server `resolveSupervisionScope`; Rubric Settings is now strictly read-only for ineligible roles (e.g. HoD / un-elevated Deputy).
+   - Auto-initialised Teachers to `self_reflection` + own `teacherId` on direct tab click, relabelled tab to `Self-Reflection` for Teachers, and enabled `Continue Draft` for own drafts.
+   - Filtered Conduct Observation Teacher dropdown to `obsScope.supervisedTeacherIds` for scoped supervisors.
+   - Wired optional `lessonDeliveryEvidence` UI inputs (matching `LessonDeliveryEvidence` server contract) into Conduct, Detail, `POST`, `save_draft`, and `PATCH release`.
+   - CX-02 confidentiality restrictions 100% preserved (32/32 tests green).
+2. **Gradebook (`manual-entry/page.tsx`):**
+   - Added prominent top-of-workspace closed-term / locked-period banner (`gradebook-term-locked-banner`) visible before data entry and disabled all 4 Save buttons when `termLocked` is true.
+   - Protected non-`recorded` status records (`absent`/`exempt`/`deferred`/`not_conducted`) from accidental deletion on blank cell save; suppressed contradictory `"Saved Successfully"` toast when a clear-only attempt fails.
+   - Genuine `0` marks remain preserved.
+3. **Master Sheet (`reports/academics/page.tsx`, `src/lib/academic-class-access.ts`):**
+   - Fixed broken archived-state link (`/dashboard/report-cards/student-parent-view` 404 -> `/dashboard/report-cards`).
+   - Reconciled Teacher class access using explicit class teacher, co-teacher, timetable, and scoped subject (`targetClasses` non-empty) assignments without widening to unscoped classes, plus added `?classId=` URL authorization guard.
+4. **Report Card Manager & Signing (`report-card-manager.tsx`, `signing/page.tsx`, `HistoricalReportCardView.tsx`, `report-card-signature.ts`):**
+   - Unified Headmaster signature resolution across Report Card Manager and Signing Portal (non-blocking in Report Card Manager; prevents Update & Re-Sign from overwriting an existing signature with `null`).
+   - Replaced raw JSON `<pre>` in `Inspect / Print Preserved Version` with formatted, A4-printable `<HistoricalReportCardView />` using `<ReportCardTemplate>` for complete archives and an honest immutable historical transcript for amendments and incomplete legacy archives; fixed modal print CSS so live `#print-area` is hidden when printing preserved records.
+
+---
+
+## 4. Outstanding Defects & Owner Decisions Required
+
+1. **Gradebook Non-Scored Statuses & Lock Policy:**
+   - Whether Teachers may enter `absent` / `exempt` / `deferred` / `not_conducted` statuses in `manual-entry/page.tsx`, whether `exempt` requires admin approval, how `exempt`/`deferred` affect Master Sheet/Report Card denominators, and whether `termLocked` should read an explicit closed-term flag on `schoolSettings` + enforce on `allow create` in `firestore.rules`.
+2. **Report Card Signature Enforcement Policy:**
+   - `/dashboard/report-cards/signing` currently blocks signing without a Headmaster signature image, whereas `ReportCardManager` permits publishing without one. Owner confirmation is required before adding any new mandatory publish block or relaxing the Signing Portal gate.
+3. **Finance Corrective Proposal (`docs/QG02_FINANCE_CORRECTIVE_PROPOSAL.md` — Finance Frozen):**
+   - Confirm whether `Administrator` should be granted `/dashboard/accounts` UI access (matching `finance-guard.ts`) or removed from `FINANCE_ROLES`.
+   - Separately authorise retiring legacy `"Batch Bill Class (General)"` (`BulkBillingForm` missing `previewToken`), gating Accountant custom-charge switch on `isApprover`, and adding proactive read-only posting banner on Step 4.
+4. **Smart School Bell Completion Proposal (`docs/QG02_SMART_SCHOOL_BELL_COMPLETION_PROPOSAL.md`):**
+   - Authorise Phase SB-1 (weekday selector, per-bell volume control, `use_schedule` empty-`scheduleId` validation, UI/API role alignment). Keep Android controller, physical siren relay, and custom audio uploads deferred to Phase SB-2.
+
+---
+
+## 5. Portable Environment Discovery & Test Prerequisites
+
+Never hard-code OS usernames or office paths. On any Windows or POSIX machine:
+
+1. **Git:** Check `PATH`, or on Windows also check `$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd`.
+2. **Node.js & npm:** Node 20–24 LTS (`node -v`, `npm -v`). Always run `npm ci --no-audit --no-fund` in a clean worktree when validating `scripts/audit/check-lockfile-sync.mjs` and the TypeScript ratchet.
+3. **Java 21 (for Firebase Emulators):** Check `java -version` (`>= 21`), or user-scoped portable JDK directories (e.g. `$env:LOCALAPPDATA\ws02-jdk21\jdk-21*`, `$env:USERPROFILE\.jdks\`). If absent, install official portable Eclipse Temurin JDK 21 in the user directory with vendor SHA-256 verification and session-scoped `JAVA_HOME` / `PATH`.
+4. **Firebase CLI:** Use `npx --yes firebase-tools@15.35.0`.
+5. **Playwright Browsers:** `npx playwright install chromium`.
+
+### Standard Verification Commands
+
+```bash
+# Quick Guides unit & component tests
+npx vitest run src/lib/quick-guides/quick-guides.test.ts src/components/quick-guides/QuickGuideDrawer.test.tsx
+
+# Operational & CX-02 confidentiality regression tests
+npx vitest run src/lib/academic-class-access.test.ts src/lib/report-card-signature.test.ts src/app/dashboard/report-cards/components/HistoricalReportCardView.test.tsx src/lib/observations/qg02-usability.test.ts src/lib/observations/cx02-confidentiality.test.ts src/lib/observations/tobs-final.test.ts
+
+# Permanent Academic Calculation Integrity Gate (ACAD-12)
+node scripts/audit/academic-integrity-gate.mjs
+
+# TypeScript ratchet (requires exact package-lock.json node_modules via npm ci)
+NODE_OPTIONS=--max-old-space-size=4096 node scripts/audit/tsc-report.mjs --ratchet
+
+# Production build wired to isolated emulators + Quick Guides E2E
+NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-gam-edu npm run build
+npx --yes firebase-tools@15.35.0 emulators:exec --only auth,firestore --project demo-gam-edu --config firebase.emulators.auth.json "E2E_BASE_URL=http://127.0.0.1:3000 npx playwright test -c playwright.academics-app.config.ts tests/e2e/quick-guides.spec.ts"
+```
+
+---
+
+## 6. Independent Acceptance Requirements & Standing Restrictions
+
+- **Independent Acceptance Outstanding:**
+  - Claude independent acceptance on frozen Student Enrichment H-03 (`d33de95c`).
+  - Claude / Codex independent acceptance on QG-02 Quick Guide Refinements (`feat/contextual-quick-guides-refinement`) and QG-02 Operational Usability Corrections (`fix/qg02-school-management-usability`).
+  - Owner visual review of `docs/evidence/qg02-visual-review/QG02_VISUAL_REVIEW_PACKAGE.zip` and Vercel Preview deployments.
+- **Standing Production Restrictions:**
+  - No `fixed-version` merge without owner sign-off.
+  - No production promotion, no Firebase rules/indexes/Functions deployment, no production school data access, no financial configuration changes, no Student Enrichment changes, and no Phase C implementation.
