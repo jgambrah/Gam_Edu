@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { QuickGuideButton, QuickGuideInfoButton } from '@/components/quick-guides';
 import {
   AlertTriangle,
   BookOpen,
@@ -808,6 +809,7 @@ export default function ClassroomObservationsPage() {
           <Button size="sm" variant="outline" onClick={loadAll}>
             <RefreshCw className="h-4 w-4" />
           </Button>
+          <QuickGuideButton moduleId="teacher-appraisal" />
         </div>
       </div>
 
@@ -1111,8 +1113,13 @@ export default function ClassroomObservationsPage() {
                           <div className="text-lg font-bold font-mono">
                             {liveScoring.weightedScoreDisplay !== null ? `${liveScoring.weightedScoreDisplay}%` : 'Insufficient Coverage'}
                           </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            Assessed coverage: {liveScoring.assessedCoveragePercent}% (min {activeRubric.minCoveragePercent}%)
+                          <div className="text-[11px] text-muted-foreground inline-flex items-center gap-1 justify-end">
+                            <span>Assessed coverage: {liveScoring.assessedCoveragePercent}% (min {activeRubric.minCoveragePercent}%)</span>
+                            <QuickGuideInfoButton
+                              moduleId="teacher-appraisal"
+                              topicId="understanding-scoring-and-coverage"
+                              label="Assessed coverage and scoring"
+                            />
                           </div>
                         </div>
                       )}

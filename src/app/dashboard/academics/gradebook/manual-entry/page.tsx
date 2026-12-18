@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import { QuickGuideButton, QuickGuideInfoButton } from '@/components/quick-guides';
 import { useUser, useFirestore, useMemoFirebase, useDoc } from '@/firebase';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 import { useRole } from '@/context/role-context';
@@ -2361,6 +2362,10 @@ export default function GradebookPage() {
                       <span>{aiCredits === null ? '…' : aiCredits.toLocaleString()} AI Credits</span>
                     </div>
                   )}
+                  <QuickGuideButton
+                    moduleId="gradebook"
+                    className="rounded-xl border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-200 hover:text-white"
+                  />
                 </div>
               }
             />
@@ -2498,7 +2503,14 @@ export default function GradebookPage() {
                         </Select>
                     </div>
                     <div className="space-y-2">
-                        <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Term</Label>
+                        <div className="flex items-center gap-1">
+                          <Label className="text-xs font-black text-slate-500 uppercase tracking-wider">Term</Label>
+                          <QuickGuideInfoButton
+                            moduleId="gradebook"
+                            topicId="academic-period-lock"
+                            label="Academic Period Lock"
+                          />
+                        </div>
                         <Select
                             value={term}
                             onValueChange={(val) => {

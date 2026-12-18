@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from 'react';
+import { QuickGuideButton, QuickGuideInfoButton } from '@/components/quick-guides';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useRole } from '@/context/role-context';
@@ -2194,6 +2195,10 @@ export default function AcademicReportsPage() {
                     >
                         <Printer className="mr-2 h-4 w-4"/>Print Record
                     </Button>
+                    <QuickGuideButton
+                        moduleId="master-sheet"
+                        className="bg-white/10 border-white/20 text-white hover:bg-white/20 hover:text-white"
+                    />
                 </div>
             </div>
 
@@ -2469,6 +2474,12 @@ export default function AcademicReportsPage() {
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                <QuickGuideInfoButton
+                                    moduleId="master-sheet"
+                                    topicId="recompile-snapshot"
+                                    label="Recompile Snapshot"
+                                    className="text-emerald-800 hover:text-emerald-950 hover:bg-emerald-200/70"
+                                />
                                 <Button
                                     variant="outline"
                                     size="sm"
@@ -2951,7 +2962,17 @@ export default function AcademicReportsPage() {
                                 <Table className="border-collapse border border-slate-200">
                                     <TableHeader>
                                         <TableRow className="bg-slate-100 hover:bg-slate-100 border-b border-slate-200">
-                                            <TableHead rowSpan={2} className="w-16 text-center font-extrabold text-slate-800 border-r border-slate-200 uppercase">Position</TableHead>
+                                            <TableHead rowSpan={2} className="w-16 text-center font-extrabold text-slate-800 border-r border-slate-200 uppercase">
+                                                <span className="inline-flex items-center justify-center gap-0.5">
+                                                    Position
+                                                    <QuickGuideInfoButton
+                                                        moduleId="master-sheet"
+                                                        topicId="provisional-ranking"
+                                                        label="Provisional Ranking"
+                                                        className="print:hidden"
+                                                    />
+                                                </span>
+                                            </TableHead>
                                             <TableHead rowSpan={2} className="min-w-[180px] font-extrabold text-slate-800 border-r border-slate-200 uppercase">Student Name</TableHead>
                                             {activeSubjects.map(sub => (
                                                 <TableHead key={sub.id} colSpan={7} className="text-center font-extrabold text-slate-800 border-r border-slate-200 uppercase bg-yellow-50/50">{sub.name}</TableHead>

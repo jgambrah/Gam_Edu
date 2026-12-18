@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { QuickGuideButton, QuickGuideInfoButton } from '@/components/quick-guides';
 import {
   AlertTriangle,
   Bell,
@@ -483,6 +484,7 @@ export default function SmartSchoolBellPage() {
           <Button variant="outline" size="sm" onClick={loadAll}>
             <RefreshCw className="h-4 w-4 mr-1.5" /> Refresh
           </Button>
+          <QuickGuideButton moduleId="smart-bell" />
         </div>
       </div>
 
@@ -1135,7 +1137,14 @@ export default function SmartSchoolBellPage() {
             {/* Temporary Overrides */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Temporary Calendar Overrides (Exams, Holidays, Special Events)</CardTitle>
+                <CardTitle className="text-base flex items-center gap-1.5">
+                  <span>Temporary Calendar Overrides (Exams, Holidays, Special Events)</span>
+                  <QuickGuideInfoButton
+                    moduleId="smart-bell"
+                    topicId="temporary-bell-override"
+                    label="Temporary Bell Override"
+                  />
+                </CardTitle>
                 <CardDescription>
                   Temporarily suspend bells or switch to an alternative schedule for specific dates without altering your normal schedule.
                 </CardDescription>

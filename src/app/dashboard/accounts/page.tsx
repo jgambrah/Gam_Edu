@@ -1,6 +1,7 @@
 'use client';
 
 import { approveWaiverRequest } from '@/lib/waiver-approval';
+import { QuickGuideButton } from '@/components/quick-guides';
 import Link from 'next/link';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useUser, useCollection, useFirestore, useMemoFirebase, useDoc } from '@/firebase'; 
@@ -5468,9 +5469,13 @@ export default function AccountsPage() {
             <div className="absolute left-1/3 bottom-0 translate-y-1/2 w-60 h-60 bg-teal-500/20 rounded-full blur-xl pointer-events-none" />
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative z-10">
                 <div>
-                    <div className="flex items-center gap-2 mb-1.5">
+                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                         <Sparkles className="h-5 w-5 text-emerald-300 animate-pulse" />
                         <span className="text-xs font-bold uppercase tracking-wider text-emerald-200">Financial Model</span>
+                        <QuickGuideButton
+                            moduleId="bulk-billing"
+                            className="ml-2 h-8 bg-white/15 border-white/25 text-white hover:bg-white/25 hover:text-white"
+                        />
                     </div>
                     <h1 className="text-3xl font-extrabold tracking-tight">Student Accounts & Billing</h1>
                     <p className="text-emerald-100 text-sm mt-1 max-w-xl">

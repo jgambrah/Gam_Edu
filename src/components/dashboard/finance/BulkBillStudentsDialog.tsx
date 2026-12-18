@@ -15,6 +15,7 @@
  *           fee and class, and tamper-resistant previewHash (creates ZERO charges during preview).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { QuickGuideInfoButton } from '@/components/quick-guides';
 import { format } from 'date-fns';
 import { AlertTriangle, CheckCircle2, FilePlus2, History, Loader2, RotateCcw, Search, ShieldAlert } from 'lucide-react';
 import { useUser } from '@/firebase';
@@ -637,7 +638,18 @@ export function BulkBillStudentsDialog({
               <div className="rounded-xl border bg-slate-50 p-3"><p className="text-slate-500">Eligible Students</p><p className="text-lg font-black">{preview.summary.eligibleStudents}</p></div>
               <div className="rounded-xl border bg-slate-50 p-3"><p className="text-slate-500">Proposed Records</p><p className="text-lg font-black">{preview.summary.proposedRecords}</p></div>
               <div className="rounded-xl border bg-emerald-50 p-3"><p className="text-emerald-700">Total Net Proposed</p><p className="text-lg font-black text-emerald-800">{cedi(preview.summary.totalNetProposed)}</p></div>
-              <div className="rounded-xl border bg-amber-50 p-3"><p className="text-amber-700">Duplicates / Review</p><p className="text-lg font-black text-amber-800">{preview.summary.duplicateConflicts} / {preview.summary.needsReviewCount}</p></div>
+              <div className="rounded-xl border bg-amber-50 p-3">
+                <p className="text-amber-700 inline-flex items-center gap-1">
+                  <span>Duplicates / Review</span>
+                  <QuickGuideInfoButton
+                    moduleId="bulk-billing"
+                    topicId="rate-not-configured"
+                    label="Rate Not Configured"
+                    className="text-amber-700 hover:text-amber-950 hover:bg-amber-200/70"
+                  />
+                </p>
+                <p className="text-lg font-black text-amber-800">{preview.summary.duplicateConflicts} / {preview.summary.needsReviewCount}</p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

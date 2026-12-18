@@ -20,6 +20,7 @@ import Link from 'next/link';
 
 import { OfflineSyncBanner } from '@/components/navigation/offline-sync-banner';
 import { getLinkedFinanceAction } from '@/app/actions/parent-finance';
+import { QuickGuideProvider } from '@/components/quick-guides';
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const { user, isUserLoading } = useUser();
@@ -238,6 +239,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <DashboardLayoutContent>{children}</DashboardLayoutContent>
+    <QuickGuideProvider>
+      <DashboardLayoutContent>{children}</DashboardLayoutContent>
+    </QuickGuideProvider>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { QuickGuideButton } from '@/components/quick-guides';
 import { useUser, useCollection, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { collection, doc, query, where, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -635,11 +636,15 @@ export default function PerformanceReviewsPage() {
         </div>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative z-10">
           <div className="space-y-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Badge className="bg-indigo-500 text-white font-extrabold px-2.5 py-0.5 text-[10px] uppercase tracking-wider">
                 {isAdmin ? 'ADMIN CONSOLE' : 'EMPLOYEE CENTER'}
               </Badge>
               <Badge className="bg-white/10 text-indigo-200 border border-white/10 font-bold px-2.5 py-0.5 text-[10px] uppercase">APPRAISALS</Badge>
+              <QuickGuideButton
+                moduleId="teacher-appraisal"
+                className="h-7 bg-white/10 border-white/20 text-white hover:bg-white/20 hover:text-white"
+              />
             </div>
             <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white animate-in slide-in-from-left-4 duration-300">
                {isAdmin ? 'Staff Performance Appraisal' : 'My Performance Profile'}

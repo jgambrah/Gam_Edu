@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { QuickGuideButton, QuickGuideInfoButton } from '@/components/quick-guides';
 import { useFirestore, useMemoFirebase, useDoc, useUser } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { useCurrentSchool } from '@/hooks/use-current-school';
@@ -2200,6 +2201,10 @@ export default function ReportCardManager() {
                     <span className={cn("h-1.5 w-1.5 rounded-full", isAdminOrDirector ? "bg-emerald-400" : "bg-amber-400")} />
                     <span>{isAdminOrDirector ? 'SIGN & PUBLISH ACTIVE' : 'DRAFT ONLY'}</span>
                   </div>
+                  <QuickGuideButton
+                    moduleId="report-card-manager"
+                    className="rounded-xl border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-200 hover:text-white"
+                  />
                 </div>
               }
             />
@@ -2664,10 +2669,17 @@ export default function ReportCardManager() {
                                 {processedReport?.status === 'Published' ? 'Published (Locked)' : 'Save Draft'}
                             </Button>
                             {isAdminOrDirector && (
-                                <Button onClick={handlePublish} disabled={isPublishing} className="bg-emerald-600 hover:bg-emerald-700 font-bold rounded-xl h-10 text-white">
-                                    {isPublishing ? <Loader2 className="animate-spin h-4 w-4"/> : <ShieldCheck className="mr-2 h-4 w-4"/>}
-                                    {processedReport?.status === 'Published' ? 'Update & Re-Sign' : 'Sign & Publish'}
-                                </Button>
+                                <div className="inline-flex items-center gap-1">
+                                    <Button onClick={handlePublish} disabled={isPublishing} className="bg-emerald-600 hover:bg-emerald-700 font-bold rounded-xl h-10 text-white">
+                                        {isPublishing ? <Loader2 className="animate-spin h-4 w-4"/> : <ShieldCheck className="mr-2 h-4 w-4"/>}
+                                        {processedReport?.status === 'Published' ? 'Update & Re-Sign' : 'Sign & Publish'}
+                                    </Button>
+                                    <QuickGuideInfoButton
+                                        moduleId="report-card-manager"
+                                        topicId="update-and-resign"
+                                        label="Update and Re-Sign"
+                                    />
+                                </div>
                             )}
                         </CardFooter>
                     </Card>
