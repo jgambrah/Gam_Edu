@@ -5474,7 +5474,7 @@ export default function AccountsPage() {
                         <span className="text-xs font-bold uppercase tracking-wider text-emerald-200">Financial Model</span>
                         <QuickGuideButton
                             moduleId="bulk-billing"
-                            className="ml-2 h-8 bg-white/15 border-white/25 text-white hover:bg-white/25 hover:text-white"
+                            className="h-8 bg-white/15 border-white/25 text-white hover:bg-white/25 hover:text-white"
                         />
                     </div>
                     <h1 className="text-3xl font-extrabold tracking-tight">Student Accounts & Billing</h1>

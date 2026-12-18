@@ -40,7 +40,7 @@ export function QuickGuideInfoButton({
       data-guide-module={moduleId}
       data-guide-topic={topicId}
       className={cn(
-        'inline-flex items-center justify-center rounded-full p-1',
+        'inline-flex items-center justify-center rounded-full p-1 print:hidden',
         'text-muted-foreground hover:text-primary hover:bg-primary/10',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
         'transition-colors align-middle shrink-0',

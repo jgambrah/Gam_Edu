@@ -36,7 +36,7 @@ export function QuickGuideButton({
       data-testid="quick-guide-trigger"
       data-guide-module={moduleId}
       className={cn(
-        'inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium',
+        'inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium whitespace-nowrap print:hidden',
         'bg-background/90 hover:bg-accent text-foreground border-border/80',
         'shadow-xs transition-colors shrink-0',
         isThisOpen &&

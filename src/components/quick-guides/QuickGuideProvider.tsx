@@ -49,7 +49,10 @@ export function QuickGuideProvider({
   const openGuide = useCallback(
     (moduleId: QuickGuideModuleId, topicId?: string) => {
       if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-        lastTriggerRef.current = document.activeElement;
+        const drawerEl = document.getElementById('gam-edu-quick-guide-drawer');
+        if (!drawerEl || !drawerEl.contains(document.activeElement)) {
+          lastTriggerRef.current = document.activeElement;
+        }
       }
       setActiveModuleId(moduleId);
       setActiveTopicId(topicId ?? null);

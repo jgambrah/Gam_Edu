@@ -181,17 +181,18 @@ const MODULES = [
   },
 ] as const;
 
-test.describe('QG-01 Contextual Quick Guides real-browser verification', () => {
-  test.setTimeout(180_000);
+test.describe('QG-02 Contextual Quick Guides real-browser verification', () => {
+  test.setTimeout(240_000);
 
-  test('verifies all six modules (collapsed/expanded screenshots, 0 extra Firestore reads, search, keyboard, responsive)', async ({
+  test('verifies all six modules at 1366px, 768px, 390px, and 360px (collapsed/expanded, search, info icons, dark mode, 0 extra Firestore reads)', async ({
     page,
   }) => {
     await seedQuickGuideSchool();
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width: 1366, height: 800 });
     await loginThroughUi(page);
 
     for (const mod of MODULES) {
+      await page.setViewportSize({ width: 1366, height: 800 });
       await page.goto(mod.route, { waitUntil: 'domcontentloaded' });
       const trigger = page
         .locator(`[data-testid="quick-guide-trigger"][data-guide-module="${mod.id}"]`)
@@ -203,7 +204,7 @@ test.describe('QG-01 Contextual Quick Guides real-browser verification', () => {
       // 1. Collapsed by default
       await expect(page.getByTestId('quick-guide-drawer')).toHaveCount(0);
       await page.screenshot({
-        path: path.join(SCREENSHOT_DIR, `${mod.id}-collapsed.png`),
+        path: path.join(SCREENSHOT_DIR, `${mod.id}-1366-collapsed.png`),
         fullPage: false,
       });
 
@@ -232,16 +233,22 @@ test.describe('QG-01 Contextual Quick Guides real-browser verification', () => {
         page.getByTestId(`quick-guide-topic-panel-${mod.expandTopicId}`)
       ).toBeVisible();
       await page.screenshot({
-        path: path.join(SCREENSHOT_DIR, `${mod.id}-expanded.png`),
+        path: path.join(SCREENSHOT_DIR, `${mod.id}-1366-expanded.png`),
         fullPage: false,
       });
 
-      // 4. Search works live
+      // 4. Search works live & capture search screenshot on master-sheet
       const searchInput = page.getByTestId('quick-guide-search');
       await searchInput.fill(mod.searchTerm);
       await expect(page.getByTestId('quick-guide-body')).not.toContainText(
         'No matching topics found'
       );
+      if (mod.id === 'master-sheet') {
+        await page.screenshot({
+          path: path.join(SCREENSHOT_DIR, `${mod.id}-search-results.png`),
+          fullPage: false,
+        });
+      }
 
       // 5. Escape key closes cleanly
       await page.keyboard.press('Escape');
@@ -253,14 +260,30 @@ test.describe('QG-01 Contextual Quick Guides real-browser verification', () => {
         `${mod.id}: Quick Guide must trigger 0 Firestore reads`
       ).toBe(0);
 
-      // 6. Zero horizontal overflow on desktop
+      // 6. Zero horizontal overflow on 1366px desktop
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 2
       );
-      expect(overflow, `${mod.id} desktop horizontal overflow`).toBe(false);
+      expect(overflow, `${mod.id} 1366px horizontal overflow`).toBe(false);
+
+      // 7. Mobile (390x844) screenshot for every module
+      await page.setViewportSize({ width: 390, height: 844 });
+      await trigger.click();
+      await expect(drawer).toBeVisible();
+      const mobOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 2
+      );
+      expect(mobOverflow, `${mod.id} 390px horizontal overflow`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${mod.id}-390-mobile.png`),
+        fullPage: false,
+      });
+      await page.keyboard.press('Escape');
+      await expect(drawer).toHaveCount(0);
     }
 
     // Direct inline info-icon trigger check on Gradebook (Academic Period Lock)
+    await page.setViewportSize({ width: 1366, height: 800 });
     await page.goto('/dashboard/academics/gradebook/manual-entry', {
       waitUntil: 'domcontentloaded',
     });
@@ -270,11 +293,15 @@ test.describe('QG-01 Contextual Quick Guides real-browser verification', () => {
     await expect(
       page.getByTestId('quick-guide-topic-panel-academic-period-lock')
     ).toBeVisible();
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, `gradebook-info-icon-deep-link.png`),
+      fullPage: false,
+    });
 
-    // Responsive check: Tablet (768x1024) and Mobile bottom sheet (390x844)
+    // Responsive check: Tablet (768x1024) and Small Mobile (360x780)
     for (const vp of [
-      { name: 'tablet', width: 768, height: 1024 },
-      { name: 'mobile', width: 390, height: 844 },
+      { name: 'tablet-768', width: 768, height: 1024 },
+      { name: 'small-mobile-360', width: 360, height: 780 },
     ]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await expect(page.getByTestId('quick-guide-drawer')).toBeVisible();
@@ -287,6 +314,16 @@ test.describe('QG-01 Contextual Quick Guides real-browser verification', () => {
         fullPage: false,
       });
     }
+
+    // Dark mode check on 1366px desktop
+    await page.setViewportSize({ width: 1366, height: 800 });
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, `gradebook-expanded-dark-mode.png`),
+      fullPage: false,
+    });
+    await page.evaluate(() => document.documentElement.classList.remove('dark'));
+
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('quick-guide-drawer')).toHaveCount(0);
   });

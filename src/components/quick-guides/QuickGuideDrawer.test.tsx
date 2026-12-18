@@ -142,5 +142,60 @@ describe('Contextual Quick Guide UI behaviour', () => {
     expect(screen.queryByTestId('quick-guide-topic-update-and-resign')).toBeNull();
     expect(screen.queryByTestId('quick-guide-topic-publishing-reports')).toBeNull();
     expect(screen.queryByTestId('quick-guide-topic-version-history')).toBeNull();
+
+    // Restricted topics must NOT surface through search either
+    const search = screen.getByTestId('quick-guide-search') as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'Bulk Publish' } });
+    expect(screen.queryByTestId('quick-guide-topic-publishing-reports')).toBeNull();
+    fireEvent.change(search, { target: { value: 'Update & Re-Sign' } });
+    expect(screen.queryByTestId('quick-guide-topic-update-and-resign')).toBeNull();
+  });
+
+  it('displays HoD role badge, toggles Expand all / Collapse all, and restores focus to trigger on Escape', async () => {
+    render(
+      <QuickGuideProvider
+        roleOverride="Teacher"
+        profileOverride={{ role: 'Teacher', designation: 'Head of Department' }}
+      >
+        <div>
+          <QuickGuideButton moduleId="teacher-appraisal" />
+        </div>
+      </QuickGuideProvider>
+    );
+
+    const trigger = screen.getByTestId('quick-guide-trigger');
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('quick-guide-drawer')).toBeTruthy();
+      expect(screen.getByTestId('quick-guide-role-badge').textContent).toContain('Teacher · HoD');
+      expect(screen.getByTestId('quick-guide-toggle-all')).toBeTruthy();
+    });
+
+    // HoD must NOT see Rubric Settings even via search
+    const search = screen.getByTestId('quick-guide-search') as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'Save Versioned Rubric' } });
+    expect(screen.queryByTestId('quick-guide-topic-configuring-rubrics')).toBeNull();
+
+    // Clear search and test Expand all / Collapse all
+    fireEvent.change(search, { target: { value: '' } });
+    const toggleAll = screen.getByTestId('quick-guide-toggle-all');
+    expect(toggleAll.textContent).toBe('Expand all');
+    fireEvent.click(toggleAll);
+    expect(toggleAll.textContent).toBe('Collapse all');
+    expect(screen.getByTestId('quick-guide-topic-panel-scheduling-and-conducting')).toBeTruthy();
+
+    fireEvent.click(toggleAll);
+    expect(toggleAll.textContent).toBe('Expand all');
+
+    // Escape closes drawer and restores focus to original trigger
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('quick-guide-drawer')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 });

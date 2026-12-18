@@ -79,16 +79,28 @@ export function QuickGuideDrawer({
     };
   }, [isOpen, activeModuleId]);
 
-  // Reset search when switching modules; auto-expand direct topic if specified
+  const roleFilteredTopics = useMemo(() => {
+    if (!guide) return [];
+    return filterGuideTopicsForRole(guide.topics, effectiveRoles);
+  }, [guide, effectiveRoles]);
+
+  const allowedActiveTopicId = useMemo(() => {
+    if (!activeTopicId) return null;
+    return roleFilteredTopics.some((t) => t.id === activeTopicId)
+      ? activeTopicId
+      : null;
+  }, [activeTopicId, roleFilteredTopics]);
+
+  // Reset search when switching modules; auto-expand direct topic ONLY if allowed for current role
   useEffect(() => {
     if (!isOpen) return;
     setSearchQuery('');
-    if (activeTopicId) {
-      setExpandedTopicIds(new Set([activeTopicId]));
+    if (allowedActiveTopicId) {
+      setExpandedTopicIds(new Set([allowedActiveTopicId]));
     } else {
       setExpandedTopicIds(new Set());
     }
-  }, [isOpen, activeModuleId, activeTopicId]);
+  }, [isOpen, activeModuleId, allowedActiveTopicId]);
 
   // Move focus cleanly into the drawer when opened
   useEffect(() => {
@@ -103,17 +115,17 @@ export function QuickGuideDrawer({
     return () => window.cancelAnimationFrame(id);
   }, [isOpen, activeModuleId]);
 
-  // Scroll directly to the requested topic once loaded
+  // Scroll directly to the requested topic once loaded (only when role-authorised)
   useEffect(() => {
-    if (!isOpen || !activeTopicId || loading || !guide) return;
+    if (!isOpen || !allowedActiveTopicId || loading || !guide) return;
     const id = window.requestAnimationFrame(() => {
-      const el = document.getElementById(`quick-guide-topic-${activeTopicId}`);
+      const el = document.getElementById(`quick-guide-topic-${allowedActiveTopicId}`);
       if (el && typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [isOpen, activeTopicId, loading, guide]);
+  }, [isOpen, allowedActiveTopicId, loading, guide]);
 
   // Close cleanly on Escape key (capture phase so nested dialogs stay intact)
   useEffect(() => {
@@ -129,11 +141,6 @@ export function QuickGuideDrawer({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, closeGuide]);
 
-  const roleFilteredTopics = useMemo(() => {
-    if (!guide) return [];
-    return filterGuideTopicsForRole(guide.topics, effectiveRoles);
-  }, [guide, effectiveRoles]);
-
   const matchedTopics = useMemo(
     () => searchGuideTopics(roleFilteredTopics, searchQuery),
     [roleFilteredTopics, searchQuery]
@@ -143,6 +150,19 @@ export function QuickGuideDrawer({
     () => groupTopicsByCategory(matchedTopics),
     [matchedTopics]
   );
+
+  const allMatchedExpanded = useMemo(() => {
+    if (matchedTopics.length === 0) return false;
+    return matchedTopics.every((t) => expandedTopicIds.has(t.id));
+  }, [matchedTopics, expandedTopicIds]);
+
+  const toggleAllMatched = () => {
+    if (allMatchedExpanded) {
+      setExpandedTopicIds(new Set());
+    } else {
+      setExpandedTopicIds(new Set(matchedTopics.map((t) => t.id)));
+    }
+  };
 
   const toggleTopic = (topicId: string) => {
     setExpandedTopicIds((prev) => {
@@ -181,8 +201,8 @@ export function QuickGuideDrawer({
         aria-label={guide ? `${guide.title} Quick Guide` : 'Quick Guide'}
         data-testid="quick-guide-drawer"
         className={cn(
-          'pointer-events-auto fixed flex flex-col bg-background text-foreground shadow-2xl',
-          'border-border transition-transform duration-200 ease-out',
+          'pointer-events-auto fixed flex flex-col bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-2xl overflow-x-hidden',
+          'border-border dark:border-slate-800 animate-in fade-in-0 slide-in-from-bottom-4 md:slide-in-from-right-4 duration-200',
           // Mobile: expandable bottom sheet
           'inset-x-0 bottom-0 max-h-[84vh] rounded-t-2xl border-t',
           // Tablet & Desktop: compact right-side panel (350px tablet, 360px desktop within 340-380px)
@@ -198,17 +218,17 @@ export function QuickGuideDrawer({
         </div>
 
         {/* Sticky header */}
-        <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-3 border-b border-border shrink-0">
+        <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-3 border-b border-border dark:border-slate-800 shrink-0">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
               <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Quick Guide</span>
             </div>
-            <h2 className="mt-0.5 text-base font-semibold leading-snug text-foreground truncate">
+            <h2 className="mt-0.5 text-base font-semibold leading-snug text-slate-900 dark:text-slate-50 truncate">
               {guide ? guide.title : 'Loading guide...'}
             </h2>
             {guide?.subtitle && (
-              <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
                 {guide.subtitle}
               </p>
             )}
@@ -218,6 +238,7 @@ export function QuickGuideDrawer({
             type="button"
             onClick={closeGuide}
             aria-label="Close Quick Guide"
+            aria-keyshortcuts="Escape"
             data-testid="quick-guide-close"
             className="inline-flex h-10 w-10 md:h-8 md:w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
           >
@@ -226,7 +247,7 @@ export function QuickGuideDrawer({
         </div>
 
         {/* Search bar */}
-        <div className="px-4 py-2.5 border-b border-border/70 bg-muted/20 shrink-0">
+        <div className="px-4 py-2.5 border-b border-border/70 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 shrink-0">
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground"
@@ -256,18 +277,34 @@ export function QuickGuideDrawer({
           </div>
           <div
             aria-live="polite"
-            className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground"
+            className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground"
           >
-            <span>
-              {loading
-                ? 'Loading topics...'
-                : `${matchedTopics.length} ${
-                    matchedTopics.length === 1 ? 'topic' : 'topics'
-                  } available`}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="truncate">
+                {loading
+                  ? 'Loading topics...'
+                  : `${matchedTopics.length} ${
+                      matchedTopics.length === 1 ? 'topic' : 'topics'
+                    }`}
+              </span>
+              {!loading && matchedTopics.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleAllMatched}
+                  data-testid="quick-guide-toggle-all"
+                  className="text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 shrink-0"
+                >
+                  {allMatchedExpanded ? 'Collapse all' : 'Expand all'}
+                </button>
+              )}
+            </div>
             {effectiveRoles.length > 0 && (
-              <span className="truncate max-w-[160px]" title={effectiveRoles.join(', ')}>
-                Role: {effectiveRoles[0]}
+              <span
+                data-testid="quick-guide-role-badge"
+                className="truncate max-w-[140px]"
+                title={effectiveRoles.join(' · ')}
+              >
+                Role: {effectiveRoles.join(' · ')}
               </span>
             )}
           </div>
@@ -321,9 +358,12 @@ export function QuickGuideDrawer({
               >
                 <h3
                   id={`quick-guide-cat-${group.category}`}
-                  className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5"
+                  className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5"
                 >
-                  {group.label}
+                  <span>{group.label}</span>
+                  <span className="text-[10px] font-normal tabular-nums opacity-75">
+                    {group.topics.length}
+                  </span>
                 </h3>
                 <div className="rounded-lg border border-border/80 divide-y divide-border/70 bg-card overflow-hidden">
                   {group.topics.map((topic) => (
@@ -331,7 +371,7 @@ export function QuickGuideDrawer({
                       key={topic.id}
                       topic={topic}
                       isExpanded={expandedTopicIds.has(topic.id)}
-                      isHighlighted={activeTopicId === topic.id}
+                      isHighlighted={allowedActiveTopicId === topic.id}
                       onToggle={() => toggleTopic(topic.id)}
                     />
                   ))}
@@ -341,7 +381,7 @@ export function QuickGuideDrawer({
         </div>
 
         {/* Compact footer */}
-        <div className="px-4 py-2 border-t border-border/70 bg-muted/20 text-[11px] text-muted-foreground flex items-center justify-between shrink-0">
+        <div className="px-4 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-border/70 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between shrink-0">
           <span>Press Esc to close</span>
           {guide && <span>v{guide.version}</span>}
         </div>
@@ -379,9 +419,9 @@ function TopicAccordionItem({
         aria-expanded={isExpanded}
         aria-controls={panelId}
         data-testid={`quick-guide-topic-btn-${topic.id}`}
-        className="w-full flex items-center justify-between gap-2 px-3 py-3 md:py-2.5 text-left text-xs font-medium text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="w-full flex items-center justify-between gap-2 px-3 py-3 min-h-[44px] md:min-h-0 md:py-2.5 text-left text-xs font-medium text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <span className="leading-snug">{topic.title}</span>
+        <span className="leading-snug break-words">{topic.title}</span>
         <ChevronDown
           className={cn(
             'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150',
