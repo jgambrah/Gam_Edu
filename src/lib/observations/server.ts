@@ -247,6 +247,10 @@ export function canViewObservation(
   if (caller.supervisionScope === 'school') return true;
   if (obs.observerId === caller.uid) return true;
   if (obs.teacherId === caller.uid) return RELEASED_OBSERVATION_STATUSES.has(obs.status);
+  // CX01-01: department heads may supervise a teacher without owning another
+  // observer's draft. Scheduled visits can already contain ratings and evidence.
+  // Check after the author exception and before either kind of HoD assignment.
+  if (caller.supervisionScope === 'department' && !RELEASED_OBSERVATION_STATUSES.has(obs.status)) return false;
   if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
     return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment);
   }
@@ -255,18 +259,14 @@ export function canViewObservation(
 
 export function canManageObservation(
   caller: ObservationCaller,
-  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId'>,
+  obs: Pick<ClassroomObservation, 'schoolId' | 'teacherId' | 'observerId' | 'status' | 'observationType'>,
   teacherDepartment?: string
 ): boolean {
   if (obs.schoolId !== caller.schoolId) return false;
   // Nobody manages (releases, corrects, closes) a record about themselves (audit TOBS-22).
   if (obs.teacherId === caller.uid) return false;
-  if (caller.supervisionScope === 'school') return true;
-  if (caller.supervisionScope === 'assigned' || caller.supervisionScope === 'department') {
-    if (obs.observerId === caller.uid) return true;
-    return canSuperviseTeacher(caller, obs.teacherId, teacherDepartment);
-  }
-  return false;
+  // Management also requires visibility. Authorship alone never promotes a teacher.
+  return caller.supervisionScope !== 'teacher' && canViewObservation(caller, obs, teacherDepartment);
 }
 
 export async function authenticateObservationCaller(
