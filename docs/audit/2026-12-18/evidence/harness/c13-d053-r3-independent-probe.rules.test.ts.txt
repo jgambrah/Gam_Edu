@@ -1,0 +1,47 @@
+// AUDIT-ONLY C-13 probe. Copy to tests/rules/zz-c13-d053-r3-probe.rules.test.ts in a worktree at e81f0429; run with the Firestore emulator
+// (needs Java 21): firebase emulators:exec --only firestore --project demo-gam-edu --config firebase.emulators.json "npx vitest run --config vitest.rules.config.ts tests/rules/zz-c13-d053-r3-probe.rules.test.ts". Delete the copy afterwards.
+import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest';
+import { initializeTestEnvironment, assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where } from 'firebase/firestore';
+import fs from 'node:fs'; import path from 'node:path';
+describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('C-13 independent probe of D-053 R3 proposal e81f0429', () => {
+  let env: RulesTestEnvironment;
+  beforeAll(async () => { env = await initializeTestEnvironment({ projectId: 'demo-c13-r3', firestore: { rules: fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8') } }); });
+  afterAll(async () => { await env?.cleanup(); });
+  beforeEach(async () => {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async (c) => { const db = c.firestore();
+      await setDoc(doc(db, 'students/stuP'), { schoolId: 'school-a', uid: 'u-stuP', firstName: 'Kofi', parentPhone: '0240000000', dob: '2014-01-01', notes: 'private' });
+      await setDoc(doc(db, 'students/stuQ'), { schoolId: 'school-a', uid: 'u-stuQ', firstName: 'Ama', publicPortfolioEnabled: true, parentPhone: '0241111111', dob: '2013-05-05' });
+      await setDoc(doc(db, 'students/stuQ/timeline/pub'), { text: 'Award', isPublic: true });
+      await setDoc(doc(db, 'students/stuQ/timeline/priv'), { text: 'Discipline' });
+      await setDoc(doc(db, 'schools/school-a/classes/c1'), { name: '4A', schoolId: 'school-a' }); });
+  });
+  const anon = () => env.unauthenticatedContext().firestore();
+  const sameSchoolUser = (uid: string, role = 'Student') => env.authenticatedContext(uid, { role, schoolId: 'school-a' }).firestore();
+  const otherSchool = () => env.authenticatedContext('u-x', { role: 'Student', schoolId: 'school-b' }).firestore();
+  it('P1 document-level opt-in exposes every field (PII) to anonymous callers', async () => {
+    const s = await assertSucceeds(getDoc(doc(anon(), 'students/stuQ')));
+    expect(s.data()).toMatchObject({ parentPhone: '0241111111', dob: '2013-05-05' });
+  });
+  it('P2 /p page query (unfiltered timeline collection) is denied for anonymous even for an opted-in pupil', async () => {
+    await assertFails(getDocs(collection(anon(), 'students/stuQ/timeline')));
+    await assertSucceeds(getDocs(query(collection(anon(), 'students/stuQ/timeline'), where('isPublic', '==', true))));
+  });
+  it('P3 flag is not protected: another same-school signed-in user can self-publish a pupil (any field then anonymous-readable)', async () => {
+    await assertFails(getDoc(doc(anon(), 'students/stuP')));
+    await assertSucceeds(updateDoc(doc(sameSchoolUser('u-random-student'), 'students/stuP'), { publicPortfolioEnabled: true }));
+    const s = await assertSucceeds(getDoc(doc(anon(), 'students/stuP')));
+    expect(s.data()?.parentPhone).toBe('0240000000');
+  });
+  it('P4 any same-school signed-in user can create a public timeline event on any pupil', async () => {
+    await assertSucceeds(setDoc(doc(sameSchoolUser('u-random-student'), 'students/stuP/timeline/x'), { text: 'injected', isPublic: true }));
+  });
+  it('P5 cross-school signed-in user cannot read or flip', async () => {
+    await assertFails(getDoc(doc(otherSchool(), 'students/stuP')));
+    await assertFails(updateDoc(doc(otherSchool(), 'students/stuP'), { publicPortfolioEnabled: true }));
+  });
+  it('P6 anonymous class list denied (public /s/[slug] seat count code path falls through its try/catch)', async () => {
+    await assertFails(getDocs(collection(anon(), 'schools/school-a/classes')));
+  });
+});

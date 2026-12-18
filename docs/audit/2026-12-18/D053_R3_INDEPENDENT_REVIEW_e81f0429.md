@@ -1,0 +1,27 @@
+# D-053 R3 Remediation Proposal: Independent Review of `e81f0429` (C-13)
+
+Separate workstream (no link to C-13 Phase B, teacher observation, academic integrity or TOBS-27/28/29). Synthetic emulator only; nothing deployed, merged or run against production. **G2, G5, G6 remain OPEN.** Preserved checkpoints: `b511b7b4`, `fdfa6fa9`, `c6f6bd43`, `d6d6bb68`, `04467372`.
+Labels: **[E]** emulator-confirmed here (Firestore emulator 1.22.0, Temurin 21, `firebase emulators:exec`); **[S]** static (rules/code reading); **[U]** not executed.
+
+## Emulator results [E]
+- On `e81f0429`: `d053-r3-remediation` (3 tests) and `d053-r1-profile-fallback` (10 tests) pass. The old `d053-r3-unrestricted-exposure` characterisation tests (5) now **fail by design** (they assert the pre-fix exposure): that file must be retired or inverted so the suite is not red.
+- Independent probe `evidence/harness/c13-d053-r3-independent-probe.rules.test.ts.txt`: 6/6 assertions pass, confirming the findings below.
+
+## Findings
+| ID | Sev | Class | Finding |
+|---|---|---|---|
+| R3-C13-1 | High | CLAUDE_FIX / OWNER_DECISION (G5) | **Document-level flag is not field-level confidentiality.** Once `publicPortfolioEnabled == true`, an anonymous `get` returns the whole `students/{id}` document including `parentPhone`, `dob` and any other field [E P1]. The proposal itself defers a projection to "Phase 2"; it must be the fix, not a follow-up (`publicPortfolios/{id}` with an allow-listed field set, written by a trusted path). |
+| R3-C13-2 | High | CLAUDE_FIX | **Opt-in flag is unprotected.** `publicPortfolioEnabled` is not in `studentProtectedFields()`; the student update rule admits any same-school signed-in user, so any classmate or staff-adjacent account can publish any pupil's whole record to the internet [E P3]. Cross-school users are denied [E P5]. Must be restricted to school admin / consenting parent or guardian (minors), with audit. |
+| R3-C13-3 | High | CLAUDE_FIX | **Public timeline injection.** `timeline` writes use `parentDocInMySchool`, i.e. any same-school signed-in user can create events with `isPublic: true` on any pupil [E P4]; content is then anonymously readable. `isPublic` needs the same authority restriction and content review. |
+| R3-C13-4 | High | GEMINI_BUILD (workflow regression) | **The public portfolio page breaks.** `src/app/p/[studentId]/page.tsx` reads the timeline with an unfiltered `query(collection(...,'timeline'))`; under the new rule an unfiltered anonymous list is denied even for an opted-in pupil, a filtered `where('isPublic','==',true)` list succeeds [E P2] [S for page code]. No code anywhere sets `publicPortfolioEnabled` or `isPublic` [S grep of `src`], so every existing pupil is closed and there is no UI to opt in. Legitimate workflow lost until the page and an owner-approved opt-in flow ship together. |
+| R3-C13-5 | Medium | VERIFICATION_REQUIRED (G2) | `/s/[slug]` reads `schools/{id}/classes` anonymously for seat counts (try/catch, then falls back to root `classes`). Rules now deny the subcollection to anonymous callers [E P6]; the page degrades to fallback paths whose rules are not reviewed here. Needs the authenticated/anonymous page workflow run (R2) and a `publicSites` seat-summary source. |
+| R3-C13-6 | Medium | JOINT_REVIEW | `campus_tours` anonymous `create`: preserves the legitimate submission, but has no `hasOnly` field allow-list (up to 20 arbitrary keys, only name/email sizes bounded), no cap on other field sizes, no rate/abuse control, no check that `schoolId` is a real school, and lets the submitter set server-owned fields such as `status`. Recommend `hasOnly`, per-field limits, forced `status == 'Pending'`, server-side timestamp, optional App Check/Cloud Function intake. Admin read/update/delete is correctly same-school scoped [E, remediation test]. |
+| R3-C13-7 | Medium | VERIFICATION_REQUIRED | `school_academic_bundles` and `classes` now require same-school stamping; legacy unstamped documents become unreadable to everyone but SuperAdmin. Needs a data-shape check (synthetic fixtures only; census R4 stays emulator-only). |
+| R3-C13-8 | Low | GEMINI_BUILD | The offboarding spec (atomic neutralisation of `staff`/`users`/`students`/`parents`, then Auth revoke, retry on partial failure) is sound and matches R1 `d6d6bb68`, but is **specification only**: no server route is changed and no test executes it. Needs an implementation with emulator tests incl. last-Director guard and idempotent retry. |
+| R3-C13-9 | Info | | `firestore.rules` and `src/firestore.rules` are byte-identical at `e81f0429` [S]. 110 signed-in-only allows (C-12 inventory) are untouched by this proposal: cross-tenant `users`/`staff`/`parents`/`direct_messages` list etc. remain open under G5. |
+
+## Recommended direction (coordinator policy preserved)
+Keep public campus-tour **create** (hardened); admin-only read/manage; never expose whole student documents; dedicated minimal `publicPortfolios` projection written by an authorised server/admin path with consent; keep every private record tenant-scoped; keep offboarding revocation. Do not adopt the document-flag approach as the final design. Owner decision needed for G5 (consent model for minors, who may publish).
+
+## Not done
+R2 authenticated synthetic Next.js workflows (needs Auth+Firestore emulators and a built app) [U]; R4 stays emulator-only; no production census, assessment or deployment.
