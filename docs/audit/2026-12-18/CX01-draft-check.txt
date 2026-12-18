@@ -1,0 +1,18 @@
+
+it('CX-01 checks draft confidentiality for a department head using synthetic school records', async () => {
+  const res = await createObs(json('/api/observations', 'dir-a', {
+    teacherId: 't-sci', classId: 'cls-1', observationDate: '2026-12-18', observationType: 'formal'
+  }));
+  expect(res.status).toBe(200);
+  const { observation: draft } = await res.json();
+  expect(draft).toMatchObject({status: 'draft', observerId: 'dir-a', teacherId: 't-sci'});
+  const read = (who: string) => getObs(get('/api/observations/' + draft.id, who), params(draft.id));
+  expect((await read('dir-a')).status).toBe(200);
+  expect((await read('t-sci')).status).toBe(403);
+  expect((await read('dir-b')).status).toBe(403);
+  const detail = await read('hod-sci');
+  const list = await (await listObs(get('/api/observations', 'hod-sci'))).json();
+  expect(list.scope.supervisedTeacherIds).toEqual(['t-sci']);
+  expect({ detail: detail.status, listed: list.observations.some((o: any) => o.id === draft.id) })
+    .toEqual({ detail: 403, listed: false });
+});
