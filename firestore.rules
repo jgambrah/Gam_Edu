@@ -892,11 +892,10 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      // D-053 R3: Private student records are NEVER readable unauthenticated by ID unless the school/parent
-      // explicitly opts the student into a public portfolio (`publicPortfolioEnabled == true`).
+      // D-053 H-02 Refinement: Private student documents are NEVER publicly readable (even with an opt-in flag).
+      // Public showcases must use the dedicated minimal `public_student_portfolios/{portfolioId}` projection.
       allow get: if isSuperAdmin()
-        || (isSignedIn() && (resource.data.uid == request.auth.uid || inMySchool()))
-        || resource.data.get('publicPortfolioEnabled', false) == true;
+        || (isSignedIn() && (resource.data.uid == request.auth.uid || inMySchool()));
       allow list: if isSuperAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid) || inMySchool();
       allow create: if isSignedIn() && (
         isSuperAdmin() ||
@@ -929,6 +928,28 @@ service cloud.firestore {
           || parentDocInMySchool(/databases/$(database)/documents/students/$(studentId))));
         allow delete: if isSuperAdmin() || isAdmin();
       }
+    }
+
+    // D-053 H-02: Dedicated, minimal public student portfolio projection (strict non-PII allowlist).
+    // Replaces exposing private `students/{studentId}` documents via an opt-in flag.
+    match /public_student_portfolios/{portfolioId} {
+      function validMinimalPortfolioFields(d) {
+        return d.keys().hasOnly([
+          'schoolId', 'displayFirstName', 'gradeLabel', 'showcaseTitle',
+          'badgeSummary', 'isPublished', 'updatedAt'
+        ]);
+      }
+      allow get: if isSuperAdmin()
+        || (isSignedIn() && resource.data.get('schoolId', '') == getUserSchoolId())
+        || (resource.data.get('isPublished', false) == true && validMinimalPortfolioFields(resource.data));
+      allow list: if isSuperAdmin()
+        || (isSignedIn() && (isAdmin() || isTeacher()) && resource.data.get('schoolId', '') == getUserSchoolId());
+      allow create, update: if isSuperAdmin()
+        || (isSignedIn() && (isAdmin() || isTeacher())
+            && request.resource.data.get('schoolId', '') == getUserSchoolId()
+            && validMinimalPortfolioFields(request.resource.data));
+      allow delete: if isSuperAdmin()
+        || (isSignedIn() && isAdmin() && resource.data.get('schoolId', '') == getUserSchoolId());
     }
 
     match /parents/{parentId} {

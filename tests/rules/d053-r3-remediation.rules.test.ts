@@ -51,7 +51,32 @@ describe.skipIf(!hasEmulator)('D-053 R3: least-privilege remediation verificatio
         schoolId: 'school-a',
         uid: 'u-stu-pub',
         firstName: 'Public',
+        parentPhone: '0249999999',
         publicPortfolioEnabled: true,
+      });
+      await setDoc(doc(db, 'public_student_portfolios/port-pub-ok'), {
+        schoolId: 'school-a',
+        displayFirstName: 'Ama',
+        gradeLabel: 'JHS 2',
+        showcaseTitle: 'Kente Turtle Art',
+        badgeSummary: '3 STEM badges',
+        isPublished: true,
+        updatedAt: '2026-12-18',
+      });
+      await setDoc(doc(db, 'public_student_portfolios/port-pub-pii'), {
+        schoolId: 'school-a',
+        displayFirstName: 'Ama',
+        parentPhone: '0249999999',
+        isPublished: true,
+      });
+      await setDoc(doc(db, 'public_student_portfolios/port-draft'), {
+        schoolId: 'school-a',
+        displayFirstName: 'Kojo',
+        gradeLabel: 'JHS 1',
+        showcaseTitle: 'Draft Project',
+        badgeSummary: '1 badge',
+        isPublished: false,
+        updatedAt: '2026-12-18',
       });
       await setDoc(doc(db, 'students/stu-private/timeline/ev-priv'), { text: 'Private discipline note' });
       await setDoc(doc(db, 'students/stu-public/timeline/ev-pub'), { text: 'Science Fair Award', isPublic: true });
@@ -92,13 +117,41 @@ describe.skipIf(!hasEmulator)('D-053 R3: least-privilege remediation verificatio
     await assertFails(deleteDoc(doc(adminB(), 'schools/school-a/campus_tours/new-tour')));
   });
 
-  it('students & timeline: blocks anonymous read of private student records/timelines while preserving explicit opt-in public portfolio items', async () => {
+  it('students & public_student_portfolios: blocks ALL anonymous reads of private students/{id} even with opt-in flag; allows only minimal published public_student_portfolios', async () => {
     await assertFails(getDoc(doc(anon(), 'students/stu-private')));
+    await assertFails(getDoc(doc(anon(), 'students/stu-public')));
     await assertFails(getDoc(doc(anon(), 'students/stu-private/timeline/ev-priv')));
     await assertFails(getDocs(collection(anon(), 'students/stu-private/timeline')));
 
-    // Explicit opt-in public portfolio & public milestone succeed
-    await assertSucceeds(getDoc(doc(anon(), 'students/stu-public')));
+    // Dedicated minimal public portfolio projection: published non-PII doc readable; PII-contaminated or draft doc denied; list denied
+    await assertSucceeds(getDoc(doc(anon(), 'public_student_portfolios/port-pub-ok')));
+    await assertFails(getDoc(doc(anon(), 'public_student_portfolios/port-pub-pii')));
+    await assertFails(getDoc(doc(anon(), 'public_student_portfolios/port-draft')));
+    await assertFails(getDocs(collection(anon(), 'public_student_portfolios')));
+
+    // Same-school admin can write valid minimal projection; PII-contaminated or cross-school write denied
+    await assertSucceeds(setDoc(doc(adminA(), 'public_student_portfolios/port-new'), {
+      schoolId: 'school-a',
+      displayFirstName: 'Kofi',
+      gradeLabel: 'JHS 3',
+      showcaseTitle: 'Python Loop Art',
+      badgeSummary: '2 badges',
+      isPublished: true,
+      updatedAt: '2026-12-18',
+    }));
+    await assertFails(setDoc(doc(adminA(), 'public_student_portfolios/port-bad-pii'), {
+      schoolId: 'school-a',
+      displayFirstName: 'Kofi',
+      parentPhone: '0240000000',
+      isPublished: true,
+    }));
+    await assertFails(setDoc(doc(adminB(), 'public_student_portfolios/port-cross'), {
+      schoolId: 'school-a',
+      displayFirstName: 'Kofi',
+      isPublished: true,
+    }));
+
+    // Explicit opt-in public timeline milestone still works; private timeline denied
     await assertSucceeds(getDoc(doc(anon(), 'students/stu-public/timeline/ev-pub')));
     await assertSucceeds(getDocs(query(collection(anon(), 'students/stu-public/timeline'), where('isPublic', '==', true))));
 
