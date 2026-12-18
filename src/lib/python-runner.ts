@@ -1172,6 +1172,7 @@ if (self.origin !== 'null') {
     let _pyBuiltins = null;
     let _origLen = null;
     let _pySys = null;
+    let traceEnvelopeJson = null;
     let flushed = false;
     const flushAndStopCapture = () => {
       if (flushed) return;
@@ -1290,16 +1291,17 @@ if (self.origin !== 'null') {
       }
       flushAndStopCapture();
       // CX03-06: Extract out-of-band visual trace envelope from ns (never touches stdoutBuf/consoleBuf)
-      let traceEnvelopeJson = null;
-      try {
-        if (ns && typeof ns.pop === 'function') {
-          const envVal = ns.pop('__gam_vex_envelope_json__', undefined);
-          if (typeof envVal === 'string' && envVal.length > 0 && envVal.length <= 600000) {
-            traceEnvelopeJson = envVal;
+      if (partialMarker) {
+        try {
+          if (ns && typeof ns.pop === 'function') {
+            const envVal = ns.pop('__gam_vex_envelope_json__', undefined);
+            if (typeof envVal === 'string' && envVal.length > 0 && envVal.length <= 600000) {
+              traceEnvelopeJson = envVal;
+            }
+            if (envVal && typeof envVal === 'object' && typeof envVal.destroy === 'function') envVal.destroy();
           }
-          if (envVal && typeof envVal === 'object' && typeof envVal.destroy === 'function') envVal.destroy();
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
       let passed = null;
       // Only run teacher validation when execution succeeded (exit 0 / normal completion, P2A-046).
       if (execOk && validation) {
@@ -1330,7 +1332,7 @@ if (self.origin !== 'null') {
         passed,
         image,
         inventedInputCount,
-        ...(traceEnvelopeJson ? { traceEnvelopeJson } : {}),
+        traceEnvelopeJson,
         recycleWorker: true,
       });
     } catch (err) {
@@ -1349,7 +1351,7 @@ if (self.origin !== 'null') {
         passed: null,
         image: null,
         inventedInputCount,
-        ...(traceEnvelopeJson ? { traceEnvelopeJson } : {}),
+        traceEnvelopeJson,
         recycleWorker: true,
       });
     } finally {
