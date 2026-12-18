@@ -42,6 +42,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import ReportCardTemplate from './components/ReportCardTemplate';
+import { HistoricalReportCardView } from './components/HistoricalReportCardView';
+import { resolveHeadmasterSignatureUrl } from '@/lib/report-card-signature';
 import { ACADEMIC_SNAPSHOT_CALC_VERSION } from '@/lib/academic-source-selection';
 import { buildPublishedReportCardRevision } from '@/lib/report-card-revision';
 import { rankAcademicStandings, resolveEffectiveRankingPolicy } from '@/lib/academic-ranking';
@@ -1842,7 +1844,12 @@ export default function ReportCardManager() {
                         : (promotionDecision === 'Repeated' ? (currentClassName || processedReport.className) : (promotionDecision === 'Graduated' ? 'Graduated' : null))
                 } : {}),
                 headmasterName: headmasterNameInput.trim() || schoolData?.headmasterName || schoolProfile?.headmasterName || 'Headmaster / Headmistress',
-                headmasterSignatureUrl: schoolData?.headmasterSignatureUrl || null,
+                headmasterSignatureUrl: resolveHeadmasterSignatureUrl({
+                    schoolData,
+                    schoolSettings: schoolProfile,
+                    existingReport: processedReport,
+                    profile,
+                }),
                 headmasterSignedAt: serverTimestamp(),
                 digitalFingerprint: `AUTH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
             };
@@ -1915,7 +1922,11 @@ export default function ReportCardManager() {
             const schoolDoc = await getDoc(doc(firestore, 'schools', schoolId));
             const schoolData = schoolDoc.data();
             const headmasterName = headmasterNameInput.trim() || schoolData?.headmasterName || schoolProfile?.headmasterName || 'Headmaster / Headmistress';
-            const headmasterSignatureUrl = schoolData?.headmasterSignatureUrl || null;
+            const headmasterSignatureUrl = resolveHeadmasterSignatureUrl({
+                schoolData,
+                schoolSettings: schoolProfile,
+                profile,
+            });
 
             const studentIdsToNotify: string[] = [];
             const localUpdates: Array<{ id: string; data: any }> = [];
@@ -2721,6 +2732,7 @@ export default function ReportCardManager() {
                 ref={printRef}
                 id="print-area"
                 aria-hidden="true"
+                className={selectedHistoricalVersion ? 'print:hidden' : undefined}
                 style={{ visibility: 'hidden', position: 'absolute', top: 0, left: 0, zIndex: -1, width: '794px', display: 'none', pointerEvents: 'none' }}
             >
                 {isPrintingAll && classReportCards && classReportCards.length > 0 ? (
@@ -2783,9 +2795,17 @@ export default function ReportCardManager() {
 
             {/* ACAD-13: Lightweight Authorised Version History & Preserved Official Archives Modal */}
             {isVersionHistoryOpen && canViewVersionHistory && (
-                <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true" aria-label="Report Card Version History and Preserved Archives">
-                    <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
-                        <div className="flex items-center justify-between border-b pb-3">
+                <div
+                    className={cn(
+                        "fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4",
+                        selectedHistoricalVersion ? "print:static print:inset-auto print:bg-white print:p-0 print:block" : "print:hidden"
+                    )}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Report Card Version History and Preserved Archives"
+                >
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] overflow-y-auto p-6 space-y-5 print:shadow-none print:max-w-none print:max-h-none print:overflow-visible print:p-0">
+                        <div className="flex items-center justify-between border-b pb-3 print:hidden">
                             <div>
                                 <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                                     <History className="h-5 w-5 text-indigo-600" />
@@ -2799,7 +2819,7 @@ export default function ReportCardManager() {
                         </div>
 
                         {processedReport && (
-                            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4">
+                            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4 print:hidden">
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <Badge className="bg-emerald-700 text-white">CURRENT OFFICIAL VERSION</Badge>
                                     <span className="text-xs font-mono text-slate-600">
@@ -2831,7 +2851,7 @@ export default function ReportCardManager() {
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                <div>
+                                <div className="print:hidden">
                                     <h4 className="text-sm font-bold text-slate-800 mb-2">Published Report Amendments ({cardRevisions.length})</h4>
                                     {cardRevisions.length === 0 ? (
                                         <p className="text-xs text-slate-500">No published amendments recorded for this report card.</p>
@@ -2857,7 +2877,7 @@ export default function ReportCardManager() {
                                     )}
                                 </div>
 
-                                <div>
+                                <div className="print:hidden">
                                     <h4 className="text-sm font-bold text-slate-800 mb-2">Pre-Unlock Preserved Frozen Archives ({preservedArchives.length})</h4>
                                     {preservedArchives.length === 0 ? (
                                         <p className="text-xs text-slate-500">No pre-unlock frozen archives exist for this student.</p>
@@ -2884,18 +2904,24 @@ export default function ReportCardManager() {
                                 </div>
 
                                 {selectedHistoricalVersion && (
-                                    <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4 space-y-2">
-                                        <div className="flex items-center justify-between">
+                                    <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4 space-y-3 print:border-0 print:bg-white print:p-0">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap print:hidden">
                                             <strong className="text-sm text-indigo-950">
                                                 Preserved Historical Record Preview ({selectedHistoricalVersion.kind === 'archive' ? 'Original Issued Archive' : 'Superseded Published Revision'})
                                             </strong>
-                                            <Button size="sm" variant="secondary" onClick={() => window.print()}>
-                                                <Printer className="h-3.5 w-3.5 mr-1" /> Print Preserved View
-                                            </Button>
+                                            <div className="flex items-center gap-2">
+                                                <Button size="sm" variant="secondary" onClick={() => window.print()}>
+                                                    <Printer className="h-3.5 w-3.5 mr-1" /> Print Preserved View
+                                                </Button>
+                                                <Button size="sm" variant="ghost" onClick={() => setSelectedHistoricalVersion(null)}>
+                                                    Close Preview
+                                                </Button>
+                                            </div>
                                         </div>
-                                        <pre className="text-[11px] bg-white p-3 rounded border overflow-x-auto max-h-48">
-                                            {JSON.stringify(selectedHistoricalVersion.record, null, 2)}
-                                        </pre>
+                                        <HistoricalReportCardView
+                                            kind={selectedHistoricalVersion.kind}
+                                            record={selectedHistoricalVersion.record}
+                                        />
                                     </div>
                                 )}
                             </div>

@@ -182,7 +182,7 @@ export function QuickGuideDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-[60] pointer-events-none"
+      className="fixed inset-0 z-[90] pointer-events-none"
       data-testid="quick-guide-layer"
     >
       {/* Subtle click-outside scrim on mobile/tablet; light and non-jarring */}
@@ -201,8 +201,8 @@ export function QuickGuideDrawer({
         aria-label={guide ? `${guide.title} Quick Guide` : 'Quick Guide'}
         data-testid="quick-guide-drawer"
         className={cn(
-          'pointer-events-auto fixed flex flex-col bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-2xl overflow-x-hidden',
-          'border-border dark:border-slate-800 animate-in fade-in-0 slide-in-from-bottom-4 md:slide-in-from-right-4 duration-200',
+          'pointer-events-auto fixed flex flex-col bg-card text-card-foreground shadow-2xl overflow-x-hidden',
+          'border-border dark:border-slate-800 animate-in slide-in-from-bottom-2 md:slide-in-from-right-2 duration-150',
           // Mobile: expandable bottom sheet
           'inset-x-0 bottom-0 max-h-[84vh] rounded-t-2xl border-t',
           // Tablet & Desktop: compact right-side panel (350px tablet, 360px desktop within 340-380px)
@@ -224,11 +224,11 @@ export function QuickGuideDrawer({
               <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Quick Guide</span>
             </div>
-            <h2 className="mt-0.5 text-base font-semibold leading-snug text-slate-900 dark:text-slate-50 truncate">
+            <h2 className="mt-0.5 text-base font-semibold leading-snug text-card-foreground truncate">
               {guide ? guide.title : 'Loading guide...'}
             </h2>
             {guide?.subtitle && (
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+              <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
                 {guide.subtitle}
               </p>
             )}
@@ -255,7 +255,8 @@ export function QuickGuideDrawer({
             />
             <input
               ref={searchInputRef}
-              type="search"
+              type="text"
+              role="searchbox"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search topics, buttons, or issues..."

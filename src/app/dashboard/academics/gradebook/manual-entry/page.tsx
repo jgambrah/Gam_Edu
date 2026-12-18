@@ -19,7 +19,7 @@ import { useToast } from '@/hooks/use-toast';
 import { 
     Loader2, Save, FileSpreadsheet, Trash2, ArrowLeft, History, 
     Sparkles, AlertCircle, Edit3, Sliders, CheckCheck, 
-    Wand2, Grid3X3, ListFilter, Plus, X, Award, ShieldCheck, BookOpen
+    Wand2, Grid3X3, ListFilter, Plus, X, Award, ShieldCheck, ShieldAlert, BookOpen
 } from 'lucide-react';
 import { notifyParents } from '@/app/actions/notifications';
 import { MOCK_ACADEMIC_YEARS, MOCK_TERMS } from '@/lib/data';
@@ -1368,8 +1368,12 @@ export default function GradebookPage() {
                     const keep = docs.length > 0 ? docs[docs.length - 1] : undefined;
                     const hasValue = typeof slot.value === 'number' && !isNaN(slot.value);
                     if (!hasValue) {
-                        // A mark that was saved before and has now been cleared is removed.
-                        if (keep) { toDelete.push(keep.id); studentChanged = true; }
+                        // A recorded mark that was saved before and has now been cleared is removed.
+                        // Never silently delete non-scored status records (absent/exempt/deferred/not_conducted) whose score is null.
+                        if (keep && (!keep.status || keep.status === 'recorded')) {
+                            toDelete.push(keep.id);
+                            studentChanged = true;
+                        }
                         return;
                     }
                     const score = Number(slot.value);
@@ -1470,10 +1474,12 @@ export default function GradebookPage() {
             applyLocalChanges(upserts, deleted.ok ? toDelete : []);
             if (deleted.ok) setRemovedMatrixTestNames([]);
 
-            toast({
-                title: "Terminal Matrix Saved Successfully! 🎉",
-                description: `Saved changes for ${updatedStudentIds.length} student(s): ${created} new mark(s), ${changed} updated${deleted.ok && toDelete.length ? `, ${toDelete.length} cleared` : ''}.`
-            });
+            if (created > 0 || changed > 0 || (deleted.ok && toDelete.length > 0)) {
+                toast({
+                    title: "Terminal Matrix Saved Successfully! 🎉",
+                    description: `Saved changes for ${updatedStudentIds.length} student(s): ${created} new mark(s), ${changed} updated${deleted.ok && toDelete.length ? `, ${toDelete.length} cleared` : ''}.`
+                });
+            }
             if (!deleted.ok) {
                 toast({ variant: 'destructive', title: "Cleared Marks Not Removed", description: deleted.message });
             }
@@ -1811,7 +1817,10 @@ export default function GradebookPage() {
 
                     const hasValue = typeof slot.value === 'number' && !isNaN(slot.value);
                     if (!hasValue) {
-                        if (keep) { toDelete.push(keep.id); studentChanged = true; }
+                        if (keep && (!keep.status || keep.status === 'recorded')) {
+                            toDelete.push(keep.id);
+                            studentChanged = true;
+                        }
                         return;
                     }
                     const score = Number(slot.value);
@@ -1921,10 +1930,12 @@ export default function GradebookPage() {
             applyLocalChanges(upserts, deleted.ok ? toDelete : []);
             if (deleted.ok) setRemovedMidTermTestNames([]);
 
-            toast({
-                title: "Mid-Term Sheet Saved Successfully! 🎉",
-                description: `Saved Mid-Term marks for ${updatedStudentIds.length} student(s): ${created} new, ${changed} updated${deleted.ok && toDelete.length ? `, ${toDelete.length} cleared` : ''}. Ready for Mid-Term Report Cards!`,
-            });
+            if (created > 0 || changed > 0 || (deleted.ok && toDelete.length > 0)) {
+                toast({
+                    title: "Mid-Term Sheet Saved Successfully! 🎉",
+                    description: `Saved Mid-Term marks for ${updatedStudentIds.length} student(s): ${created} new, ${changed} updated${deleted.ok && toDelete.length ? `, ${toDelete.length} cleared` : ''}. Ready for Mid-Term Report Cards!`,
+                });
+            }
             if (!deleted.ok) {
                 toast({ variant: 'destructive', title: "Cleared Marks Not Removed", description: deleted.message });
             }
@@ -2475,6 +2486,25 @@ export default function GradebookPage() {
                 </div>
             </div>
 
+            {/* Closed-Term / Locked-Period Notice — visible BEFORE users attempt data entry */}
+            {termLocked && (
+                <div
+                    role="alert"
+                    data-testid="gradebook-term-locked-banner"
+                    className="flex items-start gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 px-5 py-4 text-rose-950 shadow-sm"
+                >
+                    <ShieldAlert className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="space-y-1 text-xs sm:text-sm">
+                        <p className="font-black text-rose-900">
+                            Closed Academic Period — Marks Are Locked for Teachers
+                        </p>
+                        <p className="text-rose-800 leading-relaxed">
+                            This term has been closed/archived ({academicYear} · {term}). Editing, clearing, or saving marks is disabled for teachers to protect published report cards and historical transcripts. Contact a School Administrator or Director if an authorised post-closure correction is required.
+                        </p>
+                    </div>
+                </div>
+            )}
+
             {/* Roster Filters */}
             <Card className="border border-slate-100 shadow-md rounded-[2.2rem] overflow-hidden bg-white">
                 <CardHeader className="border-b border-slate-50 bg-slate-50/20 p-6">
@@ -2710,11 +2740,11 @@ export default function GradebookPage() {
                                     </Button>
                                     <Button 
                                         onClick={handleSaveMatrix} 
-                                        disabled={isSaving || isGlobalLoading} 
+                                        disabled={isSaving || isGlobalLoading || termLocked} 
                                         className="bg-indigo-600 hover:bg-indigo-700 font-bold rounded-xl text-white shadow-md transition-all h-10 px-6 text-sm"
                                     >
                                         {isSaving ? <Loader2 className="animate-spin mr-2 h-4 w-4"/> : <Save className="mr-2 h-4 w-4"/>}
-                                        {isGlobalLoading ? 'Authenticating...' : 'Save All Matrix Scores'}
+                                        {termLocked ? 'Term Locked' : isGlobalLoading ? 'Authenticating...' : 'Save All Matrix Scores'}
                                     </Button>
                                 </div>
                             </CardHeader>
@@ -3170,11 +3200,11 @@ export default function GradebookPage() {
                                         </Button>
                                         <Button
                                             onClick={handleSaveMidTermMatrix}
-                                            disabled={isSaving || isGlobalLoading}
+                                            disabled={isSaving || isGlobalLoading || termLocked}
                                             className="bg-teal-600 hover:bg-teal-700 font-black rounded-xl text-white shadow-md transition-all h-10 px-6 text-sm"
                                         >
                                             {isSaving ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Save className="mr-2 h-4 w-4" />}
-                                            {isGlobalLoading ? 'Authenticating...' : 'Save Mid-Term Marks'}
+                                            {termLocked ? 'Term Locked' : isGlobalLoading ? 'Authenticating...' : 'Save Mid-Term Marks'}
                                         </Button>
                                     </div>
                                 </div>
@@ -3577,11 +3607,11 @@ export default function GradebookPage() {
                                         </Button>
                                         <Button
                                             onClick={handleSaveMockBatch}
-                                            disabled={isSaving || isGlobalLoading}
+                                            disabled={isSaving || isGlobalLoading || termLocked}
                                             className="bg-amber-600 hover:bg-amber-700 font-black rounded-xl text-white shadow-md transition-all h-10 px-6 text-sm"
                                         >
                                             {isSaving ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Save className="mr-2 h-4 w-4" />}
-                                            {isGlobalLoading ? 'Authenticating...' : `Save ${activeMockOption.label} Marks`}
+                                            {termLocked ? 'Term Locked' : isGlobalLoading ? 'Authenticating...' : `Save ${activeMockOption.label} Marks`}
                                         </Button>
                                     </div>
                                 </div>
@@ -3778,11 +3808,11 @@ export default function GradebookPage() {
                                     </Button>
                                     <Button 
                                         onClick={handleSaveSingleBatch} 
-                                        disabled={isSaving || isGlobalLoading} 
+                                        disabled={isSaving || isGlobalLoading || termLocked} 
                                         className="bg-indigo-600 hover:bg-indigo-700 font-bold rounded-xl text-white shadow transition-all h-10 px-6 text-sm"
                                     >
                                         {isSaving ? <Loader2 className="animate-spin mr-2 h-4 w-4"/> : <Save className="mr-2 h-4 w-4"/>}
-                                        {isGlobalLoading ? 'Authenticating...' : 'Save All Scores'}
+                                        {termLocked ? 'Term Locked' : isGlobalLoading ? 'Authenticating...' : 'Save All Scores'}
                                     </Button>
                                 </div>
                             </CardHeader>

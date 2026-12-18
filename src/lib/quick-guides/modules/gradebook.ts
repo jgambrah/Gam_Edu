@@ -96,7 +96,7 @@ export const gradebookGuide: QuickGuideModuleDefinition = {
         'Once an academic term is closed/archived, its Gradebook marks are locked for Teachers to protect published report cards and historical transcripts.',
       steps: [
         'Teachers are automatically locked to the school’s active Academic Year and Term in the top selectors.',
-        'If a term has been closed, the Recorded Batches section displays "This term is closed — marks are locked for teachers" and saving or deleting is blocked with a Term Closed notice.',
+        'If a term has been closed, a prominent "Closed Academic Period — Marks Are Locked for Teachers" banner appears at the top of the workspace and Save buttons switch to Term Locked.',
         'If a genuine post-closure correction is required, contact a School Administrator or Director to make the correction (or unlock the term briefly for controlled re-sync).',
       ],
       warning:

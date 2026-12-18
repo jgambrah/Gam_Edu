@@ -1,7 +1,7 @@
 # GAM EDU — Development Continuity & Authoritative Programme Ledger
 
 **Repository:** `jgambrah/Gam_Edu`  
-**Last Updated:** 18 December 2026 (QG-02 Home Computer Continuation)  
+**Last Updated:** 18 December 2026 (QG-03 Final Verification, Visual Acceptance & Integration Candidate)  
 **Purpose:** Machine-independent recovery and handoff ledger so any authorised workstation can resume GAM EDU development directly from GitHub without local session history, office paths, or stored credentials.
 
 ---
@@ -21,8 +21,9 @@
 |---|---|---|---|---|
 | **Fixed-Version Baseline** | `origin/fixed-version` | `6ab238cc5a32894f69e099e50466ffad1258bf71` | **Accepted Baseline** | Includes accepted CX-02 Teacher Observation confidentiality correction. |
 | **QG-01 Quick Guides** | `origin/feat/contextual-quick-guides` | `d59daa56d51b32b17af2be8d6afa72690296e6a9` | **Preserved Unchanged** | 61 topics across 6 modules; Foundation Verification Run #165 (`50337549545`) 6/6 jobs green. |
-| **QG-02 Quick Guide Refinements** | `feat/contextual-quick-guides-refinement` | `84029d7b9d2df58dca531f70355c9fb21064d1f6` (+ continuity doc commit) | **Ready for Independent Acceptance** | Visual, dark-mode contrast, role-filter hardening, focus restoration, Expand/Collapse all, 360px mobile & print-hiding refinements + 23-screenshot visual package. |
-| **QG-02 Operational Usability Corrections** | `fix/qg02-school-management-usability` | `6b3126da7de7d293214e884f17d6748c08c929f0` (+ continuity doc commit) | **Ready for Independent Acceptance** | Isolated from Quick Guides & Finance freeze; fixes confirmed defects in Observations, Gradebook, Master Sheet, Report Card Manager + Finance & Smart Bell proposals. |
+| **QG-02 Quick Guide Refinements** | `origin/feat/contextual-quick-guides-refinement` | `02368d0668f023a7b86aeb27de0fe7f0c1068eb7` | **CI Verified (6/6 Green)** | Foundation Verification Run #166 (`50368296481`) 6/6 jobs green (including `npm ci` + TypeScript ratchet). |
+| **QG-02 Operational Usability Corrections** | `origin/fix/qg02-school-management-usability` | `fdfd478d0bb5884e463191373ea4cdb569297240` | **CI Verified (6/6 Green)** | Foundation Verification Run #167 (`50368350961`) 6/6 jobs green + independent emulator E2E verified. |
+| **QG-03 Integrated Candidate** | `integration/qg03-guides-and-school-usability` | See latest HEAD on branch | **Ready for Owner & Independent Acceptance** | Cleanly integrates QG-02 Quick Guides + QG-02 Operational Fixes on `origin/fixed-version` (`6ab238cc`), plus QG-03 visual polish (`z-[90]`, single search clear control, solid mobile sheet, dark-mode `bg-card` alignment), guide-to-app text sync, illustrated PDF, and SB-1 plan. |
 | **Student Enrichment H-03** | `origin/feat/step5h-phase-b-corrective-3` | `d33de95c0227c4a316065755f65751b6522fba24` | **FROZEN (Under Construction)** | Frozen for Claude's independent acceptance; continuity SHA `a6e85cf72ab34ae575ddf4588252f2c5896abc8d`; Codex CX-03 audit `5783cd81b0fbdc5d88b55fdddce4244926960ce9`. |
 | **D-053 Isolated Successor** | `origin/fix/d053-r3-minimal-portfolio-g5-proposal` | `3bdfa819c3e248b982d30f43ba4c1f3243e60502` | **Proposal / Pending Acceptance** | Minimal `public_student_portfolios` projection & G5 rules reconciliation proposal. |
 
@@ -66,8 +67,8 @@
 3. **Finance Corrective Proposal (`docs/QG02_FINANCE_CORRECTIVE_PROPOSAL.md` — Finance Frozen):**
    - Confirm whether `Administrator` should be granted `/dashboard/accounts` UI access (matching `finance-guard.ts`) or removed from `FINANCE_ROLES`.
    - Separately authorise retiring legacy `"Batch Bill Class (General)"` (`BulkBillingForm` missing `previewToken`), gating Accountant custom-charge switch on `isApprover`, and adding proactive read-only posting banner on Step 4.
-4. **Smart School Bell Completion Proposal (`docs/QG02_SMART_SCHOOL_BELL_COMPLETION_PROPOSAL.md`):**
-   - Authorise Phase SB-1 (weekday selector, per-bell volume control, `use_schedule` empty-`scheduleId` validation, UI/API role alignment). Keep Android controller, physical siren relay, and custom audio uploads deferred to Phase SB-2.
+4. **Smart School Bell SB-1 Implementation Plan (`docs/QG03_SMART_BELL_SB1_IMPLEMENTATION_PLAN.md`):**
+   - Bounded plan prepared covering weekday selection, per-bell volume controls, empty override schedule validation, UI/API permission alignment, and existing Windows Controller v1.1.0 runtime verification. SB-2 (Android, physical siren, custom audio uploads) remains deferred.
 
 ---
 

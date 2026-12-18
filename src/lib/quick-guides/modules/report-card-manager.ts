@@ -121,7 +121,7 @@ export const reportCardManagerGuide: QuickGuideModuleDefinition = {
       steps: [
         'Select the student whose report card has been published or amended.',
         'Click Version History in the Review Comments & Actions footer.',
-        'Review Current Official Version (revision number, CA/Exam weights, and digital fingerprint), Published Report Amendments, and Pre-Unlock Preserved Frozen Archives.',
+        'Review Current Official Version (revision number, CA/Exam weights, and digital fingerprint), Published Report Amendments, and Pre-Unlock Preserved Frozen Archives. Click Inspect / Print Preserved Version to view or print a formatted historical report strictly from preserved archived values.',
       ],
       tip: 'Version History preserves the exact audit record of every Update & Re-Sign action.',
       allowedRoles: ['Director', 'Administrator'],

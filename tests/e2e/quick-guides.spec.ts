@@ -130,7 +130,7 @@ async function seedQuickGuideSchool() {
 }
 
 async function loginThroughUi(page: Page) {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const entry = page.getByText('School Portal Sign In').last();
   await expect(entry).toBeVisible({ timeout: 20_000 });
   await entry.click();
@@ -221,6 +221,7 @@ test.describe('QG-02 Contextual Quick Guides real-browser verification', () => {
       await trigger.click();
       const drawer = page.getByTestId('quick-guide-drawer');
       await expect(drawer).toBeVisible({ timeout: 10_000 });
+      await page.waitForTimeout(250);
       const box = await drawer.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(340);
       expect(box?.width).toBeLessThanOrEqual(380);
@@ -270,6 +271,7 @@ test.describe('QG-02 Contextual Quick Guides real-browser verification', () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await trigger.click();
       await expect(drawer).toBeVisible();
+      await page.waitForTimeout(250);
       const mobOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 2
       );

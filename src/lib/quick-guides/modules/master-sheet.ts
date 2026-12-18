@@ -171,7 +171,7 @@ export const masterSheetGuide: QuickGuideModuleDefinition = {
         'Access to the Academic Reporting Panel is restricted to teaching and academic leadership staff.',
       steps: [
         'Directors and Administrators can view all classes, select Entire School (All Classes), save compiled snapshots, and request archived term corrections.',
-        'Class Teachers can view and compile Master Sheets for classes where they are the assigned class teacher.',
+        'Teachers can view and compile Master Sheets for classes where they are the assigned class teacher, co-teacher, timetable teacher, or explicitly assigned subject teacher.',
         'Students, Parents, and non-academic staff cannot access the Master Sheet.',
       ],
       warning:
