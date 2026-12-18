@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ReportCardTemplate from '../components/ReportCardTemplate';
+import { resolveHeadmasterSignatureUrl } from '@/lib/report-card-signature';
 import { notifyParents } from '@/app/actions/notifications';
 import { getReportCardSeriesKey, getReportCardSeriesLabel } from '@/lib/academic-series';
 
@@ -99,8 +100,13 @@ export default function ReportSigningPortal() {
       });
       return;
     }
-    // Prefer the school's official Headmaster signature first, falling back to existing report or signer profile signature
-    const resolvedSignatureUrl = schoolData?.headmasterSignatureUrl || report?.headmasterSignatureUrl || profile?.signatureUrl || null;
+    // Prefer the school's official Headmaster signature first, falling back to settings, existing report, or signer profile signature
+    const resolvedSignatureUrl = resolveHeadmasterSignatureUrl({
+      schoolData,
+      schoolSettings,
+      existingReport: report,
+      profile,
+    });
     if (!resolvedSignatureUrl) {
         toast({
           variant: 'destructive',
@@ -298,7 +304,12 @@ export default function ReportSigningPortal() {
                     ...previewReport,
                     logoUrl: previewReport.logoUrl || schoolSettings?.logoUrl || null,
                     headmasterName: previewReport.headmasterName || schoolData?.headmasterName || schoolSettings?.headmasterName || (profile?.firstName ? `${profile.firstName} ${profile.lastName || ''}`.trim() : 'Headmaster / Headmistress'),
-                    headmasterSignatureUrl: previewReport.headmasterSignatureUrl || profile?.signatureUrl || schoolData?.headmasterSignatureUrl || null,
+                    headmasterSignatureUrl: resolveHeadmasterSignatureUrl({
+                      schoolData,
+                      schoolSettings,
+                      existingReport: previewReport,
+                      profile,
+                    }),
                   }}
                   classTeacherComment={previewReport.classTeacherComment || ''}
                   headmasterComment={previewReport.headmasterComment || ''}

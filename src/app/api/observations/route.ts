@@ -94,6 +94,7 @@ export async function GET(req: Request) {
       supervisionScope: caller.supervisionScope,
       supervisedTeacherIds,
       canConfigureSupervision: SCHOOL_WIDE_CONFIG_ROLES.has(caller.role),
+      canManageRubrics: caller.canManageRubrics,
     },
   });
 }

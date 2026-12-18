@@ -193,6 +193,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       actionItems: Array.isArray(body.actionItems) ? sanitizeActionItems(body.actionItems) : obs.actionItems,
       followUpRequired: typeof body.followUpRequired === 'boolean' ? body.followUpRequired : obs.followUpRequired,
       followUpDate: followUpDateOf(body.followUpDate, obs.followUpDate),
+      ...(body.lessonDeliveryEvidence !== undefined
+        ? { lessonDeliveryEvidence: sanitizeDeliveryEvidence(body.lessonDeliveryEvidence) }
+        : {}),
       releasedAt: nowIso,
       releasedByUid: caller.uid,
       releasedByName: caller.name,

@@ -41,6 +41,7 @@ import type {
   DomainRatingEntry,
   DomainRatingValue,
   ImprovementActionItem,
+  LessonDeliveryEvidence,
   ObservationRubric,
   ObservationSchedulingMode,
   ObservationType,
@@ -94,7 +95,10 @@ export default function ClassroomObservationsPage() {
     supervisionScope: string;
     supervisedTeacherIds: string[] | null;
     canConfigureSupervision: boolean;
+    canManageRubrics?: boolean;
   } | null>(null);
+
+  const canManageRubrics = obsScope?.canManageRubrics === true;
 
   // New / Active Observation Draft State
   const [editingObsId, setEditingObsId] = useState<string | null>(null);
@@ -112,6 +116,8 @@ export default function ClassroomObservationsPage() {
   const [term, setTerm] = useState('Second Term');
   const [selectedRubricId, setSelectedRubricId] = useState('default-formal-general');
   const [domainRatings, setDomainRatings] = useState<DomainRatingEntry[]>([]);
+  const [lessonDeliveryEvidence, setLessonDeliveryEvidence] = useState<LessonDeliveryEvidence>({});
+  const [showDeliveryEvidence, setShowDeliveryEvidence] = useState(false);
   const [strengths, setStrengths] = useState('');
   const [improvementAreas, setImprovementAreas] = useState('');
   const [recommendations, setRecommendations] = useState('');
@@ -396,12 +402,27 @@ export default function ClassroomObservationsPage() {
     };
   }, [periodObservations, teachers, lessonPlans, obsScope, filterAcademicYear, filterTerm]);
 
+  // Ensure non-management teachers always default to self-reflection with their own teacherId
+  useEffect(() => {
+    if (!isManagement && user?.uid && !editingObsId) {
+      setObsType('self_reflection');
+      setTeacherId(user.uid);
+    }
+  }, [isManagement, user?.uid, editingObsId]);
+
+  const selectableTeachers = useMemo(() => {
+    if (!obsScope || obsScope.supervisedTeacherIds === null) return teachers;
+    const allowed = new Set(obsScope.supervisedTeacherIds);
+    return teachers.filter((t) => allowed.has(t.uid));
+  }, [teachers, obsScope]);
+
   const startNewObservation = (type: ObservationType, followUpParent?: ClassroomObservation) => {
+    const effectiveType: ObservationType = !isManagement ? 'self_reflection' : type;
     setEditingObsId(null);
-    setObsType(type);
-    setSchedulingMode(type === 'walkthrough' ? 'unannounced' : 'scheduled');
-    setDurationMins(type === 'walkthrough' ? 10 : 40);
-    const matchingRubric = rubrics.find((r) => (type === 'walkthrough' ? r.isWalkthrough : !r.isWalkthrough));
+    setObsType(effectiveType);
+    setSchedulingMode(effectiveType === 'walkthrough' ? 'unannounced' : 'scheduled');
+    setDurationMins(effectiveType === 'walkthrough' ? 10 : 40);
+    const matchingRubric = rubrics.find((r) => (effectiveType === 'walkthrough' ? r.isWalkthrough : !r.isWalkthrough));
     if (matchingRubric) setSelectedRubricId(matchingRubric.id);
     if (followUpParent) {
       setTeacherId(followUpParent.teacherId);
@@ -412,9 +433,11 @@ export default function ClassroomObservationsPage() {
     } else {
       setFollowUpOfId('');
       setLessonTopic('');
-      if (!isManagement && user?.uid) setTeacherId(user.uid);
+      setTeacherId(!isManagement && user?.uid ? user.uid : '');
     }
     setLessonPlanId('none');
+    setLessonDeliveryEvidence({});
+    setShowDeliveryEvidence(false);
     setStrengths('');
     setImprovementAreas('');
     setRecommendations('');
@@ -441,6 +464,9 @@ export default function ClassroomObservationsPage() {
     setTerm(obs.term || 'Second Term');
     setSelectedRubricId(obs.rubricId);
     setDomainRatings(obs.domainRatings || []);
+    const existingEvidence = obs.lessonDeliveryEvidence || {};
+    setLessonDeliveryEvidence(existingEvidence);
+    setShowDeliveryEvidence(Object.values(existingEvidence).some((v) => Boolean(v)));
     setStrengths(obs.strengths || '');
     setImprovementAreas(obs.improvementAreas || '');
     setRecommendations(obs.recommendations || '');
@@ -483,13 +509,21 @@ export default function ClassroomObservationsPage() {
   };
 
   const handleSaveOrRelease = async (mode: 'scheduled' | 'draft' | 'release') => {
-    if (!teacherId || !classId || !obsDate) {
-      toast({ variant: 'destructive', title: 'Missing fields', description: 'Select a teacher, class, and observation date.' });
+    const effectiveTeacherId = !isManagement ? (teacherId || user?.uid || '') : teacherId;
+    const effectiveObsType: ObservationType = !isManagement ? 'self_reflection' : obsType;
+    if (!effectiveTeacherId || !classId || !obsDate) {
+      toast({
+        variant: 'destructive',
+        title: 'Missing fields',
+        description: isManagement
+          ? 'Select a teacher, class, and observation date.'
+          : 'Select a class and observation date.',
+      });
       return;
     }
     setSaving(true);
     try {
-      const teacherObj = teachers.find((t) => t.uid === teacherId);
+      const teacherObj = teachers.find((t) => t.uid === effectiveTeacherId);
       const classObj = (classes || []).find((c) => c.id === classId);
       const subjectObj = (subjects || []).find((s) => s.id === subjectId);
 
@@ -499,7 +533,7 @@ export default function ClassroomObservationsPage() {
           method: 'POST',
           body: JSON.stringify({
             schoolId,
-            teacherId,
+            teacherId: effectiveTeacherId,
             teacherName: teacherObj ? `${teacherObj.firstName} ${teacherObj.lastName}` : user?.displayName || 'Teacher',
             classId,
             className: classObj?.name || 'Class',
@@ -511,12 +545,13 @@ export default function ClassroomObservationsPage() {
             durationMinutes: durationMins,
             academicYear,
             term,
-            observationType: obsType,
+            observationType: effectiveObsType,
             schedulingMode,
             status: mode === 'scheduled' ? 'scheduled' : 'draft',
             lessonPlanId: lessonPlanId === 'none' ? null : lessonPlanId,
             rubricId: selectedRubricId,
             domainRatings,
+            lessonDeliveryEvidence,
             strengths,
             improvementAreas,
             recommendations,
@@ -537,6 +572,7 @@ export default function ClassroomObservationsPage() {
             lessonTopic,
             durationMinutes: durationMins,
             domainRatings,
+            lessonDeliveryEvidence,
             strengths,
             improvementAreas,
             recommendations,
@@ -554,6 +590,7 @@ export default function ClassroomObservationsPage() {
           body: JSON.stringify({
             action: 'release',
             domainRatings,
+            lessonDeliveryEvidence,
             strengths,
             improvementAreas,
             recommendations,
@@ -869,7 +906,13 @@ export default function ClassroomObservationsPage() {
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="space-y-4">
         <TabsList className="grid grid-cols-2 sm:grid-cols-4 w-full">
           <TabsTrigger value="dashboard">Observations ({filteredObservations.length})</TabsTrigger>
-          <TabsTrigger value="conduct">{editingObsId ? 'Edit Draft' : 'Conduct Observation'}</TabsTrigger>
+          <TabsTrigger value="conduct">
+            {editingObsId
+              ? 'Edit Draft'
+              : isManagement
+                ? 'Conduct Observation'
+                : 'Self-Reflection'}
+          </TabsTrigger>
           <TabsTrigger value="detail" disabled={!selectedObs}>Report &amp; Feedback</TabsTrigger>
           {isManagement && <TabsTrigger value="rubrics">Rubric Settings</TabsTrigger>}
           {obsScope?.canConfigureSupervision && <TabsTrigger value="supervision">Supervision Settings</TabsTrigger>}
@@ -959,7 +1002,7 @@ export default function ClassroomObservationsPage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          {isDraft && isManagement ? (
+                          {isDraft && (isManagement || obs.observerId === user?.uid) ? (
                             <Button size="sm" variant="outline" onClick={() => openDraftForEditing(obs)}>Continue Draft</Button>
                           ) : null}
                           <Button size="sm" onClick={() => { setSelectedObsId(obs.id); setActiveTab('detail'); }}>
@@ -1028,7 +1071,13 @@ export default function ClassroomObservationsPage() {
                       <Select value={teacherId} onValueChange={setTeacherId}>
                         <SelectTrigger><SelectValue placeholder="Select teacher" /></SelectTrigger>
                         <SelectContent>
-                          {teachers.map((t) => <SelectItem key={t.uid} value={t.uid}>{t.firstName} {t.lastName}</SelectItem>)}
+                          {selectableTeachers.length === 0 ? (
+                            <SelectItem value="__none" disabled>No supervised teachers assigned</SelectItem>
+                          ) : (
+                            selectableTeachers.map((t) => (
+                              <SelectItem key={t.uid} value={t.uid}>{t.firstName} {t.lastName}</SelectItem>
+                            ))
+                          )}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1224,6 +1273,129 @@ export default function ClassroomObservationsPage() {
                     </div>
                   </div>
 
+                  {/* Optional Lesson Delivery Evidence (matches LessonDeliveryEvidence data contract) */}
+                  <div className="pt-2 border-t space-y-3" data-testid="lesson-delivery-evidence-section">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <Label className="text-xs font-bold">Lesson Delivery Evidence (Optional)</Label>
+                        <p className="text-[11px] text-muted-foreground">
+                          Record planned vs. actual lesson delivery, learner participation, resources, and objective achievement.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid="toggle-lesson-delivery-evidence"
+                        onClick={() => setShowDeliveryEvidence((v) => !v)}
+                      >
+                        {showDeliveryEvidence ? 'Hide Evidence Fields' : 'Add Evidence Fields'}
+                      </Button>
+                    </div>
+                    {showDeliveryEvidence && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-lg border bg-muted/20">
+                        <div className="md:col-span-2">
+                          <Label htmlFor="lde-objectives-achieved" className="text-xs">Lesson Objectives Achieved</Label>
+                          <Select
+                            value={lessonDeliveryEvidence.objectivesAchieved || 'unspecified'}
+                            onValueChange={(v) =>
+                              setLessonDeliveryEvidence((prev) => ({
+                                ...prev,
+                                objectivesAchieved:
+                                  v === 'unspecified'
+                                    ? undefined
+                                    : (v as LessonDeliveryEvidence['objectivesAchieved']),
+                              }))
+                            }
+                          >
+                            <SelectTrigger id="lde-objectives-achieved" className="h-9 text-xs">
+                              <SelectValue placeholder="Select achievement level" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="unspecified">Not specified</SelectItem>
+                              <SelectItem value="fully">Fully achieved</SelectItem>
+                              <SelectItem value="partially">Partially achieved</SelectItem>
+                              <SelectItem value="not_yet">Not yet achieved</SelectItem>
+                              <SelectItem value="not_applicable">Not applicable</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label htmlFor="lde-planned" className="text-xs">Planned Objectives Notes</Label>
+                          <Textarea
+                            id="lde-planned"
+                            value={lessonDeliveryEvidence.plannedObjectivesNotes || ''}
+                            onChange={(e) => setLessonDeliveryEvidence((prev) => ({ ...prev, plannedObjectivesNotes: e.target.value }))}
+                            rows={2}
+                            maxLength={1500}
+                            className="text-xs"
+                            placeholder="Key objectives planned for this lesson..."
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="lde-actual" className="text-xs">Actual Delivery Notes</Label>
+                          <Textarea
+                            id="lde-actual"
+                            value={lessonDeliveryEvidence.actualDeliveryNotes || ''}
+                            onChange={(e) => setLessonDeliveryEvidence((prev) => ({ ...prev, actualDeliveryNotes: e.target.value }))}
+                            rows={2}
+                            maxLength={1500}
+                            className="text-xs"
+                            placeholder="How the lesson was actually delivered..."
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="lde-activities" className="text-xs">Learning Activities Notes</Label>
+                          <Textarea
+                            id="lde-activities"
+                            value={lessonDeliveryEvidence.activitiesNotes || ''}
+                            onChange={(e) => setLessonDeliveryEvidence((prev) => ({ ...prev, activitiesNotes: e.target.value }))}
+                            rows={2}
+                            maxLength={1500}
+                            className="text-xs"
+                            placeholder="Classroom activities and pacing observed..."
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="lde-participation" className="text-xs">Learner Participation Notes</Label>
+                          <Textarea
+                            id="lde-participation"
+                            value={lessonDeliveryEvidence.learnerParticipationNotes || ''}
+                            onChange={(e) => setLessonDeliveryEvidence((prev) => ({ ...prev, learnerParticipationNotes: e.target.value }))}
+                            rows={2}
+                            maxLength={1500}
+                            className="text-xs"
+                            placeholder="Student engagement, questioning, and inclusion..."
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="lde-resources" className="text-xs">Resources Used Notes</Label>
+                          <Textarea
+                            id="lde-resources"
+                            value={lessonDeliveryEvidence.resourcesUsedNotes || ''}
+                            onChange={(e) => setLessonDeliveryEvidence((prev) => ({ ...prev, resourcesUsedNotes: e.target.value }))}
+                            rows={2}
+                            maxLength={1500}
+                            className="text-xs"
+                            placeholder="TLMs, board work, textbooks, or digital tools used..."
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="lde-assessment" className="text-xs">Assessment of Understanding Notes</Label>
+                          <Textarea
+                            id="lde-assessment"
+                            value={lessonDeliveryEvidence.assessmentOfUnderstandingNotes || ''}
+                            onChange={(e) => setLessonDeliveryEvidence((prev) => ({ ...prev, assessmentOfUnderstandingNotes: e.target.value }))}
+                            rows={2}
+                            maxLength={1500}
+                            className="text-xs"
+                            placeholder="Checks for understanding, exit tickets, or oral questions..."
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="pt-2 border-t space-y-2">
                     <div className="flex items-center justify-between">
                       <Label className="text-xs font-bold">Structured Improvement Actions ({actionItems.length})</Label>
@@ -1399,6 +1571,39 @@ export default function ClassroomObservationsPage() {
                     </table>
                   </div>
                 </div>
+
+                {selectedObs.lessonDeliveryEvidence &&
+                  Object.values(selectedObs.lessonDeliveryEvidence).some((v) => Boolean(v)) && (
+                    <div className="p-3.5 rounded-xl border bg-indigo-50/40 dark:bg-indigo-950/20 space-y-1.5" data-testid="detail-lesson-delivery-evidence">
+                      <div className="font-bold text-slate-800 dark:text-slate-100">Lesson Delivery Evidence</div>
+                      {selectedObs.lessonDeliveryEvidence.objectivesAchieved && (
+                        <div>
+                          <strong>Objectives Achieved:</strong>{' '}
+                          <span className="capitalize text-muted-foreground">
+                            {selectedObs.lessonDeliveryEvidence.objectivesAchieved.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                      )}
+                      {selectedObs.lessonDeliveryEvidence.plannedObjectivesNotes && (
+                        <div><strong>Planned Objectives:</strong> <span className="text-muted-foreground">{selectedObs.lessonDeliveryEvidence.plannedObjectivesNotes}</span></div>
+                      )}
+                      {selectedObs.lessonDeliveryEvidence.actualDeliveryNotes && (
+                        <div><strong>Actual Delivery:</strong> <span className="text-muted-foreground">{selectedObs.lessonDeliveryEvidence.actualDeliveryNotes}</span></div>
+                      )}
+                      {selectedObs.lessonDeliveryEvidence.activitiesNotes && (
+                        <div><strong>Activities:</strong> <span className="text-muted-foreground">{selectedObs.lessonDeliveryEvidence.activitiesNotes}</span></div>
+                      )}
+                      {selectedObs.lessonDeliveryEvidence.learnerParticipationNotes && (
+                        <div><strong>Learner Participation:</strong> <span className="text-muted-foreground">{selectedObs.lessonDeliveryEvidence.learnerParticipationNotes}</span></div>
+                      )}
+                      {selectedObs.lessonDeliveryEvidence.resourcesUsedNotes && (
+                        <div><strong>Resources Used:</strong> <span className="text-muted-foreground">{selectedObs.lessonDeliveryEvidence.resourcesUsedNotes}</span></div>
+                      )}
+                      {selectedObs.lessonDeliveryEvidence.assessmentOfUnderstandingNotes && (
+                        <div><strong>Assessment of Understanding:</strong> <span className="text-muted-foreground">{selectedObs.lessonDeliveryEvidence.assessmentOfUnderstandingNotes}</span></div>
+                      )}
+                    </div>
+                  )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="p-3 rounded-lg border"><strong>Strengths:</strong><p className="mt-1 text-muted-foreground">{selectedObs.strengths || '—'}</p></div>
@@ -1648,9 +1853,18 @@ export default function ClassroomObservationsPage() {
           <TabsContent value="rubrics">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2"><Settings2 className="h-4 w-4" /> School Observation Rubric Configuration</CardTitle>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Settings2 className="h-4 w-4" /> School Observation Rubric Configuration
+                  {!canManageRubrics && (
+                    <Badge variant="secondary" className="text-[10px]" data-testid="rubric-readonly-badge">
+                      Read-Only
+                    </Badge>
+                  )}
+                </CardTitle>
                 <CardDescription className="text-xs">
-                  Customize domain weights (must total 100%). Saving creates a new rubric version while preserving historical observation snapshots untouched.
+                  {canManageRubrics
+                    ? 'Customize domain weights (must total 100%). Saving creates a new rubric version while preserving historical observation snapshots untouched.'
+                    : 'Read-only view of your school’s active observation rubrics. Only Directors, Administrators, or school-wide authorised academic supervisors may edit or save rubric changes.'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -1672,7 +1886,10 @@ export default function ClassroomObservationsPage() {
                         <div key={dom.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded border text-xs">
                           <Input
                             value={dom.name}
+                            disabled={!canManageRubrics}
+                            readOnly={!canManageRubrics}
                             onChange={(e) => {
+                              if (!canManageRubrics) return;
                               const domains = [...editRubric.domains];
                               domains[idx] = { ...dom, name: e.target.value };
                               setEditRubric({ ...editRubric, domains });
@@ -1684,7 +1901,10 @@ export default function ClassroomObservationsPage() {
                             min={1}
                             max={100}
                             value={dom.weight}
+                            disabled={!canManageRubrics}
+                            readOnly={!canManageRubrics}
                             onChange={(e) => {
+                              if (!canManageRubrics) return;
                               const domains = [...editRubric.domains];
                               domains[idx] = { ...dom, weight: Number(e.target.value) || 0 };
                               setEditRubric({ ...editRubric, domains });
@@ -1695,7 +1915,9 @@ export default function ClassroomObservationsPage() {
                         </div>
                       ))}
                     </div>
-                    <Button size="sm" disabled={saving} onClick={handleSaveRubric}>Save Versioned Rubric</Button>
+                    {canManageRubrics && (
+                      <Button size="sm" disabled={saving} onClick={handleSaveRubric}>Save Versioned Rubric</Button>
+                    )}
                   </>
                 )}
               </CardContent>

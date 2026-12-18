@@ -7,6 +7,7 @@ import { useRole } from '@/context/role-context';
 import { useFirestore } from '@/firebase';
 import { collection, query, where, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import { useOnceQuery, readOnceCached, invalidateOnceCache, peekOnceCache, writeOnceCache } from '@/lib/firestore-once';
+import { getAuthorisedTeacherClasses } from '@/lib/academic-class-access';
 import { buildTermId } from '@/lib/term';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -331,31 +332,64 @@ export default function AcademicReportsPage() {
     // One-time cached reads (10 min TTL) for Classes, Subjects & School Settings (replaces live onSnapshot listeners)
     const { data: rawClasses, isLoading: isLoadingClasses, error: classesError } = useOnceQuery<Class>(
         (user && firestore && schoolId && !isRoleLoading && canAccess)
-            ? `ml:classes:${schoolId}:${role === 'Teacher' ? user.uid : 'all'}`
+            ? `ml:classes:${schoolId}:all`
             : null,
         () => {
-            let q = query(collection(firestore!, 'classes'), where('schoolId', '==', schoolId));
-            if (role === 'Teacher') {
-                q = query(q, where('teacherId', '==', user!.uid));
-            }
+            const q = query(collection(firestore!, 'classes'), where('schoolId', '==', schoolId));
             return readAll<Class>(q);
         },
         { ttlMs: MASTER_LIST_TTL_MS }
     );
 
-    // Pedagogical Academic Sorting for classes
-    const classes = useMemo(() => {
-        if (!rawClasses) return [];
-        return [...rawClasses].sort(compareAcademicClasses);
-    }, [rawClasses]);
-
-    const selectedClass = classes?.find(c => c.id === selectedClassId);
+    const { data: teacherTimetables } = useOnceQuery<any>(
+        (user && firestore && schoolId && !isRoleLoading && isTeacher)
+            ? `ml:timetables:${schoolId}:${user.uid}`
+            : null,
+        () => {
+            const q = query(
+                collection(firestore!, 'timetables'),
+                where('schoolId', '==', schoolId),
+                where('teacherId', '==', user!.uid)
+            );
+            return readAll<any>(q);
+        },
+        { ttlMs: MASTER_LIST_TTL_MS }
+    );
 
     const { data: subjects, isLoading: isLoadingSubjects, error: subjectsError } = useOnceQuery<Subject>(
         (firestore && schoolId && !isRoleLoading && canAccess) ? `ml:subjects:${schoolId}` : null,
         () => readAll<Subject>(query(collection(firestore!, 'subjects'), where('schoolId', '==', schoolId))),
         { ttlMs: MASTER_LIST_TTL_MS }
     );
+
+    // Pedagogical Academic Sorting + Teacher class authorization (reconciled with Report Card Manager
+    // using explicit class teacher, timetable, and scoped subject assignments — never widening to all cohorts)
+    const classes = useMemo(() => {
+        if (!rawClasses) return [];
+        const scoped =
+            isTeacher && user?.uid
+                ? getAuthorisedTeacherClasses({
+                      allClasses: rawClasses,
+                      teacherUid: user.uid,
+                      timetables: teacherTimetables,
+                      subjects,
+                  })
+                : rawClasses;
+        return [...scoped].sort(compareAcademicClasses);
+    }, [rawClasses, isTeacher, user?.uid, teacherTimetables, subjects]);
+
+    // Guard against unauthorised ?classId= URL parameters for Teachers
+    useEffect(() => {
+        if (!isTeacher || isLoadingClasses || !selectedClassId) return;
+        const isAllowed = classes.some((c) => c.id === selectedClassId);
+        if (!isAllowed) {
+            setSelectedClassId(null);
+            setIsReportRequested(false);
+            pendingAutoOpenRef.current = null;
+        }
+    }, [isTeacher, isLoadingClasses, selectedClassId, classes]);
+
+    const selectedClass = classes?.find(c => c.id === selectedClassId);
 
     const { data: schoolProfileRows } = useOnceQuery<any>(
         (firestore && schoolId && !isRoleLoading && canAccess) ? `ml:schoolSettings:${schoolId}` : null,
@@ -1046,6 +1080,9 @@ export default function AcademicReportsPage() {
 
     const handleGenerateAnalytics = useCallback(async (forceRefresh: boolean = false, seriesOverride?: AcademicSeriesId) => {
         if (!selectedClassId || !firestore || !schoolId) return;
+        if (isTeacher && !classes.some((c) => c.id === selectedClassId)) {
+            return;
+        }
 
         const targetSeries = seriesOverride || selectedSeries;
         if (seriesOverride && seriesOverride !== selectedSeries) {
@@ -2056,7 +2093,7 @@ export default function AcademicReportsPage() {
                         </h4>
                         <ul className="text-xs text-slate-600 space-y-2 list-disc pl-5">
                             <li>
-                                <strong>To View Frozen Report Cards:</strong> Go to <Link href="/dashboard/my-reports" className="text-indigo-600 font-bold underline">My Reports</Link> or <Link href="/dashboard/report-cards/student-parent-view" className="text-indigo-600 font-bold underline">Report Cards</Link> to inspect historical term summaries.
+                                <strong>To View Frozen Report Cards:</strong> Go to <Link href="/dashboard/report-cards" className="text-indigo-600 font-bold underline">Report Card Manager</Link> to inspect historical term summaries and archived versions.
                             </li>
                             <li>
                                 <strong>To Edit / Re-Sync Marks:</strong> Click the button below to temporarily unlock this term for a 24-hour correction window.

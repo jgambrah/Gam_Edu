@@ -4,7 +4,7 @@ name: Foundation verification
 # TypeScript ratchet. No Firebase, no secrets, no deployment; it never touches Vercel (promotion stays manual).
 on:
   push:
-    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4', 'audit/academic-integrity-phase-2-final', 'release/academic-integrity-phase-2-integration', 'feat/smart-bell-final-polish']
+    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4', 'audit/academic-integrity-phase-2-final', 'release/academic-integrity-phase-2-integration', 'feat/smart-bell-final-polish', 'fix/qg02-school-management-usability']
   pull_request:
     branches: ['fixed-version']
   workflow_dispatch:
@@ -82,7 +82,7 @@ jobs:
 
   e2e-academics-app-emulator:
     # Actual Next.js production app + Firebase Firestore emulator route verification (Desktop/Tablet/Mobile).
-    if: github.ref == 'refs/heads/feat/academic-integrity-phase-2-cp4' || github.ref == 'refs/heads/audit/academic-integrity-phase-2-final' || github.ref == 'refs/heads/release/academic-integrity-phase-2-integration' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/feat/academic-integrity-phase-2-cp4' || github.ref == 'refs/heads/audit/academic-integrity-phase-2-final' || github.ref == 'refs/heads/release/academic-integrity-phase-2-integration' || github.ref == 'refs/heads/fix/qg02-school-management-usability' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
