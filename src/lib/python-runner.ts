@@ -12,6 +12,7 @@ import {
   buildPythonTraceWrappedCode,
   createPythonTraceSession,
   extractPythonVisualTrace,
+  stripPythonTraceSentinels,
 } from '@/lib/coding-platform/python-trace-adapter';
 import type { VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
 
@@ -45,6 +46,8 @@ export type PythonRunOptions = {
   captureTrace?: boolean;
   /** Optional trace step cap (clamped to `VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS = 500`). */
   maxTraceSteps?: number;
+  /** Internal: partial-trace stream sentinel used by `runPython({ captureTrace: true })`. */
+  _tracePartialSentinel?: string;
 };
 
 /**
@@ -1056,7 +1059,8 @@ if (self.origin !== 'null') {
   }
 
   async function handleRun(msg) {
-    const { id, runToken, code, stdin, strictInput, validation, cwd } = msg;
+    const { id, runToken, code, stdin, strictInput, validation, cwd, tracePartialSentinel } = msg;
+    const partialMarker = typeof tracePartialSentinel === 'string' && tracePartialSentinel.length > 0 ? tracePartialSentinel : '';
     await ready;
     if (!py) {
       sendPriv({ type: 'result', id, runToken, ok: false, output: '', error: 'Python could not start. Check your internet connection and reload.', passed: null, image: null, inventedInputCount: 0 });
@@ -1089,18 +1093,62 @@ if (self.origin !== 'null') {
         b.len += text.length;
       }
     };
-    const makeByteWriter = (dec, targetBuf) => (buf) => {
-      const n = buf ? buf.length : 0;
-      if (captureEnabled && (!targetBuf.truncated || !consoleBuf.truncated) && n > 0) {
-        const text = _tdDecode.call(dec, buf, _streamOpt);
-        appendTo(targetBuf, text);
+    let partialPending = '';
+    const routeStdoutText = (text) => {
+      if (!partialMarker) {
+        appendTo(stdoutBuf, text);
         appendTo(consoleBuf, text);
+        return;
+      }
+      partialPending += text;
+      while (true) {
+        const sIdx = partialPending.indexOf(partialMarker);
+        if (sIdx === -1) {
+          // Keep tail up to marker length in case a marker spans two UTF-8 chunks
+          const keep = Math.max(0, partialPending.length - (partialMarker.length - 1));
+          if (keep > 0) {
+            const safeChunk = _strSlice.call(partialPending, 0, keep);
+            appendTo(stdoutBuf, safeChunk);
+            appendTo(consoleBuf, safeChunk);
+            partialPending = _strSlice.call(partialPending, keep);
+          }
+          break;
+        }
+        if (sIdx > 0) {
+          const before = _strSlice.call(partialPending, 0, sIdx).replace(/\\n$/, '');
+          if (before) {
+            appendTo(stdoutBuf, before);
+            appendTo(consoleBuf, before);
+          }
+          partialPending = _strSlice.call(partialPending, sIdx);
+        }
+        const eIdx = partialPending.indexOf(partialMarker, partialMarker.length);
+        if (eIdx === -1) {
+          // Wait for closing partial marker in next chunk (cap guard: 120 KB)
+          if (partialPending.length > 130000) partialPending = '';
+          break;
+        }
+        const jsonPayload = _strSlice.call(partialPending, partialMarker.length, eIdx);
+        sendPriv({ type: 'trace_partial', id, runToken, json: jsonPayload });
+        partialPending = _strSlice.call(partialPending, eIdx + partialMarker.length).replace(/^\\n/, '');
+      }
+    };
+    const makeByteWriter = (dec, targetBuf, isStdout) => (buf) => {
+      const n = buf ? buf.length : 0;
+      if (captureEnabled && (!targetBuf.truncated || !consoleBuf.truncated || (isStdout && partialMarker)) && n > 0) {
+        const text = _tdDecode.call(dec, buf, _streamOpt);
+        if (isStdout && partialMarker) {
+          routeStdoutText(text);
+        } else {
+          appendTo(targetBuf, text);
+          appendTo(consoleBuf, text);
+        }
       }
       // Always report all bytes consumed so Emscripten never retries or raises OSError after truncation.
       return n;
     };
-    py.setStdout({ write: makeByteWriter(stdoutDec, stdoutBuf) });
-    py.setStderr({ write: makeByteWriter(stderrDec, stderrBuf) });
+    py.setStdout({ write: makeByteWriter(stdoutDec, stdoutBuf, true) });
+    py.setStderr({ write: makeByteWriter(stderrDec, stderrBuf, false) });
     let inventedInputCount = 0;
     if (strictInput) {
       const lines = stdin === undefined ? [] : String(stdin).replace(/\\r\\n/g, '\\n').split('\\n');
@@ -1137,7 +1185,20 @@ if (self.origin !== 'null') {
       } catch (_) {}
       // Flush any trailing bytes held in the streaming UTF-8 decoders, then disable capture
       // so teacher validation expressions or matplotlib export cannot pollute learner output.
-      try { const t = _tdDecode.call(stdoutDec); appendTo(stdoutBuf, t); appendTo(consoleBuf, t); } catch (_) {}
+      try {
+        const t = _tdDecode.call(stdoutDec);
+        if (partialMarker) {
+          if (t) routeStdoutText(t);
+          if (partialPending) {
+            appendTo(stdoutBuf, partialPending);
+            appendTo(consoleBuf, partialPending);
+            partialPending = '';
+          }
+        } else {
+          appendTo(stdoutBuf, t);
+          appendTo(consoleBuf, t);
+        }
+      } catch (_) {}
       try { const t = _tdDecode.call(stderrDec); appendTo(stderrBuf, t); appendTo(consoleBuf, t); } catch (_) {}
       captureEnabled = false;
     };
@@ -1342,6 +1403,7 @@ let runSeq = 0;
 let activeRun: ActiveRun | null = null;
 let bootingRun: { id: number; resolve: (r: PythonRunResult) => void; cancelled: boolean } | null = null;
 const runQueue: QueuedRun[] = [];
+const partialTraceByRunId = new Map<number, string>();
 let draining = false;
 
 // P1: Single-slot clean standby sandbox state (never reused after learner execution; opt-in after explicit coding-route use).
@@ -1793,6 +1855,12 @@ function startSandbox(
         activeRun.timer = setTimeout(() => stopActiveRunOnTimeout(runId, 'execution'), activeRun.timeoutMs);
         return;
       }
+      if (m.type === 'trace_partial') {
+        if (typeof m.json === 'string' && m.json.length <= 120_000) {
+          partialTraceByRunId.set(activeRun.id, m.json);
+        }
+        return;
+      }
       if (m.type === 'result') {
         const cur = activeRun;
         activeRun = null;
@@ -1932,6 +2000,7 @@ async function drainQueue(): Promise<void> {
           strictInput: Boolean(next.opts.strictInput),
           validation: next.opts.validation,
           cwd: next.opts.cwd,
+          ...(next.opts._tracePartialSentinel ? { tracePartialSentinel: next.opts._tracePartialSentinel } : {}),
         },
         '*',
       );
@@ -1968,28 +2037,48 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
     const session = createPythonTraceSession(code, opts.stdin ?? '');
     const wrapped = buildPythonTraceWrappedCode(code, {
       sentinel: session.sentinel,
+      partialSentinel: session.partialSentinel,
       executionSessionId: session.executionSessionId,
       sourceRevisionHash: session.sourceRevisionHash,
       inputRevisionHash: session.inputRevisionHash,
       maxSteps: opts.maxTraceSteps,
     });
-    const innerRes = await runPython(wrapped, { ...opts, captureTrace: false, validation: undefined });
+    let innerRunId: number | undefined;
+    const innerRes = await runPython(wrapped, {
+      ...opts,
+      captureTrace: false,
+      _tracePartialSentinel: session.partialSentinel,
+      onRunId: (id) => {
+        innerRunId = id;
+        if (typeof opts.onRunId === 'function') opts.onRunId(id);
+      },
+    });
+    const partialTraceJson = innerRunId !== undefined ? (partialTraceByRunId.get(innerRunId) ?? null) : null;
+    if (innerRunId !== undefined) partialTraceByRunId.delete(innerRunId);
     const extracted = extractPythonVisualTrace(innerRes.output, session.sentinel, {
       ok: innerRes.ok,
       error: innerRes.error,
       timedOut: innerRes.timedOut,
       stoppedByUser: innerRes.stoppedByUser,
+      partialTraceJson,
+      partialSentinel: session.partialSentinel,
       source: code,
       stdin: opts.stdin,
       executionSessionId: session.executionSessionId,
       sourceRevisionHash: session.sourceRevisionHash,
       inputRevisionHash: session.inputRevisionHash,
     });
+    const cleanConsoleOutput =
+      typeof innerRes.consoleOutput === 'string'
+        ? stripPythonTraceSentinels(innerRes.consoleOutput, session.sentinel, session.partialSentinel)
+        : innerRes.consoleOutput;
     return {
       ...innerRes,
       ok: extracted.ok,
+      passed: extracted.ok ? innerRes.passed : null,
       ...(extracted.error ? { error: extracted.error } : {}),
       output: extracted.cleanOutput,
+      ...(cleanConsoleOutput !== undefined ? { consoleOutput: cleanConsoleOutput } : {}),
       visualTrace: extracted.visualTrace,
     };
   }

@@ -96,8 +96,19 @@ describe('VisualExecutionInspector (Step 5H Phase B)', () => {
     expect(wrongRes.getAttribute('data-outcome-tier')).toBe('needs-work');
     expect(wrongRes.textContent).not.toContain('12');
 
-    // Positive control: correct answer without hints -> Independent Step Prediction & reveals variables
+    // PHASEB-C12-TIER: correct answer AFTER a wrong attempt is classified as guided-completion (after retry), NOT independent
     fireEvent.change(input, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /Check Prediction/i }));
+    expect(screen.getByTestId('prediction-result').getAttribute('data-outcome-tier')).toBe('guided-completion');
+    expect(screen.queryByTestId('variables-hidden-for-prediction')).toBeNull();
+
+    // Clean first-try deduction after Reset -> Independent Step Prediction (host-deterministic Pseudocode)
+    fireEvent.click(screen.getByRole('button', { name: /Reset to first step/i }));
+    fireEvent.click(nextBtn);
+    fireEvent.click(nextBtn);
+    fireEvent.click(nextBtn);
+    const freshInput = screen.getByLabelText(/Your prediction/i);
+    fireEvent.change(freshInput, { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: /Check Prediction/i }));
     expect(screen.getByTestId('prediction-result').getAttribute('data-outcome-tier')).toBe('independent-step-prediction');
     expect(screen.queryByTestId('variables-hidden-for-prediction')).toBeNull();

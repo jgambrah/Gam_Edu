@@ -1421,7 +1421,15 @@ export function buildArtVisualExecutionTrace(
   const executionSessionId = createExecutionSessionId('art-blocks', sourceRevisionHash, inputRevisionHash, opts?.sessionSeq ?? 0);
 
   const frames: VisualExecutionFrame[] = [];
-  let prevVars: Record<string, string> = {};
+  const initSt = createInitialTurtleState();
+  let prevVars: Record<string, string> = {
+    x: String(initSt.x),
+    y: String(initSt.y),
+    heading: `${initSt.heading}°`,
+    penDown: initSt.penDown ? 'True' : 'False',
+    color: JSON.stringify(initSt.color),
+    width: String(initSt.width),
+  };
   const cmdRunCounts = new Map<string, number>();
   const totalTraceSteps = result.trace.length;
   const hitCap = totalTraceSteps > maxSteps || Boolean(result.limitHit);
@@ -1452,7 +1460,8 @@ export function buildArtVisualExecutionTrace(
     ];
     prevVars = curVars;
 
-    const isLoopIter = meta?.repeatTimes !== undefined;
+    const isLoopIter = meta?.repeatTimes !== undefined && meta.repeatTimes > 0;
+    const scopedIteration = isLoopIter ? ((count - 1) % meta.repeatTimes!) + 1 : count;
     frames.push({
       stepIndex: i,
       ...(ev.commandId ? { commandId: ev.commandId } : {}),
@@ -1466,7 +1475,7 @@ export function buildArtVisualExecutionTrace(
         ? {
             controlFlow: {
               loopLabel: `Repeat ${meta.repeatTimes}`,
-              iteration: count,
+              iteration: scopedIteration,
               maxIterationsHint: meta.repeatTimes,
             },
           }
@@ -1509,6 +1518,7 @@ export function buildArtVisualExecutionTrace(
     inputRevisionHash,
     timingSemantics: 'after-line',
     status,
+    evidenceTrust: 'host-deterministic',
     ...(truncatedReason ? { truncatedReason } : {}),
     byteSize: 0,
     frames,

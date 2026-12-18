@@ -59,6 +59,7 @@ export function VisualExecutionInspector({
   // Prediction checkpoint state (session-scoped in memory; zero Firestore writes)
   const [predictionInput, setPredictionInput] = useState('');
   const [predictionHintsUsed, setPredictionHintsUsed] = useState(false);
+  const [wrongAttempts, setWrongAttempts] = useState(0);
   const [predictionResult, setPredictionResult] = useState<PredictionEvaluationResult | null>(null);
 
   const playTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -86,6 +87,7 @@ export function VisualExecutionInspector({
     setIsPlaying(false);
     setPredictionInput('');
     setPredictionHintsUsed(false);
+    setWrongAttempts(0);
     setPredictionResult(null);
   }, [sessionId]);
 
@@ -167,6 +169,7 @@ export function VisualExecutionInspector({
     setStepIndex(0);
     setPredictionInput('');
     setPredictionHintsUsed(false);
+    setWrongAttempts(0);
     setPredictionResult(null);
   }, [stopPlayback]);
 
@@ -206,7 +209,11 @@ export function VisualExecutionInspector({
       revealed: false,
       trace,
       isStale: stale,
+      priorWrongAttempts: wrongAttempts,
     });
+    if (!res.passed && res.outcomeTier === 'needs-work') {
+      setWrongAttempts((n) => n + 1);
+    }
     setPredictionResult(res);
   };
 
@@ -230,6 +237,7 @@ export function VisualExecutionInspector({
       onKeyDown={handleKeyDown}
       data-testid="visual-execution-inspector"
       data-trace-status={trace?.status ?? 'empty'}
+      data-evidence-trust={trace?.evidenceTrust ?? 'none'}
       data-trace-stale={stale ? 'true' : 'false'}
       data-mastery-eligible={masteryEligible ? 'true' : 'false'}
       data-active-step={safeIndex}
@@ -492,7 +500,7 @@ export function VisualExecutionInspector({
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
                   Variables (Active Scope)
                 </h4>
-                {activeFrame?.controlFlow?.iteration !== undefined && (
+                {!isPredictionLockedAtCurrentStep && activeFrame?.controlFlow?.iteration !== undefined && (
                   <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
                     Iteration {activeFrame.controlFlow.iteration}
                     {activeFrame.controlFlow.maxIterationsHint ? ` of ${activeFrame.controlFlow.maxIterationsHint}` : ''}
@@ -586,7 +594,7 @@ export function VisualExecutionInspector({
             )}
 
             {/* Call Stack */}
-            {activeFrame && activeFrame.callStack.length > 0 && (
+            {!isPredictionLockedAtCurrentStep && activeFrame && activeFrame.callStack.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3" data-testid="callstack-panel">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
                   Call Stack ({activeFrame.callStack.length})

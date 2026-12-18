@@ -65,14 +65,25 @@ test.describe('Step 5H Phase B — VisualExecutionInspector Real-Browser Verific
       await expect(page.getByTestId('prediction-result')).toHaveAttribute('data-outcome-tier', 'needs-work');
       await expect(page.getByTestId('prediction-result')).not.toContainText('12');
 
-      // 6. Correct answer unlocks step & labels Independent Step Prediction
+      // 6. Correct answer AFTER wrong attempt unlocks step & classifies as guided-completion (PHASEB-C12-TIER)
+      await page.fill('#vex-prediction-input', '12');
+      await page.getByRole('button', { name: /Check Prediction/i }).click();
+      await expect(page.getByTestId('prediction-result')).toHaveAttribute(
+        'data-outcome-tier',
+        'guided-completion',
+      );
+      await expect(page.getByTestId('variables-hidden-for-prediction')).toHaveCount(0);
+
+      // 6b. Clean first-try answer after Reset earns independent-step-prediction
+      await page.getByRole('button', { name: /Reset to first step/i }).click();
+      await inspector.focus();
+      await page.keyboard.press('End');
       await page.fill('#vex-prediction-input', '12');
       await page.getByRole('button', { name: /Check Prediction/i }).click();
       await expect(page.getByTestId('prediction-result')).toHaveAttribute(
         'data-outcome-tier',
         'independent-step-prediction',
       );
-      await expect(page.getByTestId('variables-hidden-for-prediction')).toHaveCount(0);
 
       // 7. Low-Data Table fallback toggles cleanly with zero page overflow
       await page.getByRole('button', { name: /Low-Data Table/i }).click();

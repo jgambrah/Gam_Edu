@@ -255,8 +255,10 @@ export interface CodePlaygroundInteractiveConfig extends SlideInteractiveBase {
   publicTests?: Array<{ stdin: string; expectedStdout: string }>;
   /** Phase B (minEngineVersion '1.1.0'): enables shared VisualExecutionInspector for Python & Pseudocode. */
   enableVisualTrace?: boolean;
-  /** Phase B (minEngineVersion '1.1.0'): optional Predict-Next-State checkpoint in VisualExecutionInspector. */
+  /** Phase B (minEngineVersion '1.1.0'): optional single-language Predict-Next-State checkpoint in VisualExecutionInspector. */
   predictionCheckpoint?: import('@/lib/coding-platform/visual-execution').PredictionCheckpoint;
+  /** Phase B (minEngineVersion '1.1.0'): optional per-language Predict-Next-State checkpoints for multi-language playgrounds. */
+  predictionCheckpoints?: Partial<Record<'python' | 'pseudocode', import('@/lib/coding-platform/visual-execution').PredictionCheckpoint>>;
 }
 
 export type {
@@ -906,7 +908,7 @@ const BASE_ALLOWED_KEYS = new Set([
 
 const ENGINE_EXTRA_KEYS: Record<InteractiveEngineId, ReadonlySet<string>> = {
   'rule-explorer': new Set(['subjectTag', 'inputs', 'rule', 'output']),
-  'code-playground': new Set(['languages', 'pythonStarter', 'pseudocodeStarter', 'sqlStarter', 'publicTests', 'enableVisualTrace', 'predictionCheckpoint']),
+  'code-playground': new Set(['languages', 'pythonStarter', 'pseudocodeStarter', 'sqlStarter', 'publicTests', 'enableVisualTrace', 'predictionCheckpoint', 'predictionCheckpoints']),
   'construction-lab': new Set(['labKind', 'activityId']),
   'graph-slider': new Set([
     'subjectTag',
@@ -1461,6 +1463,116 @@ export function validateSlideInteractiveConfig(
             errors.push(`code-playground publicTests[${idx}] requires string "stdin" and "expectedStdout".`);
           }
         });
+      }
+    }
+    const PREDICTION_CHECKPOINT_ALLOWED_KEYS = new Set([
+      'id',
+      'targetStepIndex',
+      'targetLine',
+      'prompt',
+      'variableName',
+      'expectedValue',
+      'hint',
+      'interactionMode',
+      'matchMode',
+      'numericTolerance',
+      'allowOnFailedTrace',
+    ]);
+    const VALID_MATCH_MODES = new Set([
+      'auto',
+      'exact-string',
+      'exact-numeric',
+      'numeric',
+      'numeric-equivalence',
+      'approximate-numeric',
+      'boolean',
+      'collection',
+      'strict-type',
+    ]);
+    const validatePredictionCheckpoint = (rawCp: unknown, label: string) => {
+      if (!rawCp || typeof rawCp !== 'object' || Array.isArray(rawCp)) {
+        errors.push(`code-playground "${label}" must be a plain object.`);
+        return;
+      }
+      const cp = rawCp as Record<string, unknown>;
+      checkAllowedKeys(cp, PREDICTION_CHECKPOINT_ALLOWED_KEYS, label, errors);
+      if (typeof cp.id !== 'string' || cp.id.trim().length === 0 || cp.id.length > 64) {
+        errors.push(`code-playground ${label}.id must be a non-empty string (<= 64 chars).`);
+      }
+      if (
+        typeof cp.targetStepIndex !== 'number' ||
+        !Number.isInteger(cp.targetStepIndex) ||
+        cp.targetStepIndex < 0 ||
+        cp.targetStepIndex > 500
+      ) {
+        errors.push(`code-playground ${label}.targetStepIndex must be an integer between 0 and 500.`);
+      }
+      if (
+        cp.targetLine !== undefined &&
+        (typeof cp.targetLine !== 'number' || !Number.isInteger(cp.targetLine) || cp.targetLine < 1 || cp.targetLine > 10000)
+      ) {
+        errors.push(`code-playground ${label}.targetLine must be a positive integer.`);
+      }
+      if (typeof cp.prompt !== 'string' || cp.prompt.trim().length === 0) {
+        errors.push(`code-playground ${label}.prompt must be a non-empty string.`);
+      }
+      if (cp.variableName !== undefined && (typeof cp.variableName !== 'string' || cp.variableName.trim().length === 0)) {
+        errors.push(`code-playground ${label}.variableName must be a non-empty string.`);
+      }
+      if (typeof cp.expectedValue !== 'string' || cp.expectedValue.trim().length === 0) {
+        errors.push(`code-playground ${label}.expectedValue must be a non-empty string (numbers/booleans must be stringified).`);
+      }
+      if (typeof cp.hint !== 'string' || cp.hint.trim().length === 0) {
+        errors.push(`code-playground ${label}.hint must be a non-empty string.`);
+      }
+      if (cp.interactionMode !== undefined && cp.interactionMode !== 'deduction' && cp.interactionMode !== 'exploration') {
+        errors.push(`code-playground ${label}.interactionMode must be "deduction" or "exploration".`);
+      }
+      if (cp.matchMode !== undefined && !VALID_MATCH_MODES.has(String(cp.matchMode))) {
+        errors.push(`code-playground ${label}.matchMode "${String(cp.matchMode)}" is not a supported comparison policy.`);
+      }
+      if (cp.numericTolerance !== undefined) {
+        if (typeof cp.numericTolerance !== 'number' || !Number.isFinite(cp.numericTolerance) || cp.numericTolerance < 0) {
+          errors.push(`code-playground ${label}.numericTolerance must be a non-negative finite number.`);
+        }
+      }
+      if (cp.matchMode === 'approximate-numeric' && (typeof cp.numericTolerance !== 'number' || !Number.isFinite(cp.numericTolerance) || cp.numericTolerance < 0)) {
+        errors.push(`code-playground ${label} with matchMode="approximate-numeric" requires an explicit non-negative numericTolerance.`);
+      }
+      if (cp.allowOnFailedTrace !== undefined && typeof cp.allowOnFailedTrace !== 'boolean') {
+        errors.push(`code-playground ${label}.allowOnFailedTrace must be a boolean.`);
+      }
+    };
+
+    const usesPhaseBKeys =
+      obj.enableVisualTrace !== undefined ||
+      obj.predictionCheckpoint !== undefined ||
+      obj.predictionCheckpoints !== undefined;
+    if (usesPhaseBKeys) {
+      const cmp = typeof obj.minEngineVersion === 'string' ? compareSemver(obj.minEngineVersion, '1.1.0') : null;
+      if (cmp === null || cmp < 0) {
+        errors.push(
+          'code-playground Phase B keys ("enableVisualTrace", "predictionCheckpoint", "predictionCheckpoints") require minEngineVersion >= "1.1.0".'
+        );
+      }
+    }
+    if (obj.enableVisualTrace !== undefined && typeof obj.enableVisualTrace !== 'boolean') {
+      errors.push('code-playground "enableVisualTrace" must be a boolean.');
+    }
+    if (obj.predictionCheckpoint !== undefined) {
+      validatePredictionCheckpoint(obj.predictionCheckpoint, 'predictionCheckpoint');
+    }
+    if (obj.predictionCheckpoints !== undefined) {
+      if (!obj.predictionCheckpoints || typeof obj.predictionCheckpoints !== 'object' || Array.isArray(obj.predictionCheckpoints)) {
+        errors.push('code-playground "predictionCheckpoints" must be an object keyed by "python" and/or "pseudocode".');
+      } else {
+        const map = obj.predictionCheckpoints as Record<string, unknown>;
+        checkAllowedKeys(map, new Set(['python', 'pseudocode']), 'predictionCheckpoints', errors);
+        for (const langKey of ['python', 'pseudocode'] as const) {
+          if (map[langKey] !== undefined) {
+            validatePredictionCheckpoint(map[langKey], `predictionCheckpoints.${langKey}`);
+          }
+        }
       }
     }
   } else if (obj.engine === 'construction-lab') {

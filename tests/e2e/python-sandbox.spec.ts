@@ -512,4 +512,72 @@ test('Phase B real Pyodide visual execution tracing: true after-line frames, sco
   expect(r.truncErr.visualTrace.status).toBe('truncated');
   expect(r.truncErr.visualTrace.frames.length).toBeGreaterThan(100);
   expect(r.truncErr.output).not.toContain('__GAM_VEX_');
+  expect(r.truncErr.consoleOutput ?? '').not.toContain('__GAM_VEX_');
+});
+
+test('Phase B C-12 real Pyodide oracle: call-line timing, loop counts, AST branches, exceptions, Academy validation/consoleOutput, large valid programs & timeout partial frames', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const callLine = await PR.runPython('def dbl(n):\n    return n * 2\nx = 1\nr = dbl(4)\nprint(x, r)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const lastRec = await PR.runPython('def fact(n):\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\nr = fact(4)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const loopRes = await PR.runPython('total = 0\nfor i in range(3):\n    total += i\nprint(total)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const nestedRes = await PR.runPython('for i in range(2):\n    for j in range(3):\n        k = i + j\nprint(k)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const branchGap = await PR.runPython('n = 5\nif n > 3:\n    # comment line\n    m = 1\nprint(m)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const branchInline = await PR.runPython('n = 5\nif n > 3: m = 1\nprint(m)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const branchCall = await PR.runPython('def pos(v):\n    return v > 0\nif pos(3):\n    m = 1\nprint(m)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const errInFn = await PR.runPython('def f(a):\n    return 10 / a\nr = f(0)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const academyVal = await PR.runPython('x = 2\ny = x * 3\nprint(y)\n', { validation: 'y == 6', captureTrace: true, timeoutMs: 30_000 });
+    const largeOk = await PR.runPython('for i in range(1000):\n    x = [i, i * 2, str(i)]\n', { captureTrace: true, timeoutMs: 30_000 });
+    const timeoutRes = await PR.runPython('i = 0\nwhile True:\n    i += 1\n', { captureTrace: true, timeoutMs: 2500 });
+    return { callLine, lastRec, loopRes, nestedRes, branchGap, branchInline, branchCall, errInFn, academyVal, largeOk, timeoutRes };
+  });
+
+  // 1. PHASEB-C12-PY-CALLLINE: r = dbl(4) snapshotted AFTER call returns with r=8; last line r = fact(4) shows r=24
+  const callAssign = r.callLine.visualTrace.frames.find((f: any) => f.line === 4 && f.eventKind === 'line');
+  expect(callAssign).toBeDefined();
+  expect(callAssign.locals.find((v: any) => v.name === 'r')?.valuePreview).toBe('8');
+  expect(callAssign.locals.find((v: any) => v.name === 'r')?.changed).toBe(true);
+  const lastRecFrame = r.lastRec.visualTrace.frames[r.lastRec.visualTrace.frames.length - 1];
+  expect(lastRecFrame.line).toBe(5);
+  expect(lastRecFrame.locals.find((v: any) => v.name === 'r')?.valuePreview).toBe('24');
+
+  // 2. PHASEB-C12-LOOPCOUNT: exactly 3 iterations for range(3); nested inner resets 1..3 each outer iteration
+  const loopIters = r.loopRes.visualTrace.frames.filter((f: any) => f.eventKind === 'loop-iter').map((f: any) => f.controlFlow.iteration);
+  expect(loopIters).toEqual([1, 2, 3]);
+  const innerIters = r.nestedRes.visualTrace.frames
+    .filter((f: any) => f.eventKind === 'loop-iter' && f.line === 2)
+    .map((f: any) => f.controlFlow.iteration);
+  expect(innerIters).toEqual([1, 2, 3, 1, 2, 3]);
+
+  // 3. PHASEB-C12-BRANCH: comment gap, inline if, and call-in-condition all report accurate branchTaken & condition
+  const gapBranch = r.branchGap.visualTrace.frames.find((f: any) => f.eventKind === 'branch');
+  expect(gapBranch?.controlFlow?.branchTaken).toBe(true);
+  const inlineBranch = r.branchInline.visualTrace.frames.find((f: any) => f.eventKind === 'branch');
+  expect(inlineBranch?.controlFlow?.branchCondition).toBe('n > 3');
+  expect(inlineBranch?.controlFlow?.branchTaken).toBe(true);
+  const callBranch = r.branchCall.visualTrace.frames.find((f: any) => f.eventKind === 'branch');
+  expect(callBranch?.controlFlow?.branchTaken).toBe(true);
+
+  // 4. PHASEB-C12-EXC: raising function never emits 'return' ("returned None"), error frame carries line 2
+  expect(r.errInFn.ok).toBe(false);
+  expect(r.errInFn.visualTrace.frames.some((f: any) => f.eventKind === 'return')).toBe(false);
+  const errFrame = r.errInFn.visualTrace.frames.find((f: any) => f.eventKind === 'error');
+  expect(errFrame?.line).toBe(2);
+
+  // 5. PHASEB-C12-ACADEMY & PHASEB-C12-INTEGRITY: validation works, consoleOutput clean, large valid program stays ok:true, evidenceTrust formative-untrusted
+  expect(r.academyVal.ok).toBe(true);
+  expect(r.academyVal.passed).toBe(true);
+  expect(r.academyVal.output.trim()).toBe('6');
+  expect(r.academyVal.consoleOutput ?? '').not.toContain('__GAM_VEX_');
+  expect(r.academyVal.visualTrace.evidenceTrust).toBe('formative-untrusted');
+  expect(r.largeOk.ok).toBe(true);
+  expect(r.largeOk.visualTrace.status).toBe('truncated');
+  expect(r.largeOk.visualTrace.frames.length).toBeGreaterThan(20);
+
+  // 6. PHASEB-C12-PARTIAL: timeout preserves partial frames instead of losing all execution history
+  expect(r.timeoutRes.ok).toBe(false);
+  expect(r.timeoutRes.timedOut).toBe(true);
+  expect(r.timeoutRes.visualTrace.status).toBe('timed-out');
+  expect(r.timeoutRes.visualTrace.frames.length).toBeGreaterThan(10);
 });

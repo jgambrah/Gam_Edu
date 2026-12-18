@@ -107,6 +107,8 @@ export interface VisualExecutionFrame extends ExecutionTraceEvent {
   stdoutDelta?: string;
 }
 
+export type VisualEvidenceTrust = 'formative-untrusted' | 'host-deterministic';
+
 export interface VisualExecutionTrace {
   schemaVersion: 1;
   executionSessionId: string;
@@ -116,6 +118,14 @@ export interface VisualExecutionTrace {
   /** Consistent across Python, Pseudocode, and Art Studio: frame captures state immediately after executing `line`/`commandId`. */
   timingSemantics: 'after-line';
   status: VisualExecutionStatus;
+  /**
+   * Explicit trust boundary (Phase B Corrective Iteration 2 / PHASEB-C12-INTEGRITY):
+   * - `'formative-untrusted'`: learner-executed same-process traces (e.g. Pyodide Python) are untrusted
+   *   educational diagnostics and can NEVER independently establish verified summative mastery.
+   * - `'host-deterministic'`: host-computed deterministic interpreter traces (Pseudocode, Art Studio blocks)
+   *   where learner code cannot mutate host trace memory; still used strictly for formative practice in Phase B.
+   */
+  evidenceTrust?: VisualEvidenceTrust;
   truncatedReason?: string;
   nonDeterministicSources?: ReadonlyArray<string>;
   byteSize: number;
@@ -125,7 +135,10 @@ export interface VisualExecutionTrace {
 export type PredictionMatchMode =
   | 'auto'
   | 'exact-string'
+  | 'exact-numeric'
   | 'numeric'
+  | 'numeric-equivalence'
+  | 'approximate-numeric'
   | 'boolean'
   | 'collection'
   | 'strict-type';
@@ -141,8 +154,10 @@ export interface PredictionCheckpoint {
   hint: string;
   /** Defaults to `'deduction'` (withholds target value until submission). `'exploration'` allows guided observation. */
   interactionMode?: 'deduction' | 'exploration';
-  /** Type-aware answer matching mode (defaults to `'auto'`: exact case-sensitive strings, numeric equivalence, explicit booleans, structured collections). */
+  /** Type-aware answer matching mode (defaults to `'auto'`: exact case-sensitive strings, exact numeric equivalence with no universal tolerance, explicit booleans, structured collections). */
   matchMode?: PredictionMatchMode;
+  /** Explicit absolute tolerance required ONLY when `matchMode === 'approximate-numeric'`. Never applied implicitly. */
+  numericTolerance?: number;
   /** Optional: allow error-as-lesson checkpoints on `'failed'` traces (never awards full concept mastery). */
   allowOnFailedTrace?: boolean;
 }
@@ -150,6 +165,7 @@ export interface PredictionCheckpoint {
 export type PredictionOutcomeTier =
   | 'guided-exploration'
   | 'guided-completion'
+  | 'formative-step-prediction'
   | 'independent-step-prediction'
   | 'needs-work'
   | 'blocked-invalid-trace';
@@ -204,15 +220,37 @@ export function isTraceStale(
 }
 
 /**
- * Partial, truncated, failed, timed-out, cancelled, or stale traces can NEVER
- * be represented as complete execution or mastery evidence.
+ * Determines whether a trace is eligible for verified assessment / mastery evidence.
+ *
+ * Trust Boundary (PHASEB-C12-INTEGRITY):
+ * - Partial, truncated, failed, timed-out, cancelled, tampered, or stale traces NEVER qualify.
+ * - Learner-executed same-process traces (`evidenceTrust === 'formative-untrusted'` or `language === 'python'`)
+ *   are untrusted educational diagnostics and can NEVER independently establish verified summative mastery.
  */
 export function canAwardMasteryEvidence(
   trace: VisualExecutionTrace | null | undefined,
   stale: boolean,
 ): boolean {
   if (!trace || stale) return false;
+  if (trace.evidenceTrust === 'formative-untrusted' || trace.language === 'python') {
+    return false;
+  }
   return trace.status === 'complete' && trace.frames.length > 0;
+}
+
+/**
+ * Determines whether a trace can be used for formative prediction practice (distinct from verified mastery).
+ */
+export function canEvaluateFormativePrediction(
+  trace: VisualExecutionTrace | null | undefined,
+  stale: boolean,
+  allowOnFailedTrace = false,
+): boolean {
+  if (!trace || stale || trace.frames.length === 0) return false;
+  return (
+    trace.status === 'complete' ||
+    (trace.status === 'failed' && allowOnFailedTrace)
+  );
 }
 
 export function clampStepIndex(index: number, totalFrames: number): number {
@@ -289,6 +327,7 @@ const ALLOWED_TRACE_KEYS = new Set([
   'inputRevisionHash',
   'timingSemantics',
   'status',
+  'evidenceTrust',
   'truncatedReason',
   'nonDeterministicSources',
   'byteSize',
@@ -514,6 +553,19 @@ export function sanitizeVisualExecutionTrace(
     return { ok: false, error: 'Trace byteSize must be a non-negative finite number.' };
   }
 
+  if (
+    obj.evidenceTrust !== undefined &&
+    obj.evidenceTrust !== 'formative-untrusted' &&
+    obj.evidenceTrust !== 'host-deterministic'
+  ) {
+    return { ok: false, error: `Invalid evidenceTrust: "${String(obj.evidenceTrust)}".` };
+  }
+  // Enforce fail-closed trust boundary: Python traces are always formative-untrusted in Phase B.
+  const resolvedEvidenceTrust: VisualEvidenceTrust =
+    obj.language === 'python'
+      ? 'formative-untrusted'
+      : (obj.evidenceTrust as VisualEvidenceTrust | undefined) ?? 'host-deterministic';
+
   return {
     ok: true,
     trace: {
@@ -524,6 +576,7 @@ export function sanitizeVisualExecutionTrace(
       inputRevisionHash: obj.inputRevisionHash,
       timingSemantics: 'after-line',
       status: obj.status as VisualExecutionStatus,
+      evidenceTrust: resolvedEvidenceTrust,
       ...(typeof obj.truncatedReason === 'string' ? { truncatedReason: obj.truncatedReason } : {}),
       ...(Array.isArray(obj.nonDeterministicSources)
         ? { nonDeterministicSources: obj.nonDeterministicSources.map(String) }
@@ -542,6 +595,31 @@ function stripOuterQuotes(s: string): { unquoted: string; wasQuoted: boolean } {
   return { unquoted: t, wasQuoted: false };
 }
 
+/**
+ * Exact arbitrary-precision decimal canonicalizer.
+ * Converts any valid finite decimal/scientific literal (e.g. "12.0", "1e2", "10000000000000001", "-0.0")
+ * into a lossless canonical string without IEEE-754 float coercion or silent tolerance.
+ */
+function canonicalizeExactDecimal(s: string): string | null {
+  const t = s.trim();
+  const m = /^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(t);
+  if (!m) return null;
+  const sign = m[1] === '-' ? '-' : '';
+  const intPart = m[2] ?? '';
+  const fracPart = m[3] ?? m[4] ?? '';
+  const expPart = m[5] ? parseInt(m[5], 10) : 0;
+  if (!Number.isFinite(expPart)) return null;
+
+  let digits = (intPart + fracPart).replace(/^0+/, '');
+  if (!digits) return '0';
+  let scale = expPart - fracPart.length;
+  while (digits.endsWith('0')) {
+    digits = digits.slice(0, -1);
+    scale += 1;
+  }
+  return `${sign}${digits}e${scale}`;
+}
+
 function parseFiniteNumber(s: string): number | null {
   const t = s.trim();
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(t)) return null;
@@ -549,32 +627,105 @@ function parseFiniteNumber(s: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Normalizes a structured collection literal (`[...]`, `{...}`, `(...)`) while preserving exact case and element order.
+ * Converts Python single-quoted string literals inside collections to double-quoted equivalents so `['a', 'b']` matches `["a", "b"]`.
+ */
 function normalizeCollectionToken(s: string): string | null {
   const t = s.trim();
-  if (!(t.startsWith('[') && t.endsWith(']')) && !(t.startsWith('{') && t.endsWith('}')) && !(t.startsWith('(') && t.endsWith(')'))) {
+  if (
+    !(t.startsWith('[') && t.endsWith(']')) &&
+    !(t.startsWith('{') && t.endsWith('}')) &&
+    !(t.startsWith('(') && t.endsWith(')'))
+  ) {
     return null;
   }
-  // Normalize whitespace around delimiters while preserving exact string case & element order
-  return t.replace(/\s*,\s*/g, ', ').replace(/\s*:\s*/g, ': ').replace(/\[\s+/g, '[').replace(/\s+\]/g, ']');
+  // Tokenize respecting single- and double-quoted strings so whitespace/quote normalization never corrupts string contents
+  let out = '';
+  let i = 0;
+  while (i < t.length) {
+    const ch = t[i];
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let inner = '';
+      i += 1;
+      let closed = false;
+      while (i < t.length) {
+        const c = t[i];
+        if (c === '\\' && i + 1 < t.length) {
+          const next = t[i + 1];
+          if (quote === "'" && next === "'") {
+            inner += "'";
+          } else if (quote === '"' && next === '"') {
+            inner += '"';
+          } else {
+            inner += c + next;
+          }
+          i += 2;
+          continue;
+        }
+        if (c === quote) {
+          closed = true;
+          i += 1;
+          break;
+        }
+        inner += c;
+        i += 1;
+      }
+      if (!closed) return null;
+      // Canonicalize string token with double quotes
+      out += '"' + inner.replace(/"/g, '\\"') + '"';
+    } else if (ch === ',' || ch === ':') {
+      // Remove any trailing space before comma/colon, emit single space after
+      out = out.replace(/ +$/, '');
+      out += ch + ' ';
+      i += 1;
+      while (i < t.length && /\s/.test(t[i])) i += 1;
+    } else if (ch === '[' || ch === '{' || ch === '(') {
+      out += ch;
+      i += 1;
+      while (i < t.length && /\s/.test(t[i])) i += 1;
+    } else if (ch === ']' || ch === '}' || ch === ')') {
+      out = out.replace(/ +$/, '');
+      out += ch;
+      i += 1;
+    } else if (/\s/.test(ch)) {
+      if (!out.endsWith(' ') && !out.endsWith('[') && !out.endsWith('{') && !out.endsWith('(')) {
+        out += ' ';
+      }
+      i += 1;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out.trim();
 }
 
 /**
- * Type-aware prediction comparison (PHASEB-C11-B6):
+ * Explicit, policy-driven prediction comparison (PHASEB-C12-MATCH):
  * - `'strict-type'`: exact trimmed string match (`12` !== `12.0`, `"12"` !== `12`, `"abc"` !== `"ABC"`).
- * - `'exact-string'`: case-sensitive string comparison (optional outer quote stripping).
- * - `'numeric'`: finite numeric equivalence (`12` == `12.0` == `012`, `-0` == `0`).
+ * - `'exact-string'`: exact case-sensitive string match (optional outer quote stripping).
+ * - `'exact-numeric'`: exact numeric representation match (`12` === `12`, `12.0` !== `12`, must be valid number).
+ * - `'numeric'` / `'numeric-equivalence'`: lossless exact mathematical value equivalence (`12` == `12.0` == `1.2e1`, `-0` == `0`;
+ *   NO universal float tolerance and NO float64 precision loss for integers > 2^53).
+ * - `'approximate-numeric'`: explicit approximate numeric comparison requiring a caller-supplied non-negative `tolerance`.
  * - `'boolean'`: explicit boolean match (`True`/`False` or `true`/`false`, never accepts `1`/`0`).
- * - `'collection'`: structured delimiter-normalized comparison preserving element order & case.
- * - `'auto'` (default): detects numeric/boolean/collection/quoted-string from `expectedValue` and compares accurately without case-folding strings.
+ * - `'collection'`: structured collection comparison preserving element order & case, accepting Python `'...'` and `"..."` quotes.
+ * - `'auto'` (default): infers policy from `expectedValue` without ever case-folding strings or applying silent float tolerances.
  */
 export function matchPredictionAnswer(
   learnerAnswer: string,
   expectedValue: string,
   matchMode: PredictionMatchMode = 'auto',
+  opts?: { numericTolerance?: number },
 ): boolean {
+  if (typeof learnerAnswer !== 'string' || typeof expectedValue !== 'string') {
+    return false;
+  }
   const rawLearner = learnerAnswer.trim();
   const rawExpected = expectedValue.trim();
-  if (!rawLearner) return false;
+  if (!rawLearner || !rawExpected) return false;
 
   if (matchMode === 'strict-type') {
     return rawLearner === rawExpected;
@@ -582,13 +733,26 @@ export function matchPredictionAnswer(
   if (matchMode === 'exact-string') {
     return stripOuterQuotes(rawLearner).unquoted === stripOuterQuotes(rawExpected).unquoted;
   }
-  if (matchMode === 'numeric') {
+  if (matchMode === 'exact-numeric') {
+    return canonicalizeExactDecimal(rawLearner) !== null && rawLearner === rawExpected;
+  }
+  if (matchMode === 'numeric' || matchMode === 'numeric-equivalence') {
+    const a = canonicalizeExactDecimal(rawLearner);
+    const b = canonicalizeExactDecimal(rawExpected);
+    return a !== null && b !== null && a === b;
+  }
+  if (matchMode === 'approximate-numeric') {
+    const tol = opts?.numericTolerance;
+    if (typeof tol !== 'number' || !Number.isFinite(tol) || tol < 0) {
+      return false;
+    }
     const a = parseFiniteNumber(rawLearner);
     const b = parseFiniteNumber(rawExpected);
-    return a !== null && b !== null && Math.abs(a - b) <= 1e-9;
+    return a !== null && b !== null && Math.abs(a - b) <= tol;
   }
   if (matchMode === 'boolean') {
-    const normBool = (s: string) => (s === 'True' || s === 'true' ? 'true' : s === 'False' || s === 'false' ? 'false' : null);
+    const normBool = (s: string) =>
+      s === 'True' || s === 'true' ? 'true' : s === 'False' || s === 'false' ? 'false' : null;
     const a = normBool(rawLearner);
     const b = normBool(rawExpected);
     return a !== null && b !== null && a === b;
@@ -599,7 +763,7 @@ export function matchPredictionAnswer(
     return a !== null && b !== null && a === b;
   }
 
-  // 'auto' mode: infer type from expectedValue without ever case-folding strings
+  // 'auto' mode: infer type from expectedValue without ever case-folding strings or applying silent float tolerance
   const expQuoted = stripOuterQuotes(rawExpected);
   if (expQuoted.wasQuoted) {
     return stripOuterQuotes(rawLearner).unquoted === expQuoted.unquoted;
@@ -607,12 +771,10 @@ export function matchPredictionAnswer(
   if (rawExpected === 'True' || rawExpected === 'False' || rawExpected === 'true' || rawExpected === 'false') {
     return matchPredictionAnswer(rawLearner, rawExpected, 'boolean');
   }
-  const expNum = parseFiniteNumber(rawExpected);
-  if (expNum !== null) {
-    return matchPredictionAnswer(rawLearner, rawExpected, 'numeric');
+  if (canonicalizeExactDecimal(rawExpected) !== null) {
+    return matchPredictionAnswer(rawLearner, rawExpected, 'numeric-equivalence');
   }
-  const expCol = normalizeCollectionToken(rawExpected);
-  if (expCol !== null) {
+  if (normalizeCollectionToken(rawExpected) !== null) {
     return matchPredictionAnswer(rawLearner, rawExpected, 'collection');
   }
   // Plain unquoted string: case-sensitive exact match
@@ -623,7 +785,9 @@ export function matchPredictionAnswer(
  * Evaluates a Predict-Next-State checkpoint.
  * - Blocks credit when trace is stale or non-complete (unless `allowOnFailedTrace` for error-as-lesson).
  * - Never prints `expectedValue` in wrong-answer feedback.
- * - Uses type-aware matching (`matchPredictionAnswer`) — never case-folds strings.
+ * - Uses explicit comparison policies (`matchPredictionAnswer`) — never case-folds strings or applies silent tolerances.
+ * - Distinguishes first-try deduction vs retry/hint-assisted guided completion (PHASEB-C12-TIER).
+ * - Distinguishes formative learner-executed traces from verified mastery evidence (PHASEB-C12-INTEGRITY).
  */
 export function evaluatePredictionCheckpoint(
   checkpoint: PredictionCheckpoint,
@@ -633,6 +797,8 @@ export function evaluatePredictionCheckpoint(
     revealed: boolean;
     trace: VisualExecutionTrace | null;
     isStale: boolean;
+    /** Number of prior incorrect attempts on this checkpoint (PHASEB-C12-TIER). */
+    priorWrongAttempts?: number;
   },
 ): PredictionEvaluationResult {
   const mode = checkpoint.interactionMode ?? 'deduction';
@@ -644,27 +810,42 @@ export function evaluatePredictionCheckpoint(
       feedback: 'The source code or input changed. Run the program again so the trace matches your current code.',
     };
   }
-  const traceAllowed =
-    opts.trace.status === 'complete' ||
-    (opts.trace.status === 'failed' && Boolean(checkpoint.allowOnFailedTrace));
+  const traceAllowed = canEvaluateFormativePrediction(
+    opts.trace,
+    opts.isStale,
+    Boolean(checkpoint.allowOnFailedTrace),
+  );
   if (!traceAllowed) {
     return {
       passed: false,
       outcomeTier: 'blocked-invalid-trace',
-      outcomeLabel: '[Partial or Unverified Trace — cannot award independent prediction credit]',
+      outcomeLabel: '[Partial or Unverified Trace — cannot evaluate prediction]',
       feedback: `This trace ended with status "${opts.trace.status}". Fix or bound the program so it completes cleanly.`,
     };
   }
 
-  const isCorrect = matchPredictionAnswer(learnerAnswer, checkpoint.expectedValue, checkpoint.matchMode ?? 'auto');
+  const isCorrect = matchPredictionAnswer(
+    learnerAnswer,
+    checkpoint.expectedValue,
+    checkpoint.matchMode ?? 'auto',
+    { numericTolerance: checkpoint.numericTolerance },
+  );
+
+  const priorWrong = Math.max(0, Math.floor(opts.priorWrongAttempts ?? 0));
 
   if (!isCorrect) {
+    const escalated =
+      priorWrong >= 1 && checkpoint.hint
+        ? `Still not quite. Hint to guide your trace: ${checkpoint.hint}`
+        : 'Not quite yet. Trace the previous line carefully using the variables shown before this step (watch exact letter case and data type) and try again.';
     return {
       passed: false,
       outcomeTier: 'needs-work',
-      outcomeLabel: '[Not Yet — check the previous step state and try again]',
-      feedback:
-        'Not quite yet. Trace the previous line carefully using the variables shown before this step (watch exact letter case and data type) and try again.',
+      outcomeLabel:
+        priorWrong >= 1
+          ? `[Not Yet (Attempt ${priorWrong + 1}) — review the hint and previous step state]`
+          : '[Not Yet — check the previous step state and try again]',
+      feedback: escalated,
     };
   }
 
@@ -677,19 +858,35 @@ export function evaluatePredictionCheckpoint(
     };
   }
 
-  if (opts.hintsUsed || opts.revealed) {
+  if (opts.hintsUsed || opts.revealed || priorWrong > 0) {
+    const reason = opts.hintsUsed || opts.revealed ? 'hints used' : 'after retry';
     return {
       passed: true,
       outcomeTier: 'guided-completion',
-      outcomeLabel: '[Guided Completion (hints used) — formative practice, not independent mastery]',
-      feedback: 'Correct after reviewing guidance. Try predicting the next step independently without hints.',
+      outcomeLabel: `[Guided Completion (${reason}) — formative practice, not independent mastery]`,
+      feedback:
+        priorWrong > 0 && !opts.hintsUsed
+          ? 'Correct on retry! Reviewing the earlier steps helped — try predicting the next checkpoint on your first attempt.'
+          : 'Correct after reviewing guidance. Try predicting the next step independently without hints.',
+    };
+  }
+
+  // Honest formative classification when trace is learner-executed / untrusted (PHASEB-C12-INTEGRITY)
+  const isFormativeUntrusted =
+    opts.trace.evidenceTrust === 'formative-untrusted' || opts.trace.language === 'python';
+  if (isFormativeUntrusted) {
+    return {
+      passed: true,
+      outcomeTier: 'formative-step-prediction',
+      outcomeLabel: '[Formative Step Prediction — practice check only, not verified summative mastery]',
+      feedback: 'Spot on! You accurately predicted this step on your first attempt (formative practice).',
     };
   }
 
   return {
     passed: true,
     outcomeTier: 'independent-step-prediction',
-    outcomeLabel: '[Independent Step Prediction — evidence for this step only, not full concept mastery]',
+    outcomeLabel: '[Independent Step Prediction — formative step evidence only, not full concept mastery]',
     feedback: 'Spot on! You accurately predicted this step without hints.',
   };
 }

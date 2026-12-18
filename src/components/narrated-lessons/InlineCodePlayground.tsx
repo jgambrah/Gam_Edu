@@ -823,7 +823,11 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
                   sourceCode={code}
                   stdin={stdinText}
                   trace={visualTrace}
-                  predictionCheckpoint={interactiveConfig?.predictionCheckpoint}
+                  predictionCheckpoint={
+                    mode === 'python' || mode === 'pseudocode'
+                      ? (interactiveConfig?.predictionCheckpoints?.[mode] ?? interactiveConfig?.predictionCheckpoint)
+                      : undefined
+                  }
                   title={mode === 'python' ? 'Python Visual Execution Trace' : 'Pseudocode Visual Execution Trace'}
                 />
               )}

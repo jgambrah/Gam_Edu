@@ -16,6 +16,7 @@ import {
   evaluatePredictionCheckpoint,
   formatCanonicalValuePreview,
   isTraceStale,
+  matchPredictionAnswer,
   sanitizeVisualExecutionTrace,
   type PredictionCheckpoint,
   type VisualExecutionTrace,
@@ -574,5 +575,135 @@ describe('Phase B — Shared Visual Execution Reference Oracle (108+ Fixtures)',
     expect(ex.cleanOutput).not.toContain(sess.sentinel);
     expect(ex.visualTrace.status).toBe('tampered');
     expect(canAwardMasteryEvidence(ex.visualTrace, false)).toBe(false);
+  });
+
+  it('C-12 Regression Controls: explicit comparison policies (26+ independent rows), formative trust boundary, retry tiering, Art nested loop accounting & strict schema validation', () => {
+    // 1. PHASEB-C12-MATCH: All 26 independent rows + explicit approximate-numeric & exact-numeric policies
+    const rows: Array<[string, string, Parameters<typeof matchPredictionAnswer>[2], boolean]> = [
+      ['ABC', 'abc', undefined, false],
+      ['abc', 'abc', undefined, true],
+      ['"abc"', '"abc"', undefined, true],
+      ['12.0', '12', undefined, true],
+      ['5', '5.0', undefined, true],
+      ['"12"', '12', undefined, false],
+      ['-3', '-3', undefined, true],
+      ['3', '-3', undefined, false],
+      ['true', 'True', undefined, true],
+      ['1', 'True', undefined, false],
+      ['[1,2]', '[1, 2]', undefined, true],
+      ['[2, 1]', '[1, 2]', undefined, false],
+      ['0.3', '0.30000000000000004', undefined, false],
+      ['0.30000000000000004', '0.30000000000000004', undefined, true],
+      ['10000000000000000', '10000000000000001', undefined, false],
+      ['1e2', '100', undefined, true],
+      ["['a', 'b']", '["a", "b"]', undefined, true],
+      ['  12  ', '12', undefined, true],
+      ['', '12', undefined, false],
+      ['12', '12', 'strict-type', true],
+      ['12.0', '12', 'strict-type', false],
+      ['Abc', 'abc', 'exact-string', false],
+      ['0', 'False', 'boolean', false],
+      ['{"a": 1}', '{"a":1}', undefined, true],
+      ['None', 'None', undefined, true],
+      ['none', 'None', undefined, false],
+      ['12', '12', 'exact-numeric', true],
+      ['12.0', '12', 'exact-numeric', false],
+    ];
+    for (const [learner, expected, mode, want] of rows) {
+      expect(matchPredictionAnswer(learner, expected, mode), `${learner} vs ${expected} (${mode ?? 'auto'})`).toBe(want);
+    }
+    // Explicit approximate-numeric requires explicit tolerance; omitted tolerance fails closed
+    expect(matchPredictionAnswer('0.3', '0.30000000000000004', 'approximate-numeric', { numericTolerance: 1e-6 })).toBe(true);
+    expect(matchPredictionAnswer('0.3', '0.30000000000000004', 'approximate-numeric')).toBe(false);
+    // Non-string expectedValue never throws
+    expect(matchPredictionAnswer('12', 12 as unknown as string)).toBe(false);
+
+    // 2. PHASEB-C12-INTEGRITY & PHASEB-C12-TIER: Python traces are formative-untrusted (never mastery-eligible)
+    const pyTrace: VisualExecutionTrace = {
+      schemaVersion: 1,
+      executionSessionId: 'vex-py-formative',
+      language: 'python',
+      sourceRevisionHash: computeRevisionHash('x = 1'),
+      inputRevisionHash: computeRevisionHash(''),
+      timingSemantics: 'after-line',
+      status: 'complete',
+      evidenceTrust: 'formative-untrusted',
+      byteSize: 100,
+      frames: [
+        {
+          stepIndex: 0,
+          line: 1,
+          label: 'x = 1',
+          eventKind: 'line',
+          locals: [{ name: 'x', typeTag: 'int', valuePreview: '1', changed: true }],
+          callStack: [{ fnName: '<module>', depth: 0, argsPreview: '' }],
+        },
+      ],
+    };
+    expect(canAwardMasteryEvidence(pyTrace, false)).toBe(false);
+    const cp: PredictionCheckpoint = { id: 'py-cp', targetStepIndex: 0, prompt: 'x?', expectedValue: '1', hint: 'Check line 1' };
+    const pyFirst = evaluatePredictionCheckpoint(cp, '1', { hintsUsed: false, revealed: false, trace: pyTrace, isStale: false, priorWrongAttempts: 0 });
+    expect(pyFirst.passed).toBe(true);
+    expect(pyFirst.outcomeTier).toBe('formative-step-prediction');
+    const pyRetry = evaluatePredictionCheckpoint(cp, '1', { hintsUsed: false, revealed: false, trace: pyTrace, isStale: false, priorWrongAttempts: 1 });
+    expect(pyRetry.passed).toBe(true);
+    expect(pyRetry.outcomeTier).toBe('guided-completion');
+
+    // 3. PHASEB-C12-LOOPCOUNT: All 9 Art Studio pilot projects (18 starter+solution instances) have 0 impossible loop captions
+    for (const p of ART_STUDIO_PILOT_PROJECTS) {
+      for (const prog of [p.starterProgram, p.solutionProgram]) {
+        const t = buildArtVisualExecutionTrace(prog, executeArtProgram(prog));
+        for (const f of t.frames) {
+          if (f.controlFlow?.iteration !== undefined && f.controlFlow?.maxIterationsHint !== undefined) {
+            expect(f.controlFlow.iteration, `${p.id} step ${f.stepIndex}`).toBeGreaterThanOrEqual(1);
+            expect(f.controlFlow.iteration, `${p.id} step ${f.stepIndex}`).toBeLessThanOrEqual(f.controlFlow.maxIterationsHint);
+          }
+        }
+      }
+    }
+
+    // 4. PHASEB-C12-KIT: Strict validation of predictionCheckpoint, enableVisualTrace, and minEngineVersion >= 1.1.0 gate
+    const basePg = {
+      id: 'pg-phaseb-test',
+      engine: 'code-playground' as const,
+      schemaVersion: 1 as const,
+      minEngineVersion: '1.1.0',
+      title: 'Visual Trace Lab',
+      instructions: 'Run and inspect.',
+      accessibilityLabel: 'Code playground',
+      fallbackText: 'Trace total.',
+      languages: ['python' as const, 'pseudocode' as const],
+      pythonStarter: 'total = 0\nfor i in range(1, 4):\n    total = total + i\nprint(total)\n',
+      pseudocodeStarter: 'DECLARE Total : INTEGER\nTotal <- 0\nOUTPUT Total\n',
+      enableVisualTrace: true,
+      predictionCheckpoints: {
+        python: {
+          id: 'cp-py',
+          targetStepIndex: 2,
+          targetLine: 3,
+          prompt: 'What is total after the first addition?',
+          variableName: 'total',
+          expectedValue: '1',
+          hint: '0 + 1 = 1.',
+          interactionMode: 'deduction' as const,
+          matchMode: 'exact-numeric' as const,
+        },
+      },
+    };
+    expect(validateSlideInteractiveConfig(basePg, { requireProduction: false }).ok).toBe(true);
+    // Production gate MUST reject minEngineVersion 1.1.0 while productionVersion is 1.0.0
+    expect(validateSlideInteractiveConfig(basePg, { requireProduction: true }).ok).toBe(false);
+    // Omitting minEngineVersion with Phase B keys MUST be rejected in both dev and prod
+    const { minEngineVersion: _omit, ...noMin } = basePg;
+    expect(validateSlideInteractiveConfig(noMin, { requireProduction: false }).ok).toBe(false);
+    expect(validateSlideInteractiveConfig(noMin, { requireProduction: true }).ok).toBe(false);
+    // Malformed checkpoint (numeric expectedValue, invalid targetStepIndex, unknown key) MUST be rejected
+    const badCp = {
+      ...basePg,
+      predictionCheckpoint: { id: 1, targetStepIndex: 'x', expectedValue: 12, hint: null, interactionMode: 'cheat', evil: '<script>' },
+    };
+    expect(validateSlideInteractiveConfig(badCp, { requireProduction: false }).ok).toBe(false);
+    // Non-boolean enableVisualTrace MUST be rejected
+    expect(validateSlideInteractiveConfig({ ...basePg, enableVisualTrace: 'yes' }, { requireProduction: false }).ok).toBe(false);
   });
 });

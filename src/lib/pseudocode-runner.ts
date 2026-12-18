@@ -1218,6 +1218,7 @@ export function runPseudocode(
       inputRevisionHash,
       timingSemantics: 'after-line',
       status: finalStatus,
+      evidenceTrust: 'host-deterministic',
       ...(truncatedReason ? { truncatedReason } : {}),
       byteSize: 0,
       frames: traceFrames,
