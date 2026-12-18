@@ -4,7 +4,7 @@ name: Foundation verification
 # TypeScript ratchet. No Firebase, no secrets, no deployment; it never touches Vercel (promotion stays manual).
 on:
   push:
-    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4', 'audit/academic-integrity-phase-2-final', 'release/academic-integrity-phase-2-integration', 'feat/smart-bell-final-polish', 'student-enrichment-step5h-art-coding-foundation', 'integration/phase-a-on-fixed-version-29d3a7e7', 'integration/foundation-successor-on-deb40ed8', 'integration/foundation-successor-on-088b724c', 'feat/step5h-phase-b-shared-visual-execution', 'feat/step5h-phase-b-corrective-1']
+    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4', 'audit/academic-integrity-phase-2-final', 'release/academic-integrity-phase-2-integration', 'feat/smart-bell-final-polish', 'student-enrichment-step5h-art-coding-foundation', 'integration/phase-a-on-fixed-version-29d3a7e7', 'integration/foundation-successor-on-deb40ed8', 'integration/foundation-successor-on-088b724c', 'feat/step5h-phase-b-shared-visual-execution', 'feat/step5h-phase-b-corrective-1', 'feat/step5h-phase-b-corrective-2']
   pull_request:
     branches: ['fixed-version']
   workflow_dispatch:
