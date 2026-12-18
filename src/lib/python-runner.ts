@@ -1133,7 +1133,8 @@ if (self.origin !== 'null') {
         partialPending = _strSlice.call(partialPending, eIdx + partialMarker.length).replace(/^\\n/, '');
       }
     };
-    const makeByteWriter = (dec, targetBuf, isStdout) => (buf) => {
+    const makeByteWriter = (dec, targetBuf) => (buf) => {
+      const isStdout = targetBuf === stdoutBuf;
       const n = buf ? buf.length : 0;
       if (captureEnabled && (!targetBuf.truncated || !consoleBuf.truncated || (isStdout && partialMarker)) && n > 0) {
         const text = _tdDecode.call(dec, buf, _streamOpt);
@@ -1147,8 +1148,8 @@ if (self.origin !== 'null') {
       // Always report all bytes consumed so Emscripten never retries or raises OSError after truncation.
       return n;
     };
-    py.setStdout({ write: makeByteWriter(stdoutDec, stdoutBuf, true) });
-    py.setStderr({ write: makeByteWriter(stderrDec, stderrBuf, false) });
+    py.setStdout({ write: makeByteWriter(stdoutDec, stdoutBuf) });
+    py.setStderr({ write: makeByteWriter(stderrDec, stderrBuf) });
     let inventedInputCount = 0;
     if (strictInput) {
       const lines = stdin === undefined ? [] : String(stdin).replace(/\\r\\n/g, '\\n').split('\\n');
