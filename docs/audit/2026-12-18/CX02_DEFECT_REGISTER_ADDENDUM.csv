@@ -1,0 +1,2 @@
+finding,severity,classification,baseline,code_commit,status,evidence,remaining
+CX01-01,High,JOINT_REVIEW,088b724c86947ec22dcda29df55208a0207e6dc5,dea130636255ecac083de214ea59743296d1b4f2,FIXED_PENDING_INDEPENDENT_ACCEPTANCE,"Same-department and explicitly assigned HoD read and write checks. CX02_CONFIDENTIALITY_CORRECTION_REPORT.md and src/lib/observations/cx02-confidentiality.test.ts","Confirm candidate CI, independent acceptance and owner UAT before release"
