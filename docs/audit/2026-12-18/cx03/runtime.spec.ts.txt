@@ -1,0 +1,35 @@
+import {test,expect} from '@playwright/test';
+import './cx-assets';
+import fs from 'node:fs';
+const cases = {
+ inline_mutate:'x=1\nif x==1: x=2\nprint(x)',
+ inline_call:'def pos(n):\n    return n>0\nif pos(4): k=1\nprint(k)',
+ multiline:'x=2\nif (x > 1 and\n    x < 3):\n    y=4\nprint(y)',
+ elif:'x=2\nif x==1:\n    k=1\nelif x==2:\n    k=2\nelse:\n    k=3\nprint(k)',
+ nested_if:'a=True\nif a:\n    if not a:\n        x=5\n    else:\n        x=6\nprint(x)',
+ inline_loop:'x=0\nfor i in range(3): x+=1\nprint(x)',
+ zero:'x=0\nfor i in range(0):\n    x+=1\nprint(x)',
+ break_loop:'for i in range(3):\n    for j in range(3):\n        if j==1:\n            break\nprint(i,j)',
+ while_call:'def more(i):\n    return i < 2\ni=0\nwhile more(i):\n    i+=1\nprint(i)',
+ sequential:'def f(n):\n    return n+1\nr=f(2)+f(4)\nprint(r)',
+ caught:'def f(x):\n    try:\n        return 1//x\n    except ZeroDivisionError:\n        return 7\nr=f(0)\nprint(r)',
+ validate_bad:'y=5\nprint(y)',
+ validate_good:'y=6\nprint(y)',
+ cancel:'i=0\nwhile True:\n    i+=1'
+};
+test('bounded CX-03 controls',async({page})=>{
+ test.setTimeout(240000);
+ await page.goto('/e2e.html'); await page.evaluate(()=> (window as any).seedState());
+ const results:any={};
+ for(const [name,code] of Object.entries(cases)){
+ const r=await page.evaluate(async({name,code})=>{
+   const pr=(window as any).PR;
+   const work=pr.runPython(code,{captureTrace:true,timeoutMs:30000,validation:name.startsWith('validate')?'y==6':undefined});
+   if(name==='cancel') setTimeout(()=>pr.stopPython(),4500);
+   const v=await work;
+   return {ok:v.ok,passed:v.passed,output:v.output,error:v.error,console:v.consoleOutput,status:v.visualTrace?.status,n:v.visualTrace?.frames.length,frames:v.visualTrace?.frames.slice(0,20)};
+ },{name,code});
+ results[name]=r;fs.writeFileSync('../h3/extra.json',JSON.stringify(results));
+ expect(r.error||'').not.toContain('could not start');
+ }
+});

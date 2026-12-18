@@ -1,0 +1,375 @@
+{
+ "head": "dd77f38d2fe3d0dd68a1b9c7d17ce1d99f9423bd",
+ "run": 50273608868,
+ "jobs": [
+  [
+   155061870507,
+   "e2e-python-sandbox",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Run npm ci --no-audit --no-fund",
+     "success"
+    ],
+    [
+     "Run npx playwright install --with-deps chromium firefox webkit",
+     "success"
+    ],
+    [
+     "Python sandbox end-to-end (Chromium, Firefox, WebKit)",
+     "success"
+    ],
+    [
+     "Run actions/upload-artifact@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ],
+  [
+   155061870697,
+   "e2e-academics-app-emulator",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-java@v4",
+     "success"
+    ],
+    [
+     "Reproducible install",
+     "success"
+    ],
+    [
+     "Install Playwright Chromium",
+     "success"
+    ],
+    [
+     "Build Next.js production application (wired to isolated CI Firebase emulators)",
+     "success"
+    ],
+    [
+     "Run actual Next.js academic routes & authenticated workflows against isolated Auth + Firestore emulators (Desktop/Tablet/Mobile)",
+     "success"
+    ],
+    [
+     "Run actions/upload-artifact@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-java@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ],
+  [
+   155061870797,
+   "rules",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-java@v4",
+     "success"
+    ],
+    [
+     "Run npm ci --no-audit --no-fund",
+     "success"
+    ],
+    [
+     "Security rules tests (emulators, demo- project ids, synthetic data only)",
+     "success"
+    ],
+    [
+     "The two firestore.rules copies must be identical",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-java@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ],
+  [
+   155061870845,
+   "verify",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Reproducible install",
+     "success"
+    ],
+    [
+     "Installed versions must match package-lock.json",
+     "success"
+    ],
+    [
+     "Security, architecture-boundary and enrichment tests",
+     "success"
+    ],
+    [
+     "Full repository unit and component test suite (Linux clean exit-code-0 check)",
+     "success"
+    ],
+    [
+     "Independent mathematical oracle (fails on any discrepancy)",
+     "success"
+    ],
+    [
+     "TypeScript error ratchet (count may only go down)",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ],
+  [
+   155061870954,
+   "academic-integrity-gate",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-java@v4",
+     "success"
+    ],
+    [
+     "Reproducible install",
+     "success"
+    ],
+    [
+     "Installed versions must match package-lock.json",
+     "success"
+    ],
+    [
+     "Permanent Academic Calculation Integrity Gate (Oracles, Invariants, Negative Controls & Emulator Rules)",
+     "success"
+    ],
+    [
+     "Cloud Functions TypeScript build verification",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-java@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ],
+  [
+   155061871076,
+   "e2e-python-sandbox-adversarial",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Run npm ci --no-audit --no-fund",
+     "success"
+    ],
+    [
+     "Run npx playwright install --with-deps chromium webkit firefox",
+     "success"
+    ],
+    [
+     "Run developer P2A-033/009 isolation regression suite (Chromium & WebKit)",
+     "success"
+    ],
+    [
+     "Run mandatory independent adversarial suite V1-V24 (Chromium & WebKit) — exit code is the gate",
+     "success"
+    ],
+    [
+     "Assert manifest-driven adversarial gate (P2A-044 — exact IDs, SHA, harness hash, browser, allowlist)",
+     "success"
+    ],
+    [
+     "Run actions/upload-artifact@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ],
+  [
+   155061871084,
+   "e2e-physics-workbench",
+   "success",
+   [
+    [
+     "Set up job",
+     "success"
+    ],
+    [
+     "Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Run npm ci --no-audit --no-fund",
+     "success"
+    ],
+    [
+     "Run npx playwright install --with-deps chromium",
+     "success"
+    ],
+    [
+     "Physics Workbench 6-mode & Phase B Visual Execution real-browser verification (Chromium)",
+     "success"
+    ],
+    [
+     "Run actions/upload-artifact@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/setup-node@v4",
+     "success"
+    ],
+    [
+     "Post Run actions/checkout@v4",
+     "success"
+    ],
+    [
+     "Complete job",
+     "success"
+    ]
+   ]
+  ]
+ ]
+}

@@ -1,0 +1,24 @@
+import {test,expect} from '@playwright/test';
+import '../cx-assets';
+test('lesson assessment independent of traces',async({page:p})=>{
+ await p.goto('/?fixture=zz-c12-kit-example&slide=vex-s01');
+ for(const n of ['6','3']){
+ await p.getByRole('button',{name:/^Continue/i}).last().click({timeout:6000});
+ await p.getByRole('button',{name:new RegExp('^b\\s*'+n+'$','i')}).click({timeout:4000});
+ console.log((await p.locator('body').innerText()).slice(-480));
+ }
+ await expect(p.getByText(/Score: 1 \/ 1/i)).toBeVisible()
+});
+for(const mode of ['Python 3','Pseudocode'])test(mode+' negative and hint',async({page:p})=>{
+ test.setTimeout(90000);
+ await p.goto('/?fixture=zz-c12-kit-example&slide=vex-s01');
+ await p.getByRole('button',{name:mode,exact:true}).click();
+ await p.getByRole('button',{name:/^Run$/}).click();
+ const i=p.getByTestId('visual-execution-inspector');
+ await i.focus();await p.keyboard.press('End');
+ for(const answer of ['9','1']){
+ if(answer==='1')await i.getByRole('button',{name:/hint/i}).first().click({timeout:3000});
+ await p.locator('#vex-prediction-input').fill(answer);await p.getByRole('button',{name:'Check Prediction'}).click();
+ console.log(mode,answer,await p.getByTestId('prediction-result').innerText(),await p.getByTestId('prediction-result').getAttribute('data-outcome-tier'));
+ }
+});

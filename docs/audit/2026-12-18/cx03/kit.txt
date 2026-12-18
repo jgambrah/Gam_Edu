@@ -1,0 +1,3 @@
+149a75b19ca971d9230d264aaae502e7b18603288f736429339babe7a3ae0c06 183 None
+verified 182 removed set() changed ['CHATGPT-SINGLE-FILE-REFERENCE-v2.11.md', 'CHECKSUMS.sha256', 'MANIFEST.json', 'v2.11/AUTHORING_KIT_V211_ADDENDUM.md', 'v2.11/examples/phase-b-visual-execution-lesson.json']
+parsed 26

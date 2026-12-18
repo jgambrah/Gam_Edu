@@ -1,0 +1,34 @@
+import {test} from 'vitest';
+import fs from 'node:fs';
+import {matchPredictionAnswer as match,canAwardMasteryEvidence as award} from './visual-execution';
+import {assertValidLessonInteractives as validate} from '../narrated-lessons/interactive-schema';
+test('independent boundary observations',()=>{
+ const read=(n:string)=>JSON.parse(fs.readFileSync('../h3/'+n+'.json','utf8'));
+ const schema:any={};
+ for(const delta of [{expectedValue:1},{targetStepIndex:-1},{targetLine:0},{matchMode:'unknown'},{matchMode:'approximate-numeric'},{unexpected:true},{id:''},{hint:12}]){
+ const ex=read('ex');Object.assign(ex.slides[0].interactive[0].predictionCheckpoints.python,delta);
+ try{validate(ex,{allowDevOnlyEngines:true});schema[JSON.stringify(delta)]='accepted'}catch{schema[JSON.stringify(delta)]='rejected'}
+ }
+ const pairs:any[]=[['0.4','0.3',true,0.1],['10000000000000001','10000000000000000',false,0],['1e-400','0',false,0],['1e9007199254740993','1e9007199254740992',false],['0.39','0.30',true,0.1],['0.41','0.3',false,0.1],['1e-400','0',false],['10000000000000001','10000000000000000',false]];
+ const numbers=pairs.map(([a,b,want,numericTolerance])=>({a,b,want,numericTolerance,got:match(a,b,numericTolerance===undefined?'numeric':'approximate-numeric',{numericTolerance})}));
+ const mastery:any={};
+ for(const file of ['c12-python-trace.spec','c12-python-trace2.spec'])for(const [k,v] of Object.entries<any>(read(file)))if(v.trace)mastery[file+"."+k]=award(v.trace,false);
+ fs.writeFileSync('../h3/checks.json',JSON.stringify({schema,numbers,mastery},null,1))
+})
+import {executeArtProgram,buildArtVisualExecutionTrace} from '../art-studio/turtle-engine';
+import {ART_STUDIO_PILOT_PROJECTS} from '../art-studio/pilot-projects';
+test('expand each pilot independently',()=>{
+ const rows=[];
+ for(const project of ART_STUDIO_PILOT_PROJECTS)for(const kind of ['starterProgram','solutionProgram'] as const){
+ const program=project[kind],expected:any[]=[];
+ function walk(nodes:any,iteration?:number){
+ for(const node of nodes)if(node.type==='repeat'){for(let i=1;i<=node.times;i++)walk(node.body,i)}
+ else expected.push([node.id,iteration])
+ }
+ walk(program);
+ const result=buildArtVisualExecutionTrace(program,executeArtProgram(program));
+ const got=result.frames.map(f=>[f.commandId,f.controlFlow?.iteration]);
+ rows.push([project.id,kind,expected.length,JSON.stringify(expected)===JSON.stringify(got)])
+ }
+ fs.writeFileSync('../h3/art.json',JSON.stringify(rows));
+})

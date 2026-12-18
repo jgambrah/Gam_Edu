@@ -1,0 +1,35 @@
+/narrated-lessons/art-studio-pilot-preview 1366 [ '0', '1', '7' ] 0 Art Studio Visual Execution Trace Predict → Execute → Observe → Explain → Apply · Replay is deterministic over captured snapshots Status: complete Low-Data Table Reset Back Play Next Step 8 of 8 Playback speed Slow Normal Fast Scrub execution step Line 10: Loop iteration 3 of 3 (heading=270°). SYNCHRONISED CODE (ART-BLOCKS) 1 #
+/narrated-lessons/art-studio-pilot-preview 768 [ '0', '1', '7' ] 0 Art Studio Visual Execution Trace Predict → Execute → Observe → Explain → Apply · Replay is deterministic over captured snapshots Status: complete Low-Data Table Reset Back Play Next Step 8 of 8 Playback speed Slow Normal Fast Scrub execution step Line 10: Loop iteration 3 of 3 (heading=270°). SYNCHRONISED CODE (ART-BLOCKS) 1 #
+/narrated-lessons/art-studio-pilot-preview 360 [ '0', '1', '7' ] 0 Art Studio Visual Execution Trace Predict → Execute → Observe → Explain → Apply · Replay is deterministic over captured snapshots Status: complete Low-Data Table Reset Back Play Next Step 8 of 8 Playback speed Slow Normal Fast Scrub execution step Line 10: Loop iteration 3 of 3 (heading=270°). SYNCHRONISED CODE (ART-BLOCKS) 1 #
+Event
+/dashboard/coding-club/python-academy 1366 [ '0', '1', '1' ] 0 Python Visual Execution Trace Predict → Execute → Observe → Explain → Apply · Replay is deterministic over captured snapshots Status: complete Low-Data Table Reset Back Play Next Step 2 of 2 Playback speed Slow Normal Fast Scrub execution step Line 2: Printed 3 . SYNCHRONISED CODE (PYTHON) 1 x=3 2 print(x) VARIABLES (ACTIVE SCOP
+/dashboard/coding-club/python-academy 768 [ '0', '1', '1' ] 0 Python Visual Execution Trace Predict → Execute → Observe → Explain → Apply · Replay is deterministic over captured snapshots Status: complete Low-Data Table Reset Back Play Next Step 2 of 2 Playback speed Slow Normal Fast Scrub execution step Line 2: Printed 3 . SYNCHRONISED CODE (PYTHON) 1 x=3 2 print(x) VARIABLES (ACTIVE SCOP
+/dashboard/coding-club/python-academy 360 [ '0', '1', '1' ] 0 Python Visual Execution Trace Predict → Execute → Observe → Explain → Apply · Replay is deterministic over captured snapshots Status: complete Low-Data Table Reset Back Play Next Step 2 of 2 Playback speed Slow Normal Fast Scrub execution step Line 2: Printed 3 . SYNCHRONISED CODE (PYTHON) 1 x=3 2 print(x) VARIABLES (ACTIVE SCOP
+Score: 1 / 1
+Not quite yet. Trace the previous line carefully using the variables shown before this step (watch exact letter case and data type) and try again. needs-work
+Correct after reviewing guidance. Try predicting the next step independently without hints. guided-completion
+  ✓  2 [desktop-chromium] › tests/e2e/engines/assessment.spec.ts:12:45 › Python 3 negative and hint (4.8s)
+Not quite yet. Trace the previous line carefully using the variables shown before this step (watch exact letter case and data type) and try again. needs-work
+Correct after reviewing guidance. Try predicting the next step independently without hints. guided-completion
+  ✓  3 [desktop-chromium] › tests/e2e/engines/assessment.spec.ts:12:45 › Pseudocode negative and hint (2.0s)
+  3 passed (10.3s)
+  ✓  1 [desktop-chromium] › tests/e2e/engines/visual-execution-phase-b.spec.ts:13:5 › Step 5H Phase B — VisualExecutionInspector Real-Browser Verification (Chromium) › desktop-1280 (1280x800): >=44px touch targets, 0 horizontal overflow, keyboard stepping & non-disclosing prediction (2.1s)
+  ✓  2 [desktop-chromium] › tests/e2e/engines/visual-execution-phase-b.spec.ts:13:5 › Step 5H Phase B — VisualExecutionInspector Real-Browser Verification (Chromium) › tablet-768 (768x1024): >=44px touch targets, 0 horizontal overflow, keyboard stepping & non-disclosing prediction (1.6s)
+  ✓  3 [desktop-chromium] › tests/e2e/engines/visual-execution-phase-b.spec.ts:13:5 › Step 5H Phase B — VisualExecutionInspector Real-Browser Verification (Chromium) › mobile-portrait-360 (360x800): >=44px touch targets, 0 horizontal overflow, keyboard stepping & non-disclosing prediction (1.1s)
+  ✓  4 [desktop-chromium] › tests/e2e/engines/visual-execution-phase-b.spec.ts:13:5 › Step 5H Phase B — VisualExecutionInspector Real-Browser Verification (Chromium) › mobile-landscape-667 (667x375): >=44px touch targets, 0 horizontal overflow, keyboard stepping & non-disclosing prediction (1.6s)
+
+  4 passed (9.3s)
+ ✓ src/lib/art-studio/turtle-engine.test.ts (7 tests) 55ms
+ ✓ src/lib/art-studio/pilot-projects-educational.test.ts (13 tests) 115ms
+ ✓ src/lib/coding-platform/checks.test.ts (2 tests) 32ms
+ ✓ src/lib/coding-platform/visual-execution.oracle.test.ts (53 tests) 202ms
+ ✓ src/components/art-studio/ArtCodingStudio.test.tsx (6 tests) 4977ms
+ Test Files  5 passed (5)
+      Tests  81 passed (81)
+
+  1 passed (16.0s)
+
+  1 passed (50.7s)
+ ✓ src/lib/narrated-lessons/interactive-registry.test.tsx (18 tests) 392ms
+ Test Files  1 passed (1)
+      Tests  18 passed (18)

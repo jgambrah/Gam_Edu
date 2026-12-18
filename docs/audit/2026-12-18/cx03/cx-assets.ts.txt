@@ -1,0 +1,9 @@
+import {test} from '@playwright/test';
+import path from 'node:path';
+test.beforeEach(async ({ context }) => {
+  await context.route('https://cdn.jsdelivr.net/pyodide/v0.25.1/full/*',r=>{
+    const name=path.basename(new URL(r.request().url()).pathname);
+    return r.fulfill({path:path.resolve('../h3/package', name),headers:{'Access-Control-Allow-Origin':'*','Cross-Origin-Resource-Policy':'cross-origin'}});
+  });
+});
+test.beforeEach(async ({context})=>{await context.route('https://cdn.tailwindcss.com/3.4.17',r=>r.fulfill({path:'../h3/tailwind.js',contentType:'text/javascript'}));});

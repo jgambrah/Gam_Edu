@@ -1,0 +1,55 @@
+const { chromium } = require('./lab3/node_modules/playwright');
+const admin = require('./lab3/node_modules/firebase-admin');
+const assert=require('node:assert/strict');
+assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+admin.initializeApp({projectId:'demo-gam-edu'});
+const db=admin.firestore(),base='http://127.0.0.1:3000', password='TestOnly012345!',schoolId='syn-cx03';
+const profiles={director:'Director'};
+const term={schoolId,academicYear:'2026-2027',term:'First Term'};
+const seed=(path,d)=>db.doc(path).set(d);
+async function run(){
+  for (const [uid,role] of Object.entries(profiles)){
+    const email=uid+'@example.test';
+    await admin.auth().getUser(uid).catch(()=>admin.auth().createUser({uid,email,password,emailVerified:true}));
+    const d={uid,role,schoolId,email,firstName:uid,lastName:'Demo',name:uid,isActive:true};
+    await seed('users/'+uid,d);await seed('staff/'+uid,d);
+  }
+  await seed('schools/'+schoolId,{...term,name:'Synthetic Academy',isSetupComplete:true,plan:'Premium',activeAcademicYear:term.academicYear,activeTerm:term.term});
+  await seed('schoolSettings/'+schoolId,{...term,termStartDate:'2026-09-07',termEndDate:'2026-12-18'});
+  const browser=await chromium.launch({executablePath:'/tmp/chromium',headless:true,args:['--no-sandbox','--disable-gpu']});
+  for(const [uid,width] of [['director',1366]]){
+    const page=await browser.newPage({viewport:{width,height:920}});
+    await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    page.on('pageerror',e=>console.log(e.message.slice(0,100)));
+    try {
+      await page.goto(base,{waitUntil:'networkidle'});
+      await page.getByText('School Portal Sign In').last().click({timeout:8000});
+      await page.locator('#login-email').fill(uid+'@example.test');
+      await page.locator('#login-password').fill(password);
+      await page.getByRole('button',{name:/Sign In to Dashboard/i}).click();
+      await page.waitForURL(/\/dashboard/,{timeout:18000});
+      await page.locator('main').waitFor();
+await page.route('https://cdn.jsdelivr.net/pyodide/v0.25.1/full/*',r=>r.fulfill({path:'../h3/package/'+r.request().url().split('/').pop(),headers:{'Access-Control-Allow-Origin':'*','Cross-Origin-Resource-Policy':'cross-origin'}}));
+await page.evaluate(()=>localStorage.setItem("gam:pyacademy:director:p1-1-1","x=3\nprint(x)"));
+for(const url of ['/narrated-lessons/art-studio-pilot-preview','/dashboard/coding-club/python-academy']){
+await page.goto(base+url);await page.waitForTimeout(3500);
+try{
+if(url.includes('art-studio'))await page.getByRole('button',{name:'Visual Trace',exact:true}).first().click();
+else{
+ await page.getByRole('tab',{name:/visual trace/i}).click();
+ await page.getByRole('button',{name:/Run & Check/i}).click({timeout:45000});
+}
+const i=page.getByTestId('visual-execution-inspector').first();
+await i.waitFor({timeout:18000});await page.waitForTimeout(5000);
+for(const w of [1366,768,360]){
+await page.setViewportSize({width:w,height:820});await i.focus();
+let steps=[];for(const key of ['Home','ArrowRight','End']){await page.keyboard.press(key);steps.push(await i.getAttribute('data-active-step'))}
+console.log(url,w,steps,await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),(await i.innerText()).replace(/\s+/g,' ').slice(0,330))
+}
+await page.setViewportSize({width:1366,height:920});
+}catch(e){console.log(String(e).slice(0,300),(await page.locator('body').innerText()).slice(-850))}
+}
+}finally{await browser.close()}
+}}
+run().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})

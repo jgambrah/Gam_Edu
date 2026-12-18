@@ -1,0 +1,19 @@
+import { test } from '@playwright/test';
+import '../cx-assets';
+import fs from 'node:fs';
+test('retry and source change',async({page:p})=>{
+ await p.goto('/?fixture=zz-c12-kit-example&slide=vex-s01');
+ await p.getByRole('button',{name:'Pseudocode',exact:true}).click();
+ const i=p.getByTestId('visual-execution-inspector'),r:any={};
+ const end=async()=>{await i.focus();await p.keyboard.press('End')};
+ const run=async()=>{await p.getByRole('button',{name:/^Run$/}).click();await p.waitForTimeout(600);await end()};
+ const submit=async(a:string)=>{await p.locator('#vex-prediction-input').fill(a);await p.getByRole('button',{name:'Check Prediction'}).click();return p.getByTestId('prediction-result').getAttribute('data-outcome-tier')};
+ await run(); r.first=await submit('99');r.retry=await submit('1');
+ await i.getByLabel('Reset to first step').click();await end();r.wrong=await submit('99');
+ await i.getByLabel('Reset to first step').click();await end();r.afterReset=await submit('1');
+ const editor=p.getByLabel('Inline code runner editor');
+ r.code=await editor.inputValue();await editor.fill(r.code.replace('<- 0','<- 10'));
+ r.stale=await i.getAttribute('data-trace-stale');
+ await run();r.newCode=await editor.inputValue();r.afterEdit=await submit('1');r.caption=await p.getByTestId('step-caption').innerText();
+ fs.writeFileSync('../h3/player.json',JSON.stringify(r))
+});

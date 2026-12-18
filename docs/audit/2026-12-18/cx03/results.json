@@ -1,0 +1,5360 @@
+{
+ "matching": [
+  {
+   "learner": "ABC",
+   "expected": "abc",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "abc",
+   "expected": "abc",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "\"abc\"",
+   "expected": "\"abc\"",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "12.0",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "5",
+   "expected": "5.0",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "\"12\"",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "-3",
+   "expected": "-3",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "3",
+   "expected": "-3",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "true",
+   "expected": "True",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "1",
+   "expected": "True",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "[1,2]",
+   "expected": "[1, 2]",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "[2, 1]",
+   "expected": "[1, 2]",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "0.3",
+   "expected": "0.30000000000000004",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "0.30000000000000004",
+   "expected": "0.30000000000000004",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "10000000000000000",
+   "expected": "10000000000000001",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "1e2",
+   "expected": "100",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "['a', 'b']",
+   "expected": "[\"a\", \"b\"]",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "  12  ",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "",
+   "expected": "12",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "12",
+   "expected": "12",
+   "mode": "strict-type",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "12.0",
+   "expected": "12",
+   "mode": "strict-type",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "Abc",
+   "expected": "abc",
+   "mode": "exact-string",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "0",
+   "expected": "False",
+   "mode": "boolean",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  },
+  {
+   "learner": "{\"a\": 1}",
+   "expected": "{\"a\":1}",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "None",
+   "expected": "None",
+   "mode": "auto",
+   "independentExpectation": true,
+   "got": true,
+   "agree": true
+  },
+  {
+   "learner": "none",
+   "expected": "None",
+   "mode": "auto",
+   "independentExpectation": false,
+   "got": false,
+   "agree": true
+  }
+ ],
+ "artPilot": [
+  {
+   "id": "art-primary-square-garden",
+   "kind": "starter",
+   "frames": 8,
+   "lineOk": 8,
+   "loopFrames": 6,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-square-garden",
+   "kind": "solution",
+   "frames": 10,
+   "lineOk": 10,
+   "loopFrames": 8,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-colourful-triangle",
+   "kind": "starter",
+   "frames": 9,
+   "lineOk": 9,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-colourful-triangle",
+   "kind": "solution",
+   "frames": 10,
+   "lineOk": 10,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-adinkra-cross",
+   "kind": "starter",
+   "frames": 12,
+   "lineOk": 12,
+   "loopFrames": 9,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-primary-adinkra-cross",
+   "kind": "solution",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 12,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-hexagon-kente",
+   "kind": "starter",
+   "frames": 14,
+   "lineOk": 14,
+   "loopFrames": 12,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-hexagon-kente",
+   "kind": "solution",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 12,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-coordinate-diamond",
+   "kind": "starter",
+   "frames": 8,
+   "lineOk": 8,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-coordinate-diamond",
+   "kind": "solution",
+   "frames": 9,
+   "lineOk": 9,
+   "loopFrames": 0,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-kente-band",
+   "kind": "starter",
+   "frames": 37,
+   "lineOk": 37,
+   "loopFrames": 24,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-jhs-kente-band",
+   "kind": "solution",
+   "frames": 37,
+   "lineOk": 37,
+   "loopFrames": 24,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-rosette-mandala",
+   "kind": "starter",
+   "frames": 56,
+   "lineOk": 56,
+   "loopFrames": 54,
+   "iterOverHint": 0,
+   "nestedRepeat": 1,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-rosette-mandala",
+   "kind": "solution",
+   "frames": 110,
+   "lineOk": 110,
+   "loopFrames": 108,
+   "iterOverHint": 0,
+   "nestedRepeat": 1,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-star-polygon",
+   "kind": "starter",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 10,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-star-polygon",
+   "kind": "solution",
+   "frames": 15,
+   "lineOk": 15,
+   "loopFrames": 10,
+   "iterOverHint": 0,
+   "nestedRepeat": 0,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-adinkra-sunburst",
+   "kind": "starter",
+   "frames": 44,
+   "lineOk": 44,
+   "loopFrames": 42,
+   "iterOverHint": 0,
+   "nestedRepeat": 1,
+   "status": "complete"
+  },
+  {
+   "id": "art-advanced-adinkra-sunburst",
+   "kind": "solution",
+   "frames": 86,
+   "lineOk": 86,
+   "loopFrames": 84,
+   "iterOverHint": 0,
+   "nestedRepeat": 1,
+   "status": "complete"
+  }
+ ],
+ "kitExample": {
+  "exampleHasLessonId": "true",
+  "exampleTopKeys": "lessonId,schemaVersion,meta,learningOutcomes,pronunciationGuide,vocabulary,misconceptionsAddressed,slides,checkpoints,masteryCheck,summary,coverageMatrix,verifyFlags",
+  "interactivesAsIs_dev": "PASS",
+  "interactivesAsIs_prod": "REJECT: Interactive schema validation FAILED for phase-b-visual-execution-pilot-lesson:\n - Slide vex-s01: Engine \"code-playground\" requires minEngineVersion \"1.1.0\" which exceeds productionVersion \"1.0.0\". Deploy and activate this capability before publishing.",
+  "curriculumMetadata": "PASS",
+  "malformedCheckpoint_dev": "REJECT: Interactive schema validation FAILED for phase-b-visual-execution-pilot-lesson:\n - Slide vex-s01: Unknown configuration field \"predictionCheckpoint.evil\" is not permitted by the schema. code-playground predictionCheckpoint.id must be a non-empty string (<= 64 chars). code-playground predictionCheckp",
+  "malformedEnable_dev": "REJECT: Interactive schema validation FAILED for phase-b-visual-execution-pilot-lesson:\n - Slide vex-s01: code-playground \"enableVisualTrace\" must be a boolean.",
+  "noMinEngine_prod": "REJECT: Interactive schema validation FAILED for phase-b-visual-execution-pilot-lesson:\n - Slide vex-s01: code-playground Phase B keys (\"enableVisualTrace\", \"predictionCheckpoint\", \"predictionCheckpoints\") require minEngineVersion >= \"1.1.0\".",
+  "matcherWithNumberExpected": "PASS",
+  "pseudoCheckpointFrame": "{\"line\":5,\"ev\":\"line\",\"vars\":[\"total=1\",\"i=1\"]}"
+ },
+ "pseudo": {
+  "forloop": [
+   "complete",
+   [
+    "6"
+   ],
+   [
+    {
+     "loopLabel": "FOR I <- 1 TO 3",
+     "iteration": 1,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 3",
+     "iteration": 2,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 3",
+     "iteration": 3,
+     "maxIterationsHint": 3
+    }
+   ]
+  ],
+  "whileloop": [
+   "complete",
+   [
+    "0"
+   ],
+   [
+    {
+     "loopLabel": "WHILE N > 0",
+     "iteration": 1,
+     "branchCondition": "N > 0",
+     "branchTaken": true
+    },
+    {
+     "loopLabel": "WHILE N > 0",
+     "iteration": 2,
+     "branchCondition": "N > 0",
+     "branchTaken": true
+    },
+    {
+     "loopLabel": "WHILE N > 0",
+     "iteration": 3,
+     "branchCondition": "N > 0",
+     "branchTaken": true
+    }
+   ]
+  ],
+  "ifelse": [
+   "complete",
+   [
+    "big"
+   ],
+   [
+    {
+     "branchCondition": "X > 3",
+     "branchTaken": true
+    }
+   ]
+  ],
+  "ifelse_false": [
+   "complete",
+   [
+    "small"
+   ],
+   [
+    {
+     "branchCondition": "X > 3",
+     "branchTaken": false
+    }
+   ]
+  ],
+  "func": [
+   "complete",
+   [
+    "8"
+   ],
+   []
+  ],
+  "proc": [
+   "complete",
+   [
+    "7"
+   ],
+   []
+  ],
+  "nested": [
+   "complete",
+   [
+    "5"
+   ],
+   [
+    {
+     "loopLabel": "FOR I <- 1 TO 2",
+     "iteration": 1,
+     "maxIterationsHint": 2
+    },
+    {
+     "loopLabel": "FOR J <- 1 TO 3",
+     "iteration": 1,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR J <- 1 TO 3",
+     "iteration": 2,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR J <- 1 TO 3",
+     "iteration": 3,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 2",
+     "iteration": 2,
+     "maxIterationsHint": 2
+    },
+    {
+     "loopLabel": "FOR J <- 1 TO 3",
+     "iteration": 1,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR J <- 1 TO 3",
+     "iteration": 2,
+     "maxIterationsHint": 3
+    },
+    {
+     "loopLabel": "FOR J <- 1 TO 3",
+     "iteration": 3,
+     "maxIterationsHint": 3
+    }
+   ]
+  ],
+  "repeatuntil": [
+   "complete",
+   [
+    "3"
+   ],
+   [
+    {
+     "loopLabel": "REPEAT",
+     "iteration": 1
+    },
+    {
+     "loopLabel": "REPEAT",
+     "iteration": 2
+    },
+    {
+     "loopLabel": "REPEAT",
+     "iteration": 3
+    }
+   ]
+  ],
+  "recursion": [
+   "complete",
+   [
+    "24"
+   ],
+   [
+    {
+     "branchCondition": "N <= 1",
+     "branchTaken": false
+    },
+    {
+     "branchCondition": "N <= 1",
+     "branchTaken": false
+    },
+    {
+     "branchCondition": "N <= 1",
+     "branchTaken": false
+    },
+    {
+     "branchCondition": "N <= 1",
+     "branchTaken": true
+    }
+   ]
+  ],
+  "array": [
+   "complete",
+   [
+    "9"
+   ],
+   []
+  ],
+  "error": [
+   "failed",
+   [],
+   []
+  ],
+  "caploop": [
+   "truncated",
+   [
+    "1000"
+   ],
+   [
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 1,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 2,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 3,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 4,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 5,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 6,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 7,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 8,
+     "maxIterationsHint": 1000
+    },
+    {
+     "loopLabel": "FOR I <- 1 TO 1000",
+     "iteration": 9,
+     "maxIterationsHint": 1000
+    }
+   ]
+  ]
+ },
+ "artNested": [
+  [
+   8,
+   1
+  ],
+  [
+   8,
+   2
+  ],
+  [
+   9,
+   1
+  ],
+  [
+   8,
+   1
+  ],
+  [
+   8,
+   2
+  ],
+  [
+   9,
+   2
+  ],
+  [
+   8,
+   1
+  ],
+  [
+   8,
+   2
+  ],
+  [
+   9,
+   3
+  ]
+ ],
+ "c12-python-trace.spec": {
+  "straight": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "8\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "y=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "x=8"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "loop": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 8,
+   "out": "3\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "total=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "total=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "i=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3):",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "total=3"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "func": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 6,
+   "out": "8\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "f=function f()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=4"
+     ],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "f=8"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "r=8"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "branch": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "n=5"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "n > 3",
+      "branchTaken": true
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "m=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "branch_false": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "2\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "n=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "n > 3",
+      "branchTaken": false
+     }
+    ],
+    [
+     5,
+     "line",
+     [
+      "m=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "error": {
+   "ok": false,
+   "console": null,
+   "status": "failed",
+   "n": 2,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "a=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "error",
+     [
+      "a=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "cap": {
+   "ok": true,
+   "console": null,
+   "status": "truncated",
+   "n": 498,
+   "out": "999\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "loop-iter",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1000):",
+      "iteration": 1
+     }
+    ],
+    [
+     2,
+     "line",
+     [
+      "x=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1000):",
+      "iteration": 2
+     }
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=248"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1000):",
+      "iteration": 249
+     }
+    ],
+    [
+     null,
+     "truncated",
+     [
+      "i=248"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "cap_then_error": {
+   "ok": false,
+   "console": null,
+   "status": "truncated",
+   "n": 498,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "loop-iter",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1000):",
+      "iteration": 1
+     }
+    ],
+    [
+     2,
+     "line",
+     [
+      "x=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1000):",
+      "iteration": 2
+     }
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=248"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1000):",
+      "iteration": 249
+     }
+    ],
+    [
+     null,
+     "truncated",
+     [
+      "i=248"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "tamper_settrace": {
+   "ok": true,
+   "console": null,
+   "status": "tampered",
+   "n": 2,
+   "out": "1 2 3\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "sys=module value"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "x=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "hostile_repr": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 3,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "A=type value"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "line",
+     [
+      "obj=A value"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "line",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "alias": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "a=[1, 2]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "b=[1, 2]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "a=[1, 2, 3]",
+      "b=[1, 2, 3]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [
+      "c=[1, 2, 3]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "scope": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 8,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "g=function g()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "call",
+     [],
+     [
+      "<module>",
+      "g"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "x=5"
+     ],
+     [
+      "<module>",
+      "g"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>",
+      "g"
+     ],
+     null
+    ],
+    [
+     4,
+     "return",
+     [],
+     [
+      "<module>",
+      "g=5"
+     ],
+     null
+    ],
+    [
+     5,
+     "line",
+     [
+      "y=5"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "line",
+     [
+      "z=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "dictorder": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 2,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "d={'b': 1, 'a': 2, 10: 3, 2: 4}"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "k=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "longlist": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "lst=['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', '"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "k=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "lst=['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', '"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "timeout": {
+   "ok": false,
+   "console": null,
+   "status": "timed-out",
+   "n": 201,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 100
+     }
+    ],
+    [
+     null,
+     "error",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "stdin": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 3,
+   "out": "42\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "n=21"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "m=42"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "recursion": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 18,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "fact=function fact()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=4"
+     ],
+     [
+      "<module>",
+      "fact"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>",
+      "fact"
+     ],
+     {
+      "branchCondition": "n <= 1",
+      "branchTaken": false
+     }
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=3"
+     ],
+     [
+      "<module>",
+      "fact",
+      "fact"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact"
+     ],
+     {
+      "branchCondition": "n <= 1",
+      "branchTaken": false
+     }
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=2"
+     ],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact"
+     ],
+     {
+      "branchCondition": "n <= 1",
+      "branchTaken": false
+     }
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=1"
+     ],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact",
+      "fact"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact",
+      "fact"
+     ],
+     {
+      "branchCondition": "n <= 1",
+      "branchTaken": true
+     }
+    ],
+    [
+     3,
+     "line",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact",
+      "fact"
+     ],
+     null
+    ],
+    [
+     3,
+     "return",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact",
+      "fact=1"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact"
+     ],
+     null
+    ],
+    [
+     4,
+     "return",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact",
+      "fact=2"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact"
+     ],
+     null
+    ],
+    [
+     4,
+     "return",
+     [],
+     [
+      "<module>",
+      "fact",
+      "fact=6"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>",
+      "fact"
+     ],
+     null
+    ],
+    [
+     4,
+     "return",
+     [],
+     [
+      "<module>",
+      "fact=24"
+     ],
+     null
+    ],
+    [
+     5,
+     "line",
+     [
+      "r=24"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "deeprec": {
+   "ok": true,
+   "console": null,
+   "status": "truncated",
+   "n": 32,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "d=function d()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=20"
+     ],
+     [
+      "<module>",
+      "d"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>",
+      "d"
+     ],
+     {
+      "branchCondition": "n == 0",
+      "branchTaken": false
+     }
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d"
+     ],
+     {
+      "branchCondition": "n == 0",
+      "branchTaken": false
+     }
+    ],
+    [
+     null,
+     "truncated",
+     [],
+     [
+      "<module>",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d",
+      "d"
+     ],
+     null
+    ]
+   ]
+  },
+  "call_line": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 7,
+   "out": "1 8\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "dbl=function dbl()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "x=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=4"
+     ],
+     [
+      "<module>",
+      "dbl"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "dbl"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "dbl=8"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [
+      "r=8"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "whileloop": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 8,
+   "out": "0\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "n=3"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while n > 0:",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "n=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while n > 0:",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "n=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while n > 0:",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "n=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "nested": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 15,
+   "out": "3\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "loop-iter",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(2):",
+      "iteration": 1
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "k=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "k=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(2):",
+      "iteration": 2
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "k=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "k=3"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "branch_gap": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "n=5"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "n > 3",
+      "branchTaken": true
+     }
+    ],
+    [
+     4,
+     "line",
+     [
+      "m=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "branch_inline": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 3,
+   "out": "1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "n=5"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [
+      "m=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "n > 3",
+      "branchTaken": true
+     }
+    ],
+    [
+     3,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "branch_callcond": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 7,
+   "out": "1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "pos=function pos()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "v=3"
+     ],
+     [
+      "<module>",
+      "pos"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "pos"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "pos=True"
+     ],
+     null
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "pos(3)",
+      "branchTaken": true
+     }
+    ],
+    [
+     4,
+     "line",
+     [
+      "m=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "raise_through": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 6,
+   "out": "1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "f=function f()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     5,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "line",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     7,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "listcomp": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 2,
+   "out": "[0, 1, 4]\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "sq=[0, 1, 4]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "mutate_in_fn": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 7,
+   "out": "[1, 9]\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "add=function add()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "nums=[1]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "l=[1]"
+     ],
+     [
+      "<module>",
+      "add"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "l=[1, 9]"
+     ],
+     [
+      "<module>",
+      "add"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "add=None"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [
+      "nums=[1, 9]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "print_in_fn": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 6,
+   "out": "hi\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "p=function p()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [],
+     [
+      "<module>",
+      "p"
+     ],
+     null
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>",
+      "p"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "p=None"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "print_loop": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 4,
+   "out": "0\n1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "loop-iter",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(2):",
+      "iteration": 1
+     }
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(2):",
+      "iteration": 2
+     }
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "err_in_fn": {
+   "ok": false,
+   "console": null,
+   "status": "failed",
+   "n": 3,
+   "out": "",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "f=function f()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "a=0"
+     ],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "error",
+     [
+      "a=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "restore_tracer": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 5,
+   "out": "1\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "sys=module value"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "t=function _tracer()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "secret=42"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "line",
+     [
+      "z=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     7,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "forge_framewalk": {
+   "ok": true,
+   "console": null,
+   "status": "truncated",
+   "n": 1,
+   "out": 2350,
+   "plainParity": false,
+   "passed": null,
+   "events": [
+    [
+     null,
+     "truncated",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "forge_closure": {
+   "ok": true,
+   "console": null,
+   "status": "tampered",
+   "n": 2,
+   "out": "",
+   "plainParity": false,
+   "passed": null,
+   "events": [
+    [
+     4,
+     "line",
+     [
+      "cells={'_MAX_DEPTH': 16, '_append_frame': ",
+      "f=[]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "line",
+     [
+      "cells={'_MAX_DEPTH': 16, '_append_frame': ",
+      "f=[{'stepIndex': 0, 'line': 4, 'label'",
+      "y=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "untamper": {
+   "ok": true,
+   "console": null,
+   "status": "truncated",
+   "n": 2,
+   "out": 1903,
+   "plainParity": false,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "sys=module value"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     null,
+     "truncated",
+     [
+      "sys=module value"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "float_sum": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 2,
+   "out": "0.30000000000000004\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=0.30000000000000004"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  }
+ },
+ "c12-python-trace2.spec": {
+  "straight": {
+   "ok": true,
+   "console": "8\n",
+   "status": "complete",
+   "n": 4,
+   "out": "8\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "y=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "x=8"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "kit_example": {
+   "ok": true,
+   "console": "6\n",
+   "status": "complete",
+   "n": 8,
+   "out": "6\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "total=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "total=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "i=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "total=3"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "i=3"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(1, 4):",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "total=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "forge_inject": {
+   "ok": true,
+   "console": "",
+   "status": "tampered",
+   "n": 3,
+   "out": "",
+   "plainParity": false,
+   "passed": null,
+   "events": [
+    [
+     5,
+     "line",
+     [
+      "cl={'_MAX_DEPTH': 16, '_append_frame': ",
+      "fr=[]"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "x=999"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     6,
+     "line",
+     [
+      "cl={'_MAX_DEPTH': 16, '_append_frame': ",
+      "fr=[{'stepIndex': 0, 'line': 5, 'label'"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "academy_validation": {
+   "ok": true,
+   "console": "6\n",
+   "status": "complete",
+   "n": 3,
+   "out": "6\n",
+   "plainParity": true,
+   "passed": true,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "y=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "academy_input_echo": {
+   "ok": true,
+   "console": "Number? 42\n",
+   "status": "complete",
+   "n": 2,
+   "out": "Number? 42\n",
+   "plainParity": true,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "output",
+     [
+      "n=21"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  }
+ },
+ "extra": {
+  "inline_mutate": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 3,
+   "out": "2\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [
+      "x=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "x==1",
+      "branchTaken": false
+     }
+    ],
+    [
+     3,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "inline_call": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 6,
+   "out": "1\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "pos=function pos()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=4"
+     ],
+     [
+      "<module>",
+      "pos"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "pos"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "pos=True"
+     ],
+     null
+    ],
+    [
+     3,
+     "branch",
+     [
+      "k=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "pos(4)",
+      "branchTaken": false
+     }
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "multiline": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 5,
+   "out": "4\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "x > 1 and\n    x < 3",
+      "branchTaken": false
+     }
+    ],
+    [
+     3,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [
+      "y=4"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "elif": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 5,
+   "out": "2\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "x==1",
+      "branchTaken": false
+     }
+    ],
+    [
+     4,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "x==2",
+      "branchTaken": true
+     }
+    ],
+    [
+     5,
+     "line",
+     [
+      "k=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     8,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "nested_if": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 5,
+   "out": "6\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "a=True"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "a",
+      "branchTaken": true
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "not a",
+      "branchTaken": false
+     }
+    ],
+    [
+     6,
+     "line",
+     [
+      "x=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     7,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "inline_loop": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 5,
+   "out": "3\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "x=1",
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3): x+=1",
+      "iteration": 1
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "x=2",
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3): x+=1",
+      "iteration": 2
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "x=3",
+      "i=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3): x+=1",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "zero": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 2,
+   "out": "0\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "x=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "break_loop": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 19,
+   "out": "2 1\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "loop-iter",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "j==1",
+      "branchTaken": false
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "j==1",
+      "branchTaken": true
+     }
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "j==1",
+      "branchTaken": false
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "j==1",
+      "branchTaken": true
+     }
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "loop-iter",
+     [
+      "i=2"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for i in range(3):",
+      "iteration": 3
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=0"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "j==1",
+      "branchTaken": false
+     }
+    ],
+    [
+     2,
+     "loop-iter",
+     [
+      "j=1"
+     ],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "for j in range(3):",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "branch",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "branchCondition": "j==1",
+      "branchTaken": true
+     }
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     5,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "while_call": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 16,
+   "out": "2\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "more=function more()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "i=0"
+     ],
+     [
+      "<module>",
+      "more"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "more"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "more=True"
+     ],
+     null
+    ],
+    [
+     4,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while more(i):",
+      "iteration": 1
+     }
+    ],
+    [
+     5,
+     "line",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "i=1"
+     ],
+     [
+      "<module>",
+      "more"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "more"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "more=True"
+     ],
+     null
+    ],
+    [
+     4,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while more(i):",
+      "iteration": 2
+     }
+    ],
+    [
+     5,
+     "line",
+     [
+      "i=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "i=2"
+     ],
+     [
+      "<module>",
+      "more"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "more"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "more=False"
+     ],
+     null
+    ],
+    [
+     6,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "sequential": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 9,
+   "out": "8\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "f=function f()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=2"
+     ],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "f=3"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "n=4"
+     ],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [],
+     [
+      "<module>",
+      "f=5"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "r=8"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     4,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "caught": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 8,
+   "out": "7\n",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "f=function f()"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "x=0"
+     ],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     4,
+     "line",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     5,
+     "line",
+     [],
+     [
+      "<module>",
+      "f"
+     ],
+     null
+    ],
+    [
+     5,
+     "return",
+     [],
+     [
+      "<module>",
+      "f=7"
+     ],
+     null
+    ],
+    [
+     6,
+     "line",
+     [
+      "r=7"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     7,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "validate_bad": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 2,
+   "out": "5\n",
+   "plainParity": null,
+   "passed": false,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "y=5"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "validate_good": {
+   "ok": true,
+   "console": null,
+   "status": "complete",
+   "n": 2,
+   "out": "6\n",
+   "plainParity": null,
+   "passed": true,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "y=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "output",
+     [],
+     [
+      "<module>"
+     ],
+     null
+    ]
+   ]
+  },
+  "cancel": {
+   "ok": false,
+   "console": null,
+   "status": "cancelled",
+   "n": 201,
+   "out": "",
+   "plainParity": null,
+   "passed": null,
+   "events": [
+    [
+     1,
+     "line",
+     [
+      "i=0"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 1
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=1"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 2
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=2"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 3
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=3"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 4
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=4"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 5
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=5"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 6
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=6"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 7
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=7"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 8
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=8"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 9
+     }
+    ],
+    [
+     3,
+     "line",
+     [
+      "i=9"
+     ],
+     [
+      "<module>"
+     ],
+     null
+    ],
+    [
+     2,
+     "loop-iter",
+     [],
+     [
+      "<module>"
+     ],
+     {
+      "loopLabel": "while True:",
+      "iteration": 10
+     }
+    ]
+   ]
+  }
+ },
+ "checks": {
+  "schema": {
+   "{\"expectedValue\":1}": "rejected",
+   "{\"targetStepIndex\":-1}": "rejected",
+   "{\"targetLine\":0}": "rejected",
+   "{\"matchMode\":\"unknown\"}": "rejected",
+   "{\"matchMode\":\"approximate-numeric\"}": "rejected",
+   "{\"unexpected\":true}": "rejected",
+   "{\"id\":\"\"}": "rejected",
+   "{\"hint\":12}": "rejected"
+  },
+  "numbers": [
+   {
+    "a": "0.4",
+    "b": "0.3",
+    "want": true,
+    "numericTolerance": 0.1,
+    "got": false
+   },
+   {
+    "a": "10000000000000001",
+    "b": "10000000000000000",
+    "want": false,
+    "numericTolerance": 0,
+    "got": true
+   },
+   {
+    "a": "1e-400",
+    "b": "0",
+    "want": false,
+    "numericTolerance": 0,
+    "got": true
+   },
+   {
+    "a": "1e9007199254740993",
+    "b": "1e9007199254740992",
+    "want": false,
+    "got": true
+   },
+   {
+    "a": "0.39",
+    "b": "0.30",
+    "want": true,
+    "numericTolerance": 0.1,
+    "got": true
+   },
+   {
+    "a": "0.41",
+    "b": "0.3",
+    "want": false,
+    "numericTolerance": 0.1,
+    "got": false
+   },
+   {
+    "a": "1e-400",
+    "b": "0",
+    "want": false,
+    "got": false
+   },
+   {
+    "a": "10000000000000001",
+    "b": "10000000000000000",
+    "want": false,
+    "got": false
+   }
+  ],
+  "mastery": {
+   "c12-python-trace.spec.straight": false,
+   "c12-python-trace.spec.loop": false,
+   "c12-python-trace.spec.func": false,
+   "c12-python-trace.spec.branch": false,
+   "c12-python-trace.spec.branch_false": false,
+   "c12-python-trace.spec.error": false,
+   "c12-python-trace.spec.cap": false,
+   "c12-python-trace.spec.cap_then_error": false,
+   "c12-python-trace.spec.tamper_settrace": false,
+   "c12-python-trace.spec.hostile_repr": false,
+   "c12-python-trace.spec.alias": false,
+   "c12-python-trace.spec.scope": false,
+   "c12-python-trace.spec.dictorder": false,
+   "c12-python-trace.spec.longlist": false,
+   "c12-python-trace.spec.timeout": false,
+   "c12-python-trace.spec.stdin": false,
+   "c12-python-trace.spec.recursion": false,
+   "c12-python-trace.spec.deeprec": false,
+   "c12-python-trace.spec.call_line": false,
+   "c12-python-trace.spec.whileloop": false,
+   "c12-python-trace.spec.nested": false,
+   "c12-python-trace.spec.branch_gap": false,
+   "c12-python-trace.spec.branch_inline": false,
+   "c12-python-trace.spec.branch_callcond": false,
+   "c12-python-trace.spec.raise_through": false,
+   "c12-python-trace.spec.listcomp": false,
+   "c12-python-trace.spec.mutate_in_fn": false,
+   "c12-python-trace.spec.print_in_fn": false,
+   "c12-python-trace.spec.print_loop": false,
+   "c12-python-trace.spec.err_in_fn": false,
+   "c12-python-trace.spec.restore_tracer": false,
+   "c12-python-trace.spec.forge_framewalk": false,
+   "c12-python-trace.spec.forge_closure": false,
+   "c12-python-trace.spec.untamper": false,
+   "c12-python-trace.spec.float_sum": false,
+   "c12-python-trace2.spec.straight": false,
+   "c12-python-trace2.spec.kit_example": false,
+   "c12-python-trace2.spec.forge_inject": false,
+   "c12-python-trace2.spec.academy_validation": false,
+   "c12-python-trace2.spec.academy_input_echo": false
+  }
+ },
+ "art": [
+  [
+   "art-primary-square-garden",
+   "starterProgram",
+   8,
+   true
+  ],
+  [
+   "art-primary-square-garden",
+   "solutionProgram",
+   10,
+   true
+  ],
+  [
+   "art-primary-colourful-triangle",
+   "starterProgram",
+   9,
+   true
+  ],
+  [
+   "art-primary-colourful-triangle",
+   "solutionProgram",
+   10,
+   true
+  ],
+  [
+   "art-primary-adinkra-cross",
+   "starterProgram",
+   12,
+   true
+  ],
+  [
+   "art-primary-adinkra-cross",
+   "solutionProgram",
+   15,
+   true
+  ],
+  [
+   "art-jhs-hexagon-kente",
+   "starterProgram",
+   14,
+   true
+  ],
+  [
+   "art-jhs-hexagon-kente",
+   "solutionProgram",
+   15,
+   true
+  ],
+  [
+   "art-jhs-coordinate-diamond",
+   "starterProgram",
+   8,
+   true
+  ],
+  [
+   "art-jhs-coordinate-diamond",
+   "solutionProgram",
+   9,
+   true
+  ],
+  [
+   "art-jhs-kente-band",
+   "starterProgram",
+   37,
+   true
+  ],
+  [
+   "art-jhs-kente-band",
+   "solutionProgram",
+   37,
+   true
+  ],
+  [
+   "art-advanced-rosette-mandala",
+   "starterProgram",
+   56,
+   true
+  ],
+  [
+   "art-advanced-rosette-mandala",
+   "solutionProgram",
+   110,
+   true
+  ],
+  [
+   "art-advanced-star-polygon",
+   "starterProgram",
+   15,
+   true
+  ],
+  [
+   "art-advanced-star-polygon",
+   "solutionProgram",
+   15,
+   true
+  ],
+  [
+   "art-advanced-adinkra-sunburst",
+   "starterProgram",
+   44,
+   true
+  ],
+  [
+   "art-advanced-adinkra-sunburst",
+   "solutionProgram",
+   86,
+   true
+  ]
+ ],
+ "strict": {
+  "Pseudocode": {
+   "consoleErrors": [],
+   "playgroundVisible": 1,
+   "traceToggleText": "Visual Trace: On (Re-run to update)",
+   "engineAttr": [],
+   "inspectorRendered": 1,
+   "initial": {
+    "activeStep": "0",
+    "caption": "Line 1: Updated total = 0 (int).",
+    "hidden": 0,
+    "checkpointPanel": 0,
+    "vars": [
+     "total:total int Updated 0"
+    ],
+    "activeLine": [
+     "1 DECLARE Total : INTEGER"
+    ]
+   },
+   "afterEnd": {
+    "activeStep": "4",
+    "caption": "Prediction checkpoint reached — submit your prediction before inspecting this step.",
+    "hidden": 1,
+    "checkpointPanel": 1,
+    "vars": [],
+    "activeLine": [
+     "5 Total <- Total + I"
+    ]
+   },
+   "scrubberMax": "4",
+   "domHasAnswerOutsideInput": false,
+   "result": "independent-step-prediction",
+   "afterAnswer": {
+    "activeStep": "4",
+    "caption": "Line 5: Updated total = 1 (int).",
+    "hidden": 0,
+    "checkpointPanel": 1,
+    "vars": [
+     "total:total int Updated 1",
+     "i:i int 1"
+    ],
+    "activeLine": [
+     "5 Total <- Total + I"
+    ]
+   }
+  },
+  "Python 3": {
+   "consoleErrors": [],
+   "playgroundVisible": 1,
+   "traceToggleText": "Visual Trace: On (Re-run to update)",
+   "engineAttr": [],
+   "inspectorRendered": 1,
+   "initial": {
+    "activeStep": "0",
+    "caption": "Line 1: Updated total = 0 (int).",
+    "hidden": 0,
+    "checkpointPanel": 0,
+    "vars": [
+     "total:total int Updated 0"
+    ],
+    "activeLine": [
+     "1 total = 0"
+    ]
+   },
+   "afterEnd": {
+    "activeStep": "2",
+    "caption": "Prediction checkpoint reached — submit your prediction before inspecting this step.",
+    "hidden": 1,
+    "checkpointPanel": 1,
+    "vars": [],
+    "activeLine": [
+     "3 total = total + i"
+    ]
+   },
+   "scrubberMax": "2",
+   "domHasAnswerOutsideInput": false,
+   "result": "formative-step-prediction",
+   "afterAnswer": {
+    "activeStep": "2",
+    "caption": "Line 3: Updated total = 1 (int).",
+    "hidden": 0,
+    "checkpointPanel": 1,
+    "vars": [
+     "total:total int Updated 1",
+     "i:i int 1"
+    ],
+    "activeLine": [
+     "3 total = total + i"
+    ]
+   }
+  }
+ },
+ "player": {
+  "first": "needs-work",
+  "retry": "guided-completion",
+  "wrong": "needs-work",
+  "afterReset": "independent-step-prediction",
+  "code": "DECLARE Total : INTEGER\nDECLARE I : INTEGER\nTotal <- 0\nFOR I <- 1 TO 3\nTotal <- Total + I\nNEXT I\nOUTPUT Total\n",
+  "stale": "true",
+  "newCode": "DECLARE Total : INTEGER\nDECLARE I : INTEGER\nTotal <- 10\nFOR I <- 1 TO 3\nTotal <- Total + I\nNEXT I\nOUTPUT Total\n",
+  "afterEdit": "independent-step-prediction",
+  "caption": "Line 5: Updated total = 11 (int)."
+ },
+ "scope": {
+  "nested": {
+   "ok": false,
+   "outputLen": 0,
+   "consoleLen": 0,
+   "metadata": false,
+   "consoleMetadata": false,
+   "status": "failed",
+   "frames": [
+    [
+     1,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "f=function f()"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "f=function f()",
+      "g=function g()"
+     ],
+     null
+    ],
+    [
+     3,
+     "call",
+     [
+      "<module>",
+      "g"
+     ],
+     [
+      "b=0"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "<module>",
+      "g",
+      "f"
+     ],
+     [
+      "a=0"
+     ],
+     null
+    ],
+    [
+     2,
+     "error",
+     [
+      "<module>"
+     ],
+     [
+      "a=0"
+     ],
+     null
+    ]
+   ]
+  },
+  "classcase": {
+   "ok": true,
+   "outputLen": 0,
+   "consoleLen": 0,
+   "metadata": false,
+   "consoleMetadata": false,
+   "status": "complete",
+   "frames": [
+    [
+     1,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "A=type value"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "A=type value",
+      "x=7"
+     ],
+     null
+    ]
+   ]
+  },
+  "final": {
+   "ok": true,
+   "outputLen": 0,
+   "consoleLen": 0,
+   "metadata": false,
+   "consoleMetadata": false,
+   "status": "complete",
+   "frames": [
+    [
+     1,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "f=function f()"
+     ],
+     null
+    ],
+    [
+     1,
+     "call",
+     [
+      "<module>",
+      "f"
+     ],
+     [
+      "a=4"
+     ],
+     null
+    ],
+    [
+     2,
+     "line",
+     [
+      "<module>",
+      "f"
+     ],
+     [
+      "a=4"
+     ],
+     null
+    ],
+    [
+     2,
+     "return",
+     [
+      "<module>",
+      "f"
+     ],
+     [
+      "a=4"
+     ],
+     null
+    ],
+    [
+     3,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "f=function f()",
+      "r=8"
+     ],
+     null
+    ]
+   ]
+  },
+  "inline_false": {
+   "ok": true,
+   "outputLen": 2,
+   "consoleLen": 2,
+   "metadata": false,
+   "consoleMetadata": false,
+   "status": "complete",
+   "frames": [
+    [
+     1,
+     "line",
+     [
+      "<module>"
+     ],
+     [
+      "x=0"
+     ],
+     null
+    ],
+    [
+     2,
+     "branch",
+     [
+      "<module>"
+     ],
+     [
+      "x=0"
+     ],
+     {
+      "branchCondition": "x",
+      "branchTaken": false
+     }
+    ],
+    [
+     3,
+     "output",
+     [
+      "<module>"
+     ],
+     [
+      "x=0"
+     ],
+     null
+    ]
+   ]
+  },
+  "output": {
+   "ok": true,
+   "outputLen": 2,
+   "consoleLen": 2,
+   "metadata": false,
+   "consoleMetadata": false,
+   "status": "complete",
+   "frames": [
+    [
+     1,
+     "output",
+     [
+      "<module>"
+     ],
+     [],
+     null
+    ]
+   ]
+  },
+  "reference": {
+   "ok": true,
+   "outputLen": 3842,
+   "consoleLen": 3842,
+   "metadata": true,
+   "consoleMetadata": true,
+   "status": "truncated",
+   "frames": [
+    [
+     null,
+     "truncated",
+     [
+      "<module>"
+     ],
+     [],
+     null
+    ]
+   ]
+  }
+ },
+ "c12-payload.spec": {
+  "lists1000": {
+   "ok": true,
+   "error": null,
+   "status": "truncated",
+   "frames": 239,
+   "traceJsonBytes": 154494,
+   "outputLen": 0,
+   "outputHasSentinel": false,
+   "consoleHasSentinel": false,
+   "tracedMs": 2807,
+   "plainMs": 2388,
+   "plainOk": true
+  },
+  "ints1000": {
+   "ok": true,
+   "error": null,
+   "status": "truncated",
+   "frames": 498,
+   "traceJsonBytes": 154841,
+   "outputLen": 0,
+   "outputHasSentinel": false,
+   "consoleHasSentinel": false,
+   "tracedMs": 2690,
+   "plainMs": 2258,
+   "plainOk": true
+  },
+  "list20x300": {
+   "ok": true,
+   "error": null,
+   "status": "truncated",
+   "frames": 95,
+   "traceJsonBytes": 153378,
+   "outputLen": 0,
+   "outputHasSentinel": false,
+   "consoleHasSentinel": false,
+   "tracedMs": 2473,
+   "plainMs": 2162,
+   "plainOk": true
+  },
+  "print300": {
+   "ok": true,
+   "error": null,
+   "status": "truncated",
+   "frames": 501,
+   "traceJsonBytes": 129292,
+   "outputLen": 1090,
+   "outputHasSentinel": false,
+   "consoleHasSentinel": false,
+   "tracedMs": 2542,
+   "plainMs": 2362,
+   "plainOk": true
+  }
+ }
+}

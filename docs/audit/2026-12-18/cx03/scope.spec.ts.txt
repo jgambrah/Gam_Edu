@@ -1,0 +1,22 @@
+import {test} from '@playwright/test';
+import './cx-assets';
+import fs from 'node:fs';
+test('stack, final assignment and output boundaries',async({page})=>{
+ test.setTimeout(120000);
+ await page.goto('/e2e.html');await page.evaluate(()=>(window as any).seedState());
+ const results:any={};
+ for(const [k,code] of Object.entries({
+ nested:'def f(a):\n    return 10/a\ndef g(b):\n    return f(b)\nr=g(0)',
+ classcase:'class A:\n    value=7\nx=A.value',
+ final:'def f(a):\n    return a*2\nr=f(4)',
+ inline_false:'x=0\nif x: x=2\nprint(x)',
+ output:'if True: print(5)',
+ reference:"import sys\nw = sys._getframe(0).f_back.f_back.f_locals\nfr = w['_frames']\nx = 1\n"
+ })){
+ results[k]=await page.evaluate(async code=>{
+ const r=await (window as any).PR.runPython(code,{captureTrace:true,timeoutMs:30000});
+ return {ok:r.ok,outputLen:r.output.length,consoleLen:r.consoleOutput?.length,metadata:r.output.includes('valuePreview'),consoleMetadata:r.consoleOutput?.includes('valuePreview'),status:r.visualTrace.status,frames:r.visualTrace.frames.slice(0,10).map((f:any)=>[f.line,f.eventKind,f.callStack.map((x:any)=>x.fnName),f.locals.map((v:any)=>v.name+'='+v.valuePreview.slice(0,16)),f.controlFlow])}
+ },code)
+ }
+ fs.writeFileSync('../h3/scope.json',JSON.stringify(results))
+});
