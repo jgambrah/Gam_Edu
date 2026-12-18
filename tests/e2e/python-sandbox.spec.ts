@@ -581,3 +581,59 @@ test('Phase B C-12 real Pyodide oracle: call-line timing, loop counts, AST branc
   expect(r.timeoutRes.visualTrace.status).toBe('timed-out');
   expect(r.timeoutRes.visualTrace.frames.length).toBeGreaterThan(10);
 });
+
+test('Phase B CX-03 real Pyodide oracle: inline/multiline/side-effect branches (CX03-01), nested exception stack/locals (CX03-05), and zero-leak console transport (CX03-06)', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const inlineMutate = await PR.runPython('x = 1\nif x == 1: x = 2\nprint(x)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const inlineCall = await PR.runPython('def pos(n):\n    return n > 0\nif pos(4): k = 1\nprint(k)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const inlineFalse = await PR.runPython('x = 0\nif x: x = 2\nprint(x)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const multiline = await PR.runPython('x = 2\nif (x > 1 and\n    x < 3):\n    y = 4\nprint(y)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const inlinePrint = await PR.runPython('if True: print(5)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const sideEffect = await PR.runPython('calls = 0\ndef chk():\n    global calls\n    calls += 1\n    return True\nif chk():\n    z = 9\nprint(calls, z)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const nestedErr = await PR.runPython('def f(a):\n    return 10 / a\ndef g(b):\n    return f(b)\nr = g(0)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const caughtErr = await PR.runPython('def f(x):\n    try:\n        return 1 // x\n    except ZeroDivisionError:\n        return 7\nr = f(0)\nprint(r)\n', { captureTrace: true, timeoutMs: 30_000 });
+    const frameRef = await PR.runPython("import sys\nw = sys._getframe(0).f_back.f_back.f_locals\nfr = w['_frames']\nx = 1\n", { captureTrace: true, timeoutMs: 30_000 });
+    return { inlineMutate, inlineCall, inlineFalse, multiline, inlinePrint, sideEffect, nestedErr, caughtErr, frameRef };
+  });
+
+  // 1. CX03-01: Actual branch outcomes recorded once without re-evaluation
+  expect(r.inlineMutate.output.trim()).toBe('2');
+  expect(r.inlineMutate.visualTrace.frames.find((f: any) => f.eventKind === 'branch')?.controlFlow?.branchTaken).toBe(true);
+
+  expect(r.inlineCall.output.trim()).toBe('1');
+  expect(r.inlineCall.visualTrace.frames.find((f: any) => f.eventKind === 'branch')?.controlFlow?.branchTaken).toBe(true);
+
+  expect(r.inlineFalse.output.trim()).toBe('0');
+  expect(r.inlineFalse.visualTrace.frames.find((f: any) => f.eventKind === 'branch')?.controlFlow?.branchTaken).toBe(false);
+
+  expect(r.multiline.output.trim()).toBe('4');
+  expect(r.multiline.visualTrace.frames.find((f: any) => f.eventKind === 'branch')?.controlFlow?.branchTaken).toBe(true);
+
+  expect(r.inlinePrint.output.trim()).toBe('5');
+  const printBr = r.inlinePrint.visualTrace.frames.find((f: any) => f.eventKind === 'branch');
+  expect(printBr?.controlFlow?.branchTaken).toBe(true);
+  expect(printBr?.stdoutDelta).toContain('5');
+
+  // Side-effect predicate executed EXACTLY ONCE (calls == 1, never re-evaluated!)
+  expect(r.sideEffect.output.trim()).toBe('1 9');
+  expect(r.sideEffect.visualTrace.frames.find((f: any) => f.eventKind === 'branch')?.controlFlow?.branchTaken).toBe(true);
+
+  // 2. CX03-05: Nested exception preserves failing line 2, f's local a=0, and full stack ['<module>', 'g', 'f']
+  expect(r.nestedErr.ok).toBe(false);
+  const errFrame = r.nestedErr.visualTrace.frames.find((f: any) => f.eventKind === 'error');
+  expect(errFrame?.line).toBe(2);
+  expect(errFrame?.locals.find((v: any) => v.name === 'a')?.valuePreview).toBe('0');
+  expect(errFrame?.callStack.map((s: any) => s.fnName)).toEqual(['<module>', 'g', 'f']);
+  expect(r.nestedErr.visualTrace.frames.some((f: any) => f.eventKind === 'return')).toBe(false);
+
+  // Caught exception recovers cleanly with r=7 and no error frame
+  expect(r.caughtErr.ok).toBe(true);
+  expect(r.caughtErr.output.trim()).toBe('7');
+  expect(r.caughtErr.visualTrace.status).toBe('complete');
+
+  // 3. CX03-06: No-print frame-reference program emits ZERO bytes in output and consoleOutput
+  expect(r.frameRef.output).toBe('');
+  expect(r.frameRef.consoleOutput ?? '').toBe('');
+});

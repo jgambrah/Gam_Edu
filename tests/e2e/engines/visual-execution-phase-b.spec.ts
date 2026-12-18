@@ -74,7 +74,7 @@ test.describe('Step 5H Phase B — VisualExecutionInspector Real-Browser Verific
       );
       await expect(page.getByTestId('variables-hidden-for-prediction')).toHaveCount(0);
 
-      // 6b. Clean first-try answer after Reset earns independent-step-prediction
+      // 6b. CX03-03: Reset MUST NOT erase prior wrong attempt history — remains guided-completion
       await page.getByRole('button', { name: /Reset to first step/i }).click();
       await inspector.focus();
       await page.keyboard.press('End');
@@ -82,7 +82,7 @@ test.describe('Step 5H Phase B — VisualExecutionInspector Real-Browser Verific
       await page.getByRole('button', { name: /Check Prediction/i }).click();
       await expect(page.getByTestId('prediction-result')).toHaveAttribute(
         'data-outcome-tier',
-        'independent-step-prediction',
+        'guided-completion',
       );
 
       // 7. Low-Data Table fallback toggles cleanly with zero page overflow

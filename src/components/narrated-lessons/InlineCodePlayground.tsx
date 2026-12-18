@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import type { VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
+import { computeRevisionHash, type VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
 import {
   CheckCircle2,
   ChevronDown,
@@ -818,19 +818,32 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
                 <Sparkles className="h-3.5 w-3.5" />
                 {traceEnabled ? 'Visual Trace: On (Re-run to update)' : 'Enable Step-by-Step Visual Trace'}
               </button>
-              {traceEnabled && visualTrace && (
-                <VisualExecutionInspector
-                  sourceCode={code}
-                  stdin={stdinText}
-                  trace={visualTrace}
-                  predictionCheckpoint={
-                    mode === 'python' || mode === 'pseudocode'
-                      ? (interactiveConfig?.predictionCheckpoints?.[mode] ?? interactiveConfig?.predictionCheckpoint)
-                      : undefined
-                  }
-                  title={mode === 'python' ? 'Python Visual Execution Trace' : 'Pseudocode Visual Execution Trace'}
-                />
-              )}
+              {traceEnabled && visualTrace && (() => {
+                const rawCp =
+                  mode === 'python' || mode === 'pseudocode'
+                    ? (interactiveConfig?.predictionCheckpoints?.[mode] ?? interactiveConfig?.predictionCheckpoint)
+                    : undefined;
+                const starter = activeActivity
+                  ? starterForActivity(activeActivity, mode)
+                  : starterForSandbox(lesson, mode);
+                const boundCp = rawCp
+                  ? {
+                      ...rawCp,
+                      expectedSourceHash: rawCp.expectedSourceHash ?? computeRevisionHash(starter.code),
+                      expectedInputHash: rawCp.expectedInputHash ?? computeRevisionHash(starter.stdin),
+                    }
+                  : undefined;
+                return (
+                  <VisualExecutionInspector
+                    sourceCode={code}
+                    stdin={stdinText}
+                    trace={visualTrace}
+                    predictionCheckpoint={boundCp}
+                    assessmentScopeKey={`${lesson.lessonId}:${activeActivityId}:${mode}`}
+                    title={mode === 'python' ? 'Python Visual Execution Trace' : 'Pseudocode Visual Execution Trace'}
+                  />
+                );
+              })()}
             </div>
           )}
 

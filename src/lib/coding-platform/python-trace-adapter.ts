@@ -1,24 +1,19 @@
 /**
- * Phase B — Python Sandbox Visual Execution Trace Adapter (Corrective Iteration 2).
+ * Phase B — Python Sandbox Visual Execution Trace Adapter (Corrective Iteration 3 / H-03).
  *
- * Resolves C-12 findings PHASEB-C12-PY-CALLLINE, PHASEB-C12-LOOPCOUNT, PHASEB-C12-BRANCH,
- * PHASEB-C12-INTEGRITY, PHASEB-C12-ACADEMY, PHASEB-C12-PARTIAL, and PHASEB-C12-EXC:
- * - True 'after-line' timing across function calls: caller's pending line is NOT flushed before a callee
- *   executes, so assignments (`r = dbl(4)`), last-line calls (`r = fact(4)`), mutations (`add(nums)`),
- *   and call-based branch conditions (`if pos(3):`) are snapshotted AFTER the call completes.
- * - AST-driven loop & branch analysis (`ast.parse`): loop exit checks are never counted as extra iterations,
- *   nested loop counters reset per enclosing iteration, and `branchTaken` uses exact AST body line sets
- *   (handling comment gaps, inline `if`, and calls in conditions).
- * - Exception honesty: tracks `event == 'exception'` so raising lines are never shown as completed,
- *   unwinding functions are never captioned "returned None", and the error frame carries its exact line.
- * - Clean learner view: skips internal comprehension (`<listcomp>`, etc.) and class-body construction frames;
- *   formats strings with Python `repr()` (`'...'`) without ever invoking user `__repr__`.
- * - Formative trust boundary: all Python traces carry `evidenceTrust: 'formative-untrusted'` (never mastery-eligible)
- *   plus defense-in-depth tamper detection (`sys.gettrace()`, frame-count integrity, sentinel forgery check).
- * - Academy compatibility: exports `_user_ns` into caller `globals()` on success so `validation` runs in the
- *   exact learner namespace; strips sentinels from BOTH `output` and `consoleOutput`; binary-search-trims trace
- *   payloads below `maxOutputChars` so valid large programs stay `ok: true` with honest `status: 'truncated'`.
- * - Partial frame streaming via `partialSentinel` preserves real frames on timeout and user cancellation.
+ * Resolves CX-03 findings CX03-01, CX03-05, and CX03-06 while preserving all C-11/C-12 fixes:
+ * - CX03-01 (Branch accuracy): Pure AST instrumentation wraps `ast.If.test` in `_gam_vex_br(lineno, expr)`
+ *   so the ACTUAL executed branch outcome is recorded ONCE without ever re-evaluating learner predicates,
+ *   preserving short-circuit evaluation, side effects, inline mutations (`if x==1: x=2`), inline calls
+ *   (`if pos(4): k=1`), multiline conditions, comments, nested `if`/`elif`/`else`, AND retaining BOTH
+ *   `controlFlow` and `stdoutDelta` for inline prints (`if True: print(5)`).
+ * - CX03-05 (Exception context): Captures failing user frame (`line`, `locals`, full `callStack`) on
+ *   `event == 'exception'` BEFORE stack unwind, clearing it on normal `event == 'line'` recovery (caught
+ *   exceptions) and attaching the exact failing frame + stack to unhandled `'error'` frames (e.g. `module > g > f`
+ *   with `a = 0`).
+ * - CX03-06 (Console integrity): Delivers final trace envelope OUT-OF-BAND via `_target_ns['__gam_vex_envelope_json__']`
+ *   so trace metadata NEVER touches learner `stdout` or `consoleOutput` (0 bytes for no-print programs,
+ *   even under frame-inspection probes). Also scrubs any partial-stream delimiter from `_safe_preview`.
  */
 import {
   VISUAL_EXECUTION_LIMITS,
@@ -31,8 +26,8 @@ import {
   type VisualExecutionTrace,
 } from './visual-execution';
 
-/** Safe trace serialization budget well under `PYTHON_SANDBOX_LIMITS.maxOutputChars` (200,000). */
-const MAX_STDOUT_TRACE_BYTES = 155_000;
+/** Transport budget for out-of-band trace envelope (strictly within 512 KiB `MAX_TRACE_PAYLOAD_BYTES`). */
+const MAX_ENVELOPE_TRACE_BYTES = 480_000;
 
 export function buildPythonTraceWrappedCode(
   userCode: string,
@@ -71,13 +66,16 @@ def _gam_vex_entry(_target_ns):
     _MAX_PREVIEW = ${VISUAL_EXECUTION_LIMITS.MAX_VALUE_PREVIEW_CHARS}
     _MAX_DEPTH = ${VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH}
     _MAX_COL = ${VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS}
-    _MAX_BYTES = min(${VISUAL_EXECUTION_LIMITS.MAX_TRACE_PAYLOAD_BYTES}, ${MAX_STDOUT_TRACE_BYTES})
+    _MAX_BYTES = min(${VISUAL_EXECUTION_LIMITS.MAX_TRACE_PAYLOAD_BYTES}, ${MAX_ENVELOPE_TRACE_BYTES})
     _PARTIAL_MILESTONES = {1, 5, 25, 100, 250, _MAX_STEPS}
 
-    # Static AST analysis (purely read-only, never executes user code)
+    # Static AST analysis + semantics-preserving branch-edge instrumentation (CX03-01)
     _class_def_lines = set()
     _if_info = {}
+    _if_test_cont_to_head = {}
     _loop_info = {}
+    _compiled = None
+    _parse_error = None
     try:
         _tree = _ast.parse(_USER_CODE)
         def _collect_lines(nodes):
@@ -95,8 +93,6 @@ def _gam_vex_entry(_target_ns):
                     if isinstance(_sub, (_ast.For, _ast.While, _ast.AsyncFor)):
                         out.add(_sub.lineno)
             return out
-        def _has_call(node):
-            return any(isinstance(_s, _ast.Call) for _s in _ast.walk(node))
         for _node in _ast.walk(_tree):
             if isinstance(_node, _ast.ClassDef):
                 _class_def_lines.add(_node.lineno)
@@ -105,20 +101,19 @@ def _gam_vex_entry(_target_ns):
                 if not _seg:
                     _raw_l = _SRC_LINES[_node.lineno - 1].strip() if 1 <= _node.lineno <= len(_SRC_LINES) else ''
                     _seg = _raw_l
+                _seg_clean = ' '.join(_seg.split())
                 _b_lines = _collect_lines(_node.body)
+                _t_lines = _collect_lines([_node.test]) | {_node.lineno}
                 _inline = bool(_node.body) and getattr(_node.body[0], 'lineno', None) == _node.lineno
-                _pure_test = None
-                if _inline and not _has_call(_node.test):
-                    try:
-                        _pure_test = compile(_ast.Expression(_node.test), '<vex_cond>', 'eval')
-                    except Exception:
-                        _pure_test = None
                 _if_info[_node.lineno] = {
-                    'cond': _seg.strip(),
+                    'cond': _seg_clean,
                     'body_lines': _b_lines,
+                    'test_lines': _t_lines,
                     'inline': _inline,
-                    'pure_test': _pure_test,
                 }
+                for _tl in _t_lines:
+                    if _tl != _node.lineno:
+                        _if_test_cont_to_head[_tl] = _node.lineno
             elif isinstance(_node, (_ast.For, _ast.While)):
                 _b_lines = _collect_lines(_node.body)
                 _inline = bool(_node.body) and getattr(_node.body[0], 'lineno', None) == _node.lineno
@@ -127,8 +122,25 @@ def _gam_vex_entry(_target_ns):
                     'nested_loops': _collect_nested_loops(_node.body),
                     'inline': _inline,
                 }
-    except SyntaxError:
-        pass
+
+        # Wrap every ast.If.test with _gam_vex_br(lineno, test) so the ACTUAL branch decision is recorded ONCE
+        class _BranchInstrumenter(_ast.NodeTransformer):
+            def visit_If(self, node):
+                self.generic_visit(node)
+                _call = _ast.Call(
+                    func=_ast.Name(id='_gam_vex_br', ctx=_ast.Load()),
+                    args=[_ast.Constant(value=int(node.lineno)), node.test],
+                    keywords=[],
+                )
+                _ast.copy_location(_call, node.test)
+                node.test = _call
+                return node
+
+        _tree = _BranchInstrumenter().visit(_tree)
+        _ast.fix_missing_locations(_tree)
+        _compiled = compile(_tree, '<user_code>', 'exec')
+    except SyntaxError as _syn:
+        _parse_error = _syn
 
     _ref_map = {}
     _ref_counter = [0]
@@ -138,7 +150,8 @@ def _gam_vex_entry(_target_ns):
     _pending_stack = []
     _loop_counts_stack = [{}]
     _exc_stack = []
-    _last_exc_line = [None]
+    _exc_snapshot = [None]
+    _branch_outcomes = {}
     _truncated = [False]
     _truncated_reason = [None]
     _tampered = [False]
@@ -165,7 +178,15 @@ def _gam_vex_entry(_target_ns):
         _step_stdout_buf.clear()
         return delta
 
+    def _scrub_delims(s):
+        if _SENTINEL and _SENTINEL in s:
+            s = s.replace(_SENTINEL, '[redacted]')
+        if _PARTIAL_SENTINEL and _PARTIAL_SENTINEL in s:
+            s = s.replace(_PARTIAL_SENTINEL, '[redacted]')
+        return s
+
     def _trunc(s, n=_MAX_PREVIEW):
+        s = _scrub_delims(s)
         return s if len(s) <= n else (s[:n - 1] + '…')
 
     def _get_ref(obj):
@@ -192,7 +213,6 @@ def _gam_vex_entry(_target_ns):
                 val = 0.0
             return ('float', _trunc(repr(val)), None)
         if t is str:
-            # str.__repr__ is a C builtin (never invokes user code) and renders idiomatic Python quotes
             return ('str', _trunc(str.__repr__(val)), None)
         if t is _types.FunctionType:
             return ('other', _trunc(f"function {getattr(val, '__name__', 'fn')}()"), None)
@@ -249,97 +269,17 @@ def _gam_vex_entry(_target_ns):
             return f"E:{len(val)}:{{{','.join(sorted(_full_fp(x, depth + 1) for x in list(val)[:512]))}}}"
         return f"O:{t.__name__}:{_get_ref(val)}"
 
-    def _emit_partial_snapshot(force=False):
-        if not _PARTIAL_SENTINEL:
-            return
-        if not force and len(_frames) not in _PARTIAL_MILESTONES:
-            return
+    def _gam_vex_br(_lineno, _val):
+        # Evaluates truthiness ONCE and records the actual branch decision for the active caller frame
+        _b = bool(_val)
         try:
-            _snap = _frames[:200]
-            _payload = _json.dumps({'frames': _snap}, separators=(',', ':'))
-            if len(_payload.encode('utf-8')) <= 96_000:
-                _orig_stdout.write(f"\\n{_PARTIAL_SENTINEL}{_payload}{_PARTIAL_SENTINEL}\\n")
-                _orig_stdout.flush()
+            _caller = _sys._getframe(1)
+            _branch_outcomes[(id(_caller), int(_lineno))] = _b
         except Exception:
             pass
+        return _b
 
-    def _append_frame(frame_obj):
-        _frames.append(frame_obj)
-        _expected_frame_count[0] += 1
-        _emit_partial_snapshot(force=False)
-
-    def _classify_line(py_frame, lineno, next_lineno, stdout_delta):
-        src = _SRC_LINES[lineno - 1].strip() if 1 <= lineno <= len(_SRC_LINES) else ''
-        if stdout_delta:
-            return ('output', src, None, False)
-        if lineno in _if_info:
-            info = _if_info[lineno]
-            if info['inline']:
-                taken = False
-                if info['pure_test'] is not None:
-                    try:
-                        taken = bool(eval(info['pure_test'], py_frame.f_globals, py_frame.f_locals))
-                    except Exception:
-                        taken = False
-                else:
-                    taken = (next_lineno is not None and next_lineno in info['body_lines'])
-            else:
-                taken = (next_lineno is not None and next_lineno in info['body_lines'])
-            return ('branch', src, {'branchCondition': _trunc(info['cond'], 80), 'branchTaken': bool(taken)}, False)
-        if lineno in _loop_info:
-            linfo = _loop_info[lineno]
-            counts = _loop_counts_stack[-1] if _loop_counts_stack else {}
-            entering = (
-                (next_lineno is not None and next_lineno in linfo['body_lines']) or
-                (linfo['inline'] and next_lineno == lineno)
-            )
-            if entering:
-                counts[lineno] = counts.get(lineno, 0) + 1
-                # Reset any nested loop counters inside this loop whenever a new outer iteration begins
-                for _nl in linfo['nested_loops']:
-                    counts.pop(_nl, None)
-                return ('loop-iter', src, {'loopLabel': _trunc(src, 80), 'iteration': counts[lineno]}, False)
-            else:
-                # Loop exited: reset counter & nested counters and do NOT emit a bogus extra iteration
-                counts.pop(lineno, None)
-                for _nl in linfo['nested_loops']:
-                    counts.pop(_nl, None)
-                return ('line', src, None, True)
-        return ('line', src, None, False)
-
-    def _snapshot_frame(py_frame, lineno, event_kind, stack_override=None, fp_dict=None, ret_val=None, next_lineno=None):
-        if _truncated[0]:
-            return
-        if len(_frames) >= _MAX_STEPS:
-            _truncated[0] = True
-            _truncated_reason[0] = f"Trace cap reached ({_MAX_STEPS} steps)."
-            _append_frame({
-                'stepIndex': len(_frames),
-                'label': 'Trace truncated',
-                'detail': _truncated_reason[0],
-                'eventKind': 'truncated',
-                'locals': _frames[-1]['locals'] if _frames else [],
-                'callStack': list(_stack[:_MAX_DEPTH]),
-            })
-            _emit_partial_snapshot(force=True)
-            return
-
-        stdout_delta = _take_stdout_delta() if event_kind == 'line' else None
-        control_flow = None
-        src_label = f"Line {lineno}"
-        if event_kind == 'line':
-            event_kind, src_text, control_flow, skip_frame = _classify_line(py_frame, lineno, next_lineno, stdout_delta)
-            if skip_frame:
-                return
-            src_label = _trunc(src_text or f"Line {lineno}", 100)
-        elif event_kind == 'call':
-            fn_name = py_frame.f_code.co_name
-            src_label = f"Enter {fn_name}()"
-        elif event_kind == 'return':
-            fn_name = py_frame.f_code.co_name
-            src_label = f"Return from {fn_name}()"
-
-        prev_fp = fp_dict if fp_dict is not None else (_prev_fp_stack[-1] if _prev_fp_stack else {})
+    def _build_locals_and_collections(py_frame, prev_fp, update_prev=True):
         loc_items = []
         col_views = []
         cur_fp = {}
@@ -388,9 +328,96 @@ def _gam_vex_entry(_target_ns):
                     'totalLength': len(d_keys),
                     'truncated': len(d_keys) > _MAX_COL,
                 })
+        if update_prev:
+            prev_fp.clear()
+            prev_fp.update(cur_fp)
+        return (loc_items, col_views)
 
-        prev_fp.clear()
-        prev_fp.update(cur_fp)
+    def _emit_partial_snapshot(force=False):
+        if not _PARTIAL_SENTINEL:
+            return
+        if not force and len(_frames) not in _PARTIAL_MILESTONES:
+            return
+        try:
+            _snap = _frames[:200]
+            _payload = _json.dumps({'frames': _snap}, separators=(',', ':'))
+            if _PARTIAL_SENTINEL not in _payload and len(_payload.encode('utf-8')) <= 96_000:
+                _orig_stdout.write(f"\\n{_PARTIAL_SENTINEL}{_payload}{_PARTIAL_SENTINEL}\\n")
+                _orig_stdout.flush()
+        except Exception:
+            pass
+
+    def _append_frame(frame_obj):
+        _frames.append(frame_obj)
+        _expected_frame_count[0] += 1
+        _emit_partial_snapshot(force=False)
+
+    def _classify_line(py_frame, lineno, next_lineno, stdout_delta):
+        src = _SRC_LINES[lineno - 1].strip() if 1 <= lineno <= len(_SRC_LINES) else ''
+        # CX03-01: Check branch BEFORE stdout_delta so inline prints like 'if True: print(5)' preserve BOTH branchTaken AND stdoutDelta!
+        if lineno in _if_info:
+            info = _if_info[lineno]
+            _key = (id(py_frame), int(lineno))
+            if _key in _branch_outcomes:
+                taken = _branch_outcomes.pop(_key)
+            else:
+                taken = (next_lineno is not None and next_lineno in info['body_lines'])
+            return ('branch', src, {'branchCondition': _trunc(info['cond'], 80), 'branchTaken': bool(taken)}, False)
+        if stdout_delta:
+            return ('output', src, None, False)
+        if lineno in _loop_info:
+            linfo = _loop_info[lineno]
+            counts = _loop_counts_stack[-1] if _loop_counts_stack else {}
+            entering = (
+                (next_lineno is not None and next_lineno in linfo['body_lines']) or
+                (linfo['inline'] and next_lineno == lineno)
+            )
+            if entering:
+                counts[lineno] = counts.get(lineno, 0) + 1
+                for _nl in linfo['nested_loops']:
+                    counts.pop(_nl, None)
+                return ('loop-iter', src, {'loopLabel': _trunc(src, 80), 'iteration': counts[lineno]}, False)
+            else:
+                counts.pop(lineno, None)
+                for _nl in linfo['nested_loops']:
+                    counts.pop(_nl, None)
+                return ('line', src, None, True)
+        return ('line', src, None, False)
+
+    def _snapshot_frame(py_frame, lineno, event_kind, stack_override=None, fp_dict=None, ret_val=None, next_lineno=None):
+        if _truncated[0]:
+            return
+        if len(_frames) >= _MAX_STEPS:
+            _truncated[0] = True
+            _truncated_reason[0] = f"Trace cap reached ({_MAX_STEPS} steps)."
+            _append_frame({
+                'stepIndex': len(_frames),
+                'label': 'Trace truncated',
+                'detail': _truncated_reason[0],
+                'eventKind': 'truncated',
+                'locals': _frames[-1]['locals'] if _frames else [],
+                'callStack': list(_stack[:_MAX_DEPTH]),
+            })
+            _emit_partial_snapshot(force=True)
+            return
+
+        stdout_delta = _take_stdout_delta() if event_kind == 'line' else None
+        control_flow = None
+        src_label = f"Line {lineno}"
+        if event_kind == 'line':
+            event_kind, src_text, control_flow, skip_frame = _classify_line(py_frame, lineno, next_lineno, stdout_delta)
+            if skip_frame:
+                return
+            src_label = _trunc(src_text or f"Line {lineno}", 100)
+        elif event_kind == 'call':
+            fn_name = py_frame.f_code.co_name
+            src_label = f"Enter {fn_name}()"
+        elif event_kind == 'return':
+            fn_name = py_frame.f_code.co_name
+            src_label = f"Return from {fn_name}()"
+
+        prev_fp = fp_dict if fp_dict is not None else (_prev_fp_stack[-1] if _prev_fp_stack else {})
+        loc_items, col_views = _build_locals_and_collections(py_frame, prev_fp, update_prev=True)
 
         active_stack = stack_override if stack_override is not None else _stack
         stack_copy = [dict(s) for s in active_stack[:_MAX_DEPTH]]
@@ -420,11 +447,8 @@ def _gam_vex_entry(_target_ns):
             return None
         if event == 'call':
             fn_name = py_frame.f_code.co_name
-            # Skip internal comprehension & class-body construction frames so learner view stays clean
             if fn_name in ('<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>') or py_frame.f_lineno in _class_def_lines:
                 return None
-            # PHASEB-C12-PY-CALLLINE: Do NOT flush caller's pending line here; keep it on _pending_stack
-            # so the caller's line is snapshotted AFTER the callee returns and any assignment/mutation finishes.
             if len(_stack) >= _MAX_DEPTH:
                 _truncated[0] = True
                 _truncated_reason[0] = f"Call stack depth limit reached ({_MAX_DEPTH})."
@@ -450,19 +474,33 @@ def _gam_vex_entry(_target_ns):
                 _snapshot_frame(py_frame, py_frame.f_lineno, 'call', stack_override=_stack, fp_dict=_prev_fp_stack[-1])
             return _tracer
         if event == 'line':
+            # Normal execution resumed (e.g. inside an except handler): clear unwinding state & captured exception snapshot
             if _exc_stack:
                 _exc_stack[-1] = False
+            _exc_snapshot[0] = None
+            cur_ln = py_frame.f_lineno
             if _pending_stack and _pending_stack[-1] is not None:
                 prev_lineno = _pending_stack[-1]
-                _snapshot_frame(py_frame, prev_lineno, 'line', stack_override=_stack, fp_dict=_prev_fp_stack[-1], next_lineno=py_frame.f_lineno)
+                # Multiline if-predicate continuation (including CPython 3.11 jump back to head line before _gam_vex_br call)
+                if prev_lineno in _if_info and cur_ln in _if_info[prev_lineno]['test_lines'] and (id(py_frame), int(prev_lineno)) not in _branch_outcomes:
+                    return _tracer
+                _snapshot_frame(py_frame, prev_lineno, 'line', stack_override=_stack, fp_dict=_prev_fp_stack[-1], next_lineno=cur_ln)
             if _pending_stack:
-                _pending_stack[-1] = py_frame.f_lineno
+                _pending_stack[-1] = _if_test_cont_to_head.get(cur_ln, cur_ln)
             return _tracer
         if event == 'exception':
             if _exc_stack:
                 _exc_stack[-1] = True
-            _last_exc_line[0] = py_frame.f_lineno
-            # Clear pending line so a raising statement is NOT snapshotted as a completed after-line frame
+            # CX03-05: Capture failing frame, its locals, and full user call stack BEFORE stack unwind!
+            if _exc_snapshot[0] is None:
+                _prev_fp = _prev_fp_stack[-1] if _prev_fp_stack else {}
+                _err_locs, _err_cols = _build_locals_and_collections(py_frame, _prev_fp, update_prev=False)
+                _exc_snapshot[0] = {
+                    'line': int(py_frame.f_lineno),
+                    'locals': _err_locs,
+                    'collectionViews': _err_cols,
+                    'callStack': [dict(s) for s in _stack[:_MAX_DEPTH]] if _stack else [{'fnName': '<module>', 'depth': 0, 'argsPreview': ''}],
+                }
             if _pending_stack:
                 _pending_stack[-1] = None
             return _tracer
@@ -491,7 +529,7 @@ def _gam_vex_entry(_target_ns):
     def _exec_isolated(_c, _ns):
         exec(_c, _ns, _ns)
 
-    _user_ns = {'__name__': '__main__'}
+    _user_ns = {'__name__': '__main__', '_gam_vex_br': _gam_vex_br}
     _exec_ok = True
     _err_msg = None
     _status = 'complete'
@@ -499,7 +537,8 @@ def _gam_vex_entry(_target_ns):
         for _mod in ('random', 'time', 'uuid'):
             if f"import {_mod}" in _USER_CODE or f"from {_mod}" in _USER_CODE:
                 _nondet.add(_mod)
-        _compiled = compile(_USER_CODE, '<user_code>', 'exec')
+        if _parse_error is not None:
+            raise _parse_error
         _sys.stdout = _StdoutTee()
         _sys.settrace(_tracer)
         try:
@@ -514,16 +553,16 @@ def _gam_vex_entry(_target_ns):
     except Exception as _ex:
         _exec_ok = False
         _err_msg = f"{type(_ex).__name__}: {_ex}"
-        _err_line = None
-        _tbs = _tb.extract_tb(_ex.__traceback__)
-        for _tframe in reversed(_tbs):
-            if _tframe.filename == '<user_code>':
-                _err_line = _tframe.lineno
-                break
+        _snap = _exc_snapshot[0]
+        _err_line = _snap['line'] if _snap else None
+        if _err_line is None:
+            _tbs = _tb.extract_tb(_ex.__traceback__)
+            for _tframe in reversed(_tbs):
+                if _tframe.filename == '<user_code>':
+                    _err_line = _tframe.lineno
+                    break
         if _err_line is None:
             _err_line = getattr(_ex, 'lineno', None)
-        if _err_line is None:
-            _err_line = _last_exc_line[0]
         if not _truncated[0]:
             _status = 'failed'
             _err_frame = {
@@ -531,9 +570,11 @@ def _gam_vex_entry(_target_ns):
                 'label': 'Python runtime error',
                 'detail': _trunc(_err_msg, 240),
                 'eventKind': 'error',
-                'locals': _frames[-1]['locals'] if _frames else [],
-                'callStack': list(_stack[:_MAX_DEPTH]) if _stack else [{'fnName': '<module>', 'depth': 0, 'argsPreview': ''}],
+                'locals': _snap['locals'] if _snap else (_frames[-1]['locals'] if _frames else []),
+                'callStack': _snap['callStack'] if _snap else ([dict(s) for s in _stack[:_MAX_DEPTH]] if _stack else [{'fnName': '<module>', 'depth': 0, 'argsPreview': ''}]),
             }
+            if _snap and _snap.get('collectionViews'):
+                _err_frame['collectionViews'] = _snap['collectionViews']
             if isinstance(_err_line, int) and _err_line > 0:
                 _err_frame['line'] = int(_err_line)
             _append_frame(_err_frame)
@@ -543,7 +584,6 @@ def _gam_vex_entry(_target_ns):
             _truncated_reason[0] = 'Execution tracer or trace buffer was modified during run.'
         elif _truncated[0]:
             _status = 'truncated'
-        # Re-index stepIndex cleanly in case of any unexpected gap
         for _idx, _fr in enumerate(_frames):
             _fr['stepIndex'] = _idx
         _trace = {
@@ -566,7 +606,6 @@ def _gam_vex_entry(_target_ns):
         _serialized = _json.dumps(_envelope, separators=(',', ':'))
         if len(_serialized.encode('utf-8')) > _MAX_BYTES:
             _reason = f"Trace payload exceeded transport budget ({_MAX_BYTES} bytes)."
-            # Binary search for maximum number of frames that fits cleanly under _MAX_BYTES
             _lo, _hi, _best = 0, len(_frames), 0
             while _lo <= _hi:
                 _mid = (_lo + _hi) // 2
@@ -599,13 +638,13 @@ def _gam_vex_entry(_target_ns):
             }]
             _envelope = {'execOk': _exec_ok, 'execError': _err_msg, 'trace': _trace}
             _serialized = _json.dumps(_envelope, separators=(',', ':'))
-        _orig_stdout.write(f"\\n{_SENTINEL}{_serialized}{_SENTINEL}\\n")
-        _orig_stdout.flush()
-        # Export learner namespace into worker globals ONLY on successful completion so Academy validation works (PHASEB-C12-ACADEMY)
-        if _exec_ok and isinstance(_target_ns, dict):
-            for _k, _v in _user_ns.items():
-                if _k != '__builtins__' and not _k.startswith('_gam_'):
-                    _target_ns[_k] = _v
+        # CX03-06: Deliver final trace envelope OUT-OF-BAND via _target_ns so stdout & consoleOutput stay 100% clean!
+        if isinstance(_target_ns, dict):
+            _target_ns['__gam_vex_envelope_json__'] = _serialized
+            if _exec_ok:
+                for _k, _v in _user_ns.items():
+                    if _k != '__builtins__' and not _k.startswith('_gam_'):
+                        _target_ns[_k] = _v
 
 _gam_vex_entry(globals())
 del _gam_vex_entry
@@ -613,8 +652,7 @@ del _gam_vex_entry
 }
 
 /**
- * Unconditionally strips all trace and partial-trace sentinel blocks from learner-visible text
- * (`output` AND `consoleOutput`) so raw trace JSON NEVER leaks to the learner console.
+ * Unconditionally strips any residual trace or partial-trace sentinel blocks from learner-visible text.
  */
 export function stripPythonTraceSentinels(
   text: string,
@@ -625,7 +663,6 @@ export function stripPythonTraceSentinels(
   const stripOne = (input: string, marker: string): string => {
     if (!marker || !input.includes(marker)) return input;
     const parts = input.split(marker);
-    // Keep even-indexed segments (outside marker pairs) and remove stray trailing/leading newlines around stripped blocks
     let out = '';
     for (let i = 0; i < parts.length; i += 2) {
       let seg = parts[i];
@@ -644,9 +681,8 @@ export function stripPythonTraceSentinels(
 
 /**
  * Extracts and strictly validates the sandbox-emitted `VisualExecutionTrace` + real `execOk`/`execError`.
- * Always strips EVERY occurrence of `sentinel` (and `partialSentinel`) from learner output.
- * Preserves partial frames on timeout/cancel and NEVER flips a valid `meta.ok === true` run into `ok: false`
- * if optional visualisation hits resource limits.
+ * Prefers out-of-band `meta.traceEnvelopeJson` (CX03-06: zero stdout/console contamination), with legacy
+ * sentinel fallback for unit-test compatibility.
  */
 export function extractPythonVisualTrace(
   rawOutput: string,
@@ -656,6 +692,7 @@ export function extractPythonVisualTrace(
     error?: string;
     timedOut?: boolean;
     stoppedByUser?: boolean;
+    traceEnvelopeJson?: string | null;
     partialTraceJson?: string | null;
     partialSentinel?: string;
     source: string;
@@ -665,13 +702,28 @@ export function extractPythonVisualTrace(
     inputRevisionHash: string;
   },
 ): { cleanOutput: string; ok: boolean; error?: string; visualTrace: VisualExecutionTrace } {
-  const endIdx = rawOutput.lastIndexOf(sentinel);
-  const startIdx = endIdx > 0 ? rawOutput.lastIndexOf(sentinel, endIdx - 1) : -1;
-
   const cleanOutput = stripPythonTraceSentinels(rawOutput, sentinel, meta.partialSentinel);
 
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    const jsonStr = rawOutput.slice(startIdx + sentinel.length, endIdx);
+  // 1. Preferred out-of-band envelope (CX03-06)
+  let jsonStr: string | null =
+    typeof meta.traceEnvelopeJson === 'string' && meta.traceEnvelopeJson.length > 0
+      ? meta.traceEnvelopeJson
+      : null;
+  let learnerPrintedSentinel = false;
+
+  // 2. Legacy in-band sentinel fallback (only when out-of-band envelope not supplied)
+  if (!jsonStr) {
+    const endIdx = rawOutput.lastIndexOf(sentinel);
+    const startIdx = endIdx > 0 ? rawOutput.lastIndexOf(sentinel, endIdx - 1) : -1;
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+      jsonStr = rawOutput.slice(startIdx + sentinel.length, endIdx);
+      learnerPrintedSentinel = rawOutput.indexOf(sentinel) < startIdx;
+    }
+  } else if (sentinel && rawOutput.includes(sentinel)) {
+    learnerPrintedSentinel = true;
+  }
+
+  if (jsonStr) {
     try {
       const parsed = JSON.parse(jsonStr);
       const isEnvelope = parsed && typeof parsed === 'object' && 'trace' in parsed && 'execOk' in parsed;
@@ -680,7 +732,6 @@ export function extractPythonVisualTrace(
       const execError = isEnvelope
         ? (typeof parsed.execError === 'string' ? parsed.execError : meta.error)
         : meta.error;
-      const learnerPrintedSentinel = rawOutput.indexOf(sentinel) < startIdx;
       const validated = sanitizeVisualExecutionTrace(rawTrace);
       if (validated.ok) {
         if (learnerPrintedSentinel) {
@@ -716,7 +767,13 @@ export function extractPythonVisualTrace(
           evidenceTrust: 'formative-untrusted',
           byteSize: 0,
           frames: parsedPartial.frames
-            .filter((f: unknown) => f && typeof f === 'object' && (f as Record<string, unknown>).eventKind !== 'truncated' && (f as Record<string, unknown>).eventKind !== 'error')
+            .filter(
+              (f: unknown) =>
+                f &&
+                typeof f === 'object' &&
+                (f as Record<string, unknown>).eventKind !== 'truncated' &&
+                (f as Record<string, unknown>).eventKind !== 'error',
+            )
             .slice(0, VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS - 1)
             .map((f: Record<string, unknown>, idx: number) => ({ ...f, stepIndex: idx })),
         };
@@ -730,7 +787,6 @@ export function extractPythonVisualTrace(
     }
   }
 
-  // PHASEB-C12-ACADEMY: Valid program whose optional trace hit transport/output limits stays ok: true with honest 'truncated' status
   if (meta.ok && !meta.timedOut && !meta.stoppedByUser) {
     const truncatedReason = 'Visual trace exceeded output buffer limit; program execution succeeded.';
     const frames: VisualExecutionFrame[] = [

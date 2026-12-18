@@ -102,16 +102,59 @@ describe('VisualExecutionInspector (Step 5H Phase B)', () => {
     expect(screen.getByTestId('prediction-result').getAttribute('data-outcome-tier')).toBe('guided-completion');
     expect(screen.queryByTestId('variables-hidden-for-prediction')).toBeNull();
 
-    // Clean first-try deduction after Reset -> Independent Step Prediction (host-deterministic Pseudocode)
+    // CX03-03: Reset MUST NOT erase prior wrong attempts — Wrong -> Reset -> Correct remains guided-completion
     fireEvent.click(screen.getByRole('button', { name: /Reset to first step/i }));
     fireEvent.click(nextBtn);
     fireEvent.click(nextBtn);
     fireEvent.click(nextBtn);
-    const freshInput = screen.getByLabelText(/Your prediction/i);
-    fireEvent.change(freshInput, { target: { value: '12' } });
+    const afterResetInput = screen.getByLabelText(/Your prediction/i);
+    fireEvent.change(afterResetInput, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /Check Prediction/i }));
+    expect(screen.getByTestId('prediction-result').getAttribute('data-outcome-tier')).toBe('guided-completion');
+    expect(screen.queryByTestId('variables-hidden-for-prediction')).toBeNull();
+  });
+
+  it('CX03-03 & CX03-02: awards independent-step-prediction on a genuinely fresh checkpoint and suspends checkpoint when source is modified', () => {
+    const res = runPseudocode(sampleCode, '', { captureTrace: true });
+    const trace = res.visualTrace!;
+    const freshCp: PredictionCheckpoint = {
+      id: 'cp-b-fresh-cx03',
+      targetStepIndex: 3,
+      prompt: 'What will B equal after B <- A * 3?',
+      variableName: 'b',
+      expectedValue: '12',
+      hint: 'Multiply A (4) by 3.',
+      expectedSourceHash: trace.sourceRevisionHash,
+      expectedInputHash: trace.inputRevisionHash,
+    };
+
+    const { rerender } = render(
+      <VisualExecutionInspector
+        sourceCode={sampleCode}
+        trace={trace}
+        predictionCheckpoint={freshCp}
+        assessmentScopeKey="test-lesson:fresh"
+      />,
+    );
+    const root = screen.getByTestId('visual-execution-inspector');
+    fireEvent.keyDown(root, { key: 'End' });
+    fireEvent.change(screen.getByLabelText(/Your prediction/i), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: /Check Prediction/i }));
     expect(screen.getByTestId('prediction-result').getAttribute('data-outcome-tier')).toBe('independent-step-prediction');
-    expect(screen.queryByTestId('variables-hidden-for-prediction')).toBeNull();
+
+    // CX03-02: Modified source + rerun suspends starter checkpoint instead of crediting obsolete answer 12
+    const editedCode = sampleCode.replace('A <- 4', 'A <- 10');
+    const editedTrace = runPseudocode(editedCode, '', { captureTrace: true }).visualTrace!;
+    rerender(
+      <VisualExecutionInspector
+        sourceCode={editedCode}
+        trace={editedTrace}
+        predictionCheckpoint={freshCp}
+        assessmentScopeKey="test-lesson:fresh"
+      />,
+    );
+    expect(screen.getByTestId('checkpoint-suspended-banner')).toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-checkpoint')).toBeNull();
   });
 
   it('DB4: blocks End key, Step Scrubber, and Low-Data Table from bypassing an unanswered deduction checkpoint from step 0', () => {

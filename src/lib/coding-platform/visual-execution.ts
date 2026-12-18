@@ -160,6 +160,133 @@ export interface PredictionCheckpoint {
   numericTolerance?: number;
   /** Optional: allow error-as-lesson checkpoints on `'failed'` traces (never awards full concept mastery). */
   allowOnFailedTrace?: boolean;
+  /** CX03-02: Optional revision hash of the authored starter source this checkpoint was written for. */
+  expectedSourceHash?: string;
+  /** CX03-02: Optional revision hash of the authored starter stdin this checkpoint was written for. */
+  expectedInputHash?: string;
+}
+
+export interface CheckpointAlignmentResult {
+  aligned: boolean;
+  reason?: 'missing-trace' | 'source-modified' | 'input-modified' | 'missing-target-step' | 'target-line-shifted' | 'target-value-mismatch';
+  message?: string;
+}
+
+export interface CheckpointAttemptHistory {
+  wrongAttempts: number;
+  hintsUsed: boolean;
+  revealed: boolean;
+  reassessmentGeneration: number;
+}
+
+const checkpointHistoryStore = new Map<string, CheckpointAttemptHistory>();
+
+/** CX03-03: Reads persistent session-scoped attempt history (survives Reset, Replay, Rerun, view switch & remount). */
+export function getCheckpointAttemptHistory(assessmentKey: string): CheckpointAttemptHistory {
+  const existing = checkpointHistoryStore.get(assessmentKey);
+  if (existing) return { ...existing };
+  return { wrongAttempts: 0, hintsUsed: false, revealed: false, reassessmentGeneration: 0 };
+}
+
+export function recordCheckpointWrongAttempt(assessmentKey: string): CheckpointAttemptHistory {
+  const cur = getCheckpointAttemptHistory(assessmentKey);
+  const next: CheckpointAttemptHistory = { ...cur, wrongAttempts: cur.wrongAttempts + 1 };
+  checkpointHistoryStore.set(assessmentKey, next);
+  return { ...next };
+}
+
+export function recordCheckpointHintUsed(assessmentKey: string): CheckpointAttemptHistory {
+  const cur = getCheckpointAttemptHistory(assessmentKey);
+  const next: CheckpointAttemptHistory = { ...cur, hintsUsed: true };
+  checkpointHistoryStore.set(assessmentKey, next);
+  return { ...next };
+}
+
+export function recordCheckpointRevealed(assessmentKey: string): CheckpointAttemptHistory {
+  const cur = getCheckpointAttemptHistory(assessmentKey);
+  const next: CheckpointAttemptHistory = { ...cur, revealed: true };
+  checkpointHistoryStore.set(assessmentKey, next);
+  return { ...next };
+}
+
+/**
+ * Explicitly begins a legitimate fresh reassessment opportunity (e.g. a genuinely new problem or
+ * teacher-assigned reassessment). MUST NOT be called by Reset, Replay, Rerun, view toggle, or Restore Starter.
+ */
+export function startFreshCheckpointReassessment(assessmentKey: string): CheckpointAttemptHistory {
+  const cur = getCheckpointAttemptHistory(assessmentKey);
+  const next: CheckpointAttemptHistory = {
+    wrongAttempts: 0,
+    hintsUsed: false,
+    revealed: false,
+    reassessmentGeneration: cur.reassessmentGeneration + 1,
+  };
+  checkpointHistoryStore.set(assessmentKey, next);
+  return { ...next };
+}
+
+/**
+ * CX03-02: Verifies that an authored prediction checkpoint still matches the executed trace's
+ * source, input, target step/line, and (when `variableName` is declared) actual runtime target value.
+ * Prevents obsolete answer keys from ever receiving credit on a modified program.
+ */
+export function checkPredictionCheckpointAlignment(
+  checkpoint: PredictionCheckpoint,
+  trace: VisualExecutionTrace | null | undefined,
+): CheckpointAlignmentResult {
+  if (!trace || trace.frames.length === 0) {
+    return {
+      aligned: false,
+      reason: 'missing-trace',
+      message: 'Run the program to inspect execution steps.',
+    };
+  }
+  if (checkpoint.expectedSourceHash && trace.sourceRevisionHash !== checkpoint.expectedSourceHash) {
+    return {
+      aligned: false,
+      reason: 'source-modified',
+      message: 'Exploring modified program — starter code was edited, so the starter prediction checkpoint is paused. Explore freely or restore the starter code to answer this checkpoint.',
+    };
+  }
+  if (checkpoint.expectedInputHash && trace.inputRevisionHash !== checkpoint.expectedInputHash) {
+    return {
+      aligned: false,
+      reason: 'input-modified',
+      message: 'Exploring modified input — program input was changed, so the starter prediction checkpoint is paused. Explore freely or restore the starter input to answer this checkpoint.',
+    };
+  }
+  const targetFrame = trace.frames[checkpoint.targetStepIndex];
+  if (!targetFrame) {
+    return {
+      aligned: false,
+      reason: 'missing-target-step',
+      message: 'This run did not reach the checkpoint step, so checkpoint grading is paused for this modified run.',
+    };
+  }
+  if (checkpoint.targetLine !== undefined && targetFrame.line !== checkpoint.targetLine) {
+    return {
+      aligned: false,
+      reason: 'target-line-shifted',
+      message: 'The checkpoint line shifted in this run, so the starter prediction checkpoint is paused.',
+    };
+  }
+  if (checkpoint.variableName && trace.status === 'complete') {
+    const wanted = checkpoint.variableName.toLowerCase();
+    const actualVar = targetFrame.locals.find((v) => v.name.toLowerCase() === wanted);
+    if (
+      !actualVar ||
+      !matchPredictionAnswer(actualVar.valuePreview, checkpoint.expectedValue, checkpoint.matchMode ?? 'auto', {
+        numericTolerance: checkpoint.numericTolerance,
+      })
+    ) {
+      return {
+        aligned: false,
+        reason: 'target-value-mismatch',
+        message: 'The executed program state differs from the authored starter checkpoint, so starter checkpoint grading is paused to prevent invalid credit.',
+      };
+    }
+  }
+  return { aligned: true };
 }
 
 export type PredictionOutcomeTier =
@@ -595,36 +722,135 @@ function stripOuterQuotes(s: string): { unquoted: string; wasQuoted: boolean } {
   return { unquoted: t, wasQuoted: false };
 }
 
-/**
- * Exact arbitrary-precision decimal canonicalizer.
- * Converts any valid finite decimal/scientific literal (e.g. "12.0", "1e2", "10000000000000001", "-0.0")
- * into a lossless canonical string without IEEE-754 float coercion or silent tolerance.
- */
-function canonicalizeExactDecimal(s: string): string | null {
-  const t = s.trim();
-  const m = /^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(t);
-  if (!m) return null;
-  const sign = m[1] === '-' ? '-' : '';
-  const intPart = m[2] ?? '';
-  const fracPart = m[3] ?? m[4] ?? '';
-  const expPart = m[5] ? parseInt(m[5], 10) : 0;
-  if (!Number.isFinite(expPart)) return null;
+const MAX_DECIMAL_INPUT_CHARS = 128;
+const BIGINT_ZERO = BigInt(0);
+const BIGINT_ONE = BigInt(1);
+const BIGINT_TEN = BigInt(10);
+const MAX_APPROX_SCALE_SPAN = BigInt(500);
 
-  let digits = (intPart + fracPart).replace(/^0+/, '');
-  if (!digits) return '0';
-  let scale = expPart - fracPart.length;
-  while (digits.endsWith('0')) {
-    digits = digits.slice(0, -1);
-    scale += 1;
-  }
-  return `${sign}${digits}e${scale}`;
+interface ExactDecimal {
+  /** Signed canonical mantissa (0 for zero, no trailing base-10 zeros when non-zero). */
+  mantissa: bigint;
+  /** Exact base-10 exponent (BigInt so exponents beyond Number.MAX_SAFE_INTEGER never collide). */
+  scale: bigint;
+  /** Canonical string representation for exact equality. */
+  canonical: string;
 }
 
-function parseFiniteNumber(s: string): number | null {
+/**
+ * Bounded exact BigInt decimal parser (CX03-04).
+ * - Never uses IEEE-754 `Number` or `parseInt` for exponents, so integers > 2^53, tiny values (`1e-400`),
+ *   and adjacent unsafe exponents (`1e9007199254740993` vs `1e9007199254740992`) never collide or underflow.
+ * - Rejects oversized inputs (> 128 chars) safely without excessive memory or CPU.
+ */
+function parseExactDecimal(s: string): ExactDecimal | null {
   const t = s.trim();
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(t)) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+  if (!t || t.length > MAX_DECIMAL_INPUT_CHARS) return null;
+  const m = /^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(t);
+  if (!m) return null;
+  const neg = m[1] === '-';
+  const intPart = m[2] ?? '';
+  const fracPart = m[3] ?? m[4] ?? '';
+  let expPart = BIGINT_ZERO;
+  if (m[5]) {
+    try {
+      expPart = BigInt(m[5]);
+    } catch {
+      return null;
+    }
+  }
+  let digits = (intPart + fracPart).replace(/^0+/, '');
+  if (!digits) {
+    return { mantissa: BIGINT_ZERO, scale: BIGINT_ZERO, canonical: '0' };
+  }
+  let scale = expPart - BigInt(fracPart.length);
+  while (digits.endsWith('0')) {
+    digits = digits.slice(0, -1);
+    scale += BIGINT_ONE;
+  }
+  const absMantissa = BigInt(digits);
+  const mantissa = neg ? -absMantissa : absMantissa;
+  const canonical = `${neg ? '-' : ''}${digits}e${scale.toString()}`;
+  return { mantissa, scale, canonical };
+}
+
+function canonicalizeExactDecimal(s: string): string | null {
+  return parseExactDecimal(s)?.canonical ?? null;
+}
+
+function absBigInt(n: bigint): bigint {
+  return n < BIGINT_ZERO ? -n : n;
+}
+
+function pow10BigInt(exp: bigint): bigint {
+  let result = BIGINT_ONE;
+  let base = BIGINT_TEN;
+  let e = exp;
+  while (e > BIGINT_ZERO) {
+    if (e % BigInt(2) === BIGINT_ONE) {
+      result *= base;
+    }
+    e = e / BigInt(2);
+    if (e > BIGINT_ZERO) {
+      base *= base;
+    }
+  }
+  return result;
+}
+
+/**
+ * Exact magnitude comparison `|x| <= tol` for non-negative `tol` without allocating huge BigInts
+ * when `x` and `tol` have widely separated exponents (e.g., `1e-400` vs `0.1`).
+ */
+function exactAbsLessOrEqual(x: ExactDecimal, tol: ExactDecimal): boolean {
+  if (x.mantissa === BIGINT_ZERO) return true;
+  if (tol.mantissa === BIGINT_ZERO) return false;
+  const xAbs = absBigInt(x.mantissa);
+  const xDigitsLen = BigInt(xAbs.toString().length);
+  const tolDigitsLen = BigInt(tol.mantissa.toString().length);
+  const xOrder = xDigitsLen + x.scale;
+  const tolOrder = tolDigitsLen + tol.scale;
+  if (xOrder < tolOrder) return true;
+  if (xOrder > tolOrder) return false;
+  const minScale = x.scale < tol.scale ? x.scale : tol.scale;
+  const span = (x.scale > tol.scale ? x.scale : tol.scale) - minScale;
+  if (span > MAX_APPROX_SCALE_SPAN) return false;
+  return xAbs * pow10BigInt(x.scale - minScale) <= tol.mantissa * pow10BigInt(tol.scale - minScale);
+}
+
+/**
+ * Exact, bounded decimal tolerance comparison: `|a - b| <= tol` (inclusive, CX03-04).
+ * - Zero tolerance (`tol == 0`) requires exact canonical decimal equality.
+ * - `0.4` vs `0.3` with `tol = 0.1` evaluates `|4 - 3| <= 1` -> `true` (no IEEE-754 drift).
+ * - Rejects unsupported scale spans safely (`false`) without allocating huge BigInts.
+ */
+function exactDecimalWithinTolerance(aRaw: string, bRaw: string, tolInput: number | string): boolean {
+  const a = parseExactDecimal(aRaw);
+  const b = parseExactDecimal(bRaw);
+  if (!a || !b) return false;
+  const tolStr = typeof tolInput === 'number'
+    ? (Number.isFinite(tolInput) && tolInput >= 0 ? String(tolInput) : '')
+    : String(tolInput);
+  const tol = parseExactDecimal(tolStr);
+  if (!tol || tol.mantissa < BIGINT_ZERO) return false;
+
+  if (tol.mantissa === BIGINT_ZERO) {
+    return a.canonical === b.canonical;
+  }
+  if (a.canonical === b.canonical) return true;
+  if (a.mantissa === BIGINT_ZERO) return exactAbsLessOrEqual(b, tol);
+  if (b.mantissa === BIGINT_ZERO) return exactAbsLessOrEqual(a, tol);
+
+  const minScale = a.scale < b.scale ? (a.scale < tol.scale ? a.scale : tol.scale) : (b.scale < tol.scale ? b.scale : tol.scale);
+  const maxScale = a.scale > b.scale ? (a.scale > tol.scale ? a.scale : tol.scale) : (b.scale > tol.scale ? b.scale : tol.scale);
+  if (maxScale - minScale > MAX_APPROX_SCALE_SPAN) {
+    // Reject unsupported extreme scale spans safely without memory blowup
+    return false;
+  }
+  const aScaled = a.mantissa * pow10BigInt(a.scale - minScale);
+  const bScaled = b.mantissa * pow10BigInt(b.scale - minScale);
+  const tolScaled = tol.mantissa * pow10BigInt(tol.scale - minScale);
+  return absBigInt(aScaled - bScaled) <= tolScaled;
 }
 
 /**
@@ -746,9 +972,7 @@ export function matchPredictionAnswer(
     if (typeof tol !== 'number' || !Number.isFinite(tol) || tol < 0) {
       return false;
     }
-    const a = parseFiniteNumber(rawLearner);
-    const b = parseFiniteNumber(rawExpected);
-    return a !== null && b !== null && Math.abs(a - b) <= tol;
+    return exactDecimalWithinTolerance(rawLearner, rawExpected, tol);
   }
   if (matchMode === 'boolean') {
     const normBool = (s: string) =>
@@ -824,6 +1048,18 @@ export function evaluatePredictionCheckpoint(
     };
   }
 
+  const alignment = checkPredictionCheckpointAlignment(checkpoint, opts.trace);
+  if (!alignment.aligned) {
+    return {
+      passed: false,
+      outcomeTier: 'blocked-invalid-trace',
+      outcomeLabel: '[Modified Program — starter checkpoint paused]',
+      feedback:
+        alignment.message ||
+        'This run no longer matches the authored starter checkpoint. Explore freely or restore the starter code to answer this checkpoint.',
+    };
+  }
+
   const isCorrect = matchPredictionAnswer(
     learnerAnswer,
     checkpoint.expectedValue,
@@ -834,10 +1070,30 @@ export function evaluatePredictionCheckpoint(
   const priorWrong = Math.max(0, Math.floor(opts.priorWrongAttempts ?? 0));
 
   if (!isCorrect) {
+    // Diagnostic misconception hint (never leaks expectedValue!)
+    let misconceptionNote = '';
+    const trimmedL = typeof learnerAnswer === 'string' ? learnerAnswer.trim() : '';
+    const trimmedE = typeof checkpoint.expectedValue === 'string' ? checkpoint.expectedValue.trim() : '';
+    if (trimmedL && trimmedE) {
+      if (trimmedL.toLowerCase() === trimmedE.toLowerCase() && trimmedL !== trimmedE) {
+        misconceptionNote = ' Check your exact letter capitalisation (upper-case vs lower-case).';
+      } else if (
+        stripOuterQuotes(trimmedL).wasQuoted !== stripOuterQuotes(trimmedE).wasQuoted &&
+        stripOuterQuotes(trimmedL).unquoted === stripOuterQuotes(trimmedE).unquoted
+      ) {
+        misconceptionNote = ' Check whether this value is a quoted text string or an unquoted number/value.';
+      } else if (
+        canonicalizeExactDecimal(trimmedL) !== null &&
+        canonicalizeExactDecimal(trimmedE) !== null &&
+        trimmedL.startsWith('-') !== trimmedE.startsWith('-')
+      ) {
+        misconceptionNote = ' Double-check the positive/negative sign of your calculation.';
+      }
+    }
     const escalated =
       priorWrong >= 1 && checkpoint.hint
-        ? `Still not quite. Hint to guide your trace: ${checkpoint.hint}`
-        : 'Not quite yet. Trace the previous line carefully using the variables shown before this step (watch exact letter case and data type) and try again.';
+        ? `Still not quite.${misconceptionNote} Hint to guide your trace: ${checkpoint.hint}`
+        : `Not quite yet.${misconceptionNote} Trace the previous line carefully using the variables shown before this step and try again.`;
     return {
       passed: false,
       outcomeTier: 'needs-work',

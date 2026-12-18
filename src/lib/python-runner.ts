@@ -1289,6 +1289,17 @@ if (self.origin !== 'null') {
         termination = typeof outcome[3] === 'string' ? outcome[3] : (execOk ? 'completed' : 'exit_nonzero');
       }
       flushAndStopCapture();
+      // CX03-06: Extract out-of-band visual trace envelope from ns (never touches stdoutBuf/consoleBuf)
+      let traceEnvelopeJson = null;
+      try {
+        if (ns && typeof ns.pop === 'function') {
+          const envVal = ns.pop('__gam_vex_envelope_json__', undefined);
+          if (typeof envVal === 'string' && envVal.length > 0 && envVal.length <= 600000) {
+            traceEnvelopeJson = envVal;
+          }
+          if (envVal && typeof envVal === 'object' && typeof envVal.destroy === 'function') envVal.destroy();
+        }
+      } catch (_) {}
       let passed = null;
       // Only run teacher validation when execution succeeded (exit 0 / normal completion, P2A-046).
       if (execOk && validation) {
@@ -1319,6 +1330,7 @@ if (self.origin !== 'null') {
         passed,
         image,
         inventedInputCount,
+        ...(traceEnvelopeJson ? { traceEnvelopeJson } : {}),
         recycleWorker: true,
       });
     } catch (err) {
@@ -1337,6 +1349,7 @@ if (self.origin !== 'null') {
         passed: null,
         image: null,
         inventedInputCount,
+        ...(traceEnvelopeJson ? { traceEnvelopeJson } : {}),
         recycleWorker: true,
       });
     } finally {
@@ -1405,6 +1418,7 @@ let activeRun: ActiveRun | null = null;
 let bootingRun: { id: number; resolve: (r: PythonRunResult) => void; cancelled: boolean } | null = null;
 const runQueue: QueuedRun[] = [];
 const partialTraceByRunId = new Map<number, string>();
+const traceEnvelopeByRunId = new Map<number, string>();
 let draining = false;
 
 // P1: Single-slot clean standby sandbox state (never reused after learner execution; opt-in after explicit coding-route use).
@@ -1866,6 +1880,9 @@ function startSandbox(
         const cur = activeRun;
         activeRun = null;
         if (cur.timer) clearTimeout(cur.timer);
+        if (typeof m.traceEnvelopeJson === 'string' && m.traceEnvelopeJson.length <= 600_000) {
+          traceEnvelopeByRunId.set(cur.id, m.traceEnvelopeJson);
+        }
         // P2A-033 Architectural Fix: Unconditionally recycle the sandboxed iframe/worker after EVERY completed
         // run so NO Python builtins tampering (CTX2), cached pyodide_js escape (V22/V23), audit-hook bypass (V24),
         // or JS prototype mutation can EVER persist into a subsequent run.
@@ -2056,11 +2073,14 @@ export async function runPython(code: string, opts: PythonRunOptions = {}): Prom
     });
     const partialTraceJson = innerRunId !== undefined ? (partialTraceByRunId.get(innerRunId) ?? null) : null;
     if (innerRunId !== undefined) partialTraceByRunId.delete(innerRunId);
+    const traceEnvelopeJson = innerRunId !== undefined ? (traceEnvelopeByRunId.get(innerRunId) ?? null) : null;
+    if (innerRunId !== undefined) traceEnvelopeByRunId.delete(innerRunId);
     const extracted = extractPythonVisualTrace(innerRes.output, session.sentinel, {
       ok: innerRes.ok,
       error: innerRes.error,
       timedOut: innerRes.timedOut,
       stoppedByUser: innerRes.stoppedByUser,
+      traceEnvelopeJson,
       partialTraceJson,
       partialSentinel: session.partialSentinel,
       source: code,

@@ -13,9 +13,13 @@ import {
   buildDeterministicStepCaption,
   buildLowDataTraceTable,
   canAwardMasteryEvidence,
+  checkPredictionCheckpointAlignment,
   clampStepIndex,
   evaluatePredictionCheckpoint,
+  getCheckpointAttemptHistory,
   isTraceStale,
+  recordCheckpointHintUsed,
+  recordCheckpointWrongAttempt,
   type NarrationSyncEvent,
   type PredictionCheckpoint,
   type PredictionEvaluationResult,
@@ -31,6 +35,8 @@ export interface VisualExecutionInspectorProps {
   trace: VisualExecutionTrace | null;
   /** Optional Predict-Next-State checkpoint for guided discovery / deduction. */
   predictionCheckpoint?: PredictionCheckpoint;
+  /** CX03-03: Stable lesson/activity/runtime scope key for persistent attempt history across Reset/Rerun/navigation. */
+  assessmentScopeKey?: string;
   /** Optional narration synchronisation hook called whenever the active step changes. */
   onNarrationSync?: (event: NarrationSyncEvent) => void;
   /** Optional title for the inspector region. */
@@ -48,6 +54,7 @@ export function VisualExecutionInspector({
   stdin = '',
   trace,
   predictionCheckpoint,
+  assessmentScopeKey,
   onNarrationSync,
   title = 'Visual Execution Inspector',
 }: VisualExecutionInspectorProps) {
@@ -56,18 +63,37 @@ export function VisualExecutionInspector({
   const [speedId, setSpeedId] = useState<'slow' | 'normal' | 'fast'>('normal');
   const [showLowDataTable, setShowLowDataTable] = useState(false);
 
-  // Prediction checkpoint state (session-scoped in memory; zero Firestore writes)
+  const assessmentKey = predictionCheckpoint
+    ? `${assessmentScopeKey ?? trace?.language ?? 'default'}::${predictionCheckpoint.id}`
+    : '';
+
+  // Prediction checkpoint state (attempt history persists across Reset/Replay/Rerun/remount via session store; zero Firestore writes)
   const [predictionInput, setPredictionInput] = useState('');
-  const [predictionHintsUsed, setPredictionHintsUsed] = useState(false);
-  const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [predictionHintsUsed, setPredictionHintsUsed] = useState(() =>
+    assessmentKey ? getCheckpointAttemptHistory(assessmentKey).hintsUsed : false,
+  );
+  const [wrongAttempts, setWrongAttempts] = useState(() =>
+    assessmentKey ? getCheckpointAttemptHistory(assessmentKey).wrongAttempts : 0,
+  );
   const [predictionResult, setPredictionResult] = useState<PredictionEvaluationResult | null>(null);
 
   const playTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const totalFrames = trace?.frames.length ?? 0;
+  const stale = useMemo(() => isTraceStale(trace, sourceCode, stdin), [trace, sourceCode, stdin]);
+  const checkpointAlignment = useMemo(
+    () =>
+      predictionCheckpoint && trace
+        ? checkPredictionCheckpointAlignment(predictionCheckpoint, trace)
+        : { aligned: true },
+    [predictionCheckpoint, trace],
+  );
+  const isCheckpointActive = Boolean(predictionCheckpoint && checkpointAlignment.aligned);
+
   // DB4: Compute the highest navigable step — NEVER allow scrubber, End key, Play, or direct jump past an unanswered deduction checkpoint.
   const isDeductionCheckpointPending = Boolean(
-    predictionCheckpoint &&
+    isCheckpointActive &&
+      predictionCheckpoint &&
       (predictionCheckpoint.interactionMode ?? 'deduction') === 'deduction' &&
       !predictionResult?.passed &&
       totalFrames > 0,
@@ -77,19 +103,24 @@ export function VisualExecutionInspector({
     : Math.max(0, totalFrames - 1);
   const safeIndex = Math.min(clampStepIndex(stepIndex, totalFrames), maxAllowedStep);
   const activeFrame = totalFrames > 0 && trace ? trace.frames[safeIndex] : null;
-  const stale = useMemo(() => isTraceStale(trace, sourceCode, stdin), [trace, sourceCode, stdin]);
   const masteryEligible = useMemo(() => canAwardMasteryEvidence(trace, stale), [trace, stale]);
 
-  // Reset stepper when a brand-new execution session arrives
+  // Sync persistent attempt history when switching checkpoints/scopes, NEVER wiping prior wrong attempts or hints on Rerun/Reset (CX03-03)
   const sessionId = trace?.executionSessionId ?? '';
   useEffect(() => {
     setStepIndex(0);
     setIsPlaying(false);
     setPredictionInput('');
-    setPredictionHintsUsed(false);
-    setWrongAttempts(0);
     setPredictionResult(null);
-  }, [sessionId]);
+    if (assessmentKey) {
+      const hist = getCheckpointAttemptHistory(assessmentKey);
+      setPredictionHintsUsed(hist.hintsUsed);
+      setWrongAttempts(hist.wrongAttempts);
+    } else {
+      setPredictionHintsUsed(false);
+      setWrongAttempts(0);
+    }
+  }, [sessionId, assessmentKey]);
 
   const stopPlayback = useCallback(() => {
     if (playTimerRef.current) {
@@ -165,11 +196,10 @@ export function VisualExecutionInspector({
   }, [stopPlayback, totalFrames, isPredictionLockedAtCurrentStep, maxAllowedStep]);
 
   const handleReset = useCallback(() => {
+    // CX03-03: Navigation Reset returns to step 0 and stops playback ONLY; it MUST NOT erase prior wrong attempts or hint exposure.
     stopPlayback();
     setStepIndex(0);
     setPredictionInput('');
-    setPredictionHintsUsed(false);
-    setWrongAttempts(0);
     setPredictionResult(null);
   }, [stopPlayback]);
 
@@ -204,15 +234,17 @@ export function VisualExecutionInspector({
 
   const handleCheckPrediction = () => {
     if (!predictionCheckpoint) return;
+    const hist = assessmentKey ? getCheckpointAttemptHistory(assessmentKey) : { wrongAttempts, hintsUsed: predictionHintsUsed, revealed: false };
     const res = evaluatePredictionCheckpoint(predictionCheckpoint, predictionInput, {
-      hintsUsed: predictionHintsUsed,
-      revealed: false,
+      hintsUsed: predictionHintsUsed || hist.hintsUsed,
+      revealed: hist.revealed,
       trace,
       isStale: stale,
-      priorWrongAttempts: wrongAttempts,
+      priorWrongAttempts: Math.max(wrongAttempts, hist.wrongAttempts),
     });
     if (!res.passed && res.outcomeTier === 'needs-work') {
-      setWrongAttempts((n) => n + 1);
+      const updated = assessmentKey ? recordCheckpointWrongAttempt(assessmentKey) : { wrongAttempts: wrongAttempts + 1 };
+      setWrongAttempts(updated.wrongAttempts);
     }
     setPredictionResult(res);
   };
@@ -291,6 +323,15 @@ export function VisualExecutionInspector({
           className="mt-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-950"
         >
           Partial trace ({trace.status}): {trace.truncatedReason || 'Execution did not complete normally.'} Partial traces cannot count as complete execution or mastery evidence.
+        </div>
+      )}
+      {trace && !stale && predictionCheckpoint && !checkpointAlignment.aligned && (
+        <div
+          role="status"
+          data-testid="checkpoint-suspended-banner"
+          className="mt-3 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-950"
+        >
+          {checkpointAlignment.message || 'Exploring modified program — starter prediction checkpoint is paused.'}
         </div>
       )}
       {trace?.nonDeterministicSources && trace.nonDeterministicSources.length > 0 && (
@@ -398,7 +439,7 @@ export function VisualExecutionInspector({
       </div>
 
       {/* Prediction Checkpoint Panel (Predict → Execute → Observe → Explain → Apply) */}
-      {predictionCheckpoint && activeFrame && activeFrame.stepIndex === predictionCheckpoint.targetStepIndex && (
+      {isCheckpointActive && predictionCheckpoint && activeFrame && activeFrame.stepIndex === predictionCheckpoint.targetStepIndex && (
         <div
           data-testid="prediction-checkpoint"
           className="mt-3 rounded-xl border-2 border-indigo-300 bg-indigo-50/70 p-3 text-xs"
@@ -427,7 +468,10 @@ export function VisualExecutionInspector({
             </button>
             <button
               type="button"
-              onClick={() => setPredictionHintsUsed(true)}
+              onClick={() => {
+                if (assessmentKey) recordCheckpointHintUsed(assessmentKey);
+                setPredictionHintsUsed(true);
+              }}
               className="min-h-[44px] min-w-[44px] rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-900 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-600"
             >
               Show Hint

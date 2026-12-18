@@ -11,13 +11,18 @@ import {
   buildDeterministicStepCaption,
   buildLowDataTraceTable,
   canAwardMasteryEvidence,
+  checkPredictionCheckpointAlignment,
   clampStepIndex,
   computeRevisionHash,
   evaluatePredictionCheckpoint,
   formatCanonicalValuePreview,
+  getCheckpointAttemptHistory,
   isTraceStale,
   matchPredictionAnswer,
+  recordCheckpointHintUsed,
+  recordCheckpointWrongAttempt,
   sanitizeVisualExecutionTrace,
+  startFreshCheckpointReassessment,
   type PredictionCheckpoint,
   type VisualExecutionTrace,
 } from './visual-execution';
@@ -705,5 +710,82 @@ describe('Phase B — Shared Visual Execution Reference Oracle (108+ Fixtures)',
     expect(validateSlideInteractiveConfig(badCp, { requireProduction: false }).ok).toBe(false);
     // Non-boolean enableVisualTrace MUST be rejected
     expect(validateSlideInteractiveConfig({ ...basePg, enableVisualTrace: 'yes' }, { requireProduction: false }).ok).toBe(false);
+  });
+
+  it('CX-03 Regression Controls: exact BigInt decimal comparison (CX03-04), checkpoint source/input/target alignment (CX03-02), and persistent attempt history (CX03-03)', () => {
+    // 1. CX03-04: All 8 Codex decimal boundary cases + extended exact/approximate/exponent/underflow/invalid controls
+    const decimalBoundaryRows: Array<[string, string, number | undefined, boolean]> = [
+      ['0.4', '0.3', 0.1, true],
+      ['10000000000000001', '10000000000000000', 0, false],
+      ['1e-400', '0', 0, false],
+      ['1e9007199254740993', '1e9007199254740992', undefined, false],
+      ['0.39', '0.30', 0.1, true],
+      ['0.41', '0.3', 0.1, false],
+      ['1e-400', '0', undefined, false],
+      ['10000000000000001', '10000000000000000', undefined, false],
+      ['-0.0', '0', 0, true],
+      ['0012.500', '12.5', 0, true],
+      ['1e-400', '0', 0.1, true],
+      ['1e9007199254740993', '1e9007199254740993', undefined, true],
+      ['1' + '0'.repeat(200), '1' + '0'.repeat(200), undefined, false], // oversized input rejected safely
+      ['NaN', 'NaN', 0, false],
+      ['Infinity', 'Infinity', 0.1, false],
+    ];
+    for (const [a, b, tol, want] of decimalBoundaryRows) {
+      const mode = tol === undefined ? 'numeric' : 'approximate-numeric';
+      expect(
+        matchPredictionAnswer(a, b, mode, tol === undefined ? undefined : { numericTolerance: tol }),
+        `${a} vs ${b} (tol=${String(tol)})`,
+      ).toBe(want);
+    }
+
+    // 2. CX03-02: Edited source, changed input, shifted line, missing step, and value mismatch suspend grading
+    const starterCode = 'DECLARE Total : INTEGER\nDECLARE I : INTEGER\nTotal <- 0\nFOR I <- 1 TO 3\nTotal <- Total + I\nNEXT I\nOUTPUT Total\n';
+    const starterRes = runPseudocode(starterCode, '', { captureTrace: true });
+    const cp: PredictionCheckpoint = {
+      id: 'cx03-cp-acc',
+      targetStepIndex: 4,
+      targetLine: 5,
+      prompt: 'What is Total after iteration 1?',
+      variableName: 'total',
+      expectedValue: '1',
+      hint: 'Add 1 to 0.',
+      expectedSourceHash: computeRevisionHash(starterCode),
+      expectedInputHash: computeRevisionHash(''),
+    };
+    expect(checkPredictionCheckpointAlignment(cp, starterRes.visualTrace!).aligned).toBe(true);
+    expect(evaluatePredictionCheckpoint(cp, '1', { hintsUsed: false, revealed: false, trace: starterRes.visualTrace!, isStale: false }).passed).toBe(true);
+
+    const editedCode = starterCode.replace('Total <- 0', 'Total <- 10');
+    const editedRes = runPseudocode(editedCode, '', { captureTrace: true });
+    expect(checkPredictionCheckpointAlignment(cp, editedRes.visualTrace!).aligned).toBe(false);
+    const obsoleteEval = evaluatePredictionCheckpoint(cp, '1', { hintsUsed: false, revealed: false, trace: editedRes.visualTrace!, isStale: false });
+    expect(obsoleteEval.passed).toBe(false);
+    expect(obsoleteEval.outcomeTier).toBe('blocked-invalid-trace');
+
+    // Even without expectedSourceHash, variableName target-value check catches the contradiction (1 vs 11)
+    const unboundCp: PredictionCheckpoint = { ...cp, expectedSourceHash: undefined, expectedInputHash: undefined };
+    expect(checkPredictionCheckpointAlignment(unboundCp, editedRes.visualTrace!).reason).toBe('target-value-mismatch');
+
+    // Changed input mismatch
+    const diffInputRes = runPseudocode(starterCode, '99', { captureTrace: true });
+    expect(checkPredictionCheckpointAlignment(cp, diffInputRes.visualTrace!).reason).toBe('input-modified');
+
+    // Missing target step
+    const shortRes = runPseudocode('DECLARE Total : INTEGER\nTotal <- 0\n', '', { captureTrace: true });
+    const unboundShort: PredictionCheckpoint = { ...cp, expectedSourceHash: undefined, expectedInputHash: undefined };
+    expect(checkPredictionCheckpointAlignment(unboundShort, shortRes.visualTrace!).reason).toBe('missing-target-step');
+
+    // 3. CX03-03: Persistent attempt history survives Reset/Rerun and only resets on explicit startFreshCheckpointReassessment
+    const key = 'cx03-unit-lesson::cp-history';
+    expect(getCheckpointAttemptHistory(key).wrongAttempts).toBe(0);
+    recordCheckpointWrongAttempt(key);
+    recordCheckpointHintUsed(key);
+    expect(getCheckpointAttemptHistory(key).wrongAttempts).toBe(1);
+    expect(getCheckpointAttemptHistory(key).hintsUsed).toBe(true);
+    const fresh = startFreshCheckpointReassessment(key);
+    expect(fresh.wrongAttempts).toBe(0);
+    expect(fresh.hintsUsed).toBe(false);
+    expect(fresh.reassessmentGeneration).toBe(1);
   });
 });
