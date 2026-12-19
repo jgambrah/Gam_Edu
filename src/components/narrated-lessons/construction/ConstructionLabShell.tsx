@@ -45,6 +45,8 @@ export interface ConstructionLabShellProps {
   disableExploreFurther?: boolean;
   /** Marks formal assessment mode: disables Explore Further, hides hints, and hides prediction scaffolding. */
   isAssessment?: boolean;
+  /** Optional callback fired when a learner opens hints so engines can distinguish guided completion from independent deduction. */
+  onHintUsed?: () => void;
   renderExploreFurther?: (onClose: () => void) => React.ReactNode;
   children: React.ReactNode;
 }
@@ -75,6 +77,7 @@ export function ConstructionLabShell({
   exploreFurtherTitle = 'Explore Further',
   disableExploreFurther = false,
   isAssessment = false,
+  onHintUsed,
   renderExploreFurther,
   children,
 }: ConstructionLabShellProps) {
@@ -200,7 +203,7 @@ export function ConstructionLabShell({
               type="button"
               disabled={predPick === null}
               onClick={() => setPredChecked(true)}
-              className="min-h-[36px] rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-40"
+              className="min-h-[44px] rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-40"
             >
               Check prediction
             </button>
@@ -301,7 +304,7 @@ export function ConstructionLabShell({
               type="button"
               onClick={closeExplore}
               aria-label="Return to exercise"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-xs font-bold text-sky-900 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-sky-900 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
             >
               <X className="h-3.5 w-3.5" />
               Return to exercise
@@ -321,9 +324,14 @@ export function ConstructionLabShell({
         <div className="mt-2">
           <button
             type="button"
-            onClick={() => setShowHints((v) => !v)}
+            onClick={() => {
+              setShowHints((v) => {
+                if (!v) onHintUsed?.();
+                return !v;
+              });
+            }}
             aria-expanded={showHints}
-            className="inline-flex min-h-[24px] items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:underline"
           >
             <HelpCircle className="h-3.5 w-3.5" />
             {showHints ? 'Hide hint' : 'Need a hint?'}

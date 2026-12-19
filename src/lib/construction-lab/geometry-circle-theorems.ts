@@ -249,22 +249,23 @@ export function evaluateCircleTheoremAnswer(input: CircleTheoremEvalInput): {
   }
   const expected = derived.measuredAngleDeg;
   if (Math.abs(input.learnerAnswerDeg - expected) > tol) {
+    // Never disclose the target numeric answer in wrong-answer feedback; provide conceptual geometric guidance only.
     const theoremHint =
       input.theorem === 'angle-at-centre'
-        ? `The angle at the circumference is half the ${derived.isReflexCentral ? 'reflex ' : ''}angle at the centre (${derived.relatedAngleDeg}° ÷ 2 = ${(derived.relatedAngleDeg / 2).toFixed(1)}°).`
+        ? `Compare the inscribed angle with the intercepted ${derived.isReflexCentral ? 'reflex ' : ''}central angle — the angle at the circumference is half the central angle subtending the same arc.`
         : input.theorem === 'semicircle-90'
-          ? 'The angle subtended by a diameter at any point on the semicircle is always 90°.'
+          ? 'Recall Thales’ theorem: consider what special angle is always subtended by a diameter at any point on the semicircle.'
           : input.theorem === 'cyclic-quadrilateral'
-            ? `Opposite angles of a cyclic quadrilateral sum to 180° (180° − ${derived.relatedAngleDeg}° = ${(180 - derived.relatedAngleDeg).toFixed(1)}°).`
+            ? 'Opposite angles of a cyclic quadrilateral are supplementary — subtract the given opposite angle from 180°.'
             : input.theorem === 'tangent-radius'
-              ? 'A tangent to a circle is always perpendicular (90°) to the radius at the point of contact.'
+              ? 'Consider the geometric angle formed where a tangent meets the radius at the point of contact.'
               : input.theorem === 'alternate-segment'
-                ? `The angle between a tangent and a chord equals the inscribed angle in the alternate segment (${expected}°).`
+                ? 'By the alternate segment theorem, compare the angle between the tangent and chord AB with the inscribed angle ∠APB in the alternate segment.'
                 : input.theorem === 'equal-tangents'
-                  ? `Tangents from external point E meet radii at 90°, so ∠T₁ET₂ = 180° − ∠T₁OT₂ = 180° − ${derived.relatedAngleDeg}° = ${expected}°.`
+                  ? 'Tangents from external point E meet both radii at right angles, forming kite OT₁ET₂ whose four interior angles sum to 360°.'
                   : input.theorem === 'chord-perp-bisector'
-                    ? 'The line from the centre O to the midpoint M of a chord AB is always perpendicular (90°) to the chord.'
-                    : `Angles subtended by the same arc in the same segment are equal (${expected}°).`;
+                    ? 'Triangles OMA and OMB are congruent by SSS (OA = OB = radius, MA = MB, OM shared); consider the two equal angles on straight line AB.'
+                    : 'Angles subtended by the same chord in the same segment are equal — check the intercepted arc.';
     return {
       passed: false,
       feedback: `Check your angle: you entered ${input.learnerAnswerDeg}°. ${theoremHint}`,

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { computeRevisionHash, type VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
 import {
   CheckCircle2,
   ChevronDown,
@@ -11,6 +13,7 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Square,
   Terminal,
   XCircle,
 } from 'lucide-react';
@@ -22,11 +25,17 @@ import {
 } from '@/lib/narrated-lessons/ch11-workshop-activities';
 import { getCh10ActivitiesForLesson } from '@/lib/narrated-lessons/ch10-boolean-activities';
 import { runPseudocode } from '@/lib/pseudocode-runner';
-import { outputMatches, preparePython, runPython } from '@/lib/python-runner';
+import { outputMatches, preparePython, runPython, stopPython } from '@/lib/python-runner';
+import { formatFriendlyCodingError } from '@/lib/coding-platform/execution-contract';
 import { executeIgcseSql, type SqlExecutionResult } from '@/lib/sql-practice/igcse-sql-engine';
 import { storedSchoolFor } from '@/lib/session-school';
 
 type PlaygroundMode = 'pseudocode' | 'python' | 'sql';
+
+const VisualExecutionInspector = dynamic(
+  () => import('@/components/coding-platform/VisualExecutionInspector'),
+  { ssr: false },
+);
 
 interface InlineCodePlaygroundProps {
   lesson: NarratedLesson;
@@ -185,6 +194,20 @@ export function resolveInlineCodeDraftStorage(
   };
 }
 
+/**
+ * C13-01 (CX03-03, shared school computers): assessment attempt history (wrong attempts, hint exposure) is keyed by
+ * the same school + learner scope as drafts, so one learner's prior wrong answers or hints can never contaminate (or be
+ * inherited by) another learner who signs in on the same browser tab. Anonymous/preview use is tab-scoped ("session").
+ */
+export function resolveAssessmentScopeKey(
+  lessonId: string,
+  activityId: string,
+  mode: PlaygroundMode,
+  explicitScope?: InlineCodeDraftScope
+): string {
+  return `assess:${resolveInlineCodeDraftStorage(lessonId, activityId, mode, explicitScope).key}`;
+}
+
 export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: InlineCodePlaygroundProps) {
   const enabled = useMemo(
     () => Boolean(interactiveConfig) || isComputerScienceLesson(lesson),
@@ -241,6 +264,8 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
   const [textOutput, setTextOutput] = useState<string[]>([]);
   const [sqlResult, setSqlResult] = useState<SqlExecutionResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [traceEnabled, setTraceEnabled] = useState<boolean>(Boolean(interactiveConfig?.enableVisualTrace));
+  const [visualTrace, setVisualTrace] = useState<VisualExecutionTrace | null>(null);
   const [checkBanner, setCheckBanner] = useState<{ passed: boolean; message: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -338,8 +363,10 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
     setCheckBanner(null);
 
     try {
+      setVisualTrace(null);
       if (mode === 'pseudocode') {
-        const res = runPseudocode(code, stdinText);
+        const res = runPseudocode(code, stdinText, { captureTrace: traceEnabled });
+        if (traceEnabled && res.visualTrace) setVisualTrace(res.visualTrace);
         if (res.ok) {
           setTextOutput(res.output.length > 0 ? res.output : ['(Program finished with no OUTPUT)']);
         } else {
@@ -358,7 +385,9 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
           stdin: stdinText,
           strictInput: true,
           timeoutMs: 10000,
+          captureTrace: traceEnabled,
         });
+        if (traceEnabled && res.visualTrace) setVisualTrace(res.visualTrace);
         if (res.ok) {
           setPyStatus('ready');
           const lines = res.output ? res.output.split('\n') : [];
@@ -657,6 +686,21 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
                 {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
                 {running ? (mode === 'python' && pyStatus === 'loading' ? 'Loading Python...' : 'Running...') : 'Run'}
               </button>
+              {running && mode === 'python' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopPython();
+                    setRunning(false);
+                    setErrorMsg('Program stopped by user.');
+                  }}
+                  aria-label="Stop running Python program"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/60 bg-rose-950/70 px-2.5 py-1 text-xs font-bold text-rose-200 hover:bg-rose-900"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  Stop
+                </button>
+              )}
               {activeActivity && (
                 <button
                   type="button"
@@ -738,12 +782,30 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
             </div>
           )}
 
-          {/* Error Display */}
-          {errorMsg && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
-              {errorMsg}
-            </div>
-          )}
+          {/* Error Display with Student-Friendly Diagnostic Hint */}
+          {errorMsg && (() => {
+            const diag = formatFriendlyCodingError(errorMsg);
+            return (
+              <div
+                role="alert"
+                className="space-y-1.5 rounded-xl border border-rose-500/40 bg-rose-950/50 px-3 py-2.5 text-xs text-rose-100"
+              >
+                {diag && (
+                  <p className="font-bold text-rose-200">
+                    {diag.headline}
+                  </p>
+                )}
+                <pre className="whitespace-pre-wrap font-mono text-[11px] text-rose-200/90">
+                  {errorMsg}
+                </pre>
+                {diag && (
+                  <p className="text-[11px] text-amber-200">
+                    <span className="font-bold">Hint:</span> {diag.fixHint}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Text Output */}
           {textOutput.length > 0 && (
@@ -755,6 +817,47 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
               <pre className="whitespace-pre-wrap font-mono text-xs text-emerald-300">
                 {textOutput.join('\n')}
               </pre>
+            </div>
+          )}
+
+          {/* Phase B: Shared Visual Execution Inspector Toggle & Panel (Python & Pseudocode) */}
+          {mode !== 'sql' && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setTraceEnabled((v) => !v)}
+                aria-pressed={traceEnabled}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-400/50 bg-indigo-950/60 px-3 py-2 text-xs font-bold text-indigo-100 hover:bg-indigo-900/70"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {traceEnabled ? 'Visual Trace: On (Re-run to update)' : 'Enable Step-by-Step Visual Trace'}
+              </button>
+              {traceEnabled && visualTrace && (() => {
+                const rawCp =
+                  mode === 'python' || mode === 'pseudocode'
+                    ? (interactiveConfig?.predictionCheckpoints?.[mode] ?? interactiveConfig?.predictionCheckpoint)
+                    : undefined;
+                const starter = activeActivity
+                  ? starterForActivity(activeActivity, mode)
+                  : starterForSandbox(lesson, mode);
+                const boundCp = rawCp
+                  ? {
+                      ...rawCp,
+                      expectedSourceHash: rawCp.expectedSourceHash ?? computeRevisionHash(starter.code),
+                      expectedInputHash: rawCp.expectedInputHash ?? computeRevisionHash(starter.stdin),
+                    }
+                  : undefined;
+                return (
+                  <VisualExecutionInspector
+                    sourceCode={code}
+                    stdin={stdinText}
+                    trace={visualTrace}
+                    predictionCheckpoint={boundCp}
+                    assessmentScopeKey={resolveAssessmentScopeKey(lesson.lessonId, activeActivityId, mode)}
+                    title={mode === 'python' ? 'Python Visual Execution Trace' : 'Pseudocode Visual Execution Trace'}
+                  />
+                );
+              })()}
             </div>
           )}
 

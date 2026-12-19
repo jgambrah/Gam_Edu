@@ -1,0 +1,5 @@
+﻿meta: {"runner":"C:\\Users\\DELL\\AppData\\Local\\Temp\\wt063\\src\\lib\\python-runner.ts","browser":"chromium"}
+{"profileKbps":"unthrottled","cold":{"ok":true,"out":"1\n","err":"","ms":6725,"MB":0.08},"warm":{"ok":true,"out":"2\n","err":"","ms":2645,"extraMB":0.03},"top":[":0.11MB"]}
+  repeated: {"runs":30,"failures":0,"msMin":2493,"msMax":11315,"msMedian":2829,"heapMB0":10,"heapMB1":10} extraMB=1.02
+{"profileKbps":4000,"cold":{"ok":true,"out":"1\n","err":"","ms":5947,"MB":0.08},"warm":{"ok":true,"out":"2\n","err":"","ms":5452,"extraMB":0.03},"top":[":0.11MB"]}
+  repeated: {"runs":30,"failures":0,"msMin":2897,"msMax":21017,"msMedian":5606,"heapMB0":10,"heapMB1":10} extraMB=1.02

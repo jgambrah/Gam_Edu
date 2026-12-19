@@ -5,6 +5,9 @@ import { useUser, useFirestore } from '@/firebase';
 import { useRole } from '@/context/role-context';
 import { doc, getDoc, setDoc, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
+import type { VisualExecutionTrace } from '@/lib/coding-platform/visual-execution';
+import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
+import { PythonRuntimeStatusBanner } from '@/components/coding-platform/PythonRuntimeStatusBanner';
 import {
   PYTHON_ACADEMY_CURRICULUM,
   PYTHON_CHEAT_SHEETS,
@@ -33,10 +36,23 @@ import { Textarea } from '@/components/ui/textarea';
 import dynamic from 'next/dynamic';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 
-const Editor = dynamic(() => import('@monaco-editor/react'), {
-  ssr: false,
-  loading: () => <div className="flex h-64 items-center justify-center bg-slate-950 text-slate-400">Loading editor compiler...</div>,
-});
+// Resilient route-scoped Python editor (locally served Monaco + bounded-timeout textarea fallback, C13-06)
+const ResilientPythonEditor = dynamic(
+  () => import('@/components/coding-platform/ResilientPythonEditor'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center bg-slate-950 text-slate-400 text-xs">
+        Loading Python code editor...
+      </div>
+    ),
+  },
+);
+
+const VisualExecutionInspector = dynamic(
+  () => import('@/components/coding-platform/VisualExecutionInspector'),
+  { ssr: false },
+);
 
 interface Mission {
   id: string;
@@ -171,9 +187,11 @@ function PythonAcademy() {
   const [stdinText, setStdinText] = useState('');
   const [pyState, setPyState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [isRunning, setIsRunning] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [isPassed, setIsPassed] = useState(false);
   const [checkNote, setCheckNote] = useState<string | null>(null);
-  const [consoleTab, setConsoleTab] = useState<'console' | 'visuals'>('console');
+  const [consoleTab, setConsoleTab] = useState<'console' | 'visuals' | 'trace'>('console');
+  const [visualTrace, setVisualTrace] = useState<VisualExecutionTrace | null>(null);
 
   const [aiQuestion, setAiQuestion] = useState("");
   const [tutorResponse, setTutorResponse] = useState<any>(null);
@@ -260,6 +278,13 @@ function PythonAcademy() {
     }
   }, [allMissions]);
 
+  const retryPythonRuntime = () => {
+    setPyState('loading');
+    preparePython()
+      .then(() => setPyState('ready'))
+      .catch(() => setPyState('failed'));
+  };
+
   // Python loads once per browser tab, in the background (it survives switching tabs on this page).
   useEffect(() => {
     let alive = true;
@@ -340,9 +365,13 @@ function PythonAcademy() {
                 validation: isCheatSheetSnippet ? undefined : activeLesson.validation,
                 stdin: stdinText,
                 strictInput: Boolean(activeLesson.strictInput),
-                timeoutMs: 10000
+                timeoutMs: 10000,
+                captureTrace: consoleTab === 'trace',
+                onRunId: (id) => setActiveRunId(id),
             });
-            const lines = result.output ? result.output.split('\n') : [];
+            if (result.visualTrace) setVisualTrace(result.visualTrace);
+            const consoleText = (result.consoleOutput ?? result.output).replace(/\n$/, '');
+            const lines = consoleText ? consoleText.split('\n') : [];
             if (result.error) lines.push(`❌ ${result.error}`);
             setOutput(lines);
             if (result.image) { setPlotImage(`data:image/png;base64,${result.image}`); setConsoleTab('visuals'); }
@@ -365,9 +394,8 @@ function PythonAcademy() {
 
             // Every check the lesson asks for must pass to mark the specific lesson completed.
             const problems: string[] = [];
-            // Comments don't count (the starter repeats the goal in a comment), except when the lesson is about comments.
-            const codeOnly = code.split('\n').map(l => l.replace(/#.*$/, '')).join('\n');
-            const missing = (activeLesson.mustUse || []).filter(t => !(t === '#' ? code : codeOnly).includes(t));
+            // P2A-050: Syntax-aware technique validation (ignores comments/strings and enforces identifier boundaries so print( never matches int()).
+            const missing = checkRequiredTechniques(code, activeLesson.mustUse);
             if (missing.length) problems.push(`Use ${missing.map(m => `"${m}"`).join(' and ')} in your code (Current Lesson: ${activeLesson.title}).`);
             if (activeLesson.validation && result.passed !== true) problems.push('Your variables do not match the goal yet. Read the goal again.');
             if (activeLesson.expectOutput !== undefined && !outputMatches(result.output, activeLesson.expectOutput)) {
@@ -399,6 +427,7 @@ function PythonAcademy() {
             }
         } finally {
             setIsRunning(false);
+            setActiveRunId(null);
         }
   };
 
@@ -647,13 +676,31 @@ function PythonAcademy() {
                 )}
               </div>
               <div className="flex flex-wrap justify-between items-center gap-2 mt-1">
-                <Badge variant="outline" className={`text-[10px] py-0.5 font-bold flex items-center gap-1 ${
-                    pyState === 'ready' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
-                    : pyState === 'failed' ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
-                    : 'text-amber-300 bg-amber-500/10 border-amber-500/25 animate-pulse'}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${pyState === 'ready' ? 'bg-emerald-400' : pyState === 'failed' ? 'bg-rose-400' : 'bg-amber-300'}`} />
-                  {pyState === 'ready' ? 'Python ready' : pyState === 'failed' ? 'Python could not load — reload the page' : 'Loading Python...'}
-                </Badge>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="outline" className={`text-[10px] py-0.5 font-bold flex items-center gap-1 ${
+                      pyState === 'ready' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
+                      : pyState === 'failed' ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
+                      : 'text-amber-300 bg-amber-500/10 border-amber-500/25 animate-pulse'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${pyState === 'ready' ? 'bg-emerald-400' : pyState === 'failed' ? 'bg-rose-400' : 'bg-amber-300'}`} />
+                    {pyState === 'ready'
+                      ? 'Python ready'
+                      : pyState === 'failed'
+                        ? 'Python runtime offline (editor still works)'
+                        : 'Loading Python...'}
+                  </Badge>
+                  {pyState === 'failed' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={retryPythonRuntime}
+                      data-testid="python-runtime-retry"
+                      className="h-7 px-2 text-[10px] font-bold bg-rose-950/60 border-rose-700/60 text-rose-100 hover:bg-rose-900 hover:text-white rounded-lg"
+                    >
+                      <RefreshCw className="h-3 w-3 mr-1" /> Retry Python
+                    </Button>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <Button variant="ghost" onClick={showExample} className="h-10 px-3 text-[11px] font-bold text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl">
                     <BookOpen className="h-3.5 w-3.5 mr-1" /> Show example
@@ -668,22 +715,26 @@ function PythonAcademy() {
               </div>
             </div>
 
+            <div className="px-4 py-1.5 bg-slate-950/80 border-b border-slate-900 empty:hidden">
+              <PythonRuntimeStatusBanner isRunning={isRunning} runId={activeRunId} />
+            </div>
+
+            {pyState === 'failed' && (
+              <div
+                role="status"
+                data-testid="python-runtime-offline-notice"
+                className="px-4 py-2 bg-rose-950/60 border-b border-rose-800/60 text-rose-100 text-xs flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>
+                  Python execution needs an internet connection to load Pyodide from CDN. You can continue drafting and saving your code in the editor below, then click <strong>Retry Python</strong> once connected.
+                </span>
+              </div>
+            )}
+
             <div className="flex-grow relative bg-[#1e1e1e] min-h-[300px] border-b border-slate-950">
-                <Editor
-                    height="100%"
-                    defaultLanguage="python"
-                    theme="vs-dark"
+                <ResilientPythonEditor
                     value={code}
-                    onChange={(v) => setCode(v || "")}
-                    options={{
-                        fontSize: 15,
-                        minimap: { enabled: false },
-                        padding: { top: 15 },
-                        automaticLayout: true,
-                        scrollBeyondLastLine: false,
-                        lineNumbers: 'on',
-                        fontFamily: 'monospace'
-                    }}
+                    onChange={(v) => setCode(v)}
                 />
 
                 {isPassed && (
@@ -723,6 +774,7 @@ function PythonAcademy() {
                         <TabsList className="bg-slate-900/60 p-0.5 border border-slate-800 rounded-lg">
                             <TabsTrigger value="console" className="text-[10px] font-bold uppercase py-1 px-3 data-[state=active]:bg-fuchsia-500/10 data-[state=active]:text-fuchsia-400">Terminal Output</TabsTrigger>
                             <TabsTrigger value="visuals" className="text-[10px] font-bold uppercase py-1 px-3 data-[state=active]:bg-fuchsia-500/10 data-[state=active]:text-fuchsia-400">Matplotlib Graph</TabsTrigger>
+                            <TabsTrigger value="trace" className="text-[10px] font-bold uppercase py-1 px-3 data-[state=active]:bg-fuchsia-500/10 data-[state=active]:text-fuchsia-400">Visual Trace</TabsTrigger>
                         </TabsList>
                         {output.length > 0 && <button onClick={() => setOutput([])} className="text-[9px] font-bold uppercase text-slate-500 hover:text-white">Clear</button>}
                     </div>
@@ -743,6 +795,14 @@ function PythonAcademy() {
                         {plotImage
                             ? <img className="max-h-full max-w-full rounded-lg shadow-md border border-slate-800 bg-white" alt="Your chart" src={plotImage} />
                             : <span className="text-[11px] text-slate-500 italic">Charts drawn with matplotlib appear here.</span>}
+                    </TabsContent>
+                    <TabsContent value="trace" className="flex-1 p-3 overflow-y-auto mt-0 bg-slate-100">
+                        <VisualExecutionInspector
+                          sourceCode={code}
+                          stdin={stdinText}
+                          trace={visualTrace}
+                          title="Python Visual Execution Trace"
+                        />
                     </TabsContent>
                 </Tabs>
             </div>

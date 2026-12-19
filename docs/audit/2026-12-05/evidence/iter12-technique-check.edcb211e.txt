@@ -1,0 +1,38 @@
+﻿PASS  academy starters satisfy own mustUse (63 lessons, 73 tokens)
+PASS  IGCSE Ch8 starters satisfy own mustUse (9 lessons, 28 tokens)
+ch8 ids: igcse-ch8-1-ipo[1.1 Input, Process & Output (Total Cost)] | igcse-ch8-1-divmod[1.2 Integer Division (DIV) & Remainder (MOD)] | igcse-ch8-1-types[1.3 Constants, Types & Formatted Output] | igcse-ch8-2-grade[2.1 IF / ELIF / ELSE Grade Classifier] | igcse-ch8-2-for-total[2.2 Count-Controlled FOR Loop & Running Total] | igcse-ch8-2-while-sentinel[2.3 Pre-Condition WHILE Loop with Sentinel] | igcse-ch8-3-func[3.1 Defining & Calling a Function] | igcse-ch8-3-string[3.2 String Length, Case & Slicing] | igcse-ch8-3-array[3.3 1D Array Traversal & Maximum Value]
+logic-lab exports: CURRICULUM,blocksToPython
+missions found: 0
+PASS  "import math" on "from math import sqrt\nprint(sqrt(16))" :: want=true got=true
+PASS  "class Dog:" on "class Dog(object):\n    pass\nprint(1)" :: want=true got=true
+PASS  "1 / 0" on "try:\n    1/0\nexcept:\n    pass" :: want=true got=true
+PASS  "except:" on "try:\n    1/0\nexcept Exception:\n    pass" :: want=true got=true
+PASS  "int(" on "x = \"5\"\nprint(f\"{int(x)}\")" :: want=true got=true
+PASS  "remove(" on "a=[1]\na.remove(1)" :: want=true got=true
+PASS  "pop(" on "a=[1]\na.pop()" :: want=true got=true
+PASS  "'w'" on "open(\"f\",\"w\")" :: want=true got=true
+PASS  "'w'" on "x = 1  # 'w'" :: want=false got=false
+PASS  "[:]" on "x=[1,2]\ny=x[:]" :: want=true got=true
+PASS  "[:]" on "x=[1,2]\ny=x[:2]" :: want=true got=true
+PASS  "[:]" on "first_two = [\"sam\", \"bob\"]" :: want=false got=false
+PASS  "[:]" on "if True:\n    pass" :: want=false got=false
+PASS  "[:]" on "d = {\"a\": 1}" :: want=false got=false
+PASS  "[:]" on "x=[1,2,3]\ny=x[1:]" :: want=true got=true
+PASS  "[:]" on "print(\"[:]\")" :: want=false got=false
+PASS  "[:]" on "x=[1]\ny=x[0]" :: want=false got=false
+PASS  "int(" on "print(15)" :: want=false got=false
+PASS  "int(" on "print(\"int(x)\")" :: want=false got=false
+PASS  "while" on "print(\"while\")" :: want=false got=false
+PASS  "for" on "forward=1" :: want=false got=false
+PASS  "def" on "default=1" :: want=false got=false
+PASS  "print(" on "from pprint import pprint\npprint(1)" :: want=false got=false
+PASS  "#" on "x=\"a#b\"" :: want=false got=false
+PASS  "#" on "x=1 # c" :: want=true got=true
+PASS  "randint(" on "import random\nrandom.randint(1,10)" :: want=true got=true
+PASS  "randint(" on "print(\"randint(\")" :: want=false got=false
+PASS  "open(" on "f=open(\"a\",\"w\")" :: want=true got=true
+PASS  "open(" on "print(\"open(\")" :: want=false got=false
+PASS  "[0]" on "print(\"Python\"[0])" :: want=true got=true
+PASS  "[0]" on "print(\"[0]\")" :: want=false got=false
+p3-1-5 task: Slice the first two items from finishers = ['sam', 'bob', 'ada', 'bea'] into first_two. | mustUse ["[:]"] | starter "finishers = ['sam', 'bob', 'ada', 'bea']\nfirst_two = finishers[:2]\nprint(first_two)"
+tally fails=0

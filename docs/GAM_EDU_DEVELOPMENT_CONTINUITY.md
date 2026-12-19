@@ -1,7 +1,7 @@
 # GAM EDU — Development Continuity & Authoritative Programme Ledger
 
 **Repository:** `jgambrah/Gam_Edu`  
-**Last Updated:** 18 December 2026 (QG-04 Final Visual Correction & Controlled `fixed-version` Preview Integration)  
+**Last Updated:** 19 December 2026 (H-04 Phase B Final Consolidated Engineering & Educational Closure + Controlled Baseline Integration)  
 **Purpose:** Machine-independent recovery and handoff ledger so any authorised workstation can resume GAM EDU development directly from GitHub without local session history, office paths, or stored credentials.
 
 ---
@@ -24,9 +24,12 @@
 | **QG-02 Quick Guide Refinements** | `origin/feat/contextual-quick-guides-refinement` | `02368d0668f023a7b86aeb27de0fe7f0c1068eb7` | **CI Verified (6/6 Green)** | Foundation Verification Run #166 (`50368296481`) 6/6 jobs green (including `npm ci` + TypeScript ratchet). |
 | **QG-02 Operational Usability Corrections** | `origin/fix/qg02-school-management-usability` | `fdfd478d0bb5884e463191373ea4cdb569297240` | **CI Verified (6/6 Green)** | Foundation Verification Run #167 (`50368350961`) 6/6 jobs green + independent emulator E2E verified. |
 | **QG-03 Integrated Candidate** | `origin/integration/qg03-guides-and-school-usability` | `682d0242fb69c181a20023665967cc1af1db462f` | **CI Verified (6/6 Green)** | Foundation Verification Run #168 (`50374725748`) 6/6 jobs green. |
-| **QG-04 Dark-Mode & Readability Preview** | `origin/fixed-version` | Integrated from `integration/qg03-guides-and-school-usability` | **Owner Preview Ready** | Resolved dark-mode drawer surface/contrast defect (WCAG AA `>= 4.5:1` computed verification), refined `13px`/`1.6` instructional readability, regenerated illustrated PDF, and integrated into `origin/fixed-version` for owner Vercel Preview (no production promotion). |
-| **Student Enrichment H-03** | `origin/feat/step5h-phase-b-corrective-3` | `d33de95c0227c4a316065755f65751b6522fba24` | **FROZEN (Under Construction)** | Frozen for Claude's independent acceptance; continuity SHA `a6e85cf72ab34ae575ddf4588252f2c5896abc8d`; Codex CX-03 audit `5783cd81b0fbdc5d88b55fdddce4244926960ce9`. |
-| **D-053 Isolated Successor** | `origin/fix/d053-r3-minimal-portfolio-g5-proposal` | `3bdfa819c3e248b982d30f43ba4c1f3243e60502` | **Proposal / Pending Acceptance** | Minimal `public_student_portfolios` projection & G5 rules reconciliation proposal. |
+| **QG-04 Dark-Mode & Readability Preview** | `origin/fixed-version` | `37f9c56b418b83b6fbc4c60dd703eebffc3e12b3` | **Owner Preview Ready** | Resolved dark-mode drawer surface/contrast defect (WCAG AA `>= 4.5:1`), refined `13px`/`1.6` instructional readability, integrated into `origin/fixed-version` for owner Vercel Preview (CI #169 6/6 green, #170 5/5 active green). |
+| **Student Enrichment H-03 (Historical)** | `origin/feat/step5h-phase-b-corrective-3` | `d33de95c0227c4a316065755f65751b6522fba24` | **Historical Checkpoint** | Audited by Codex CX-03 (`5783cd81`) and Claude C-13 (`audit/c13-final-acceptance-2026-12-19` @ `dbbe45d5`). |
+| **C-13 Corrective Successor (Claude)** | `origin/fix/c13-phase-b-corrective-successor-2026-12-19` | `9393e7161bbc0a054b8ce407773a720c3d1bbf8d` | **Conditionally Accepted** | Fixed C13-01 (learner-scoped attempt history) & C13-02 (8-variant exception attribution); CI #171 7/7 green. |
+| **H-04 Phase B Final Closure** | `origin/feat/step5h-phase-b-final-closure-h04` | `1aa9c5a189cc47d5979af2ac05268f7e9738c2b1` | **Engineering Closure Complete** | Resolves C13-01..C13-07: durable learner-scoped formative persistence (`localStorage`/`sessionStorage`, zero PII, `client-formative-cache`), locally served version-pinned Monaco + accessible `<textarea>` fallback + offline Pyodide notice, `__name__ == '__main__'` plain/traced consistency, `_gam_vex_br` hidden from `globals()`/`dir()`, explicit `unsupported-range` numerical tier, 6-stage School Canteen Transfer lesson, Authoring Kit `v2.11r5` (`SHA-256: 846f78407c8599f65fd451214451520a466a6546f388d0444f3af0e267bdfa1d`), and bounded classroom pilot protocol (`docs/audit/2026-12-19/H04_EDUCATIONAL_QUALITY_AND_PILOT_PROTOCOL.md`). |
+| **H-04 Controlled Baseline Integration** | `origin/integration/phase-b-final-h04-on-current-baseline` | See `git rev-parse` of this branch | **CI Verification Active (Not Merged to `fixed-version`)** | Reconciles H-04 (`1aa9c5a1`) with current `origin/fixed-version` (`37f9c56b`), preserving Quick Guides, CX-02, ACAD-12, rules parity, and Student Enrichment Under Construction release gate. D-053 remains separate. |
+| **D-053 Isolated Successor** | `origin/fix/d053-r3-minimal-portfolio-g5-proposal` | `3bdfa819c3e248b982d30f43ba4c1f3243e60502` | **Proposal / Pending Acceptance** | Minimal `public_student_portfolios` projection & G5 rules reconciliation proposal. Kept separate from H-04. |
 
 ---
 

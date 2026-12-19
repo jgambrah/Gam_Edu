@@ -1,0 +1,7 @@
+PASS chromium P1 Pyodide boots with the Memory maximum clamped to 128 MiB :: {"boot":"OK","seen":[{"initial":320,"maximum":32768},{"initial":1,"maximum":1}]}
+PASS chromium P2 allocate 20 MiB expecting success :: {"mb":20,"result":"OK"}
+PASS chromium P2 allocate 100 MiB expecting success :: {"mb":100,"result":"OK"}
+PASS chromium P2 allocate 200 MiB expecting a clean MemoryError :: {"mb":200,"result":"ERR","err":"MemoryError | "}
+PASS chromium P2 allocate 20 MiB expecting success :: {"mb":20,"result":"OK"}
+PASS chromium P3 worker stayed usable after the refused allocation (last step above succeeded) :: "see last P2 line"
+tally fails=0

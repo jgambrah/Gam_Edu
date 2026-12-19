@@ -1,0 +1,44 @@
+﻿
+ RUN  v3.2.7 C:/Users/DELL/Documents/GitHub/Gam_Edu
+
+ ✓ src/lib/narrated-lessons/architecture-boundaries.test.ts (3 tests) 831ms
+   ✓ GAM EDU Modular-Monolith Transitive Dependency Boundaries > ensures core school management routes and dashboard layout have ZERO direct or transitive imports of student-enrichment engines  809ms
+ ✓ src/lib/coding-platform/python-lifecycle.test.ts (10 tests) 979ms
+ ✓ src/lib/narrated-lessons/svg-sanitizer-adversarial.test.ts (22 tests) 7113ms
+   ✓ SVG sanitizer — extra adversarial vectors > deterministic mutation fuzzing: 1,500 spliced payloads never leave a dangerous construct  6791ms
+ ✓ src/lib/narrated-lessons/__tests__/pcv1-refinement3-playgrounds.test.tsx (12 tests) 3756ms
+   ✓ PCV-1 Refinement 3: Atomic Scientific Validation (Section 3) > distinguishes verified vs unverified-consistent (unlisted isotope) vs incorrect in both model and UI  633ms
+   ✓ PCV-1 Refinement 3: Strengthened Ionic Electron-Transfer Validation > constrains transfer control to max(donor, acceptor), clamps on atom-count reduction, and supports Undo/Reset in actual Basic 8 s23 UI  595ms
+   ✓ PCV-1 Refinement 3: Explore Further Isolation Across All 4 Interfaces & Formal Assessment Protection > isolates state, feedback, selected example, and Undo history across Ionic, Covalent, Molecular Geometry, and Equation Balancer interfaces  2149ms
+ ✓ src/lib/narrated-lessons/process-stepper.test.tsx (11 tests) 1996ms
+   ✓ Step 4B ProcessStepperEngine UI: Navigation, State Diff, Prediction, Sequencing, Isolation & Low-Data > supports linear navigation, state diff textual badges, prediction feedback, and Replay/Reset on Mitosis  1306ms
+   ✓ Step 4B ProcessStepperEngine UI: Navigation, State Diff, Prediction, Sequencing, Isolation & Low-Data > supports cyclic wrapping on Water Cycle and independent state across two activities on one slide  440ms
+ ✓ src/lib/narrated-lessons/diagram-hotspots.test.tsx (8 tests) 2249ms
+   ✓ Step 4C DiagramHotspotsEngine UI: Explore, Guided Order, Answer Concealment, Progressive Disclosure, Enlarge & Isolation > supports Explore mode, Guided navigation, equation display, and Enlarge modal with Escape close  1014ms
+   ✓ Step 4C DiagramHotspotsEngine UI: Explore, Guided Order, Answer Concealment, Progressive Disclosure, Enlarge & Isolation > strictly conceals answer labels, altText, and captions in Identify Challenge mode until checked, then reveals explanatory feedback  510ms
+   ✓ Step 4C DiagramHotspotsEngine UI: Explore, Guided Order, Answer Concealment, Progressive Disclosure, Enlarge & Isolation > supports equivalent nonvisual conceptual identification questions and rejects malformed nonVisualQuestion schemas  510ms
+ ✓ src/lib/narrated-lessons/interactive-registry.test.tsx (18 tests) 1179ms
+   ✓ Cross-Subject Pilot, Multi-Activity Independence & State Behaviour > runs Computer Science (Lab Access) and Chemistry (Combustion) through the exact same RuleExplorerEngine  699ms
+ ✓ src/lib/narrated-lessons/__tests__/capability-gate-bypass-audit.test.ts (17 tests) 170ms
+ ✓ src/lib/narrated-lessons/graph-slider.test.tsx (13 tests) 854ms
+   ✓ Step 4A Schema Validation, Production Compatibility & UI Integration > enforces compound AND challenge on Projectile Motion (requires BOTH theta=45° AND v0=26 m/s) and supports Reset & Low-Data Mode  772ms
+ ✓ src/lib/narrated-lessons/pcv1-enriched-pilots.test.tsx (3 tests) 711ms
+   ✓ PCV-1 Enriched Science Pilots — Functional Interaction & Production Compatibility Tests > renders and verifies Pilot A (Hydrocarbons) GraphSliderEngine discrete boiling points + challenge  448ms
+ ✓ src/lib/narrated-lessons/svg-sanitizer.test.ts (4 tests) 195ms
+ ✓ src/lib/coding-platform/pseudocode-oracle.test.ts (6 tests) 81ms
+ ✓ src/lib/narrated-lessons/pcv1-content-independent-audit.test.ts (45 tests) 79ms
+ ✓ src/lib/coding-platform/execution-contract.test.ts (2 tests) 44ms
+ ✓ src/lib/coding-platform/adversarial-gate.test.ts (10 tests) 27ms
+ ✓ src/lib/coding-platform/content-inventory.test.ts (5 tests) 43ms
+ ✓ src/lib/coding-platform/output-matcher-and-techniques.test.ts (7 tests) 23ms
+ ✓ src/lib/narrated-lessons/student-enrichment-release.test.tsx (6 tests) 184ms
+ ✓ src/components/coding-platform/PythonRuntimeStatusBanner.test.tsx (1 test) 303ms
+ ✓ src/lib/narrated-lessons/senior-academy-map.test.ts (5 tests) 8ms
+ ✓ src/lib/narrated-lessons/safeguarding.test.ts (3 tests) 10ms
+ ✓ src/lib/narrated-lessons/progress-migration.test.ts (3 tests) 5ms
+
+ Test Files  22 passed (22)
+      Tests  214 passed (214)
+   Start at  20:04:15
+   Duration  37.39s (transform 4.81s, setup 24.93s, collect 79.58s, tests 20.84s, environment 86.68s, prepare 9.40s)
+

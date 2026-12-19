@@ -1,0 +1,2028 @@
+{
+ "logicLab": [
+  {
+   "id": 0,
+   "section": "Mission 1: Introduction",
+   "title": "Variables & Literals",
+   "category": "Basics",
+   "theory": "### Variables\nA variable is a named storage for data. In Python, we assign values using `=`.\n\n`score = 100`",
+   "task": "Assign 'SuperBot' to a variable named 'hero' and print it.",
+   "expectedOutput": "SuperBot",
+   "hint": "Connect the variable name, equals sign, and value.",
+   "availableBlocks": [
+    "hero",
+    "villain",
+    "score",
+    "=",
+    "==",
+    "'SuperBot'",
+    "'MegaTron'",
+    "100",
+    "0",
+    "print(",
+    "input(",
+    ")",
+    "# Comment"
+   ]
+  },
+  {
+   "id": 1,
+   "section": "Mission 1: Introduction",
+   "title": "Input and Output",
+   "category": "Basics",
+   "theory": "### Input & Output\n`print()` shows data to the user.\n`input()` gets data from the user.",
+   "task": "Print the exact phrase 'Hello Python'.",
+   "expectedOutput": "Hello Python",
+   "hint": "Use print with the string literal.",
+   "availableBlocks": [
+    "print(",
+    "printf(",
+    "echo",
+    "'Hello Python'",
+    "'Hello World'",
+    "'User'",
+    ")",
+    ";",
+    "input(",
+    "name ="
+   ]
+  },
+  {
+   "id": 2,
+   "section": "Mission 1: Introduction",
+   "title": "Type Conversion",
+   "category": "Data Types",
+   "theory": "### Types\nPython has types like Integer (`int`), Float (`float`), and String (`str`).\nYou can convert strings to numbers: `int('5')`.",
+   "task": "Convert the string '10' to an integer, add 5 to it, and print the result.",
+   "expectedOutput": "15",
+   "hint": "Wrap the string in int(), then add 5.",
+   "mustUse": [
+    "int("
+   ],
+   "availableBlocks": [
+    "print(",
+    "int(",
+    "str(",
+    "float(",
+    "'10'",
+    "10",
+    "'5'",
+    "5",
+    "+",
+    "-",
+    "*",
+    ")",
+    "="
+   ]
+  },
+  {
+   "id": 3,
+   "section": "Mission 1: Introduction",
+   "title": "Operations",
+   "category": "Math",
+   "theory": "### Math\nStandard operators:\n`+` (Add)\n`-` (Subtract)\n`*` (Multiply)\n`/` (Divide)\n`%` (Modulus/Remainder)",
+   "task": "Calculate 10 multiplied by 5 and print the result.",
+   "expectedOutput": "50",
+   "hint": "Use the asterisk * for multiplication.",
+   "mustUse": [
+    "*"
+   ],
+   "availableBlocks": [
+    "print(",
+    "x",
+    "y",
+    "result =",
+    "10",
+    "5",
+    "2",
+    "50",
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "**",
+    ")",
+    "="
+   ]
+  },
+  {
+   "id": 4,
+   "section": "Mission 1: Introduction",
+   "title": "Mission 1 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz Time!\nCombine what you learned. Create a variable `age`, set it to `12`, and print `age + 1`.",
+   "task": "Create variable age = 12, then print age + 1.",
+   "expectedOutput": "13",
+   "hint": "Two lines of code needed.",
+   "mustUse": [
+    "age",
+    "+"
+   ],
+   "availableBlocks": [
+    "age",
+    "year",
+    "num",
+    "=",
+    "12",
+    "1",
+    "13",
+    "'12'",
+    "print(",
+    "input(",
+    ")",
+    "+",
+    "-",
+    "*"
+   ]
+  },
+  {
+   "id": 5,
+   "section": "Mission 2: Decision Making",
+   "title": "Boolean Expressions",
+   "category": "Logic",
+   "theory": "### Booleans\nValues are either `True` or `False`. Comparison operators: `==`, `!=`, `>`, `<`.",
+   "task": "Print True if 5 is less than 10.",
+   "expectedOutput": "True",
+   "hint": "Use the < operator.",
+   "mustUse": [
+    "<"
+   ],
+   "availableBlocks": [
+    "print(",
+    "if",
+    "True",
+    "False",
+    "5",
+    "10",
+    "0",
+    "<",
+    ">",
+    "==",
+    "!=",
+    "<=",
+    ">=",
+    ")",
+    "and",
+    "or"
+   ]
+  },
+  {
+   "id": 6,
+   "section": "Mission 2: Decision Making",
+   "title": "If Else Statement",
+   "category": "Logic",
+   "theory": "### If/Else\nMake decisions based on conditions.\n\n```python\nif x > 5:\n  print('Big')\nelse:\n  print('Small')\n```",
+   "task": "Write logic: If 10 > 5, print 'Bigger'.",
+   "expectedOutput": "Bigger",
+   "hint": "End the if line with a colon : then press Enter and Tab before the print line.",
+   "availableBlocks": [
+    "if",
+    "else:",
+    "elif",
+    "10",
+    "5",
+    "0",
+    ">",
+    "<",
+    "==",
+    ":",
+    "print(",
+    "'Bigger'",
+    "'Smaller'",
+    ")"
+   ]
+  },
+  {
+   "id": 7,
+   "section": "Mission 2: Decision Making",
+   "title": "While Loops",
+   "category": "Loops",
+   "theory": "### While Loops\nRepeats code while a condition is true.\n\n`while x < 5:`",
+   "task": "Set x = 1. While x < 3, print x, then increment x by 1.",
+   "expectedOutput": "1\n2",
+   "hint": "Initialize, Condition, Action, Update.",
+   "mustUse": [
+    "while"
+   ],
+   "availableBlocks": [
+    "x = 1",
+    "x = 0",
+    "i = 0",
+    "while",
+    "for",
+    "if",
+    "x",
+    "<",
+    ">",
+    "3",
+    "5",
+    ":",
+    "print(x)",
+    "print(i)",
+    "x = x + 1",
+    "x += 1",
+    "break"
+   ]
+  },
+  {
+   "id": 8,
+   "section": "Mission 2: Decision Making",
+   "title": "For Loops",
+   "category": "Loops",
+   "theory": "### For Loops\nIterates over a sequence. `range(3)` creates [0, 1, 2].",
+   "task": "Use a for loop with range(3) to print numbers 0, 1, 2.",
+   "expectedOutput": "0\n1\n2",
+   "hint": "for i in range(...)",
+   "mustUse": [
+    "for"
+   ],
+   "availableBlocks": [
+    "for",
+    "while",
+    "if",
+    "i",
+    "x",
+    "num",
+    "in",
+    "of",
+    "range(3)",
+    "range(5)",
+    "range(1, 4)",
+    ":",
+    "print(i)",
+    "print(x)"
+   ]
+  },
+  {
+   "id": 9,
+   "section": "Mission 2: Decision Making",
+   "title": "Break and Continue",
+   "category": "Loops",
+   "theory": "### Control\n`break`: Stops the loop.\n`continue`: Skips to next iteration.",
+   "task": "Loop range(5). If i == 3, break. Else print i.",
+   "expectedOutput": "0\n1\n2",
+   "hint": "Combine loop with if/break.",
+   "mustUse": [
+    "break"
+   ],
+   "availableBlocks": [
+    "for",
+    "i",
+    "in",
+    "range(5)",
+    ":",
+    "if",
+    "i",
+    "==",
+    "3",
+    "5",
+    ":",
+    "break",
+    "continue",
+    "pass",
+    "print(i)",
+    "else:"
+   ]
+  },
+  {
+   "id": 10,
+   "section": "Mission 2: Decision Making",
+   "title": "Pass",
+   "category": "Logic",
+   "theory": "### Pass\n`pass` does nothing. It is a placeholder for empty code blocks.",
+   "task": "If 5 > 2, pass. Else print 'No'. (Output should be empty/nothing).",
+   "expectedOutput": "",
+   "hint": "Just use pass in the if block.",
+   "mustUse": [
+    "if",
+    "pass"
+   ],
+   "availableBlocks": [
+    "if",
+    "5",
+    ">",
+    "2",
+    ":",
+    "pass",
+    "break",
+    "continue",
+    "else:",
+    "print('No')",
+    "print('Yes')"
+   ]
+  },
+  {
+   "id": 11,
+   "section": "Mission 2: Decision Making",
+   "title": "Control Flow Example",
+   "category": "Logic",
+   "theory": "### Putting it together\nCombining If, Elif, and Else.",
+   "task": "Set score = 80. If score > 90 print 'A', elif score > 70 print 'B'.",
+   "expectedOutput": "B",
+   "hint": "Use elif for the second condition.",
+   "mustUse": [
+    "elif"
+   ],
+   "availableBlocks": [
+    "score = 80",
+    "score = 50",
+    "if",
+    "elif",
+    "else:",
+    "score",
+    ">",
+    "<",
+    "90",
+    "70",
+    "50",
+    ":",
+    "print('A')",
+    "print('B')",
+    "print('C')"
+   ]
+  },
+  {
+   "id": 12,
+   "section": "Mission 2: Decision Making",
+   "title": "Mission 2 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nTest your knowledge of loops and conditions.",
+   "task": "Print 'Go' 2 times using a for loop and range(2).",
+   "expectedOutput": "Go\nGo",
+   "hint": "for loop with range(2)",
+   "mustUse": [
+    "for"
+   ],
+   "availableBlocks": [
+    "for",
+    "while",
+    "x",
+    "in",
+    "range(2)",
+    "range(5)",
+    ":",
+    "print('Go')",
+    "print('Stop')",
+    "if x > 1:"
+   ]
+  },
+  {
+   "id": 13,
+   "section": "Mission 3: Functions",
+   "title": "Variable Scope",
+   "category": "Functions",
+   "theory": "### Scope\nVariables inside a function are 'local'. Variables outside are 'global'.",
+   "task": "Define a function that sets x = 5 and prints x. Call it.",
+   "expectedOutput": "5",
+   "hint": "Define, indent content, then call.",
+   "mustUse": [
+    "def"
+   ],
+   "availableBlocks": [
+    "def",
+    "my_func():",
+    "main():",
+    "x = 5",
+    "global x",
+    "print(x)",
+    "return x",
+    "my_func()",
+    "call my_func"
+   ]
+  },
+  {
+   "id": 14,
+   "section": "Mission 3: Functions",
+   "title": "Function Arguments",
+   "category": "Functions",
+   "theory": "### Arguments\nYou can pass data into functions. `def add(a, b):`",
+   "task": "Define function `greet(name)` that prints 'Hello ' + name. Call `greet('Sam')`.",
+   "expectedOutput": "Hello Sam",
+   "hint": "Use the parameter inside the print.",
+   "mustUse": [
+    "def"
+   ],
+   "availableBlocks": [
+    "def",
+    "greet(name):",
+    "hello():",
+    "print(",
+    "'Hello '",
+    "+",
+    "name",
+    ")",
+    "greet('Sam')",
+    "greet()",
+    "return name"
+   ]
+  },
+  {
+   "id": 15,
+   "section": "Mission 3: Functions",
+   "title": "Anonymous Function",
+   "category": "Functions",
+   "theory": "### Lambda\nA short, one-line function. `lambda x: x + 1`",
+   "task": "Create a lambda `add = lambda x: x + 5`. Print `add(10)`.",
+   "expectedOutput": "15",
+   "hint": "Assign lambda to a variable then call it.",
+   "mustUse": [
+    "lambda"
+   ],
+   "availableBlocks": [
+    "add =",
+    "func =",
+    "lambda x:",
+    "def x:",
+    "x + 5",
+    "return x + 5",
+    "print(",
+    "add(10)",
+    "add(5)",
+    ")"
+   ]
+  },
+  {
+   "id": 16,
+   "section": "Mission 3: Functions",
+   "title": "Recursion",
+   "category": "Functions",
+   "theory": "### Recursion\nA function that calls itself.",
+   "task": "Define a function `rec()` that prints 'A', then call `rec()`.",
+   "expectedOutput": "A",
+   "hint": "Just define and call for this simple test.",
+   "mustUse": [
+    "def"
+   ],
+   "availableBlocks": [
+    "def",
+    "rec():",
+    "print('A')",
+    "return",
+    "rec()",
+    "if True:"
+   ]
+  },
+  {
+   "id": 17,
+   "section": "Mission 3: Functions",
+   "title": "Mission 3 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nCombine functions and arguments.",
+   "task": "Define `square(n)` that prints `n * n`. Call `square(4)`.",
+   "expectedOutput": "16",
+   "hint": "Math inside the function.",
+   "mustUse": [
+    "def"
+   ],
+   "availableBlocks": [
+    "def",
+    "square(n):",
+    "double(n):",
+    "print(",
+    "n * n",
+    "n + n",
+    ")",
+    "square(4)",
+    "square(2)",
+    "return"
+   ]
+  },
+  {
+   "id": 18,
+   "section": "Mission 4: Collection Data Type",
+   "title": "Lists",
+   "category": "Collections",
+   "theory": "### Lists\nOrdered collection. `[1, 2, 3]`",
+   "task": "Create a list `nums = [1, 2]`. Print `nums[0]`.",
+   "expectedOutput": "1",
+   "hint": "Index 0 is the first item.",
+   "mustUse": [
+    "nums ="
+   ],
+   "availableBlocks": [
+    "nums =",
+    "list =",
+    "[1, 2]",
+    "(1, 2)",
+    "{1, 2}",
+    "print(",
+    "nums[0]",
+    "nums[1]",
+    "nums(0)",
+    ")"
+   ]
+  },
+  {
+   "id": 19,
+   "section": "Mission 4: Collection Data Type",
+   "title": "Tuples",
+   "category": "Collections",
+   "theory": "### Tuples\nLike lists but unchangeable (immutable). Uses `()`.",
+   "task": "Create `tup = (10, 20)`. Print `tup[1]`.",
+   "expectedOutput": "20",
+   "hint": "Use parentheses.",
+   "mustUse": [
+    "tup ="
+   ],
+   "availableBlocks": [
+    "tup =",
+    "list =",
+    "(10, 20)",
+    "[10, 20]",
+    "print(",
+    "tup[1]",
+    "tup[0]",
+    ")"
+   ]
+  },
+  {
+   "id": 20,
+   "section": "Mission 4: Collection Data Type",
+   "title": "Strings (Advanced)",
+   "category": "Collections",
+   "theory": "### Strings\nStrings are arrays of characters. You can slice them.",
+   "task": "Print the first letter of 'Python' using index 0.",
+   "expectedOutput": "P",
+   "hint": "String indices works like lists.",
+   "mustUse": [
+    "text ="
+   ],
+   "availableBlocks": [
+    "text =",
+    "'Python'",
+    "print(",
+    "text[0]",
+    "text[1]",
+    "text[-1]",
+    ")"
+   ]
+  },
+  {
+   "id": 21,
+   "section": "Mission 4: Collection Data Type",
+   "title": "Sets",
+   "category": "Collections",
+   "theory": "### Sets\nUnordered, unique items. `{1, 2}`.",
+   "task": "Create a set `s = {1, 1, 2}`. Print `s`. (Note duplicates are removed).",
+   "expectedOutput": "{1, 2}",
+   "hint": "Use curly braces.",
+   "mustUse": [
+    "s ="
+   ],
+   "availableBlocks": [
+    "s =",
+    "list =",
+    "{1, 1, 2}",
+    "[1, 1, 2]",
+    "(1, 1, 2)",
+    "print(",
+    "s",
+    ")"
+   ]
+  },
+  {
+   "id": 22,
+   "section": "Mission 4: Collection Data Type",
+   "title": "Dictionaries",
+   "category": "Collections",
+   "theory": "### Dictionaries\nKey-Value pairs. `{'key': 'value'}`.",
+   "task": "Create `d = {'a': 1}`. Print `d['a']`.",
+   "expectedOutput": "1",
+   "hint": "Access by key.",
+   "mustUse": [
+    "d ="
+   ],
+   "availableBlocks": [
+    "d =",
+    "map =",
+    "{'a': 1}",
+    "['a': 1]",
+    "print(",
+    "d['a']",
+    "d[0]",
+    ")"
+   ]
+  },
+  {
+   "id": 23,
+   "section": "Mission 4: Collection Data Type",
+   "title": "Mission 4 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nTest your collection knowledge.",
+   "task": "Create a list `x = [5, 6]`. Change index 0 to 9. Print x.",
+   "expectedOutput": "[9, 6]",
+   "hint": "Assign to the index.",
+   "mustUse": [
+    "x[0] = 9"
+   ],
+   "availableBlocks": [
+    "x =",
+    "[5, 6]",
+    "(5, 6)",
+    "x[0] = 9",
+    "x(0) = 9",
+    "print(x)",
+    "x.append(9)"
+   ]
+  },
+  {
+   "id": 24,
+   "section": "Mission 5: Modules and Files",
+   "title": "Modules",
+   "category": "Modules",
+   "theory": "### Modules\nLibraries of code. `import math`.",
+   "task": "Import math and print `math.sqrt(16)`.",
+   "expectedOutput": "4.0",
+   "hint": "Use import first.",
+   "mustUse": [
+    "import math"
+   ],
+   "availableBlocks": [
+    "import math",
+    "include math",
+    "print(",
+    "math.sqrt(16)",
+    "math.pow(4)",
+    ")"
+   ]
+  },
+  {
+   "id": 25,
+   "section": "Mission 5: Modules and Files",
+   "title": "Files",
+   "category": "IO",
+   "theory": "### Files\n`open('file.txt', 'w')` to write.",
+   "task": "Simulate writing: Print 'Writing to file...'.",
+   "expectedOutput": "Writing to file...",
+   "hint": "Printing the message is enough here; real file blocks are there to explore.",
+   "availableBlocks": [
+    "print('Writing to file...')",
+    "f = open('test.txt')",
+    "f.close()",
+    "f.write('Hi')",
+    "f.read()"
+   ]
+  },
+  {
+   "id": 26,
+   "section": "Mission 5: Modules and Files",
+   "title": "Directory",
+   "category": "IO",
+   "theory": "### OS Module\nUse `os` to interact with directories.",
+   "task": "Import os, then print the current folder with `print(os.getcwd())`. Your program starts in /home.",
+   "expectedOutput": "/home",
+   "hint": "os.getcwd() gives the current folder; wrap it in print( ).",
+   "cwd": "/home",
+   "mustUse": [
+    "os.getcwd()"
+   ],
+   "availableBlocks": [
+    "import os",
+    "import sys",
+    "print(",
+    "os.getcwd()",
+    "os.listdir()",
+    ")"
+   ]
+  },
+  {
+   "id": 27,
+   "section": "Mission 5: Modules and Files",
+   "title": "Mission 5 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nModules check.",
+   "task": "Import random. Print 'Random Number'.",
+   "expectedOutput": "Random Number",
+   "hint": "Just printing a string placeholder.",
+   "mustUse": [
+    "import random"
+   ],
+   "availableBlocks": [
+    "import random",
+    "import math",
+    "print('Random Number')",
+    "random.randint(1,10)"
+   ]
+  },
+  {
+   "id": 28,
+   "section": "Mission 6: Exception Handling",
+   "title": "Exceptions",
+   "category": "Errors",
+   "theory": "### Errors\nWhen code fails, it raises an Exception. e.g., Dividing by zero.",
+   "task": "Inside try:, run 1 / 0. In except:, print 'Error'.",
+   "expectedOutput": "Error",
+   "hint": "Simulate the output.",
+   "mustUse": [
+    "try:",
+    "1 / 0"
+   ],
+   "availableBlocks": [
+    "print('Error')",
+    "print('Success')",
+    "1 / 0",
+    "raise Exception",
+    "try:",
+    "except:"
+   ]
+  },
+  {
+   "id": 29,
+   "section": "Mission 6: Exception Handling",
+   "title": "Exception Handling",
+   "category": "Errors",
+   "theory": "### Try / Except\nCatch errors gracefully.",
+   "task": "Try to divide 1/0. Except: print 'Cannot divide'.",
+   "expectedOutput": "Cannot divide",
+   "hint": "Use try/except blocks.",
+   "mustUse": [
+    "try:",
+    "except:"
+   ],
+   "availableBlocks": [
+    "try:",
+    "if:",
+    "x = 1 / 0",
+    "x = 1 + 1",
+    "except:",
+    "else:",
+    "print('Cannot divide')",
+    "print(x)"
+   ]
+  },
+  {
+   "id": 30,
+   "section": "Mission 6: Exception Handling",
+   "title": "Custom Exceptions",
+   "category": "Errors",
+   "theory": "### Raising Errors\nYou can trigger your own errors using `raise`.",
+   "task": "Inside try:, raise ValueError. In except ValueError:, print 'ValueError Raised'.",
+   "expectedOutput": "ValueError Raised",
+   "hint": "try: then (Enter, Tab) raise ValueError, then except ValueError: then (Enter, Tab) the print.",
+   "mustUse": [
+    "raise ValueError"
+   ],
+   "availableBlocks": [
+    "print('ValueError Raised')",
+    "raise ValueError",
+    "raise TypeError",
+    "try:",
+    "except ValueError:"
+   ]
+  },
+  {
+   "id": 31,
+   "section": "Mission 6: Exception Handling",
+   "title": "Mission 6 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nHandle an error.",
+   "task": "Try printing variable 'y' (undefined). Except: print 'Not Found'.",
+   "expectedOutput": "Not Found",
+   "hint": "try/except structure.",
+   "mustUse": [
+    "try:",
+    "print(y)"
+   ],
+   "availableBlocks": [
+    "try:",
+    "except:",
+    "print(y)",
+    "print('y')",
+    "print('Not Found')",
+    "pass"
+   ]
+  },
+  {
+   "id": 32,
+   "section": "Mission 7: Object-Oriented Programming",
+   "title": "Class and Objects",
+   "category": "OOP",
+   "theory": "### Classes\nA blueprint for objects. `class Dog:`",
+   "task": "Define class Dog with a pass. Print 'Dog class created'.",
+   "expectedOutput": "Dog class created",
+   "hint": "Define class then print.",
+   "mustUse": [
+    "class Dog:"
+   ],
+   "availableBlocks": [
+    "class Dog:",
+    "def Dog():",
+    "pass",
+    "return",
+    "print('Dog class created')"
+   ]
+  },
+  {
+   "id": 33,
+   "section": "Mission 7: Object-Oriented Programming",
+   "title": "Constructors",
+   "category": "OOP",
+   "theory": "### __init__\nThe constructor method initializes the object.",
+   "task": "Define class with `__init__` that prints 'Init'. Create object.",
+   "expectedOutput": "Init",
+   "hint": "Define class, init, then instantiate.",
+   "mustUse": [
+    "__init__"
+   ],
+   "availableBlocks": [
+    "class A:",
+    "class B:",
+    "def __init__(self):",
+    "def init():",
+    "print('Init')",
+    "a = A()",
+    "a.init()"
+   ]
+  },
+  {
+   "id": 34,
+   "section": "Mission 7: Object-Oriented Programming",
+   "title": "Inheritance",
+   "category": "OOP",
+   "theory": "### Inheritance\nChild classes inherit from Parent classes.",
+   "task": "Class B inherits from A. A has method `hi()`. Call `B().hi()`.",
+   "expectedOutput": "Hi",
+   "hint": "Class B(A):",
+   "mustUse": [
+    "class B(A):"
+   ],
+   "availableBlocks": [
+    "class A:",
+    "class B(A):",
+    "class B:",
+    "def hi(self): print('Hi')",
+    "pass",
+    "b = B()",
+    "b.hi()",
+    "b.hello()"
+   ]
+  },
+  {
+   "id": 35,
+   "section": "Mission 7: Object-Oriented Programming",
+   "title": "Namespaces",
+   "category": "OOP",
+   "theory": "### Namespaces\nScope of variables within classes.",
+   "task": "Set class variable `x=1`. Print `MyClass.x`.",
+   "expectedOutput": "1",
+   "hint": "Access variable via class name.",
+   "mustUse": [
+    "class MyClass:"
+   ],
+   "availableBlocks": [
+    "class MyClass:",
+    "class Obj:",
+    "x = 1",
+    "self.x = 1",
+    "print(MyClass.x)",
+    "print(x)"
+   ]
+  },
+  {
+   "id": 36,
+   "section": "Mission 7: Object-Oriented Programming",
+   "title": "Mission 7 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nOOP Concepts.",
+   "task": "Create object `p = Person()`. Print 'Person created'.",
+   "expectedOutput": "Person created",
+   "hint": "Simulate object creation output.",
+   "mustUse": [
+    "p = Person()"
+   ],
+   "availableBlocks": [
+    "class Person: pass",
+    "def Person:",
+    "p = Person()",
+    "p = new Person()",
+    "print('Person created')"
+   ]
+  },
+  {
+   "id": 37,
+   "section": "Mission 8: Advanced Topics",
+   "title": "Iterators",
+   "category": "Advanced",
+   "theory": "### Iterators\nObjects that can be looped over using `next()`.",
+   "task": "Create iterator for list [1, 2]. Print next(it).",
+   "expectedOutput": "1",
+   "hint": "Use iter() then next().",
+   "mustUse": [
+    "iter("
+   ],
+   "availableBlocks": [
+    "it = iter([1, 2])",
+    "it = [1, 2]",
+    "print(next(it))",
+    "print(it[0])"
+   ]
+  },
+  {
+   "id": 38,
+   "section": "Mission 8: Advanced Topics",
+   "title": "Generators",
+   "category": "Advanced",
+   "theory": "### Generators\nFunctions that `yield` values one by one.",
+   "task": "Define gen that yields 5. Print next(gen()).",
+   "expectedOutput": "5",
+   "hint": "Use yield keyword.",
+   "mustUse": [
+    "yield"
+   ],
+   "availableBlocks": [
+    "def gen():",
+    "class gen:",
+    "yield 5",
+    "return 5",
+    "print(next(gen()))",
+    "print(gen())"
+   ]
+  },
+  {
+   "id": 39,
+   "section": "Mission 8: Advanced Topics",
+   "title": "Closures",
+   "category": "Advanced",
+   "theory": "### Closures\nA nested function that remembers outside variables.",
+   "task": "Define outer function returning inner function that prints 'Secret'. Call it.",
+   "expectedOutput": "Secret",
+   "hint": "Nested def.",
+   "mustUse": [
+    "return inner"
+   ],
+   "availableBlocks": [
+    "def outer():",
+    "def inner(): print('Secret')",
+    "return inner",
+    "return print",
+    "fn = outer()",
+    "fn()"
+   ]
+  },
+  {
+   "id": 40,
+   "section": "Mission 8: Advanced Topics",
+   "title": "Decorators",
+   "category": "Advanced",
+   "theory": "### Decorators\nWrappers that modify function behavior. `@my_decorator`.",
+   "task": "Write `dec(f)` that prints 'Decorated' and returns f. Put @dec on the line above `def func(): pass`.",
+   "expectedOutput": "Decorated",
+   "hint": "A decorator runs when the function below it is defined.",
+   "mustUse": [
+    "@dec"
+   ],
+   "availableBlocks": [
+    "def dec(f):",
+    "print('Decorated')",
+    "return f",
+    "@dec",
+    "#dec",
+    "def func(): pass"
+   ]
+  },
+  {
+   "id": 41,
+   "section": "Mission 8: Advanced Topics",
+   "title": "Python @property",
+   "category": "Advanced",
+   "theory": "### @property\nTreats a method like a variable.",
+   "task": "Define class with @property name returning 'Bob'. Print obj.name.",
+   "expectedOutput": "Bob",
+   "hint": "Use @property decorator.",
+   "mustUse": [
+    "@property"
+   ],
+   "availableBlocks": [
+    "class P:",
+    "@property",
+    "def name(self): return 'Bob'",
+    "def name():",
+    "obj = P()",
+    "print(obj.name)",
+    "print(obj.name())"
+   ]
+  },
+  {
+   "id": 42,
+   "section": "Mission 8: Advanced Topics",
+   "title": "Mission 8 Quiz",
+   "category": "Quiz",
+   "theory": "### Quiz\nAdvanced Final.",
+   "task": "Create a generator that yields 'End'. Print it.",
+   "expectedOutput": "End",
+   "hint": "yield + next.",
+   "mustUse": [
+    "yield"
+   ],
+   "availableBlocks": [
+    "def g(): yield 'End'",
+    "def g(): return 'End'",
+    "print(next(g()))",
+    "print(g())"
+   ]
+  }
+ ],
+ "pythonAcademy": [
+  {
+   "order": 1,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "1. Environment Setup",
+   "id": "p1-1-1",
+   "mustUse": [
+    "print("
+   ],
+   "title": "Python Environment & First Script",
+   "theory": "In GAM Edu Python Academy, Python 3 runs directly in your browser. Write a `print()` statement below (or click 'Show example') and press the purple '▶ Run & Check' button at the top right of the editor.",
+   "task": "Use print() to display a message (or click 'Show example') and press 'Run & Check' to confirm your browser Python environment is ready.",
+   "startingCode": "import sys\nprint('Python Version:', sys.version)\nprint('Environment Ready!')"
+  },
+  {
+   "order": 2,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-1",
+   "mustUse": [
+    "#",
+    "print("
+   ],
+   "title": "Print & Comments",
+   "theory": "A string is a series of characters surrounded by single or double quotes. Lines starting with `#` are comments ignored by Python.",
+   "task": "Use a # to write a comment and print a message.",
+   "startingCode": "# This is a secret note\nprint('Hello world!')"
+  },
+  {
+   "order": 3,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-2",
+   "title": "Variables",
+   "theory": "Variables are used to store values (`msg = \"Hello world!\"`). You can print or update a variable at any time.",
+   "task": "Create a variable named 'year' and set it to 2025.",
+   "startingCode": "year = 2025\nprint(year)",
+   "validation": "globals().get('year') == 2025"
+  },
+  {
+   "order": 4,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-6",
+   "mustUse": [
+    "+",
+    "print("
+   ],
+   "expectOutput": "albert einstein",
+   "title": "String Concatenation",
+   "theory": "You can combine (concatenate) strings using `+`: `full_name = first_name + ' ' + last_name`.",
+   "task": "Combine first_name = 'albert' and last_name = 'einstein' with a space into full_name, then print full_name.",
+   "startingCode": "first_name = 'albert'\nlast_name = 'einstein'\nfull_name = first_name + ' ' + last_name\nprint(full_name)",
+   "validation": "globals().get('full_name') == 'albert einstein'"
+  },
+  {
+   "order": 5,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-3",
+   "mustUse": [
+    "input(",
+    "print("
+   ],
+   "title": "Input/Output (I/O)",
+   "theory": "Your programs can prompt the user for input with `input()`. All input is stored as a string.",
+   "task": "Use input() to ask for a color and print it.",
+   "startingCode": "color = input('Favorite color? ')\nprint('You chose: ' + color)"
+  },
+  {
+   "order": 6,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-7",
+   "mustUse": [
+    "input(",
+    "int("
+   ],
+   "title": "Numerical Input (int & float)",
+   "theory": "Because `input()` returns a string, use `int()` for whole numbers or `float()` for decimals before doing math.",
+   "task": "Prompt for age using input(), convert it to an integer with int(), and print age.",
+   "startingCode": "age = input('How old are you? ')\nage = int(age)\nprint(age)",
+   "validation": "isinstance(globals().get('age'), int)"
+  },
+  {
+   "order": 7,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-4",
+   "mustUse": [
+    "*"
+   ],
+   "title": "Arithmetic",
+   "theory": "Python supports `+`, `-`, `*` (multiply), `/` (divide), and `**` (exponents like `x**2`).",
+   "task": "Calculate 5 times 5 and name the variable 'result'.",
+   "startingCode": "result = 5 * 5\nprint(result)",
+   "validation": "globals().get('result') == 25"
+  },
+  {
+   "order": 8,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "2. Variables & Strings",
+   "id": "p1-2-5",
+   "expectOutput": "True",
+   "mustUse": [
+    ">"
+   ],
+   "title": "Comparison Operators",
+   "theory": "Conditional tests compare values: `==` (equals), `!=` (not equal), `>`, `>=`, `<`, `<=`.",
+   "task": "Check if 10 is greater than 5 using >.",
+   "startingCode": "print(10 > 5)"
+  },
+  {
+   "order": 9,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "3. Data Types",
+   "id": "p1-3-1",
+   "title": "Numbers (Int & Float)",
+   "theory": "Integers (`int`) are whole numbers; floats (`float`) have a decimal point.",
+   "task": "Create an integer named my_int and a decimal (float) named my_float.",
+   "startingCode": "my_int = 10\nmy_float = 10.5\nprint(type(my_float))",
+   "validation": "type(globals().get('my_int')) is int and isinstance(globals().get('my_float'), float)"
+  },
+  {
+   "order": 10,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "3. Data Types",
+   "id": "p1-3-2",
+   "title": "Strings & Case Methods",
+   "theory": "Strings have helpful methods like `.title()`, `.upper()`, and `.lower()`.",
+   "task": "Create a string named msg using double quotes and print it.",
+   "startingCode": "msg = \"Python is fun\"\nprint(msg)",
+   "validation": "isinstance(globals().get('msg'), str)",
+   "mustUse": [
+    "\"",
+    "print("
+   ]
+  },
+  {
+   "order": 11,
+   "phase": "Phase 1",
+   "phaseTitle": "Python Fundamentals",
+   "topic": "3. Data Types",
+   "id": "p1-3-3",
+   "title": "Booleans",
+   "theory": "A boolean value is either `True` or `False` and tracks conditions inside a program (`game_active = True`).",
+   "task": "Set a variable named is_sunny to True and print it.",
+   "startingCode": "is_sunny = True\nprint(is_sunny)",
+   "validation": "globals().get('is_sunny') is True"
+  },
+  {
+   "order": 12,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "1. If/Else Conditions",
+   "id": "p2-1-1",
+   "expectOutput": "Positive",
+   "mustUse": [
+    "if"
+   ],
+   "title": "If Statements",
+   "theory": "`if` statements test a condition and respond when it is `True`.",
+   "task": "Check if 'num' is positive and print 'Positive'.",
+   "startingCode": "num = 10\nif num > 0:\n    print('Positive')"
+  },
+  {
+   "order": 13,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "1. If/Else Conditions",
+   "id": "p2-1-2",
+   "expectOutput": "Even",
+   "mustUse": [
+    "if",
+    "else"
+   ],
+   "title": "If-Else Blocks",
+   "theory": "An `if-else` block runs one block when the test passes and the `else` block otherwise.",
+   "task": "Create a variable 'x' equal to 4. If x is even, print 'Even', else print 'Odd'.",
+   "startingCode": "x = 4\nif x % 2 == 0:\n    print('Even')\nelse:\n    print('Odd')",
+   "validation": "globals().get('x') == 4"
+  },
+  {
+   "order": 14,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "1. If/Else Conditions",
+   "id": "p2-1-3",
+   "expectOutput": "B",
+   "mustUse": [
+    "elif"
+   ],
+   "title": "Elif Ladder",
+   "theory": "Use `if-elif-else` chains to test more than two possible conditions (e.g., ticket pricing or grading).",
+   "task": "Set 'score' to 85. If score >= 90 print 'A', elif score >= 80 print 'B', else print 'C'.",
+   "startingCode": "score = 85\nif score >= 90:\n    print('A')\nelif score >= 80:\n    print('B')\nelse:\n    print('C')",
+   "validation": "globals().get('score') == 85"
+  },
+  {
+   "order": 15,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "1. If/Else Conditions",
+   "id": "p2-1-4",
+   "expectOutput": "You can play!",
+   "mustUse": [
+    "not in"
+   ],
+   "title": "Testing Membership (in / not in)",
+   "theory": "Use `in` and `not in` to check whether an item is inside a list (`if user not in banned_users:`).",
+   "task": "Given banned_users = ['ann', 'chad', 'dee'] and user = 'erin', print 'You can play!' if user is not in banned_users.",
+   "startingCode": "banned_users = ['ann', 'chad', 'dee']\nuser = 'erin'\nif user not in banned_users:\n    print('You can play!')"
+  },
+  {
+   "order": 16,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "2. While & For Loops",
+   "id": "p2-2-1",
+   "expectOutput": "1\n2\n3",
+   "mustUse": [
+    "while"
+   ],
+   "title": "While Loops",
+   "theory": "A `while` loop repeats a block of code as long as a certain condition remains `True`.",
+   "task": "Print numbers from 1 to 3 using a while loop.",
+   "startingCode": "count = 1\nwhile count <= 3:\n    print(count)\n    count += 1",
+   "validation": "globals().get('count') == 4"
+  },
+  {
+   "order": 17,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "2. While & For Loops",
+   "id": "p2-2-2",
+   "expectOutput": "0\n1\n2",
+   "mustUse": [
+    "for",
+    "range("
+   ],
+   "title": "For Loops",
+   "theory": "A `for` loop pulls each item from a sequence or `range()` one at a time.",
+   "task": "Print numbers 0, 1, 2 using range().",
+   "startingCode": "for i in range(3):\n    print(i)"
+  },
+  {
+   "order": 18,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "2. While & For Loops",
+   "id": "p2-2-3",
+   "expectOutput": "0\n1\n2",
+   "mustUse": [
+    "break"
+   ],
+   "title": "Break & Continue",
+   "theory": "`break` exits a loop immediately; `continue` skips the rest of the current iteration and moves to the next.",
+   "task": "Loop through range(5). If the number is 3, break. Otherwise print it.",
+   "startingCode": "for i in range(5):\n    if i == 3:\n        break\n    print(i)"
+  },
+  {
+   "order": 19,
+   "phase": "Phase 2",
+   "phaseTitle": "Decision Making & Loops",
+   "topic": "2. While & For Loops",
+   "id": "p2-2-4",
+   "mustUse": [
+    "while",
+    "remove("
+   ],
+   "title": "Removing All Instances in a Loop",
+   "theory": "`list.remove()` only removes the first matching value. Use `while 'cat' in pets:` to remove every occurrence.",
+   "task": "Remove all occurrences of 'cat' from pets = ['dog', 'cat', 'dog', 'fish', 'cat'] using a while loop.",
+   "startingCode": "pets = ['dog', 'cat', 'dog', 'fish', 'cat']\nwhile 'cat' in pets:\n    pets.remove('cat')\nprint(pets)",
+   "validation": "'pets' in globals() and 'cat' not in globals()['pets'] and len(globals()['pets']) == 3"
+  },
+  {
+   "order": 20,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-1",
+   "title": "List Basics & Indexing",
+   "theory": "A list stores items in order (`bikes = ['trek', 'redline', 'giant']`). Index `0` is the first item; `-1` is the last item.",
+   "task": "Create a list named 'fruits' with 'apple' and 'banana'.",
+   "startingCode": "fruits = ['apple', 'banana']\nprint(fruits[0], fruits[-1])",
+   "validation": "'fruits' in globals() and isinstance(globals()['fruits'], list) and 'apple' in globals()['fruits'] and 'banana' in globals()['fruits']"
+  },
+  {
+   "order": 21,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-2",
+   "title": "Adding & Inserting Elements",
+   "theory": "Use `.append(item)` to add to the end of a list, or `.insert(index, item)` to insert at a specific position.",
+   "task": "Create an empty list 'colors' and append 'red'.",
+   "startingCode": "colors = []\ncolors.append('red')\nprint(colors)",
+   "validation": "'colors' in globals() and globals()['colors'] == ['red']"
+  },
+  {
+   "order": 22,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-3",
+   "mustUse": [
+    "pop("
+   ],
+   "title": "Popping & Removing Elements",
+   "theory": "`del users[-1]` deletes by index, `.remove('mia')` deletes by value, and `.pop()` removes and returns an item.",
+   "task": "Pop the last item from users = ['val', 'bob', 'mia'] into most_recent_user and print it.",
+   "startingCode": "users = ['val', 'bob', 'mia']\nmost_recent_user = users.pop()\nprint(most_recent_user)",
+   "validation": "globals().get('most_recent_user') == 'mia' and globals().get('users') == ['val', 'bob']"
+  },
+  {
+   "order": 23,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-4",
+   "mustUse": [
+    "sort"
+   ],
+   "title": "Sorting & Length (sort, sorted, len)",
+   "theory": "`users.sort()` changes the list order permanently; `sorted(users)` returns a sorted copy; `len(users)` counts items.",
+   "task": "Sort users = ['val', 'bob', 'mia'] alphabetically in-place using .sort() and store len(users) in num_users.",
+   "startingCode": "users = ['val', 'bob', 'mia']\nusers.sort()\nnum_users = len(users)\nprint(users, num_users)",
+   "validation": "globals().get('users') == ['bob', 'mia', 'val'] and globals().get('num_users') == 3"
+  },
+  {
+   "order": 24,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-5",
+   "mustUse": [
+    ":"
+   ],
+   "title": "Slicing & Copying Lists",
+   "theory": "A slice grabs part of a list: `finishers[:3]` (first 3), `finishers[1:4]` (middle 3), `finishers[-3:]` (last 3), `finishers[:]` (full copy).",
+   "task": "Slice the first two items from finishers = ['sam', 'bob', 'ada', 'bea'] into first_two.",
+   "startingCode": "finishers = ['sam', 'bob', 'ada', 'bea']\nfirst_two = finishers[:2]\nprint(first_two)",
+   "validation": "globals().get('first_two') == ['sam', 'bob']"
+  },
+  {
+   "order": 25,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-6",
+   "mustUse": [
+    "min(",
+    "max(",
+    "sum("
+   ],
+   "title": "Simple Statistics (min, max, sum)",
+   "theory": "On numerical lists, `min(ages)` finds the smallest, `max(ages)` the largest, and `sum(ages)` the total.",
+   "task": "Given ages = [93, 99, 66, 17, 85, 1, 35, 82, 2, 77], compute youngest = min(ages), oldest = max(ages), total_years = sum(ages).",
+   "startingCode": "ages = [93, 99, 66, 17, 85, 1, 35, 82, 2, 77]\nyoungest = min(ages)\noldest = max(ages)\ntotal_years = sum(ages)\nprint(youngest, oldest, total_years)",
+   "validation": "globals().get('youngest') == 1 and globals().get('oldest') == 99 and globals().get('total_years') == 557"
+  },
+  {
+   "order": 26,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "1. Lists & Comprehensions",
+   "id": "p3-1-7",
+   "mustUse": [
+    "for",
+    "**"
+   ],
+   "title": "List Comprehensions",
+   "theory": "A list comprehension generates a list in one line: `squares = [x**2 for x in range(1, 11)]`.",
+   "task": "Use a list comprehension to generate squares of numbers 1 through 10 in a list named 'squares'.",
+   "startingCode": "squares = [x**2 for x in range(1, 11)]\nprint(squares)",
+   "validation": "globals().get('squares') == [1, 4, 9, 16, 25, 36, 49, 64, 81, 100]"
+  },
+  {
+   "order": 27,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "2. Tuples & Sets",
+   "id": "p3-2-1",
+   "title": "Tuples",
+   "theory": "A tuple is like a list, except its items cannot be modified (`dimensions = (800, 600)`). You can overwrite the whole tuple variable.",
+   "task": "Create a tuple named 'coords' with values 10 and 20.",
+   "startingCode": "coords = (10, 20)\nprint(coords)",
+   "validation": "'coords' in globals() and isinstance(globals()['coords'], tuple) and globals()['coords'] == (10, 20)"
+  },
+  {
+   "order": 28,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "2. Tuples & Sets",
+   "id": "p3-2-2",
+   "title": "Sets",
+   "theory": "Sets store unique items and automatically remove duplicates (`{1, 2, 2}` becomes `{1, 2}`).",
+   "task": "Create a set named 'unique_nums' with values 1, 2, and 2 (note duplicate removal).",
+   "startingCode": "unique_nums = {1, 2, 2}\nprint(unique_nums)",
+   "validation": "'unique_nums' in globals() and isinstance(globals()['unique_nums'], set) and globals()['unique_nums'] == {1, 2}"
+  },
+  {
+   "order": 29,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "3. Dictionaries & Nesting",
+   "id": "p3-3-1",
+   "title": "Dictionaries",
+   "theory": "Dictionaries store key-value pairs (`alien_0 = {'color': 'green', 'points': 5}`).",
+   "task": "Create a dict 'grades' mapping 'Alice' to 95.",
+   "startingCode": "grades = {'Alice': 95}\nprint(grades)",
+   "validation": "'grades' in globals() and isinstance(globals()['grades'], dict) and globals()['grades'].get('Alice') == 95"
+  },
+  {
+   "order": 30,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "3. Dictionaries & Nesting",
+   "id": "p3-3-2",
+   "mustUse": [
+    ".get("
+   ],
+   "title": "Safe Lookups with .get()",
+   "theory": "`alien_0.get('points', 0)` returns the value for `'points'` if it exists, or `0` instead of raising a `KeyError`.",
+   "task": "Use .get('points', 0) on alien_0 = {'color': 'green'} and store the result in alien_points.",
+   "startingCode": "alien_0 = {'color': 'green'}\nalien_points = alien_0.get('points', 0)\nprint(alien_points)",
+   "validation": "globals().get('alien_points') == 0"
+  },
+  {
+   "order": 31,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "3. Dictionaries & Nesting",
+   "id": "p3-3-3",
+   "mustUse": [
+    ".items()"
+   ],
+   "title": "Looping Through Dictionaries",
+   "theory": "Use `.items()` for key-value pairs, `.keys()` for keys, and `.values()` for values.",
+   "task": "Loop through fav_numbers = {'eric': 17, 'ever': 4} using .items() and print each name and number.",
+   "startingCode": "fav_numbers = {'eric': 17, 'ever': 4}\nfor name, number in fav_numbers.items():\n    print(name + ' loves ' + str(number))"
+  },
+  {
+   "order": 32,
+   "phase": "Phase 3",
+   "phaseTitle": "Data Structures (Lists, Tuples & Dicts)",
+   "topic": "3. Dictionaries & Nesting",
+   "id": "p3-3-4",
+   "title": "Nesting: Lists & Dictionaries",
+   "theory": "You can store dictionaries inside a list (`users = [{'first': 'marie', 'last': 'curie'}]`), lists inside a dictionary, or dictionaries inside a dictionary.",
+   "task": "Create a list named 'users' containing two user dictionaries, each with a 'username' key.",
+   "startingCode": "users = [\n    {'username': 'efermi', 'first': 'enrico'},\n    {'username': 'mcurie', 'first': 'marie'},\n]\nfor u in users:\n    print(u['username'])",
+   "validation": "isinstance(globals().get('users'), list) and len(globals()['users']) >= 2 and all(isinstance(x, dict) and 'username' in x for x in globals()['users'])"
+  },
+  {
+   "order": 33,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "1. Functions",
+   "id": "p4-1-1",
+   "title": "Defining Functions",
+   "theory": "Functions are named blocks of code defined with `def` that perform a specific job.",
+   "task": "Define a function 'greet(name)' that returns 'Hello ' + name.",
+   "startingCode": "def greet(name):\n    return 'Hello ' + name\n\nprint(greet('Sam'))",
+   "validation": "'greet' in globals() and callable(globals()['greet']) and globals()['greet']('Sam') == 'Hello Sam'"
+  },
+  {
+   "order": 34,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "1. Functions",
+   "id": "p4-1-2",
+   "title": "Return Values",
+   "theory": "A function can compute and `return` a value or dictionary to the caller.",
+   "task": "Define a function 'square(x)' that returns x times x.",
+   "startingCode": "def square(x):\n    return x * x\n\nprint(square(4))",
+   "validation": "'square' in globals() and callable(globals()['square']) and globals()['square'](4) == 16"
+  },
+  {
+   "order": 35,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "1. Functions",
+   "id": "p4-1-3",
+   "title": "Default & Keyword Arguments",
+   "theory": "Give parameters default values (`def make_pizza(topping='bacon'):`) and call functions with keyword arguments (`describe_pet(animal='dog', name='willie')`).",
+   "task": "Define make_pizza(topping='bacon') that returns 'Have a ' + topping + ' pizza!'.",
+   "startingCode": "def make_pizza(topping='bacon'):\n    return 'Have a ' + topping + ' pizza!'\n\nprint(make_pizza())\nprint(make_pizza('pepperoni'))",
+   "validation": "'make_pizza' in globals() and globals()['make_pizza']() == 'Have a bacon pizza!' and globals()['make_pizza']('pepperoni') == 'Have a pepperoni pizza!'"
+  },
+  {
+   "order": 36,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "1. Functions",
+   "id": "p4-1-4",
+   "mustUse": [
+    "*toppings",
+    "**user_info"
+   ],
+   "title": "Arbitrary Arguments (*args & **kwargs)",
+   "theory": "`*toppings` collects any number of positional arguments into a tuple; `**user_info` collects keyword arguments into a dictionary.",
+   "task": "Define make_order(size, *toppings) and build_profile(first, last, **user_info) and call both.",
+   "startingCode": "def make_order(size, *toppings):\n    return (size, list(toppings))\n\ndef build_profile(first, last, **user_info):\n    profile = {'first': first, 'last': last}\n    profile.update(user_info)\n    return profile\n\nprint(make_order('large', 'mushrooms', 'peppers'))\nprint(build_profile('marie', 'curie', field='chemistry'))",
+   "validation": "'build_profile' in globals() and globals()['build_profile']('a', 'b', city='kumasi').get('city') == 'kumasi'"
+  },
+  {
+   "order": 37,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "2. Modules",
+   "id": "p4-2-1",
+   "title": "Math Module",
+   "theory": "Python's standard library includes `math` for mathematical functions like `math.sqrt()`.",
+   "task": "Import the 'math' module and calculate square root of 64 as 'ans'.",
+   "startingCode": "import math\nans = math.sqrt(64)\nprint(ans)",
+   "validation": "'ans' in globals() and globals()['ans'] == 8.0"
+  },
+  {
+   "order": 38,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "2. Modules",
+   "id": "p4-2-2",
+   "title": "Random Module",
+   "theory": "The `random` module generates random numbers and selections (`random.randint(1, 100)`).",
+   "task": "Import 'random' and use randint(1, 100) to get a number 'num'.",
+   "startingCode": "import random\nnum = random.randint(1, 100)\nprint(num)",
+   "validation": "'num' in globals() and isinstance(globals()['num'], int) and 1 <= globals()['num'] <= 100"
+  },
+  {
+   "order": 39,
+   "phase": "Phase 4",
+   "phaseTitle": "Functions & Modules",
+   "topic": "2. Modules",
+   "id": "p4-2-3",
+   "mustUse": [
+    "from pizza import make_pizza"
+   ],
+   "title": "Importing Custom Modules & Aliases",
+   "theory": "Store functions in a separate module (`pizza.py`) and import them with `import pizza` or `from pizza import make_pizza as mp`.",
+   "task": "Import make_pizza from our preloaded pizza module and call it for a 'medium' pizza with 'pepperoni'.",
+   "startingCode": "from pizza import make_pizza as mp\nmp('medium', 'pepperoni')\nmp('small', 'bacon', 'pineapple')"
+  },
+  {
+   "order": 40,
+   "phase": "Phase 5",
+   "phaseTitle": "Object-Oriented Python",
+   "topic": "1. Classes & Objects",
+   "id": "p5-1-1",
+   "title": "Defining Classes",
+   "theory": "A class defines the attributes and behavior of a category of objects (`class Dog:` or `class Robot:`). `__init__` initializes new instances.",
+   "task": "Define a class 'Robot' with attribute 'name'. Set 'r = Robot(\"Dexter\")'.",
+   "startingCode": "class Robot:\n    def __init__(self, name):\n        self.name = name\n\nr = Robot('Dexter')\nprint(r.name)",
+   "validation": "'r' in globals() and 'Robot' in globals() and isinstance(globals()['r'], globals()['Robot']) and globals()['r'].name == 'Dexter'"
+  },
+  {
+   "order": 41,
+   "phase": "Phase 5",
+   "phaseTitle": "Object-Oriented Python",
+   "topic": "1. Classes & Objects",
+   "id": "p5-1-2",
+   "title": "Methods",
+   "theory": "Functions inside a class are called methods and receive `self` as their first parameter.",
+   "task": "Add a method 'greet(self)' to 'Robot' returning 'I am ' + self.name. Call it on 'r'.",
+   "startingCode": "class Robot:\n    def __init__(self, name):\n        self.name = name\n    def greet(self):\n        return 'I am ' + self.name\n\nr = Robot('Dexter')\nmsg = r.greet()\nprint(msg)",
+   "validation": "'msg' in globals() and globals()['msg'] == 'I am Dexter'"
+  },
+  {
+   "order": 42,
+   "phase": "Phase 5",
+   "phaseTitle": "Object-Oriented Python",
+   "topic": "1. Classes & Objects",
+   "id": "p5-1-3",
+   "title": "Inheritance (super)",
+   "theory": "A child class inherits attributes and methods from its parent class (`super().__init__(...)`) and can add or override methods.",
+   "task": "Create class 'MedicalRobot' that inherits from 'Robot' and has a method 'heal()'.",
+   "startingCode": "class Robot:\n    def __init__(self, name):\n        self.name = name\n\nclass MedicalRobot(Robot):\n    def heal(self):\n        return 'Healed!'\n\nmr = MedicalRobot('Helper')\nprint(mr.name, mr.heal())",
+   "validation": "'mr' in globals() and 'MedicalRobot' in globals() and isinstance(globals()['mr'], globals()['MedicalRobot']) and globals()['mr'].heal() == 'Healed!' and globals()['mr'].name == 'Helper'"
+  },
+  {
+   "order": 43,
+   "phase": "Phase 5",
+   "phaseTitle": "Object-Oriented Python",
+   "topic": "1. Classes & Objects",
+   "id": "p5-1-4",
+   "mustUse": [
+    "from car import Car, ElectricCar"
+   ],
+   "title": "Instances as Attributes (Car & Battery)",
+   "theory": "Classes can hold instances of other classes as attributes—like `ElectricCar` having `self.battery = Battery()`—and can be imported from `car.py`.",
+   "task": "Import Car and ElectricCar from car, create my_ecar = ElectricCar('tesla', 'model x', 2016), charge it, and store its battery range in ecar_range.",
+   "startingCode": "from car import Car, ElectricCar\n\nmy_ecar = ElectricCar('tesla', 'model x', 2016)\nmy_ecar.charge()\necar_range = my_ecar.battery.get_range()\nprint('Range:', ecar_range)",
+   "validation": "globals().get('ecar_range') == 240"
+  },
+  {
+   "order": 44,
+   "phase": "Phase 6",
+   "phaseTitle": "Data Visualization & Libraries",
+   "topic": "1. NumPy Arrays",
+   "id": "p6-1-1",
+   "title": "NumPy Basics",
+   "theory": "NumPy provides fast numerical arrays and mathematical operations across sequences.",
+   "task": "Import numpy as np. Create a 1D array 'arr' with values [10, 20, 30].",
+   "startingCode": "import numpy as np\narr = np.array([10, 20, 30])\nprint(arr)",
+   "validation": "'arr' in globals() and list(globals()['arr']) == [10, 20, 30]"
+  },
+  {
+   "order": 45,
+   "phase": "Phase 6",
+   "phaseTitle": "Data Visualization & Libraries",
+   "topic": "2. Matplotlib & Pygal Plots",
+   "id": "p6-2-1",
+   "needsPlot": true,
+   "mustUse": [
+    "plt.plot"
+   ],
+   "title": "Line Plots",
+   "theory": "`plt.plot(x_values, squares)` draws a line graph. In Python Academy, your plot renders automatically in the Matplotlib Graph tab!",
+   "task": "Import matplotlib.pyplot as plt and numpy as np. Plot y = sin(x) for x from 0 to 10.",
+   "startingCode": "import matplotlib.pyplot as plt\nimport numpy as np\n\nx = np.linspace(0, 10, 100)\ny = np.sin(x)\nplt.plot(x, y)\nplt.title('Sine Wave')\nplt.show()"
+  },
+  {
+   "order": 46,
+   "phase": "Phase 6",
+   "phaseTitle": "Data Visualization & Libraries",
+   "topic": "2. Matplotlib & Pygal Plots",
+   "id": "p6-2-2",
+   "needsPlot": true,
+   "mustUse": [
+    "plt.bar"
+   ],
+   "title": "Bar Charts",
+   "theory": "`plt.bar(labels, values)` compares quantities across categories.",
+   "task": "Create a bar chart showing category values. labels = ['Apples', 'Bananas'], values = [12, 18].",
+   "startingCode": "import matplotlib.pyplot as plt\nlabels = ['Apples', 'Bananas']\nvalues = [12, 18]\nplt.bar(labels, values)\nplt.title('Fruit Count')\nplt.show()"
+  },
+  {
+   "order": 47,
+   "phase": "Phase 6",
+   "phaseTitle": "Data Visualization & Libraries",
+   "topic": "2. Matplotlib & Pygal Plots",
+   "id": "p6-2-3",
+   "needsPlot": true,
+   "mustUse": [
+    "plt.scatter",
+    "plt.fill_between"
+   ],
+   "title": "Scatter Plots & Filling Space",
+   "theory": "Use `plt.scatter()` to plot individual points and `plt.fill_between(x, y1, y2, alpha=0.25)` to shade the region between two series.",
+   "task": "Plot x_values = list(range(11)), squares, and cubes with plt.scatter() and shade between them using plt.fill_between().",
+   "startingCode": "import matplotlib.pyplot as plt\n\nx_values = list(range(11))\nsquares = [x**2 for x in x_values]\ncubes = [x**3 for x in x_values]\n\nplt.scatter(x_values, squares, c='blue', s=20)\nplt.scatter(x_values, cubes, c='red', s=20)\nplt.fill_between(x_values, cubes, squares, facecolor='blue', alpha=0.25)\nplt.title('Squares vs Cubes')\nplt.show()"
+  },
+  {
+   "order": 48,
+   "phase": "Phase 6",
+   "phaseTitle": "Data Visualization & Libraries",
+   "topic": "2. Matplotlib & Pygal Plots",
+   "id": "p6-2-4",
+   "needsPlot": true,
+   "mustUse": [
+    "import pygal",
+    "render_to_file"
+   ],
+   "title": "Interactive Charts with Pygal",
+   "theory": "Pygal builds charts with `pygal.Line()`, `pygal.Bar()`, and `pygal.XY()`, then exports them with `chart.render_to_file('rolling_dice.svg')`.",
+   "task": "Use pygal.Bar() to plot dice outcomes = [1, 2, 3, 4, 5, 6] and frequencies = [18, 16, 18, 17, 18, 13] and render_to_file('rolling_dice.svg').",
+   "startingCode": "import pygal\n\noutcomes = [1, 2, 3, 4, 5, 6]\nfrequencies = [18, 16, 18, 17, 18, 13]\n\nchart = pygal.Bar()\nchart.title = 'Rolling a D6'\nchart.x_labels = outcomes\nchart.add('D6', frequencies)\nchart.render_to_file('rolling_dice.svg')"
+  },
+  {
+   "order": 49,
+   "phase": "Phase 7",
+   "phaseTitle": "Files, Exceptions & JSON",
+   "topic": "1. Reading & Writing Files",
+   "id": "p7-1-1",
+   "mustUse": [
+    "with open(",
+    "siddhartha.txt"
+   ],
+   "title": "Reading a File (read & readlines)",
+   "theory": "`with open(filename) as f_obj:` opens a file and closes it automatically when finished. We have pre-loaded `siddhartha.txt` and `alice.txt` in your workspace!",
+   "task": "Open 'siddhartha.txt', store its lines in a list named 'lines' using .readlines(), and print each line.",
+   "startingCode": "filename = 'siddhartha.txt'\nwith open(filename) as f_obj:\n    lines = f_obj.readlines()\n\nfor line in lines:\n    print(line.rstrip())",
+   "validation": "isinstance(globals().get('lines'), list) and len(globals()['lines']) >= 3"
+  },
+  {
+   "order": 50,
+   "phase": "Phase 7",
+   "phaseTitle": "Files, Exceptions & JSON",
+   "topic": "1. Reading & Writing Files",
+   "id": "p7-1-2",
+   "mustUse": [
+    "open(",
+    "'w'",
+    "'a'"
+   ],
+   "title": "Writing & Appending to Files",
+   "theory": "Pass `'w'` to `open(filename, 'w')` to write a new file, and `'a'` to append new lines without erasing existing text.",
+   "task": "Write 'I love programming!\\n' to 'programming.txt' in 'w' mode, then append 'I love making games.\\n' in 'a' mode and read it back into 'contents'.",
+   "startingCode": "filename = 'programming.txt'\nwith open(filename, 'w') as f:\n    f.write('I love programming!\\n')\n\nwith open(filename, 'a') as f:\n    f.write('I love making games.\\n')\n\nwith open(filename) as f:\n    contents = f.read()\nprint(contents)",
+   "validation": "'I love programming!' in str(globals().get('contents', '')) and 'I love making games.' in str(globals().get('contents', ''))"
+  },
+  {
+   "order": 51,
+   "phase": "Phase 7",
+   "phaseTitle": "Files, Exceptions & JSON",
+   "topic": "2. Exceptions & JSON Storage",
+   "id": "p7-2-1",
+   "mustUse": [
+    "try:",
+    "except ZeroDivisionError:"
+   ],
+   "expectOutput": "You can't divide by zero!",
+   "title": "Handling Exceptions (try / except)",
+   "theory": "Place code that might raise an error inside a `try:` block and handle the error gracefully in `except ZeroDivisionError:` or `except FileNotFoundError:`.",
+   "task": "Use a try-except block to catch ZeroDivisionError when dividing 5/0 and print \"You can't divide by zero!\".",
+   "startingCode": "try:\n    print(5 / 0)\nexcept ZeroDivisionError:\n    print(\"You can't divide by zero!\")"
+  },
+  {
+   "order": 52,
+   "phase": "Phase 7",
+   "phaseTitle": "Files, Exceptions & JSON",
+   "topic": "2. Exceptions & JSON Storage",
+   "id": "p7-2-2",
+   "mustUse": [
+    "json.dump(",
+    "json.load("
+   ],
+   "title": "Storing Data with JSON",
+   "theory": "The `json` module lets you save Python lists and dictionaries to a file with `json.dump(data, f_obj)` and reload them with `json.load(f_obj)`.",
+   "task": "Save primes = [2, 3, 5, 7, 11, 13] to 'primes.json' using json.dump(), then load it back into 'loaded_primes' with json.load().",
+   "startingCode": "import json\n\nprimes = [2, 3, 5, 7, 11, 13]\nwith open('primes.json', 'w') as f_obj:\n    json.dump(primes, f_obj)\n\nwith open('primes.json') as f_obj:\n    loaded_primes = json.load(f_obj)\n\nprint(loaded_primes)",
+   "validation": "globals().get('loaded_primes') == [2, 3, 5, 7, 11, 13]"
+  },
+  {
+   "order": 53,
+   "phase": "Phase 8",
+   "phaseTitle": "Testing Your Code & Game/Web Frameworks",
+   "topic": "1. Unit Testing (unittest)",
+   "id": "p8-1-1",
+   "mustUse": [
+    "unittest.TestCase",
+    "assertEqual"
+   ],
+   "title": "Testing a Function",
+   "theory": "Inherit from `unittest.TestCase` and write methods starting with `test_`. Use `self.assertEqual(actual, expected)` to verify behavior.",
+   "task": "Write a TestCase for get_full_name from full_names that verifies both 'janis joplin' and 'david lee roth'.",
+   "startingCode": "import unittest\nfrom full_names import get_full_name\n\nclass NamesTestCase(unittest.TestCase):\n    def test_first_last(self):\n        full_name = get_full_name('janis', 'joplin')\n        self.assertEqual(full_name, 'Janis Joplin')\n\n    def test_middle(self):\n        full_name = get_full_name('david', 'roth', 'lee')\n        self.assertEqual(full_name, 'David Lee Roth')\n\nres = unittest.main()",
+   "validation": "globals().get('res') is not None and globals()['res'].wasSuccessful()"
+  },
+  {
+   "order": 54,
+   "phase": "Phase 8",
+   "phaseTitle": "Testing Your Code & Game/Web Frameworks",
+   "topic": "1. Unit Testing (unittest)",
+   "id": "p8-1-2",
+   "mustUse": [
+    "def setUp(self):",
+    "Accountant"
+   ],
+   "title": "Testing a Class with setUp()",
+   "theory": "When testing a class (`Accountant`), `setUp(self)` runs before every test method so `self.acc` starts fresh.",
+   "task": "Use setUp() to create self.acc = Accountant() and test both deposit(100) and withdraw(100).",
+   "startingCode": "import unittest\nfrom accountant import Accountant\n\nclass TestAccountant(unittest.TestCase):\n    def setUp(self):\n        self.acc = Accountant()\n\n    def test_deposit(self):\n        self.acc.deposit(100)\n        self.assertEqual(self.acc.balance, 100)\n\n    def test_withdrawal(self):\n        self.acc.deposit(1000)\n        self.acc.withdraw(100)\n        self.assertEqual(self.acc.balance, 900)\n\nres = unittest.main()",
+   "validation": "globals().get('res') is not None and globals()['res'].wasSuccessful()"
+  },
+  {
+   "order": 55,
+   "phase": "Phase 8",
+   "phaseTitle": "Testing Your Code & Game/Web Frameworks",
+   "topic": "2. Pygame 2D Logic & Django Models",
+   "id": "p8-2-1",
+   "mustUse": [
+    "pg.Rect(",
+    "spritecollideany"
+   ],
+   "title": "Pygame Rectangles & Collisions",
+   "theory": "In Pygame, `pg.Rect(left, top, width, height)` positions game objects and `pg.sprite.spritecollideany(ship, aliens)` detects collisions.",
+   "task": "Create a screen, position a ship rect at screen_rect.midbottom, and check a bullet rect.",
+   "startingCode": "import pygame as pg\n\npg.init()\nscreen = pg.display.set_mode((1200, 800))\nscreen_rect = screen.get_rect()\n\nship = pg.image.load('images/ship.bmp')\nship_rect = ship.get_rect()\nship_rect.midbottom = screen_rect.midbottom\n\nbullet_rect = pg.Rect(600, 760, 3, 15)\nhit = ship_rect.colliderect(bullet_rect)\nprint('Ship center:', ship_rect.center, 'Collision:', hit)",
+   "validation": "globals().get('hit') is True"
+  },
+  {
+   "order": 56,
+   "phase": "Phase 8",
+   "phaseTitle": "Testing Your Code & Game/Web Frameworks",
+   "topic": "2. Pygame 2D Logic & Django Models",
+   "id": "p8-2-2",
+   "mustUse": [
+    "models.Model",
+    "models.CharField"
+   ],
+   "title": "Django Models & Views",
+   "theory": "In Django, models inherit from `models.Model` (`Topic`, `Entry`) and views use `render(request, template, context)` to return data.",
+   "task": "Define a Django Topic model with text = models.CharField(max_length=200), create a 'Chess' topic, and query Topic.objects.all().",
+   "startingCode": "from django.db import models\nfrom django.shortcuts import render\n\nclass Topic(models.Model):\n    text = models.CharField(max_length=200)\n    def __str__(self):\n        return self.text\n\nt = Topic.objects.create(text='Chess')\nall_topics = Topic.objects.all()\nprint(all_topics)",
+   "validation": "'all_topics' in globals() and len(globals()['all_topics']) >= 1 and str(globals()['all_topics'][0]) == 'Chess'"
+  },
+  {
+   "order": 57,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "1. Modern Python 3 & Functional Tools",
+   "id": "p9-1-1",
+   "mustUse": [
+    "f\"",
+    ".split("
+   ],
+   "title": "Modern f-Strings & Text Processing",
+   "theory": "Formatted string literals (`f\"Hello {name}, score: {score:.1f}\"`) embed variables directly inside `{}`. `.split()`, `.join()`, `.replace()`, and `.strip()` clean and transform text.",
+   "task": "Format student = 'Ama' and score = 94.56 using an f-string into summary, and split 'math,science,coding' by ',' into subjects.",
+   "startingCode": "student = 'Ama'\nscore = 94.56\nsummary = f\"{student} scored {score:.1f}%\"\nsubjects = 'math,science,coding'.split(',')\nprint(summary)\nprint('Subjects:', ' | '.join(subjects))",
+   "validation": "globals().get('summary') == 'Ama scored 94.6%' and globals().get('subjects') == ['math', 'science', 'coding']"
+  },
+  {
+   "order": 58,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "1. Modern Python 3 & Functional Tools",
+   "id": "p9-1-2",
+   "mustUse": [
+    "zip(",
+    "for"
+   ],
+   "title": "Dict Comprehensions, zip() & enumerate()",
+   "theory": "`zip(names, scores)` pairs items from two lists; `{k: v for k, v in zip(names, scores)}` builds a dictionary in one line; `enumerate(items, 1)` gives `(index, item)`.",
+   "task": "Pair names = ['Ama', 'Kofi', 'Esi'] and scores = [92, 88, 97] into a dictionary named scoreboard using zip().",
+   "startingCode": "names = ['Ama', 'Kofi', 'Esi']\nscores = [92, 88, 97]\nscoreboard = {name: score for name, score in zip(names, scores)}\nfor rank, (name, score) in enumerate(scoreboard.items(), start=1):\n    print(f\"#{rank} {name}: {score}\")",
+   "validation": "globals().get('scoreboard') == {'Ama': 92, 'Kofi': 88, 'Esi': 97}"
+  },
+  {
+   "order": 59,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "1. Modern Python 3 & Functional Tools",
+   "id": "p9-1-3",
+   "mustUse": [
+    "lambda",
+    "filter("
+   ],
+   "title": "Lambda Functions, map(), filter() & sorted()",
+   "theory": "`lambda x: ...` creates a quick one-line function useful with `sorted(items, key=lambda x: ...)`, `map()`, and `filter()`.",
+   "task": "Use filter() and a lambda function to keep scores >= 80 from raw_scores = [65, 92, 74, 88, 95] in high_scores.",
+   "startingCode": "raw_scores = [65, 92, 74, 88, 95]\nhigh_scores = list(filter(lambda s: s >= 80, raw_scores))\nprint('High scores:', high_scores)",
+   "validation": "globals().get('high_scores') == [92, 88, 95]"
+  },
+  {
+   "order": 60,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "2. CSV Gradebooks, Statistics & Charts",
+   "id": "p9-2-1",
+   "mustUse": [
+    "import csv",
+    "import statistics"
+   ],
+   "title": "CSV Gradebooks & Statistics Module",
+   "theory": "Use `csv.DictReader` to read tabular `.csv` files (like our pre-loaded `students.csv`) and `statistics.mean()` / `median()` to analyze scores.",
+   "task": "Read 'students.csv' with csv.DictReader, collect integer scores into 'scores', and compute mean_score = statistics.mean(scores).",
+   "startingCode": "import csv\nimport statistics\n\nwith open('students.csv') as f:\n    reader = csv.DictReader(f)\n    scores = [int(row['score']) for row in reader]\n\nmean_score = statistics.mean(scores)\nmedian_score = statistics.median(scores)\nprint(f\"Scores: {scores} | Mean: {mean_score} | Median: {median_score}\")",
+   "validation": "globals().get('mean_score') == 90.5"
+  },
+  {
+   "order": 61,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "2. CSV Gradebooks, Statistics & Charts",
+   "id": "p9-2-2",
+   "needsPlot": true,
+   "mustUse": [
+    "plt.pie"
+   ],
+   "title": "Pie Charts & Histograms in Matplotlib",
+   "theory": "`plt.pie(sizes, labels=labels, autopct='%1.1f%%')` draws percentage breakdowns, while `plt.hist(data, bins=5)` shows score distributions.",
+   "task": "Draw a pie chart of club enrollment using plt.pie() with clubs = ['Coding', 'Robotics', 'Debate'] and members = [45, 30, 25].",
+   "startingCode": "import matplotlib.pyplot as plt\n\nclubs = ['Coding', 'Robotics', 'Debate']\nmembers = [45, 30, 25]\n\nplt.figure(figsize=(5, 5))\nplt.pie(members, labels=clubs, autopct='%1.1f%%', startangle=140)\nplt.title('School Club Enrollment')\nplt.show()"
+  },
+  {
+   "order": 62,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "3. Algorithms & STEM Problem Solving",
+   "id": "p9-3-1",
+   "mustUse": [
+    "def factorial("
+   ],
+   "title": "Recursion, Factorials & Prime Numbers",
+   "theory": "A recursive function calls itself with a smaller input until reaching a base case (`if n <= 1: return 1`).",
+   "task": "Define factorial(n) that returns n! (so factorial(5) == 120) and store factorial(5) in ans.",
+   "startingCode": "def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n\nans = factorial(5)\nprint('5! =', ans)",
+   "validation": "globals().get('ans') == 120"
+  },
+  {
+   "order": 63,
+   "phase": "Phase 9",
+   "phaseTitle": "Modern Python 3, Data Science & Algorithms",
+   "topic": "3. Algorithms & STEM Problem Solving",
+   "id": "p9-3-2",
+   "mustUse": [
+    "while",
+    "//"
+   ],
+   "title": "Binary Search Algorithm",
+   "theory": "Binary search finds a target in a sorted list in O(log n) steps by halving the search range (`mid = (low + high) // 2`).",
+   "task": "Implement binary_search(arr, target) that returns the index of target, and find 42 in nums = [10, 23, 35, 42, 58, 71] as idx.",
+   "startingCode": "def binary_search(arr, target):\n    low, high = 0, len(arr) - 1\n    while low <= high:\n        mid = (low + high) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            low = mid + 1\n        else:\n            high = mid - 1\n    return -1\n\nnums = [10, 23, 35, 42, 58, 71]\nidx = binary_search(nums, 42)\nprint('Found 42 at index:', idx)",
+   "validation": "globals().get('idx') == 3"
+  }
+ ],
+ "cheatSheets": [
+  {
+   "id": "variables-strings",
+   "title": "Variables, Strings & User Input",
+   "snippets": 2
+  },
+  {
+   "id": "lists-tuples",
+   "title": "Lists, Slicing, Comprehensions & Tuples",
+   "snippets": 3
+  },
+  {
+   "id": "dictionaries-nesting",
+   "title": "Dictionaries & Nesting",
+   "snippets": 2
+  },
+  {
+   "id": "if-while",
+   "title": "If Statements & While Loops",
+   "snippets": 2
+  },
+  {
+   "id": "functions-modules",
+   "title": "Functions & Modules",
+   "snippets": 2
+  },
+  {
+   "id": "classes-oop",
+   "title": "Classes & Object-Oriented Programming",
+   "snippets": 2
+  },
+  {
+   "id": "files-exceptions-json",
+   "title": "Files, Exceptions & JSON",
+   "snippets": 2
+  },
+  {
+   "id": "testing-unittest",
+   "title": "Testing Your Code (unittest)",
+   "snippets": 1
+  },
+  {
+   "id": "viz-matplotlib-pygal",
+   "title": "Data Visualization (Matplotlib, Datetime & Pygal)",
+   "snippets": 2
+  },
+  {
+   "id": "pygame-django",
+   "title": "Pygame 2D Games & Django Web Apps",
+   "snippets": 2
+  },
+  {
+   "id": "modern-fstrings-text",
+   "title": "Modern f-Strings & Text Processing",
+   "snippets": 2
+  },
+  {
+   "id": "dict-comp-sets-zip",
+   "title": "Dict Comprehensions, zip(), enumerate() & Sets",
+   "snippets": 2
+  },
+  {
+   "id": "functional-lambda",
+   "title": "Lambda Functions, map(), filter() & Custom Sorting",
+   "snippets": 2
+  },
+  {
+   "id": "stdlib-csv-stats-regex",
+   "title": "Standard Library (csv, statistics, Counter & re)",
+   "snippets": 2
+  },
+  {
+   "id": "matplotlib-pie-hist",
+   "title": "Pie Charts & Histograms (Data Science)",
+   "snippets": 2
+  },
+  {
+   "id": "algorithms-stem",
+   "title": "Algorithms & STEM Coding Challenges",
+   "snippets": 2
+  }
+ ]
+}

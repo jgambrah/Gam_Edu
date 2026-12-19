@@ -4,7 +4,7 @@ name: Foundation verification
 # TypeScript ratchet. No Firebase, no secrets, no deployment; it never touches Vercel (promotion stays manual).
 on:
   push:
-    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4', 'audit/academic-integrity-phase-2-final', 'release/academic-integrity-phase-2-integration', 'feat/smart-bell-final-polish', 'feat/contextual-quick-guides', 'feat/contextual-quick-guides-refinement', 'fix/qg02-school-management-usability', 'integration/qg03-guides-and-school-usability']
+    branches: ['fixed-version', 'feat/academic-integrity-phase-2-cp4', 'audit/academic-integrity-phase-2-final', 'release/academic-integrity-phase-2-integration', 'feat/smart-bell-final-polish', 'feat/contextual-quick-guides', 'feat/contextual-quick-guides-refinement', 'fix/qg02-school-management-usability', 'integration/qg03-guides-and-school-usability', 'student-enrichment-step5h-art-coding-foundation', 'integration/phase-a-on-fixed-version-29d3a7e7', 'integration/foundation-successor-on-deb40ed8', 'integration/foundation-successor-on-088b724c', 'feat/step5h-phase-b-shared-visual-execution', 'feat/step5h-phase-b-corrective-1', 'feat/step5h-phase-b-corrective-2', 'feat/step5h-phase-b-corrective-3', 'fix/c13-phase-b-corrective-successor-2026-12-19', 'feat/step5h-phase-b-final-closure-h04', 'integration/phase-b-final-h04-on-current-baseline']
   pull_request:
     branches: ['fixed-version']
   workflow_dispatch:
@@ -33,6 +33,9 @@ jobs:
           src/lib/construction-lab
           src/lib/math-evaluator
           src/lib/sort-classify
+          src/lib/art-studio
+          src/lib/coding-platform
+          src/components/art-studio
           src/lib/python-runner.sandbox.test.ts
           src/lib/execution-adversarial.test.ts
           src/lib/ask-teacher-guard.test.ts
@@ -82,7 +85,7 @@ jobs:
 
   e2e-academics-app-emulator:
     # Actual Next.js production app + Firebase Firestore emulator route verification (Desktop/Tablet/Mobile).
-    if: github.ref == 'refs/heads/feat/academic-integrity-phase-2-cp4' || github.ref == 'refs/heads/audit/academic-integrity-phase-2-final' || github.ref == 'refs/heads/release/academic-integrity-phase-2-integration' || github.ref == 'refs/heads/feat/contextual-quick-guides' || github.ref == 'refs/heads/feat/contextual-quick-guides-refinement' || github.ref == 'refs/heads/fix/qg02-school-management-usability' || github.ref == 'refs/heads/integration/qg03-guides-and-school-usability' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/feat/academic-integrity-phase-2-cp4' || github.ref == 'refs/heads/audit/academic-integrity-phase-2-final' || github.ref == 'refs/heads/release/academic-integrity-phase-2-integration' || github.ref == 'refs/heads/feat/contextual-quick-guides' || github.ref == 'refs/heads/feat/contextual-quick-guides-refinement' || github.ref == 'refs/heads/fix/qg02-school-management-usability' || github.ref == 'refs/heads/integration/qg03-guides-and-school-usability' || github.ref == 'refs/heads/integration/foundation-successor-on-deb40ed8' || github.ref == 'refs/heads/integration/foundation-successor-on-088b724c' || github.ref == 'refs/heads/feat/step5h-phase-b-shared-visual-execution' || github.ref == 'refs/heads/feat/step5h-phase-b-corrective-1' || github.ref == 'refs/heads/feat/step5h-phase-b-corrective-2' || github.ref == 'refs/heads/feat/step5h-phase-b-corrective-3' || github.ref == 'refs/heads/fix/c13-phase-b-corrective-successor-2026-12-19' || github.ref == 'refs/heads/feat/step5h-phase-b-final-closure-h04' || github.ref == 'refs/heads/integration/phase-b-final-h04-on-current-baseline' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,8 +137,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - name: Physics Workbench 6-mode real-browser verification (Chromium)
-        run: npx playwright test -c playwright.engines.config.ts tests/e2e/engines/physics-workbench.spec.ts --project=desktop-chromium
+      - name: Physics Workbench 6-mode & Phase B Visual Execution real-browser verification (Chromium)
+        run: npx playwright test -c playwright.engines.config.ts tests/e2e/engines/physics-workbench.spec.ts tests/e2e/engines/visual-execution-phase-b.spec.ts --project=desktop-chromium
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -185,3 +188,69 @@ jobs:
           name: python-sandbox-e2e-results
           path: test-results/
           if-no-files-found: ignore
+
+  e2e-python-sandbox-adversarial:
+    # Dedicated extended Python adversarial security suite (P2A-009 / P2A-033) on fast CI network.
+    # Uses bash with set -euo pipefail; fails closed if the mandatory independent suite is missing,
+    # if any Pyodide boot failure occurs, or if any protocol-forgery exploit succeeds.
+    if: github.ref == 'refs/heads/student-enrichment-step5h-art-coding-foundation' || github.ref == 'refs/heads/integration/phase-a-on-fixed-version-29d3a7e7' || github.ref == 'refs/heads/integration/foundation-successor-on-deb40ed8' || github.ref == 'refs/heads/integration/foundation-successor-on-088b724c' || github.ref == 'refs/heads/feat/step5h-phase-b-shared-visual-execution' || github.ref == 'refs/heads/feat/step5h-phase-b-corrective-1' || github.ref == 'refs/heads/feat/step5h-phase-b-corrective-2' || github.ref == 'refs/heads/feat/step5h-phase-b-corrective-3' || github.ref == 'refs/heads/fix/c13-phase-b-corrective-successor-2026-12-19' || github.ref == 'refs/heads/feat/step5h-phase-b-final-closure-h04' || github.ref == 'refs/heads/integration/phase-b-final-h04-on-current-baseline' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - name: Run developer P2A-033/009 isolation regression suite (Chromium & WebKit)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/python-adv
+          echo "=== Developer regression suite on $(git rev-parse HEAD) ==="
+          node scripts/audit/python-isolation-ci.mjs chromium | tee test-results/python-adv/dev-chromium.txt
+          node scripts/audit/python-isolation-ci.mjs webkit | tee test-results/python-adv/dev-webkit.txt
+      - name: Run mandatory independent adversarial suite V1-V24 (Chromium & WebKit) — exit code is the gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/python-adv
+          HARNESS="docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs"
+          test -f "$HARNESS"
+          echo "Implementation SHA: $(git rev-parse HEAD)" | tee test-results/python-adv/meta.txt
+          echo "Harness SHA256: $(sha256sum "$HARNESS" | cut -d' ' -f1)" | tee -a test-results/python-adv/meta.txt
+          rc=0
+          for BR in chromium webkit firefox; do
+            echo "=== python-sandbox-adv.mjs ($BR) impl=$(git rev-parse HEAD) harness=$(sha256sum "$HARNESS" | cut -d' ' -f1) ==="
+            ADV_JSON="$PWD/test-results/python-adv/adv-results.$BR.json" PR_SRC="$PWD/src/lib/python-runner.ts" \
+              node "$HARNESS" "$BR" 2>&1 | tee "test-results/python-adv/independent-$BR.txt" || rc=$?
+          done
+          # Self-test: harness must refuse to certify when Pyodide cannot load
+          ADV_SELFTEST=1 ADV_JSON="$PWD/test-results/python-adv/selftest.json" \
+            node "$HARNESS" chromium 2>&1 | tee test-results/python-adv/selftest.txt
+          exit $rc
+      - name: Assert manifest-driven adversarial gate (P2A-044 — exact IDs, SHA, harness hash, browser, allowlist)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          HARNESS="docs/audit/2026-12-05/evidence/python-sandbox-adv.mjs"
+          MANIFEST="scripts/audit/python-adversarial-manifest.json"
+          test -f "$HARNESS"
+          test -f "$MANIFEST"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          HARNESS_SHA="$(sha256sum "$HARNESS" | cut -d' ' -f1)"
+          node scripts/audit/verify-python-adversarial-gate.mjs \
+            --dir="test-results/python-adv" \
+            --manifest="$MANIFEST" \
+            --head="$HEAD_SHA" \
+            --harness-sha256="$HARNESS_SHA" \
+            --require-selftest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-sandbox-adversarial-evidence
+          path: test-results/python-adv/
+          if-no-files-found: error

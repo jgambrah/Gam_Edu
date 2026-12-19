@@ -757,7 +757,8 @@
             "movablePointAngleDeg": 90,
             "targetPrompt": "With ∠AOB = 120° on the minor arc, what is the invariant angle ∠APB on the major arc?",
             "expectedAngleDeg": 60,
-            "angleToleranceDeg": 1.5
+            "angleToleranceDeg": 1.5,
+            "interactionMode": "exploration"
           },
           "successExplanation": "∠AOB = 2 × ∠APB = 120° everywhere on the major arc."
         }
@@ -796,7 +797,8 @@
             "movablePointAngleDeg": 270,
             "targetPrompt": "Since opposite angle ∠ACB = 60°, what must ∠APB equal?",
             "expectedAngleDeg": 120,
-            "angleToleranceDeg": 1.5
+            "angleToleranceDeg": 1.5,
+            "interactionMode": "exploration"
           },
           "successExplanation": "∠APB + ∠ACB = 120° + 60° = 180° for every non-crossing position of P."
         },
@@ -821,7 +823,8 @@
             "movablePointAngleDeg": 45,
             "targetPrompt": "What angle does the tangent line always make with radius OA?",
             "expectedAngleDeg": 90,
-            "angleToleranceDeg": 1.5
+            "angleToleranceDeg": 1.5,
+            "interactionMode": "exploration"
           },
           "successExplanation": "The tangent is perpendicular to the radius at every point on the circumference."
         }

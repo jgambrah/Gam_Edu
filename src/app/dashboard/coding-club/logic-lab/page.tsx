@@ -6,6 +6,8 @@ import { getCodeCoachResponseAction, explainCodingConceptAction } from '@/ai/flo
 import { useUser, useFirestore } from '@/firebase';
 import { doc, setDoc, getDoc, onSnapshot, collection, query, increment } from 'firebase/firestore';
 import { runPython, preparePython, outputMatches } from '@/lib/python-runner';
+import { checkRequiredTechniques } from '@/lib/coding-platform/technique-validator';
+import { PythonRuntimeStatusBanner } from '@/components/coding-platform/PythonRuntimeStatusBanner';
 import { useRole } from '@/context/role-context';
 import { 
   Play, RotateCcw, HelpCircle, CheckCircle2, Lock, 
@@ -53,6 +55,7 @@ export default function LogicLabPage() {
   const [workspaceBlocks, setWorkspaceBlocks] = useState<string[]>([]);
   const [consoleOutput, setConsoleOutput] = useState<string>('');
   const [isRunning, setIsRunning] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [isCoachOpen, setIsCoachOpen] = useState(false);
   const [isReferenceOpen, setIsReferenceOpen] = useState(false);
   
@@ -160,8 +163,14 @@ export default function LogicLabPage() {
     setConsoleOutput('Running your code...'); setLastResult(null); setIsRunning(true);
     try {
         const code = generatedCode;
-        const result = await runPython(code, { stdin: 'UserValue\nUserValue\nUserValue', cwd: activeMission.cwd, timeoutMs: 5000 });
-        const shown = [result.output, result.error ? `❌ ${result.error}` : ''].filter(Boolean).join('\n');
+        const result = await runPython(code, {
+          stdin: 'UserValue\nUserValue\nUserValue',
+          cwd: activeMission.cwd,
+          timeoutMs: 5000,
+          onRunId: (id) => setActiveRunId(id),
+        });
+        const displayOut = (result.consoleOutput ?? result.output).replace(/\n$/, '');
+        const shown = [displayOut, result.error ? `❌ ${result.error}` : ''].filter(Boolean).join('\n');
         setConsoleOutput(shown || '(no output)');
 
         if (!result.ok) {
@@ -172,7 +181,7 @@ export default function LogicLabPage() {
             return;
         }
 
-        const missing = (activeMission.mustUse || []).filter(t => !code.includes(t));
+        const missing = checkRequiredTechniques(code, activeMission.mustUse);
         const outputOk = outputMatches(result.output, activeMission.expectedOutput);
         const isSuccess = outputOk && missing.length === 0;
 
@@ -212,6 +221,7 @@ export default function LogicLabPage() {
         }
     } finally {
         setIsRunning(false);
+        setActiveRunId(null);
     }
   };
 
@@ -422,6 +432,7 @@ export default function LogicLabPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 shrink-0">
+                        <PythonRuntimeStatusBanner isRunning={isRunning} runId={activeRunId} />
                         <div className="h-28 bg-slate-950 border border-slate-900 rounded-2xl p-4 font-mono text-[11px] text-emerald-400 overflow-y-auto shadow-inner relative">
                             <div className="flex justify-between items-center opacity-60 border-b border-slate-900/60 mb-2 pb-1.5 text-[9px] text-slate-500 font-mono"><span>SIMULATION TERMINAL</span><button onClick={() => setConsoleOutput('')} className="hover:text-white cursor-pointer uppercase font-bold text-[8px]">Clear</button></div>
                             <pre className="whitespace-pre-wrap leading-relaxed">{consoleOutput}</pre>

@@ -1,0 +1,46 @@
+﻿ok   primary-square-garden    EXPECT-ACCEPT got ACCEPT  reference solution (100, left)
+ok   primary-square-garden    EXPECT-ACCEPT got ACCEPT  clockwise square 120 (right turns)
+ok   primary-square-garden    EXPECT-ACCEPT got ACCEPT  square drawn from an offset start (goto)
+ok   primary-square-garden    EXPECT-ACCEPT got ACCEPT  square tilted 30 deg (setHeading)
+BAD  primary-square-garden    EXPECT-REJECT got ACCEPT  RECTANGLE 120 x 95 (not a square)
+BAD  primary-square-garden    EXPECT-REJECT got ACCEPT  RECTANGLE 200 x 100
+ok   primary-square-garden    EXPECT-REJECT got REJECT  rhombus-like closed 4 sides, turns 60/120  [failed checks: Shape height ≥ 90 px]
+ok   primary-colourful-triangle EXPECT-ACCEPT got ACCEPT  reference solution (equilateral, 2 colours)
+ok   primary-colourful-triangle EXPECT-ACCEPT got ACCEPT  equilateral drawn clockwise
+BAD  primary-colourful-triangle EXPECT-REJECT got ACCEPT  ISOSCELES RIGHT triangle
+ok   primary-colourful-triangle EXPECT-REJECT got REJECT  3-4-5 scalene triangle  [failed checks: Forms a connected closed 2D shape]
+ok   jhs-hexagon-kente        EXPECT-ACCEPT got ACCEPT  reference solution (repeat 6, 60)
+ok   jhs-hexagon-kente        EXPECT-ACCEPT got ACCEPT  regular hexagon clockwise
+BAD  jhs-hexagon-kente        EXPECT-REJECT got ACCEPT  EQUILATERAL BUT IRREGULAR hexagon (turns 40/80 alternating)
+BAD  jhs-hexagon-kente        EXPECT-ACCEPT got REJECT  regular hexagon built from 6 explicit blocks (no Repeat)  [failed checks: Uses a Repeat loop]
+ok   jhs-coordinate-diamond   EXPECT-ACCEPT got ACCEPT  reference solution
+ok   jhs-coordinate-diamond   EXPECT-ACCEPT got ACCEPT  diamond clockwise from another vertex
+ok   jhs-coordinate-diamond   EXPECT-REJECT got REJECT  BOW-TIE visiting same four vertices in the wrong order  [failed checks: Forms a connected closed 2D shape]
+ok   jhs-coordinate-diamond   EXPECT-REJECT got REJECT  two triangles sharing a vertex (pen lifted once)  [failed checks: Forms a connected closed 2D shape]
+ok   advanced-rosette-mandala EXPECT-ACCEPT got ACCEPT  reference solution
+ok   advanced-rosette-mandala EXPECT-ACCEPT got ACCEPT  rosette of hexagons (12 x hexagon 72 segs)
+BAD  advanced-rosette-mandala EXPECT-REJECT got ACCEPT  48-GON "circle" (not a rosette)
+ok   advanced-rosette-mandala EXPECT-REJECT got REJECT  48 segments of one straight zig-zag  [failed checks: Shape width ≥ 140 px]
+ok   advanced-star-polygon    EXPECT-ACCEPT got ACCEPT  reference solution (turnRight 144)
+ok   advanced-star-polygon    EXPECT-ACCEPT got ACCEPT  mirror star (turnLeft 144)
+BAD  advanced-star-polygon    EXPECT-ACCEPT got REJECT  same star using turnLeft 216 (= right 144)  [failed checks: Total turning angle is 720°]
+BAD  advanced-star-polygon    EXPECT-ACCEPT got REJECT  same star using turnRight -216  [failed checks: Total turning angle is 720°]
+ok   advanced-star-polygon    EXPECT-ACCEPT got ACCEPT  star starting elsewhere/larger (side 160)
+BAD  advanced-star-polygon    EXPECT-ACCEPT got REJECT  star drawn with 5 explicit goto vertices  [failed checks: Uses a Repeat loop; Total turning angle is 720°]
+ok   advanced-star-polygon    EXPECT-REJECT got REJECT  PENTAGRAM-LOOKING but {7/3} heptagram (turn 154.29 x 7)  [failed checks: Uses at most 5 lines; Total turning angle is 720°; Shape width ≥ 140 px]
+ok   advanced-star-polygon    EXPECT-REJECT got REJECT  pentagon turn 72 x5  [failed checks: Total turning angle is 720°]
+ok   advanced-star-polygon    EXPECT-REJECT got REJECT  five-segment zig-zag turns summing to 720 but not closed  [failed checks: Forms a connected closed 2D shape]
+ok   advanced-star-polygon    EXPECT-REJECT got REJECT  double-wound pentagon (10 edges, turn 72 x10 = 720)  [failed checks: Uses at most 5 lines]
+ok   engine 360 x forward 0.004 should travel 1.44 px (sub-0.005 steps must not vanish)  [x=1.44 segs=144]
+ok   engine 360 x turnLeft 0.004 should give heading 1.44 deg  [heading=1.44]
+ok   engine 100 x (forward 1, left 3.6) closes a 100-gon: end within 0.05 px of start  [end=(0,0)]
+ok   engine exactly 2000 executed steps (20x100) is allowed  [ok=true steps=2000 err=]
+ok   engine 2001+ executed steps (10x201 = 2010) is rejected clearly  [ok=false err=Stopped after 2000 drawing steps to keep the browser responsive.]
+ok   engine empty 20x10x10 (2,220 iterations incl. outer levels) allowed  [ok=true err=]
+ok   engine empty 20^4 (160,000 iterations) rejected by 20,000 cap  [ok=false err=Stopped after 20000 loop iterations to keep the browser responsive.]
+ok   engine empty 360^4 rejected quickly  [ok=false err=Stopped after 20000 loop iterations to keep the browser responsive.]
+ok   engine forward 1200 reaches x=1200 (no clamp) and is flagged as off-canvas or fully reported  [x=1200 ok=true err=]
+ok   engine goto beyond logical limit (10,001) is rejected  [ok=false err=goto(x, y) must stay within ±10000.]
+
+GRADER ROWS 33 (false-accept 5, false-reject 4); ENGINE ROWS 10; TOTAL BAD 9
+

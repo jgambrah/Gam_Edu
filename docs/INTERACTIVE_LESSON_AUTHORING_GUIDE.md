@@ -2,6 +2,8 @@
 
 This guide is the authoritative reference for human curriculum authors and AI content agents generating interactive activities inside GAM EDU Narrated Lessons. Following this specification allows lessons to be validated and published via `scripts/lessons/publish-lesson.ts` with **zero application code changes**.
 
+> **Art Studio Creative Coding (Phase A):** For guided turtle/visual-to-text creative coding projects (`ArtPilotProject`, progressive hints, worked examples, readability & cultural attribution guardrails), see [ART_STUDIO_AUTHORING_GUIDE.md](./ART_STUDIO_AUTHORING_GUIDE.md).
+
 ---
 
 ## 1. Where `slide.interactive` Lives
@@ -310,3 +312,51 @@ See machine-readable valid examples for all six implemented engines in [examples
 
 - **Six bounded modes:** `reflection` (plane mirror, normal-based angles), `refraction` (curated optical media, Snell's law, critical angle, TIR, normal & equal-index boundaries), `thin-lens` (converging/diverging, real-is-positive, explicit $u = f$ infinity handling), `spherical-mirror` (concave/convex), `moments` (adjustable pivot, 1–6 forces, rotational vs complete static equilibrium with pivot reaction), and `simple-machines` (levers, 1–6 strand pulleys, inclined planes; ideal vs non-ideal efficiency $\le 100\%$).
 - Requires `"minEngineVersion": "1.10.0"`. Supports shared selectable `examples` (1–8 validated items), `goal`, `exploreFurther: true`, and `isAssessment: true` (disables Explore Further, hints, prediction, and example switching). See [step5g-physics-workbench-pilot.json](../../public/preview-fixtures/step5g-physics-workbench-pilot.json).
+
+---
+
+## Step 5H: Coding Platform Output Policies, Built-In Inventory & Differentiated Lesson Model (P2A-050, P2A-051, P2A-054)
+
+### Supported Output Comparison Policies (`outputMatches`, P2A-051)
+Expected-output grading uses `result.output` (pure `sys.stdout`, separated from `result.stderr` / warnings, P2A-047) with backward-compatible policies:
+- **`'line'` (default):** Compares line-by-line after normalizing `\r\n`, stripping trailing spaces per line, trimming outer blank lines, and forgiving horizontal multi-space differences (`[ \t]+` -> `' '`) **within** each line only. Line boundaries are strictly preserved (`"1 2 3"` never matches `"1\n2\n3"`).
+- **`'exact'`:** Exact string match after `\r\n` -> `\n` normalization only (preserves trailing newlines and spaces).
+- **`'token'`:** Whitespace-delimited token sequence equality (for exercises where line layout is irrelevant).
+- **`{ mode: 'numeric', tolerance?: number }`:** Line-by-line numeric comparison within explicit tolerance (default `1e-6`).
+
+### Syntax-Aware Technique Checks (`checkRequiredTechniques`, P2A-050)
+Formative `mustUse` checks strip Python comments and string literals and enforce identifier/call boundaries (`print(` never satisfies `int(`, comments/strings never satisfy code constructs, except `'#'` for comment lessons). Formative browser-side checks are practice feedback only, never authoritative high-stakes assessment.
+
+### Verified Built-In Coding Content Inventory (Source of Truth)
+- **Logic Lab:** `43` built-in missions (`src/lib/logic-lab-data.ts`).
+- **Python Academy:** `63` built-in lessons (`src/lib/python-academy-data.ts` + `src/lib/python-ch8-missions.ts`) and `16` cheat sheets containing `32` snippets.
+- *Note:* These counts cover built-in TypeScript data modules only and do not include uninspected Firestore-authored content.
+
+### Differentiated Lesson Model (P2A-054)
+Future lesson authoring and content upgrades should explicitly classify each activity into one of five roles (without indiscriminately removing working starters from demonstration lessons):
+1. **Demonstration:** Runnable worked example where learners observe, predict, and modify parameters.
+2. **Guided Practice:** Partially scaffolded starter with targeted `TODO` blanks and concept hints.
+3. **Debugging:** Intentionally buggy starter that fails at least one public test so learners diagnose and repair the defect (as in the three Step 5H pilot challenges).
+4. **Independent Challenge:** Empty or minimal template graded against public + boundary test cases (with optional teacher-pack hidden tests).
+5. **Mastery Assessment:** Consequential check with hints and `Explore Further` disabled; server-side grading required for high-stakes scoring.
+
+---
+
+## Step 5H Phase A: Art Studio Creative Coding Expansion
+
+- **Verified Project Inventory (`src/lib/art-studio/pilot-projects.ts`):** `9` deterministic guided creative coding projects (`3` Primary, `3` JHS, `3` Advanced) — including `3` Ghanaian cultural/geometric projects (`Adinkra Four-Way Symmetry Cross`, `Ashanti Kente Woven Tile Band`, `Golden Sunburst Adinkra Octagram`) — plus `3` Free Draw starter templates (`Blank Canvas`, `Kente Diamond Motif`, `Adinkra Starburst`).
+- **Guided Discovery & Synchronized Execution (`ArtCodingStudio.tsx`):** Supports Guided Projects vs Free Draw mode, interactive learner prediction input (`Predict -> Execute -> Observe -> Modify -> Experiment`), synchronized `"Active"` command-block highlighting + golden active-segment canvas highlight during animated/step playback, specific geometric diagnostic details per criterion, and a zero-auth owner preview route at `/narrated-lessons/art-studio-pilot-preview`.
+- **Python Loading Feedback (`P2A-060`):** `PythonRuntimeStatusBanner` subscribes to `onPythonStatus()` in Python Academy, Logic Lab, and `CodingPilotChallengesPanel` to show live MB download progress, automatic retry status, and an immediate 44px `Cancel` button.
+
+---
+
+## Reusable Curriculum Alignment Metadata (Cumulative Authoring Kit Extension)
+
+To maintain verifiable curriculum alignment across all GAM EDU modules **without breaking existing published lesson JSONs** (`slide.interactive` strict field allowlist remains 100% backward-compatible):
+1. **Versioned Reference Register:** Every cited indicator MUST resolve to an **Authoritative Curriculum** entry in [`docs/CURRICULUM_REFERENCE_REGISTER.md`](./CURRICULUM_REFERENCE_REGISTER.md) with both printed document page (`docPage`) and 1-based PDF page (`pdfPage`). Never cite historical drafts (`NACCA-JHS-COMP-DRAFT-2020-02`) as live alignment, never cite supplementary teaching manuals (`MOE-SHS-COMP-TM-Y1B1-2024`) as authoritative syllabus coverage, and never invent codes for unsupplied frameworks (`NACCA-PRI-*`, `NACCA-SHS-COMP-CURR-PENDING`, `CAMBRIDGE-*`).
+2. **Reusable Metadata Contract:** Author lesson-pack and module alignment metadata using `CurriculumMetadataV1` (`curriculum-metadata/1.0`) defined in [`docs/CURRICULUM_METADATA_SCHEMA.md`](./CURRICULUM_METADATA_SCHEMA.md), preserving explicit separation between `curriculumRequiredScope` and `beyondCurriculumEnrichment`.
+3. **Module Alignment Matrices & Roadmap:**
+   - Nine-project Art Studio verified matrix & partial-coverage strengthening opportunities: [`docs/ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md`](./ART_STUDIO_CURRICULUM_ALIGNMENT_MATRIX.md).
+   - Proposed module roadmap (Python Academy, Logic Lab, Grid Navigator, Coding Club, Game Zone): [`docs/CURRICULUM_ALIGNMENT_ROADMAP.md`](./CURRICULUM_ALIGNMENT_ROADMAP.md).
+4. **Copyright Boundary:** Original curriculum PDFs and full-page verbatim curriculum excerpts MUST NOT be committed to the repository.
+

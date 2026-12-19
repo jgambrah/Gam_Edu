@@ -298,17 +298,20 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
         },
       };
       render(<GeometryConstructorLab config={protCfg} />);
-      fireEvent.change(screen.getByLabelText('Protractor angle in degrees'), { target: { value: '52' } });
+      // Must NOT pre-fill the target answer angle (no answer leak)
+      const angleInput = screen.getByLabelText('Protractor angle in degrees') as HTMLInputElement;
+      expect(angleInput.value).not.toBe('52');
+      fireEvent.change(angleInput, { target: { value: '52' } });
       fireEvent.click(screen.getByRole('button', { name: 'Plot Protractor Ray' }));
       fireEvent.click(screen.getByRole('button', { name: /Check/i }));
       expect(screen.getByText(/Verified virtual-protractor angle/i)).toBeTruthy();
     });
 
-    it('renders SVG geometry for alternate-segment, equal-tangents, and chord-perp-bisector circle theorems (D-031)', () => {
-      const theorems: Array<{ theorem: 'alternate-segment' | 'equal-tangents' | 'chord-perp-bisector'; fixed: number[]; mov: number; ans: string }> = [
-        { theorem: 'alternate-segment', fixed: [270, 30], mov: 150, ans: '60' },
-        { theorem: 'equal-tangents', fixed: [0, 2], mov: 0, ans: '60' },
-        { theorem: 'chord-perp-bisector', fixed: [210, 330], mov: 270, ans: '90' },
+    it('supports deduction mode (zero answer disclosure in readout or wrong-answer feedback) AND exploration mode across alternate-segment, equal-tangents, and chord-perp-bisector (D-031)', () => {
+      const theorems: Array<{ theorem: 'alternate-segment' | 'equal-tangents' | 'chord-perp-bisector'; fixed: number[]; mov: number; ans: string; wrong: string }> = [
+        { theorem: 'alternate-segment', fixed: [270, 30], mov: 150, ans: '60', wrong: '42' },
+        { theorem: 'equal-tangents', fixed: [0, 2], mov: 0, ans: '60', wrong: '42' },
+        { theorem: 'chord-perp-bisector', fixed: [210, 330], mov: 270, ans: '90', wrong: '42' },
       ];
       for (const tc of theorems) {
         const cfg: GeometryCircleTheoremConfig = {
@@ -322,24 +325,110 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
           title: `Theorem ${tc.theorem}`,
           instructions: 'Deduce the angle.',
           accessibilityLabel: `Circle theorem ${tc.theorem}`,
-          fallbackText: `Expected ${tc.ans} degrees.`,
+          fallbackText: `Deduce the angle for ${tc.theorem}.`,
           circleTheorem: {
             theorem: tc.theorem,
             fixedAnglesDeg: tc.fixed,
             movablePointAngleDeg: tc.mov,
+            expectedAngleDeg: Number(tc.ans),
             targetPrompt: 'Enter angle in degrees.',
           },
         };
         const { container, unmount } = render(<GeometryConstructorLab config={cfg} />);
         expect(container.querySelectorAll('svg line').length).toBeGreaterThanOrEqual(4);
-        fireEvent.change(screen.getByLabelText('Deduced angle in degrees'), { target: { value: tc.ans } });
+        const input = screen.getByLabelText('Deduced angle in degrees') as HTMLInputElement;
+        // 1. Default deduction mode: input empty AND target answer NOT disclosed anywhere in visible DOM
+        const answerBoundaryRe = new RegExp(`\\b${tc.ans}°`);
+        expect(input.value).toBe('');
+        expect(container.textContent).not.toMatch(answerBoundaryRe);
+
+        // 2. Wrong-answer attempt: fails AND feedback does NOT print expected numeric answer
+        fireEvent.change(input, { target: { value: tc.wrong } });
+        fireEvent.click(screen.getByRole('button', { name: /Check/i }));
+        expect(container.querySelector('[data-construction-feedback="needs-work"]')).toBeTruthy();
+        expect(container.textContent).not.toMatch(answerBoundaryRe);
+
+        // 3. Correct deduced answer passes and reveals verified angle
+        fireEvent.change(input, { target: { value: tc.ans } });
         fireEvent.click(screen.getByRole('button', { name: /Check/i }));
         expect(screen.getByText(/Verified: derived angle/i)).toBeTruthy();
+
+        // 4. Reset clears input, feedback, and hides verified angle again
+        fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+        expect(input.value).toBe('');
+        expect(container.textContent).not.toMatch(answerBoundaryRe);
         unmount();
       }
+
+      // 5. Explicit exploration mode preserves live derived angle display for guided discovery
+      const exploreCfg: GeometryCircleTheoremConfig = {
+        id: 'ui-ct-explore',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'circle-theorems',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Exploration Alternate Segment',
+        instructions: 'Move P to observe the invariant angle.',
+        accessibilityLabel: 'Exploration circle theorem',
+        fallbackText: 'Exploration mode.',
+        circleTheorem: {
+          theorem: 'alternate-segment',
+          fixedAnglesDeg: [270, 30],
+          movablePointAngleDeg: 330, // unfamiliar minor-arc transfer -> 120°
+          interactionMode: 'exploration',
+          targetPrompt: 'Observe the live angle in the minor arc.',
+        },
+      };
+      const expView = render(<GeometryConstructorLab config={exploreCfg} />);
+      expect(expView.getByText(/Live derived angle \(exploration\):/i)).toBeTruthy();
+      expect(expView.container.textContent).toContain('120°');
+      // Guided Exploration outcome is explicitly labelled as formative observation, not independent mastery
+      fireEvent.change(expView.getByLabelText('Deduced angle in degrees'), { target: { value: '120' } });
+      fireEvent.click(expView.getByRole('button', { name: /Check/i }));
+      expect(expView.container.textContent).toContain('Guided Exploration');
+      expView.unmount();
+
+      // 6. Arbitrary-configuration regression assertion for alternate-segment clue + Guided Completion vs Independent Deduction distinction
+      const arbCfg: GeometryCircleTheoremConfig = {
+        id: 'ui-ct-arb-alt',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'circle-theorems',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Arbitrary Alternate Segment',
+        instructions: 'Deduce the inscribed angle from the arc span.',
+        accessibilityLabel: 'Arbitrary alternate segment deduction',
+        fallbackText: 'Deduce angle.',
+        hints: ['Half the intercepted central arc equals the inscribed angle.'],
+        circleTheorem: {
+          theorem: 'alternate-segment',
+          fixedAnglesDeg: [220, 10], // 150° minor arc -> 75° inscribed angle
+          movablePointAngleDeg: 115,
+          targetPrompt: 'Enter ∠APB in degrees.',
+        },
+      };
+      const arbView = render(<GeometryConstructorLab config={arbCfg} />);
+      expect(arbView.container.textContent).not.toMatch(/\b75°/);
+      // Open hint -> outcome must be labelled Guided Completion (hints used), NOT Independent Deduction
+      fireEvent.click(arbView.getByRole('button', { name: /Need a hint/i }));
+      fireEvent.change(arbView.getByLabelText('Deduced angle in degrees'), { target: { value: '75' } });
+      fireEvent.click(arbView.getByRole('button', { name: /Check/i }));
+      expect(arbView.container.textContent).toContain('Guided Completion (hints used)');
+      expect(arbView.container.textContent).not.toContain('[Independent Deduction]');
+      // Reset clears hint state -> fresh deduction without hints yields [Independent Deduction]
+      fireEvent.click(arbView.getByRole('button', { name: /Reset/i }));
+      fireEvent.change(arbView.getByLabelText('Deduced angle in degrees'), { target: { value: '75' } });
+      fireEvent.click(arbView.getByRole('button', { name: /Check/i }));
+      expect(arbView.container.textContent).toContain('[Independent Deduction]');
+      arbView.unmount();
     });
 
-    it('renders SVG locus boundaries, finite-segment endpoint arcs, shaded feasible region, and Congruence/Similarity readout (D-031)', () => {
+    it('renders SVG locus boundaries, finite-segment endpoint arcs, intersecting-lines bisectors (+ negative control), parallel midline (+ positive & negative control), shaded feasible region, and full Similarity outcome verification (D-031)', () => {
+      // 1. Finite-segment stadium + feasible region (positive & negative outcomes)
       const lociCfg: GeometryLociRegionConfig = {
         id: 'ui-loci-1',
         engine: 'construction-lab',
@@ -362,12 +451,94 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
       const { container, unmount } = render(<GeometryConstructorLab config={lociCfg} />);
       expect(container.querySelector('[aria-label="Finite segment stadium locus with semicircular endpoint arcs"]')).toBeTruthy();
       expect(container.querySelector('[aria-label="Shaded feasible region"]')).toBeTruthy();
+      // Valid interior point
       fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '1' } });
       fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '1' } });
       fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
       expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      // Negative control: corner point outside semicircular endpoint cap & closer to p2
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '6' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/violates locus constraint/i)).toBeTruthy();
       unmount();
 
+      // 2. Intersecting-lines locus renders BOTH perpendicular angle-bisector locus lines and assesses both internal & external bisectors
+      const interCfg: GeometryLociRegionConfig = {
+        id: 'ui-loci-inter',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'loci-regions',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Intersecting Lines Loci',
+        instructions: 'Place a point equidistant from both axes.',
+        accessibilityLabel: 'Intersecting lines locus plane',
+        fallbackText: 'Points on y = x or y = -x are equidistant.',
+        gridBounds: { xMin: -5, xMax: 5, yMin: -5, yMax: 5, step: 1 },
+        locusConstraints: [
+          {
+            kind: 'equidistant-intersecting-lines',
+            l1p1: { x: -5, y: 0 },
+            l1p2: { x: 5, y: 0 },
+            l2p1: { x: 0, y: -5 },
+            l2p2: { x: 0, y: 5 },
+          },
+        ],
+        targetPrompt: 'Place a point on either angle bisector.',
+      };
+      const interRender = render(<GeometryConstructorLab config={interCfg} />);
+      expect(interRender.container.querySelector('[aria-label="Intersecting lines angle-bisector loci"]')).toBeTruthy();
+      expect(interRender.container.querySelectorAll('[data-locus-bisector]').length).toBe(2);
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '-3' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      // Negative control: off-bisector point (3, 0) fails
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '3' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '0' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/violates locus constraint/i)).toBeTruthy();
+      interRender.unmount();
+
+      // 2b. Parallel-midline locus: positive (1, 3) passes AND negative (1, 9) fails
+      const paraCfg: GeometryLociRegionConfig = {
+        id: 'ui-loci-para',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'loci-regions',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'igcse',
+        title: 'Parallel Lines Midline Locus',
+        instructions: 'Place a point equidistant from y = 0 and y = 6.',
+        accessibilityLabel: 'Parallel lines midline locus plane',
+        fallbackText: 'Midline is y = 3.',
+        gridBounds: { xMin: -5, xMax: 5, yMin: -2, yMax: 10, step: 1 },
+        locusConstraints: [
+          {
+            kind: 'equidistant-parallel-lines',
+            l1p1: { x: -4, y: 0 },
+            l1p2: { x: 4, y: 0 },
+            l2p1: { x: -4, y: 6 },
+            l2p2: { x: 4, y: 6 },
+          },
+        ],
+        targetPrompt: 'Place a point equidistant between the two parallel lines.',
+      };
+      const paraRender = render(<GeometryConstructorLab config={paraCfg} />);
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '1' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/Verified!/i)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Locus test point x'), { target: { value: '1' } });
+      fireEvent.change(screen.getByLabelText('Locus test point y'), { target: { value: '9' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test Locus Point' }));
+      expect(screen.getByText(/violates locus constraint/i)).toBeTruthy();
+      paraRender.unmount();
+
+      // 3. Similarity investigation: learner enters enlarged vertices, checks live side & area (k^2) ratios, and verifies outcome
       const simCfg: GeometryTransformationConfig = {
         id: 'ui-sim-1',
         engine: 'construction-lab',
@@ -388,9 +559,44 @@ describe('Step 5E — Remaining Geometry Capabilities (construction-lab: geometr
         ],
         transformation: { kind: 'enlargement', cx: 0, cy: 0, scaleFactor: 2 },
       };
-      render(<GeometryConstructorLab config={simCfg} />);
+      const simRender = render(<GeometryConstructorLab config={simCfg} />);
       expect(screen.getByText(/Congruence & Similarity Readout/i)).toBeTruthy();
-      expect(screen.getByText(/scale factor k = 2/i)).toBeTruthy();
+      // Set A'=(2,2), B'=(6,2), C'=(2,4)
+      fireEvent.change(screen.getByLabelText("A' x coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("A' y coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("B' x coordinate"), { target: { value: '6' } });
+      fireEvent.change(screen.getByLabelText("B' y coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("C' x coordinate"), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText("C' y coordinate"), { target: { value: '4' } });
+      expect(screen.getByText(/Area ratio: 4\.00×/i)).toBeTruthy();
+      expect(screen.getByText(/Similar \(2\.00×/i)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Check/i }));
+      expect(simRender.container.querySelector('[data-construction-feedback="passed"]')).toBeTruthy();
+      simRender.unmount();
+
+      // 4. Cube-net interactive toggling: valid cross passes, invalid 2x3 block fails
+      const netCfg: GeometryCubeNetConfig = {
+        id: 'ui-net-toggle',
+        engine: 'construction-lab',
+        labKind: 'geometry-constructor',
+        mode: 'cube-nets',
+        schemaVersion: 1,
+        minEngineVersion: '1.6.0',
+        curriculumLevel: 'introductory',
+        title: 'Interactive Cube Net Test',
+        instructions: 'Toggle squares to test foldability.',
+        accessibilityLabel: 'Interactive cube net test',
+        fallbackText: '2x3 block overlaps in 3D.',
+        initialCells: [
+          { r: 0, c: 0 }, { r: 0, c: 1 }, { r: 0, c: 2 },
+          { r: 1, c: 0 }, { r: 1, c: 1 },
+        ],
+      };
+      render(<GeometryConstructorLab config={netCfg} />);
+      // Click row 2 col 3 (r=1, c=2) to complete an invalid 2x3 block
+      fireEvent.click(screen.getByRole('button', { name: 'Grid cell row 2 col 3' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Test 3D Foldability' }));
+      expect(screen.getByText(/overlap|cannot fold|invalid/i)).toBeTruthy();
     });
   });
 });

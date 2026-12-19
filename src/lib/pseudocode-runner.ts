@@ -4,10 +4,37 @@
  * never freeze the UI.
  */
 
+import {
+  VISUAL_EXECUTION_LIMITS,
+  computeRevisionHash,
+  createExecutionSessionId,
+  formatCanonicalValuePreview,
+  measureUtf8Bytes,
+  truncatePreview,
+  type VisualCollectionSnapshot,
+  type VisualControlFlow,
+  type VisualEventKind,
+  type VisualExecutionFrame,
+  type VisualExecutionStatus,
+  type VisualExecutionTrace,
+  type VisualLocalSnapshot,
+  type VisualStackFrame,
+} from './coding-platform/visual-execution';
+
+export interface PseudocodeRunOptions {
+  /** Phase B: when true, captures a bounded deterministic `VisualExecutionTrace` ('after-line' semantics). */
+  captureTrace?: boolean;
+  /** Optional trace step cap (clamped to `VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS = 500`). */
+  maxTraceSteps?: number;
+  sessionSeq?: number;
+}
+
 export interface PseudocodeRunResult {
   ok: boolean;
   output: string[];
   error?: string;
+  /** Optional Phase B visual execution trace (present only when `options.captureTrace === true`). */
+  visualTrace?: VisualExecutionTrace;
 }
 
 type PValue = number | string | boolean | null;
@@ -25,6 +52,8 @@ interface SubDef {
   name: string;
   params: string[];
   body: string[];
+  bodyLineNums?: number[];
+  headerLineNum?: number;
 }
 
 interface Env {
@@ -217,6 +246,17 @@ function tokenizeExpr(src: string): ETok[] {
   return toks;
 }
 
+type PseudoTraceCallback = (ev: {
+  lineNum?: number;
+  label: string;
+  kind: VisualEventKind;
+  env: Env;
+  controlFlow?: VisualControlFlow;
+  stdoutDelta?: string;
+  pushStack?: { fnName: string; argsPreview: string };
+  popStackReturn?: string;
+}) => void;
+
 class Runtime {
   output: string[] = [];
   stdinLines: string[];
@@ -225,6 +265,7 @@ class Runtime {
   subs = new Map<string, SubDef>();
   files = new Map<string, { mode: 'READ' | 'WRITE' | 'APPEND'; lines: string[]; pos: number }>();
   fileStore = new Map<string, string[]>();
+  onTrace?: PseudoTraceCallback;
 
   constructor(stdin: string) {
     const normalized = stdin.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -481,12 +522,25 @@ class Runtime {
         return String(args[0] ?? '').toUpperCase();
       case 'LCASE':
         return String(args[0] ?? '').toLowerCase();
-      case 'SUBSTRING': {
-        // Cambridge IGCSE SUBSTRING(s, start1Based, length)
+      case 'SUBSTRING':
+      case 'MID': {
+        // Cambridge 0478 / 9618 MID(ThisString, x, y) — 1-based start position x, length y (SUBSTRING kept as alias)
         const s = String(args[0] ?? '');
-        const start = Math.max(1, Number(args[1] ?? 1)) - 1;
-        const len = Math.max(0, Number(args[2] ?? 0));
+        const start = Math.max(1, Math.floor(Number(args[1] ?? 1))) - 1;
+        const len = Math.max(0, Math.floor(Number(args[2] ?? 0)));
         return s.slice(start, start + len);
+      }
+      case 'LEFT': {
+        // Cambridge 0478 / 9618 LEFT(ThisString, x) — leftmost x characters
+        const s = String(args[0] ?? '');
+        const len = Math.max(0, Math.floor(Number(args[1] ?? 0)));
+        return s.slice(0, len);
+      }
+      case 'RIGHT': {
+        // Cambridge 0478 / 9618 RIGHT(ThisString, x) — rightmost x characters
+        const s = String(args[0] ?? '');
+        const len = Math.max(0, Math.floor(Number(args[1] ?? 0)));
+        return len === 0 ? '' : s.slice(-len);
       }
       case 'ROUND': {
         const n = Number(args[0] ?? 0);
@@ -495,6 +549,15 @@ class Runtime {
       }
       case 'RANDOM':
         return Math.random();
+      case 'RAND': {
+        // Cambridge AS & A Level 9618 (2026 guide, p.18): RAND(x) returns a real in [0, x)
+        if (args.length < 1) throw new Error('RAND requires one numeric argument: RAND(x).');
+        const upper = Number(args[0]);
+        if (!Number.isFinite(upper) || upper < 0) {
+          throw new Error('RAND(x) requires a non-negative finite number.');
+        }
+        return Math.random() * upper;
+      }
       case 'DIV': {
         if (args.length < 2) throw new Error('DIV requires two arguments: DIV(A, B).');
         const divisor = Number(args[1]);
@@ -526,19 +589,37 @@ class Runtime {
       throw new Error(`Unknown function "${name}".`);
     }
     const localEnv = createEnv(callerEnv);
+    const argsParts: string[] = [];
     sub.params.forEach((p, i) => {
-      localEnv.vars.set(p.toLowerCase(), args[i] ?? null);
+      const argVal = args[i] ?? null;
+      localEnv.vars.set(p.toLowerCase(), argVal);
+      argsParts.push(`${p}=${formatCanonicalValuePreview(argVal).valuePreview}`);
     });
-    const ret = this.execBlock(sub.body, localEnv);
-    if (ret.returned) return ret.returnValue ?? null;
-    return null;
+    this.onTrace?.({
+      lineNum: sub.headerLineNum,
+      label: `Enter FUNCTION ${sub.name}(${argsParts.join(', ')})`,
+      kind: 'call',
+      env: localEnv,
+      pushStack: { fnName: sub.name, argsPreview: truncatePreview(argsParts.join(', ')) },
+    });
+    const ret = this.execBlock(sub.body, localEnv, sub.bodyLineNums);
+    const retVal = ret.returned ? (ret.returnValue ?? null) : null;
+    this.onTrace?.({
+      lineNum: sub.headerLineNum,
+      label: `Return from ${sub.name}()`,
+      kind: 'return',
+      env: localEnv,
+      popStackReturn: formatCanonicalValuePreview(retVal).valuePreview,
+    });
+    return retVal;
   }
 
-  execBlock(lines: string[], env: Env): { returned?: boolean; returnValue?: PValue } {
+  execBlock(lines: string[], env: Env, lineNums?: number[]): { returned?: boolean; returnValue?: PValue } {
     let i = 0;
     while (i < lines.length) {
       this.tick();
       const line = lines[i].trim();
+      const curLineNum = lineNums?.[i];
       if (!line) { i++; continue; }
 
       const upper = line.toUpperCase();
@@ -589,6 +670,7 @@ class Runtime {
             if (!env.vars.has(key)) env.vars.set(key, defaultValueForType(tName));
           }
         }
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -596,11 +678,12 @@ class Runtime {
       // CONSTANT
       if (upper.startsWith('CONSTANT ')) {
         const rest = line.slice(9).trim();
-        const m = rest.match(/^([A-Za-z_]\w*)\s*(?:=|←|<-)\s*(.+)$/);
+        const m = rest.match(/^([A-Za-z_]\w*)\s*(?:=|\u2190|<-)\s*(.+)$/);
         if (!m) throw new Error(`Invalid CONSTANT syntax: "${line}".`);
         const key = m[1].toLowerCase();
         env.vars.set(key, this.evalExpr(m[2], env));
         env.constants.add(key);
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -619,6 +702,7 @@ class Runtime {
           const vType = getType(env, target);
           setVar(env, target, this.readInput(vType));
         }
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
@@ -635,6 +719,7 @@ class Runtime {
           })
           .join(' ');
         this.output.push(rendered);
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'output', env, stdoutDelta: rendered });
         i++;
         continue;
       }
@@ -707,10 +792,27 @@ class Runtime {
         if (!sub || sub.kind !== 'PROCEDURE') throw new Error(`Unknown procedure "${m[1]}".`);
         const argExprs = m[2] && m[2].trim() ? splitTopLevelCommas(m[2]) : [];
         const localEnv = createEnv(env);
+        const argsParts: string[] = [];
         sub.params.forEach((p, idx) => {
-          localEnv.vars.set(p.toLowerCase(), argExprs[idx] ? this.evalExpr(argExprs[idx], env) : null);
+          const argVal = argExprs[idx] ? this.evalExpr(argExprs[idx], env) : null;
+          localEnv.vars.set(p.toLowerCase(), argVal);
+          argsParts.push(`${p}=${formatCanonicalValuePreview(argVal).valuePreview}`);
         });
-        this.execBlock(sub.body, localEnv);
+        this.onTrace?.({
+          lineNum: sub.headerLineNum ?? curLineNum,
+          label: `CALL ${sub.name}(${argsParts.join(', ')})`,
+          kind: 'call',
+          env: localEnv,
+          pushStack: { fnName: sub.name, argsPreview: truncatePreview(argsParts.join(', ')) },
+        });
+        this.execBlock(sub.body, localEnv, sub.bodyLineNums);
+        this.onTrace?.({
+          lineNum: sub.headerLineNum ?? curLineNum,
+          label: `Return from ${sub.name}()`,
+          kind: 'return',
+          env: localEnv,
+          popStackReturn: 'None',
+        });
         i++;
         continue;
       }
@@ -755,12 +857,18 @@ class Runtime {
         }
         if (endIdx === -1) throw new Error('Missing ENDIF for IF statement.');
         const condVal = Boolean(this.evalExpr(condMatch[1], env));
-        const branch = condVal
-          ? lines.slice(thenStart, elseIdx !== -1 ? elseIdx : endIdx)
-          : elseIdx !== -1
-            ? lines.slice(elseIdx + 1, endIdx)
-            : [];
-        const res = this.execBlock(branch, env);
+        this.onTrace?.({
+          lineNum: curLineNum,
+          label: line,
+          kind: 'branch',
+          env,
+          controlFlow: { branchCondition: truncatePreview(condMatch[1].trim(), 80), branchTaken: condVal },
+        });
+        const branchStart = condVal ? thenStart : elseIdx + 1;
+        const branchEnd = condVal ? (elseIdx !== -1 ? elseIdx : endIdx) : endIdx;
+        const branch = condVal || elseIdx !== -1 ? lines.slice(branchStart, branchEnd) : [];
+        const branchLineNums = condVal || elseIdx !== -1 ? lineNums?.slice(branchStart, branchEnd) : undefined;
+        const res = this.execBlock(branch, env, branchLineNums);
         if (res.returned) return res;
         i = endIdx + 1;
         continue;
@@ -823,7 +931,7 @@ class Runtime {
 
       // FOR var ← start TO end [STEP step] ... NEXT var
       if (upper.startsWith('FOR ')) {
-        const m = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:←|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
+        const m = line.match(/^FOR\s+([A-Za-z_]\w*)\s*(?:\u2190|<-|=)\s*(.+?)\s+TO\s+(.+?)(?:\s+STEP\s+(.+))?$/i);
         if (!m) throw new Error(`Invalid FOR loop header: "${line}".`);
         const loopVar = m[1];
         const startVal = Number(this.evalExpr(m[2], env));
@@ -843,14 +951,25 @@ class Runtime {
         }
         if (endIdx === -1) throw new Error(`Missing NEXT ${loopVar} for FOR loop.`);
         const body = lines.slice(i + 1, endIdx);
+        const bodyLineNums = lineNums?.slice(i + 1, endIdx);
+        let iter = 0;
+        const estIters = Math.max(0, Math.floor((endVal - startVal) / stepVal) + 1);
         for (
           let v = startVal;
           stepVal > 0 ? v <= endVal : v >= endVal;
           v += stepVal
         ) {
           this.tick();
+          iter += 1;
           setVar(env, loopVar, v);
-          const res = this.execBlock(body, env);
+          this.onTrace?.({
+            lineNum: curLineNum,
+            label: `${line} (${loopVar}=${v})`,
+            kind: 'loop-iter',
+            env,
+            controlFlow: { loopLabel: truncatePreview(line, 80), iteration: iter, maxIterationsHint: estIters > 0 ? estIters : undefined },
+          });
+          const res = this.execBlock(body, env, bodyLineNums);
           if (res.returned) return res;
         }
         i = endIdx + 1;
@@ -874,9 +993,19 @@ class Runtime {
         }
         if (endIdx === -1) throw new Error('Missing ENDWHILE for WHILE loop.');
         const body = lines.slice(bodyStart, endIdx);
+        const bodyLineNums = lineNums?.slice(bodyStart, endIdx);
+        let iter = 0;
         while (Boolean(this.evalExpr(condExpr, env))) {
           this.tick();
-          const res = this.execBlock(body, env);
+          iter += 1;
+          this.onTrace?.({
+            lineNum: curLineNum,
+            label: line,
+            kind: 'loop-iter',
+            env,
+            controlFlow: { loopLabel: truncatePreview(line, 80), iteration: iter, branchCondition: truncatePreview(condExpr, 80), branchTaken: true },
+          });
+          const res = this.execBlock(body, env, bodyLineNums);
           if (res.returned) return res;
         }
         i = endIdx + 1;
@@ -898,9 +1027,19 @@ class Runtime {
         if (endIdx === -1) throw new Error('Missing UNTIL <condition> for REPEAT loop.');
         const untilCond = lines[endIdx].trim().slice(6).trim();
         const body = lines.slice(i + 1, endIdx);
+        const bodyLineNums = lineNums?.slice(i + 1, endIdx);
+        let iter = 0;
         do {
           this.tick();
-          const res = this.execBlock(body, env);
+          iter += 1;
+          this.onTrace?.({
+            lineNum: curLineNum,
+            label: `REPEAT (iteration ${iter})`,
+            kind: 'loop-iter',
+            env,
+            controlFlow: { loopLabel: 'REPEAT', iteration: iter },
+          });
+          const res = this.execBlock(body, env, bodyLineNums);
           if (res.returned) return res;
         } while (!Boolean(this.evalExpr(untilCond, env)));
         i = endIdx + 1;
@@ -908,7 +1047,7 @@ class Runtime {
       }
 
       // Assignment: Var ← expr  OR  Arr[i] ← expr  OR  Grid[r, c] ← expr
-      const assignM = line.match(/^([A-Za-z_]\w*)(?:\s*\[(.+?)\])?\s*(?:←|<-)\s*(.+)$/);
+      const assignM = line.match(/^([A-Za-z_]\w*)(?:\s*\[(.+?)\])?\s*(?:\u2190|<-)\s*(.+)$/);
       if (assignM) {
         const name = assignM[1];
         const idxExpr = assignM[2];
@@ -931,26 +1070,180 @@ class Runtime {
         } else {
           setVar(env, name, rhsVal);
         }
+        this.onTrace?.({ lineNum: curLineNum, label: line, kind: 'line', env });
         i++;
         continue;
       }
 
-      throw new Error(`Unrecognised pseudocode statement: "${line}". Use ← (or <-) for assignment.`);
+      throw new Error(`Unrecognised pseudocode statement: "${line}". Use \u2190 (or <-) for assignment.`);
     }
     return {};
   }
 }
 
-export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
+export function runPseudocode(
+  source: string,
+  stdin = '',
+  options?: PseudocodeRunOptions,
+): PseudocodeRunResult {
+  let rt: Runtime | null = null;
+  const captureTrace = Boolean(options?.captureTrace);
+  const maxTraceSteps = Math.max(
+    1,
+    Math.min(options?.maxTraceSteps ?? VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS, VISUAL_EXECUTION_LIMITS.MAX_TRACE_STEPS),
+  );
+  const sourceRevisionHash = captureTrace ? computeRevisionHash(source) : '';
+  const inputRevisionHash = captureTrace ? computeRevisionHash(stdin) : '';
+  const executionSessionId = captureTrace
+    ? createExecutionSessionId('pseudocode', sourceRevisionHash, inputRevisionHash, options?.sessionSeq ?? 0)
+    : '';
+  const traceFrames: VisualExecutionFrame[] = [];
+  let traceTruncated = false;
+  let truncatedReason: string | undefined;
+
+  const snapshotScope = (
+    env: Env,
+    prevMap: Map<string, string>,
+  ): { locals: VisualLocalSnapshot[]; collections: VisualCollectionSnapshot[]; nextMap: Map<string, string> } => {
+    const locals: VisualLocalSnapshot[] = [];
+    const nextMap = new Map<string, string>();
+    const entries = Array.from(env.vars.entries()).slice(0, VISUAL_EXECUTION_LIMITS.MAX_LOCALS_PER_FRAME);
+    for (const [k, v] of entries) {
+      const fmt = formatCanonicalValuePreview(v);
+      nextMap.set(k, fmt.valuePreview);
+      locals.push({
+        name: k,
+        typeTag: fmt.typeTag,
+        valuePreview: fmt.valuePreview,
+        changed: prevMap.get(k) !== fmt.valuePreview,
+      });
+    }
+    const collections: VisualCollectionSnapshot[] = [];
+    for (const [arrName, meta] of env.arrays.entries()) {
+      const sortedKeys = Array.from(meta.data.keys()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const sliced = sortedKeys.slice(0, VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS);
+      const colEntries = sliced.map((idxKey) => {
+        const fmt = formatCanonicalValuePreview(meta.data.get(idxKey));
+        const prevKey = `${arrName}[${idxKey}]`;
+        nextMap.set(prevKey, fmt.valuePreview);
+        return {
+          key: idxKey,
+          valuePreview: fmt.valuePreview,
+          highlighted: prevMap.get(prevKey) !== fmt.valuePreview,
+        };
+      });
+      const preview = truncatePreview(
+        `[${colEntries.map((e) => e.valuePreview).join(', ')}${sortedKeys.length > VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS ? ', …' : ''}]`,
+      );
+      const arrKey = `__arr__${arrName}`;
+      nextMap.set(arrKey, `${sortedKeys.length}:${sortedKeys.map((k) => `${k}=${meta.data.get(k)}`).join('|')}`);
+      if (locals.length < VISUAL_EXECUTION_LIMITS.MAX_LOCALS_PER_FRAME) {
+        locals.push({
+          name: arrName,
+          typeTag: 'array',
+          valuePreview: preview,
+          changed: prevMap.get(arrKey) !== nextMap.get(arrKey),
+        });
+      }
+      collections.push({
+        name: arrName,
+        kind: 'array',
+        displayMode: 'value-snapshot',
+        entries: colEntries,
+        totalLength: sortedKeys.length,
+        truncated: sortedKeys.length > VISUAL_EXECUTION_LIMITS.MAX_COLLECTION_ITEMS,
+      });
+    }
+    return { locals, collections, nextMap };
+  };
+
+  let prevSnapshotMap = new Map<string, string>();
+
+  const recordTraceFrame = (
+    lineNum: number | undefined,
+    label: string,
+    eventKind: VisualEventKind,
+    env: Env,
+    callStack: VisualStackFrame[],
+    extra?: { detail?: string; controlFlow?: VisualControlFlow; stdoutDelta?: string },
+  ) => {
+    if (!captureTrace || traceTruncated) return;
+    if (traceFrames.length >= maxTraceSteps) {
+      traceTruncated = true;
+      truncatedReason = `Trace cap reached (${maxTraceSteps} steps).`;
+      traceFrames.push({
+        stepIndex: traceFrames.length,
+        label: 'Trace truncated',
+        detail: truncatedReason,
+        eventKind: 'truncated',
+        locals: traceFrames.length > 0 ? traceFrames[traceFrames.length - 1].locals : [],
+        callStack: callStack.slice(0, VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH),
+      });
+      return;
+    }
+    const snap = snapshotScope(env, prevSnapshotMap);
+    prevSnapshotMap = snap.nextMap;
+    traceFrames.push({
+      stepIndex: traceFrames.length,
+      ...(lineNum !== undefined ? { line: lineNum } : {}),
+      label: truncatePreview(label, 120),
+      ...(extra?.detail ? { detail: truncatePreview(extra.detail, 240) } : {}),
+      eventKind,
+      locals: snap.locals,
+      callStack: callStack.slice(0, VISUAL_EXECUTION_LIMITS.MAX_CALL_STACK_DEPTH),
+      ...(extra?.controlFlow ? { controlFlow: extra.controlFlow } : {}),
+      ...(snap.collections.length > 0 ? { collectionViews: snap.collections } : {}),
+      ...(extra?.stdoutDelta !== undefined ? { stdoutDelta: truncatePreview(extra.stdoutDelta, 200) } : {}),
+    });
+  };
+
+  const finalizeTrace = (status: VisualExecutionStatus, errMsg?: string): VisualExecutionTrace | undefined => {
+    if (!captureTrace) return undefined;
+    const finalStatus: VisualExecutionStatus = traceTruncated ? 'truncated' : status;
+    if (finalStatus === 'failed' && errMsg) {
+      traceFrames.push({
+        stepIndex: traceFrames.length,
+        label: 'Pseudocode runtime error',
+        detail: truncatePreview(errMsg, 240),
+        eventKind: 'error',
+        locals: traceFrames.length > 0 ? traceFrames[traceFrames.length - 1].locals : [],
+        callStack: [{ fnName: '<main>', depth: 0, argsPreview: '' }],
+      });
+    }
+    const base: VisualExecutionTrace = {
+      schemaVersion: 1,
+      executionSessionId,
+      language: 'pseudocode',
+      sourceRevisionHash,
+      inputRevisionHash,
+      timingSemantics: 'after-line',
+      status: finalStatus,
+      evidenceTrust: 'host-deterministic',
+      ...(truncatedReason ? { truncatedReason } : {}),
+      byteSize: 0,
+      frames: traceFrames,
+    };
+    return { ...base, byteSize: measureUtf8Bytes(base) };
+  };
+
   try {
     const rawLines = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-    const cleanLines = rawLines.map((l) => stripComment(l).trim()).filter((l) => l.length > 0);
+    const indexedLines = rawLines
+      .map((l, idx) => ({ text: stripComment(l).trim(), lineNum: idx + 1 }))
+      .filter((l) => l.text.length > 0);
+    const cleanLines = indexedLines.map((l) => l.text);
     if (cleanLines.length === 0) {
-      return { ok: false, output: [], error: 'Write some Cambridge pseudocode first.' };
+      return {
+        ok: false,
+        output: [],
+        error: 'Write some Cambridge pseudocode first.',
+        ...(captureTrace ? { visualTrace: finalizeTrace('failed', 'Write some Cambridge pseudocode first.') } : {}),
+      };
     }
 
-    const rt = new Runtime(stdin);
+    rt = new Runtime(stdin);
     const mainLines: string[] = [];
+    const mainLineNums: number[] = [];
 
     // Extract PROCEDURE and FUNCTION definitions first
     for (let i = 0; i < cleanLines.length; i++) {
@@ -975,21 +1268,59 @@ export function runPseudocode(source: string, stdin = ''): PseudocodeRunResult {
           name,
           params,
           body: cleanLines.slice(i + 1, endIdx),
+          bodyLineNums: indexedLines.slice(i + 1, endIdx).map((x) => x.lineNum),
+          headerLineNum: indexedLines[i].lineNum,
         });
         i = endIdx;
       } else {
         mainLines.push(line);
+        mainLineNums.push(indexedLines[i].lineNum);
       }
     }
 
     const rootEnv = createEnv();
-    rt.execBlock(mainLines, rootEnv);
-    return { ok: true, output: rt.output };
+    if (!captureTrace) {
+      rt.execBlock(mainLines, rootEnv);
+      return { ok: true, output: rt.output };
+    }
+
+    const callStack: VisualStackFrame[] = [{ fnName: '<main>', depth: 0, argsPreview: '' }];
+    const prevSnapshotStack: Array<Map<string, string>> = [new Map()];
+    rt.onTrace = (ev) => {
+      if (ev.pushStack) {
+        callStack.push({
+          fnName: ev.pushStack.fnName,
+          depth: callStack.length,
+          argsPreview: ev.pushStack.argsPreview,
+        });
+        prevSnapshotStack.push(new Map());
+      }
+      const stackCopy = callStack.map((sf, idx) =>
+        ev.popStackReturn !== undefined && idx === callStack.length - 1
+          ? { ...sf, returnPreview: ev.popStackReturn }
+          : { ...sf },
+      );
+      prevSnapshotMap = prevSnapshotStack[prevSnapshotStack.length - 1] ?? new Map();
+      recordTraceFrame(ev.lineNum, ev.label, ev.kind, ev.env, stackCopy, {
+        ...(ev.controlFlow ? { controlFlow: ev.controlFlow } : {}),
+        ...(ev.stdoutDelta !== undefined ? { stdoutDelta: ev.stdoutDelta } : {}),
+      });
+      prevSnapshotStack[prevSnapshotStack.length - 1] = prevSnapshotMap;
+      if (ev.popStackReturn !== undefined && callStack.length > 1) {
+        callStack.pop();
+        if (prevSnapshotStack.length > 1) prevSnapshotStack.pop();
+      }
+    };
+
+    rt.execBlock(mainLines, rootEnv, mainLineNums);
+    return { ok: true, output: rt.output, visualTrace: finalizeTrace('complete') };
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Pseudocode runtime error.';
     return {
       ok: false,
-      output: [],
-      error: err instanceof Error ? err.message : 'Pseudocode runtime error.',
+      output: rt ? rt.output : [],
+      error: errMsg,
+      ...(captureTrace ? { visualTrace: finalizeTrace('failed', errMsg) } : {}),
     };
   }
 }

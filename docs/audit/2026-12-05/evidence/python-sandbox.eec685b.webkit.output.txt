@@ -1,0 +1,23 @@
+﻿browser: webkit 27.2
+canRunPythonSafely: true
+T1 basic: {"ok":true,"output":"42","ms":4706}
+T2 sandbox globals: origin=null
+document => absent
+localStorage => absent
+indexedDB => PRESENT
+caches => absent
+parent => absent
+console-csp: Refused to connect to http://harness.test/secret because it does not appear in the connect-src directive of the Content Security Policy.
+T3 fetch attempts: Your program ran for too long and was stopped. Is there a loop that never ends?
+T4 forgery result: {"ok":true,"output":"FORGED","passed":true}
+T4b validation uses learner namespace (expected by design): {"passed":true}
+T5 infinite loop: {"ok":false,"timedOut":true,"ms":3041,"error":"Your program ran for too long and was stopped. Is there a loop that never ends?"}
+T5b next run after timeout: {"ok":true,"output":"recovered","ms":6201}
+T6 stopPython exported: true
+T6 stop result: {"error":"Program stopped by user.","timedOut":false,"msAfterStop":2,"totalMs":2503}
+T6b run after stop: {"ok":true,"output":"after stop"}
+T6c stop during load: {"error":"Program stopped by user."}
+T6d run after early stop: {"ok":true,"output":"after early stop"}
+T7 concurrent runs: {"A":{"ok":false,"timedOut":true},"B":{"ok":false,"output":"","error":"Stopped."}}
+T8 output flood: {"ok":true,"outputChars":200055,"tail":"xxxxxx\n[output truncated: too much text]","ms":10508}
+

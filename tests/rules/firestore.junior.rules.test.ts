@@ -8,7 +8,7 @@
  */
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, addDoc, query, where } from 'firebase/firestore';
 import { as, createEnv, readRules, seedProfiles, SCHOOL_A, SCHOOL_B, type ActorName } from './helpers';
 
 let env: RulesTestEnvironment;
@@ -236,5 +236,63 @@ describe('schools/{id}/credit_ledger — server-only', () => {
     await assertSucceeds(getDoc(doc(db('adminA'), E)));
     await assertSucceeds(getDoc(doc(db('superAdmin'), E)));
     for (const who of ['teacherA', 'pupilA', 'parentA', 'adminB', 'anon'] as const) await assertFails(getDoc(doc(db(who), E)));
+  });
+});
+
+describe('junior_art_quests — tenant isolation & explicit central publication (P2A-007)', () => {
+  const OWN_QUEST = 'junior_art_quests/quest-school-a';
+  const CENTRAL_QUEST = 'junior_art_quests/quest-central-published';
+  const UNAPPROVED_ORPHAN = 'junior_art_quests/quest-null-unapproved';
+
+  beforeEach(async () => {
+    await seedDoc(OWN_QUEST, { title: 'School A Mural', schoolId: SCHOOL_A, createdBy: 'teacherA' });
+    await seedDoc(CENTRAL_QUEST, { title: 'Central Kente Art', isCentralPublished: true, schoolId: null });
+    await seedDoc(UNAPPROVED_ORPHAN, { title: 'Unclassified Draft', schoolId: null });
+  });
+
+  it('allows own-school members and super admin to read their school art quests', async () => {
+    await assertSucceeds(getDoc(doc(db('teacherA'), OWN_QUEST)));
+    await assertSucceeds(getDoc(doc(db('pupilA'), OWN_QUEST)));
+    await assertSucceeds(getDoc(doc(db('superAdmin'), OWN_QUEST)));
+  });
+
+  it('denies cross-school users from reading another school art quest', async () => {
+    await assertFails(getDoc(doc(db('teacherB'), OWN_QUEST)));
+    await assertFails(getDoc(doc(db('pupilB'), OWN_QUEST)));
+    await assertFails(getDoc(doc(db('adminB'), OWN_QUEST)));
+    await assertFails(getDoc(doc(db('anon'), OWN_QUEST)));
+  });
+
+  it('allows signed-in users to read explicitly approved central art quests (isCentralPublished: true)', async () => {
+    await assertSucceeds(getDoc(doc(db('pupilA'), CENTRAL_QUEST)));
+    await assertSucceeds(getDoc(doc(db('pupilB'), CENTRAL_QUEST)));
+    await assertFails(getDoc(doc(db('anon'), CENTRAL_QUEST)));
+  });
+
+  it('denies reading unapproved null-schoolId quests unless superAdmin', async () => {
+    await assertFails(getDoc(doc(db('pupilA'), UNAPPROVED_ORPHAN)));
+    await assertFails(getDoc(doc(db('teacherB'), UNAPPROVED_ORPHAN)));
+    await assertSucceeds(getDoc(doc(db('superAdmin'), UNAPPROVED_ORPHAN)));
+  });
+
+  it('P2A-037: allows authorized filtered list queries and denies unfiltered or cross-school list queries', async () => {
+    // Filtered own-school list query succeeds for School A, denied for School B
+    await assertSucceeds(getDocs(query(collection(db('pupilA'), 'junior_art_quests'), where('schoolId', '==', SCHOOL_A))));
+    await assertFails(getDocs(query(collection(db('pupilB'), 'junior_art_quests'), where('schoolId', '==', SCHOOL_A))));
+
+    // Filtered approved central list query succeeds for signed-in users from any school, denied for anon
+    await assertSucceeds(getDocs(query(collection(db('pupilA'), 'junior_art_quests'), where('isCentralPublished', '==', true))));
+    await assertSucceeds(getDocs(query(collection(db('pupilB'), 'junior_art_quests'), where('isCentralPublished', '==', true))));
+    await assertFails(getDocs(query(collection(db('anon'), 'junior_art_quests'), where('isCentralPublished', '==', true))));
+
+    // Unfiltered collection list query is denied for non-super-admins
+    await assertFails(getDocs(collection(db('pupilA'), 'junior_art_quests')));
+    await assertFails(getDocs(collection(db('teacherB'), 'junior_art_quests')));
+
+    // Empty-string schoolId user cannot read a malformed empty-string schoolId document (P2A-037)
+    const EMPTY_SCHOOL_QUEST = 'junior_art_quests/quest-empty-school';
+    await seedDoc(EMPTY_SCHOOL_QUEST, { title: 'Malformed Empty School', schoolId: '' });
+    await assertFails(getDoc(doc(db('noDocsUser'), EMPTY_SCHOOL_QUEST)));
+    await assertFails(getDocs(query(collection(db('noDocsUser'), 'junior_art_quests'), where('schoolId', '==', ''))));
   });
 });

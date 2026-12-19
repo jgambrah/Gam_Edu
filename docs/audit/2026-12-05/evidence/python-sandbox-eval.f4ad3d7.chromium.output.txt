@@ -1,0 +1,12 @@
+﻿E1 js.eval {"ok":true,"passed":null,"output":"2"}
+E2 js.Function {"ok":true,"passed":null,"output":"7"}
+E3 proxy hook of MessagePort.prototype.postMessage (python callback, rewrites result in place) {"ok":true,"passed":false,"output":"hooked, this-binding unavailable"}
+E4 next run after E3 (hook persists?) {"ok":true,"passed":false,"output":"innocent"}
+E5 inspect worker globals for port/token leaks {"ok":true,"passed":null,"output":"['MessagePort', 'ReportBody', 'ReportingObserver', 'importScripts', 'reportError']"}
+E6 can learner call self.postMessage with a result (worker->iframe) -- w.onmessage unattached {"ok":true,"passed":false,"output":"sent"}
+E7 Object.prototype setter hijack of sessionToken (token leak + does result still arrive?) {"ok":false,"passed":null,"output":"","error":"Your program ran for too long and was stopped. Is there a loop that never ends?"}
+E8 after E7: what does a later run see? (leaked token length, delivery) {"ok":true,"passed":false,"output":"no leak array"}
+E9 recovery after E7/E8 (fresh sandbox expected) {"ok":true,"passed":false,"output":"after"}
+E10 Array.prototype.join override rewrites output (formative output only) {"ok":true,"passed":false,"output":"FORGED OUTPUT"}
+E11 after E10 (hook persists across runs?) {"ok":false,"passed":null,"output":"","error":"Python took too long to load packages and was stopped. Please try again."}
+

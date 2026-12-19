@@ -122,9 +122,10 @@ export const CURRICULUM: Mission[] = [
     title: "If Else Statement",
     category: "Logic",
     theory: "### If/Else\nMake decisions based on conditions.\n\n```python\nif x > 5:\n  print('Big')\nelse:\n  print('Small')\n```",
-    task: "Write logic: If 10 > 5, print 'Bigger'.",
+    task: "Write an if/else decision: if 10 > 5 print 'Bigger', else print 'Smaller'.",
     expectedOutput: "Bigger",
-    hint: "End the if line with a colon : then press Enter and Tab before the print line.",
+    hint: "Use if 10 > 5: (Enter, Tab) print('Bigger'), then else: (Enter, Tab) print('Smaller').",
+    mustUse: ["if", "else"],
     availableBlocks: [
       "if", "else:", "elif", 
       "10", "5", "0", 
@@ -238,10 +239,10 @@ export const CURRICULUM: Mission[] = [
   {
     id: 13,
     section: "Mission 3: Functions",
-    title: "Variable Scope",
+    title: "Local Variables in Functions",
     category: "Functions",
-    theory: "### Scope\nVariables inside a function are 'local'. Variables outside are 'global'.",
-    task: "Define a function that sets x = 5 and prints x. Call it.",
+    theory: "### Local Variables\nVariables created inside a function live inside that function's local scope.",
+    task: "Define a function that sets local variable x = 5 and prints x. Call it.",
     expectedOutput: "5",
     hint: "Define, indent content, then call.",
     mustUse: ["def"],
@@ -288,12 +289,12 @@ export const CURRICULUM: Mission[] = [
   {
     id: 16,
     section: "Mission 3: Functions",
-    title: "Recursion",
+    title: "Defining & Calling a Helper Function",
     category: "Functions",
-    theory: "### Recursion\nA function that calls itself.",
+    theory: "### Helper Functions\nDefine a reusable function with `def`, then call it by name.",
     task: "Define a function `rec()` that prints 'A', then call `rec()`.",
     expectedOutput: "A",
-    hint: "Just define and call for this simple test.",
+    hint: "Define `def rec():`, indent `print('A')`, then call `rec()` on a new unindented line.",
     mustUse: ["def"],
     availableBlocks: [
       "def", "rec():", 
@@ -354,13 +355,13 @@ export const CURRICULUM: Mission[] = [
   {
     id: 20,
     section: "Mission 4: Collection Data Type",
-    title: "Strings (Advanced)",
+    title: "String Indexing",
     category: "Collections",
-    theory: "### Strings\nStrings are arrays of characters. You can slice them.",
+    theory: "### String Indexing\nStrings are ordered sequences of characters. Index `0` accesses the first character.",
     task: "Print the first letter of 'Python' using index 0.",
     expectedOutput: "P",
-    hint: "String indices works like lists.",
-    mustUse: ["text ="],
+    hint: "Assign 'Python' to a variable and print index [0], or index 'Python'[0] directly.",
+    mustUse: ["[0]"],
     availableBlocks: [
       "text =", "'Python'", 
       "print(", "text[0]", "text[1]", "text[-1]", ")"
@@ -434,16 +435,16 @@ export const CURRICULUM: Mission[] = [
   {
     id: 25,
     section: "Mission 5: Modules and Files",
-    title: "Files",
+    title: "Writing to a File",
     category: "IO",
-    theory: "### Files\n`open('file.txt', 'w')` to write.",
-    task: "Simulate writing: Print 'Writing to file...'.",
+    theory: "### Files\nUse `open('test.txt', 'w')` to open a file for writing, call `write(...)`, then `close()`.",
+    task: "Open 'test.txt' for writing, write 'Hi', close the file, and print 'Writing to file...'.",
     expectedOutput: "Writing to file...",
-    hint: "Printing the message is enough here; real file blocks are there to explore.",
+    hint: "Open with `f = open('test.txt', 'w')`, write `'Hi'`, close `f`, then print 'Writing to file...'.",
+    mustUse: ["open("],
     availableBlocks: [
-      "print('Writing to file...')", 
-      "f = open('test.txt')", "f.close()", 
-      "f.write('Hi')", "f.read()"
+      "f = open('test.txt', 'w')", "f.write('Hi')", "f.close()",
+      "print('Writing to file...')", "f.read()"
     ]
   },
   {
@@ -465,13 +466,13 @@ export const CURRICULUM: Mission[] = [
   {
     id: 27,
     section: "Mission 5: Modules and Files",
-    title: "Mission 5 Quiz",
+    title: "Mission 5 Quiz: Random Module",
     category: "Quiz",
-    theory: "### Quiz\nModules check.",
-    task: "Import random. Print 'Random Number'.",
+    theory: "### Quiz\nImport a standard library module and call one of its functions.",
+    task: "Import random, call `random.randint(1,10)`, and print 'Random Number'.",
     expectedOutput: "Random Number",
-    hint: "Just printing a string placeholder.",
-    mustUse: ["import random"],
+    hint: "Import random, call random.randint(1,10), then print 'Random Number'.",
+    mustUse: ["import random", "randint("],
     availableBlocks: [
       "import random", "import math", 
       "print('Random Number')", "random.randint(1,10)"
@@ -514,7 +515,7 @@ export const CURRICULUM: Mission[] = [
   {
     id: 30,
     section: "Mission 6: Exception Handling",
-    title: "Custom Exceptions",
+    title: "Raising Built-in Exceptions",
     category: "Errors",
     theory: "### Raising Errors\nYou can trigger your own errors using `raise`.",
     task: "Inside try:, raise ValueError. In except ValueError:, print 'ValueError Raised'.",

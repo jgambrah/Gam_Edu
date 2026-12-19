@@ -25,12 +25,18 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
   const [bits, setBits] = useState<number[]>([]);
   const [isSolved, setIsSolved] = useState(false);
   const [attempts, setAttempts] = useState(0);
+  const [sessionTag] = useState(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10),
+  );
 
   const generateNewPuzzle = () => {
     const randomTarget = Math.floor(Math.random() * maxVal) + 1;
     setTarget(randomTarget);
     setBits(new Array(numBits).fill(0));
     setIsSolved(false);
+    setAttempts((prev) => prev + 1);
   };
 
   useEffect(() => {
@@ -52,9 +58,10 @@ export function BinaryCodeBreaker({ onSolve, targetGroup }: GameProps) {
       confetti({ particleCount: 80, spread: 50, colors: ['#10b981', '#3b82f6'] });
       toast({
         title: "Binary Target Breached! ⚡",
-        description: "+15 XP saved to your profile! STEM Pioneer badge evaluated."
+        description: `Matched ${target} in binary! Local practice score updated.`
       });
-      onSolve(15, `binary-breaker-${target}-${attempts}`);
+      // Unique per-session + per-round solve identifier (P2A-027) so remounts and repeated targets never collide
+      onSolve(15, `binary-breaker-${sessionTag}-${isHard ? '8bit' : '4bit'}-${target}-r${attempts}`);
     }
   };
 

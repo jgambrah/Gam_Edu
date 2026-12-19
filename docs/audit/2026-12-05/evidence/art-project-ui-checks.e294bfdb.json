@@ -1,0 +1,286 @@
+[
+ {
+  "vn": "desktop",
+  "id": "art-primary-square-garden",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 4 lines: Drew 3 lines.Pass",
+   "Not yetDraws at least 4 lines: Drew 3 lines.",
+   "PassedUses at most 4 lines: Drew 3 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetForms a connected closed 2D shape: Ended 100 px away from start (must be ≤ 4 px).",
+   "Not yetTotal turning angle is 360°: Turned 0° total (expected 360°).",
+   "PassedAll sides have equal length: All 3 sides are equal (≈ 100 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 90° vs average 120°"
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-primary-colourful-triangle",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressPassedDraws at least 3 lines: Drew 3 lines.Passe",
+   "PassedDraws at least 3 lines: Drew 3 lines.",
+   "PassedUses at most 3 lines: Drew 3 lines.",
+   "Not yetUses at least 2 distinct colours: Used 1 colour.",
+   "Not yetForms a connected closed 2D shape: Ended 240 px away from start (must be ≤ 4 px).",
+   "PassedAll sides have equal length: All 3 sides are equal (≈ 120 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 60° vs average 80°)",
+   "PassedShape width ≥ 100 px: Width is 180 px."
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-jhs-hexagon-kente",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressPassedDraws at least 6 lines: Drew 6 lines.Passe",
+   "PassedDraws at least 6 lines: Drew 6 lines.",
+   "PassedUses at most 6 lines: Drew 6 lines.",
+   "Not yetForms a connected closed 2D shape: Ended 138.58 px away from start (must be ≤ 4 px)",
+   "PassedTotal turning angle is 360°: Turned 360° total.",
+   "PassedAll sides have equal length: All 6 sides are equal (≈ 75 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 45° vs average 60°)",
+   "PassedShape width ≥ 120 px: Width is 181.07 px."
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-jhs-coordinate-diamond",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 4 lines: Drew 3 lines.Pass",
+   "Not yetDraws at least 4 lines: Drew 3 lines.",
+   "PassedUses at most 4 lines: Drew 3 lines.",
+   "Not yetForms a connected closed 2D shape: Ended 141.42 px away from start (must be ≤ 4 px)",
+   "PassedAll sides have equal length: All 3 sides are equal (≈ 141.42 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 90° vs average 120°",
+   "PassedVisits coordinate (0, 100): Reached (0, 100).",
+   "PassedVisits coordinate (100, 0): Reached (100, 0)."
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-advanced-rosette-mandala",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 48 lines: Drew 24 lines.Pa",
+   "Not yetDraws at least 48 lines: Drew 24 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetForms a rotated-polygon rosette pattern: Only 23 sharp polygon corners (≥ 45°) foun",
+   "Not yetCreates at least 24 distinct vertices: Only 16 distinct vertices (shapes may be ove",
+   "PassedShape width ≥ 140 px: Width is 177.45 px.",
+   "PassedShape height ≥ 140 px: Height is 167.4 px."
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-advanced-star-polygon",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressPassedDraws at least 5 lines: Drew 5 lines.Passe",
+   "PassedDraws at least 5 lines: Drew 5 lines.",
+   "PassedUses at most 5 lines: Drew 5 lines.",
+   "PassedForms a connected closed 2D shape: Closed connected shape (area ≈ 38711 px²).",
+   "Not yetTotal turning angle is 720°: Turned 360° total (expected 720°).",
+   "PassedAll sides have equal length: All 5 sides are equal (≈ 150 px).",
+   "PassedAll corner angles are equal: All 5 corners have equal exterior turns (≈ 72°).",
+   "Not yetStar edges cross to form 5 star points: Found 0 edge crossings (a 5-pointed star re"
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-primary-adinkra-cross",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 8 lines: Drew 4 lines.Pass",
+   "Not yetDraws at least 8 lines: Drew 4 lines.",
+   "PassedUses at most 8 lines: Drew 4 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetUses at least 2 distinct colours: Used 1 colour.",
+   "Not yetTotal turning angle is 360°: Turned 0° total (expected 360°).",
+   "Not yetShape width ≥ 150 px: Width is 80 px.",
+   "Not yetShape height ≥ 150 px: Height is 80 px."
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-jhs-kente-band",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 12 lines: Drew 8 lines.Pas",
+   "Not yetDraws at least 12 lines: Drew 8 lines.",
+   "PassedUses at most 12 lines: Drew 8 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetUses at least 3 distinct colours: Used 2 colours.",
+   "Not yetShape width ≥ 220 px: Width is 150 px.",
+   "PassedShape height ≥ 65 px: Height is 70 px.",
+   "PassedVisits coordinate (-120, -35): Reached (-120, -35)."
+  ]
+ },
+ {
+  "vn": "desktop",
+  "id": "art-advanced-adinkra-sunburst",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 36 lines: Drew 18 lines.Pa",
+   "Not yetDraws at least 36 lines: Drew 18 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetForms a rotated-polygon rosette pattern: Only 17 sharp polygon corners (≥ 45°) foun",
+   "Not yetCreates at least 13 distinct vertices: Only 9 distinct vertices (shapes may be over",
+   "PassedShape width ≥ 150 px: Width is 190 px.",
+   "Not yetShape height ≥ 150 px: Height is 142.5 px."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-primary-square-garden",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 4 lines: Drew 3 lines.Pass",
+   "Not yetDraws at least 4 lines: Drew 3 lines.",
+   "PassedUses at most 4 lines: Drew 3 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetForms a connected closed 2D shape: Ended 100 px away from start (must be ≤ 4 px).",
+   "Not yetTotal turning angle is 360°: Turned 0° total (expected 360°).",
+   "PassedAll sides have equal length: All 3 sides are equal (≈ 100 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 90° vs average 120°"
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-primary-colourful-triangle",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressPassedDraws at least 3 lines: Drew 3 lines.Passe",
+   "PassedDraws at least 3 lines: Drew 3 lines.",
+   "PassedUses at most 3 lines: Drew 3 lines.",
+   "Not yetUses at least 2 distinct colours: Used 1 colour.",
+   "Not yetForms a connected closed 2D shape: Ended 240 px away from start (must be ≤ 4 px).",
+   "PassedAll sides have equal length: All 3 sides are equal (≈ 120 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 60° vs average 80°)",
+   "PassedShape width ≥ 100 px: Width is 180 px."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-jhs-hexagon-kente",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressPassedDraws at least 6 lines: Drew 6 lines.Passe",
+   "PassedDraws at least 6 lines: Drew 6 lines.",
+   "PassedUses at most 6 lines: Drew 6 lines.",
+   "Not yetForms a connected closed 2D shape: Ended 138.58 px away from start (must be ≤ 4 px)",
+   "PassedTotal turning angle is 360°: Turned 360° total.",
+   "PassedAll sides have equal length: All 6 sides are equal (≈ 75 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 45° vs average 60°)",
+   "PassedShape width ≥ 120 px: Width is 181.07 px."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-jhs-coordinate-diamond",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 4 lines: Drew 3 lines.Pass",
+   "Not yetDraws at least 4 lines: Drew 3 lines.",
+   "PassedUses at most 4 lines: Drew 3 lines.",
+   "Not yetForms a connected closed 2D shape: Ended 141.42 px away from start (must be ≤ 4 px)",
+   "PassedAll sides have equal length: All 3 sides are equal (≈ 141.42 px).",
+   "Not yetAll corner angles are equal: Corner angles are not equal (found 90° vs average 120°",
+   "PassedVisits coordinate (0, 100): Reached (0, 100).",
+   "PassedVisits coordinate (100, 0): Reached (100, 0)."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-advanced-rosette-mandala",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 48 lines: Drew 24 lines.Pa",
+   "Not yetDraws at least 48 lines: Drew 24 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetForms a rotated-polygon rosette pattern: Only 23 sharp polygon corners (≥ 45°) foun",
+   "Not yetCreates at least 24 distinct vertices: Only 16 distinct vertices (shapes may be ove",
+   "PassedShape width ≥ 140 px: Width is 177.45 px.",
+   "PassedShape height ≥ 140 px: Height is 167.4 px."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-advanced-star-polygon",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressPassedDraws at least 5 lines: Drew 5 lines.Passe",
+   "PassedDraws at least 5 lines: Drew 5 lines.",
+   "PassedUses at most 5 lines: Drew 5 lines.",
+   "PassedForms a connected closed 2D shape: Closed connected shape (area ≈ 38711 px²).",
+   "Not yetTotal turning angle is 720°: Turned 360° total (expected 720°).",
+   "PassedAll sides have equal length: All 5 sides are equal (≈ 150 px).",
+   "PassedAll corner angles are equal: All 5 corners have equal exterior turns (≈ 72°).",
+   "Not yetStar edges cross to form 5 star points: Found 0 edge crossings (a 5-pointed star re"
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-primary-adinkra-cross",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 8 lines: Drew 4 lines.Pass",
+   "Not yetDraws at least 8 lines: Drew 4 lines.",
+   "PassedUses at most 8 lines: Drew 4 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetUses at least 2 distinct colours: Used 1 colour.",
+   "Not yetTotal turning angle is 360°: Turned 0° total (expected 360°).",
+   "Not yetShape width ≥ 150 px: Width is 80 px.",
+   "Not yetShape height ≥ 150 px: Height is 80 px."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-jhs-kente-band",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 12 lines: Drew 8 lines.Pas",
+   "Not yetDraws at least 12 lines: Drew 8 lines.",
+   "PassedUses at most 12 lines: Drew 8 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetUses at least 3 distinct colours: Used 2 colours.",
+   "Not yetShape width ≥ 220 px: Width is 150 px.",
+   "PassedShape height ≥ 65 px: Height is 70 px.",
+   "PassedVisits coordinate (-120, -35): Reached (-120, -35)."
+  ]
+ },
+ {
+  "vn": "mobile360",
+  "id": "art-advanced-adinkra-sunburst",
+  "checks": [
+   "GAM EDU — Phase A Art Studio Preview9 Guided Creative Projects (incl. Ghanaian Adinkra & K",
+   "Add Drawing CommandForwardBackwardTurn LeftTurn RightRepeat LoopColourWidthPen UpPen DownG",
+   "Challenge Check (Deterministic)In ProgressNot yetDraws at least 36 lines: Drew 18 lines.Pa",
+   "Not yetDraws at least 36 lines: Drew 18 lines.",
+   "PassedUses a Repeat loop: Repeat loop detected.",
+   "Not yetForms a rotated-polygon rosette pattern: Only 17 sharp polygon corners (≥ 45°) foun",
+   "Not yetCreates at least 13 distinct vertices: Only 9 distinct vertices (shapes may be over",
+   "PassedShape width ≥ 150 px: Width is 190 px.",
+   "Not yetShape height ≥ 150 px: Height is 142.5 px."
+  ]
+ }
+]

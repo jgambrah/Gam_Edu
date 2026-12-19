@@ -331,7 +331,7 @@ export function PhysicsWorkbenchLab({
                 step={1}
                 value={state.incidentAngleDeg}
                 onChange={(e) => commit((p) => ({ ...p, incidentAngleDeg: Number(e.target.value) }))}
-                className="mt-2 w-full accent-indigo-600"
+                className="mt-2 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
               />
             </label>
             <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
@@ -401,7 +401,7 @@ export function PhysicsWorkbenchLab({
                     onChange={(e) => {
                       if (e.target.value !== 'custom') commit((p) => ({ ...p, n1: Number(e.target.value) }));
                     }}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
                   >
                     {APPROVED_OPTICAL_MEDIA.map((m) => (
                       <option key={m.id} value={m.n}>{m.name} ({m.n})</option>
@@ -422,7 +422,7 @@ export function PhysicsWorkbenchLab({
                       commit((p) => ({ ...p, n1: v }));
                     }
                   }}
-                  className="min-h-[36px] w-full rounded-lg border border-slate-300 px-2 font-mono text-xs"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-2 font-mono text-xs"
                 />
               </div>
               <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
@@ -434,7 +434,7 @@ export function PhysicsWorkbenchLab({
                     onChange={(e) => {
                       if (e.target.value !== 'custom') commit((p) => ({ ...p, n2: Number(e.target.value) }));
                     }}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
                   >
                     {APPROVED_OPTICAL_MEDIA.map((m) => (
                       <option key={m.id} value={m.n}>{m.name} ({m.n})</option>
@@ -455,7 +455,7 @@ export function PhysicsWorkbenchLab({
                       commit((p) => ({ ...p, n2: v }));
                     }
                   }}
-                  className="min-h-[36px] w-full rounded-lg border border-slate-300 px-2 font-mono text-xs"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-2 font-mono text-xs"
                 />
               </div>
               <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
@@ -469,7 +469,7 @@ export function PhysicsWorkbenchLab({
                     step={0.5}
                     value={state.incidentAngleDeg}
                     onChange={(e) => commit((p) => ({ ...p, incidentAngleDeg: Number(e.target.value) }))}
-                    className="mt-1.5 w-full accent-indigo-600"
+                    className="mt-1.5 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                   />
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -484,13 +484,13 @@ export function PhysicsWorkbenchLab({
                       const v = Number(e.target.value);
                       if (Number.isFinite(v) && v >= 0 && v <= 85) commit((p) => ({ ...p, incidentAngleDeg: v }));
                     }}
-                    className="min-h-[36px] w-24 rounded-lg border border-slate-300 px-2 font-mono text-xs"
+                    className="min-h-[44px] w-24 rounded-lg border border-slate-300 px-2 font-mono text-xs"
                   />
                   {refractionRes.exactCriticalAngleDeg !== null && (
                     <button
                       type="button"
                       onClick={() => commit((p) => ({ ...p, incidentAngleDeg: refractionRes.exactCriticalAngleDeg! }))}
-                      className="min-h-[36px] rounded-lg border border-amber-400 bg-amber-50 px-2 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                      className="min-h-[44px] min-w-[44px] rounded-lg border border-amber-400 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
                     >
                       Exact θc
                     </button>
@@ -647,7 +647,7 @@ export function PhysicsWorkbenchLab({
                   step={1}
                   value={state.objectDistanceCm}
                   onChange={(e) => commit((p) => ({ ...p, objectDistanceCm: Number(e.target.value) }))}
-                  className="mt-2 w-full accent-indigo-600"
+                  className="mt-2 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                 />
               </label>
               <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
@@ -660,7 +660,7 @@ export function PhysicsWorkbenchLab({
                   step={1}
                   value={state.focalLengthCm}
                   onChange={(e) => commit((p) => ({ ...p, focalLengthCm: Number(e.target.value) }))}
-                  className="mt-2 w-full accent-indigo-600"
+                  className="mt-2 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                 />
               </label>
               <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
@@ -673,7 +673,7 @@ export function PhysicsWorkbenchLab({
                   step={1}
                   value={state.objectHeightCm}
                   onChange={(e) => commit((p) => ({ ...p, objectHeightCm: Number(e.target.value) }))}
-                  className="mt-2 w-full accent-indigo-600"
+                  className="mt-2 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                 />
               </label>
             </div>
@@ -732,7 +732,7 @@ export function PhysicsWorkbenchLab({
                 step={0.5}
                 value={state.pivotPositionM}
                 onChange={(e) => commit((p) => ({ ...p, pivotPositionM: Number(e.target.value) }))}
-                className="mt-1.5 w-full accent-indigo-600"
+                className="mt-1.5 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
               />
             </label>
 
@@ -755,7 +755,7 @@ export function PhysicsWorkbenchLab({
                           forces: p.forces.map((item, i) => (i === idx ? { ...item, forceN: Number(e.target.value) } : item)),
                         }))
                       }
-                      className="mt-1 w-full accent-indigo-600"
+                      className="mt-1 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                     />
                   </label>
                   <label className="block text-slate-700">
@@ -773,7 +773,7 @@ export function PhysicsWorkbenchLab({
                           forces: p.forces.map((item, i) => (i === idx ? { ...item, positionM: Number(e.target.value) } : item)),
                         }))
                       }
-                      className="mt-1 w-full accent-indigo-600"
+                      className="mt-1 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                     />
                   </label>
                 </div>
@@ -877,7 +877,7 @@ export function PhysicsWorkbenchLab({
                 step={20}
                 value={state.loadN}
                 onChange={(e) => commit((p) => ({ ...p, loadN: Number(e.target.value) }))}
-                className="mt-1.5 w-full accent-indigo-600"
+                className="mt-1.5 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
               />
             </label>
             <label className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-bold text-slate-800">
@@ -890,7 +890,7 @@ export function PhysicsWorkbenchLab({
                 step={5}
                 value={state.efficiencyPct}
                 onChange={(e) => commit((p) => ({ ...p, efficiencyPct: Number(e.target.value) }))}
-                className="mt-1.5 w-full accent-indigo-600"
+                className="mt-1.5 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
               />
             </label>
             {state.machineKind === 'lever' && (
@@ -904,7 +904,7 @@ export function PhysicsWorkbenchLab({
                   step={0.5}
                   value={state.effortArmM}
                   onChange={(e) => commit((p) => ({ ...p, effortArmM: Number(e.target.value) }))}
-                  className="mt-1.5 w-full accent-indigo-600"
+                  className="mt-1.5 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                 />
               </label>
             )}
@@ -919,7 +919,7 @@ export function PhysicsWorkbenchLab({
                   step={1}
                   value={state.supportingStrands}
                   onChange={(e) => commit((p) => ({ ...p, supportingStrands: Number(e.target.value) }))}
-                  className="mt-1.5 w-full accent-indigo-600"
+                  className="mt-1.5 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                 />
               </label>
             )}
@@ -935,7 +935,7 @@ export function PhysicsWorkbenchLab({
                     step={0.5}
                     value={state.planeLengthM}
                     onChange={(e) => commit((p) => ({ ...p, planeLengthM: Number(e.target.value) }))}
-                    className="mt-1 w-full accent-indigo-600"
+                    className="mt-1 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                   />
                 </label>
                 <label className="block">
@@ -948,7 +948,7 @@ export function PhysicsWorkbenchLab({
                     step={0.5}
                     value={state.planeHeightM}
                     onChange={(e) => commit((p) => ({ ...p, planeHeightM: Number(e.target.value) }))}
-                    className="mt-1 w-full accent-indigo-600"
+                    className="mt-1 min-h-[44px] w-full cursor-pointer py-2 accent-indigo-600"
                   />
                 </label>
               </div>

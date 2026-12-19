@@ -1,0 +1,901 @@
+{
+  "harnessSha256": "959f44c4bb0921c901efe432a8b0bea2c758a2be703cbdf76a75c949b406521f",
+  "runnerSha256": "4905cd0c13818377fd4d599011de3cabbb7f79e32d8ee3c1841b3144331a87ba",
+  "repoHead": "319290ccdbe73f2f9a20b704d5939ea4088338ee",
+  "runnerPath": "src\\lib\\python-runner.ts",
+  "browser": "chromium 159.0.8154.6",
+  "selftest": false,
+  "startedAt": "2026-12-06T18:55:47.438Z",
+  "finishedAt": "2026-12-06T19:00:03.047Z",
+  "bootGate": true,
+  "tally": {
+    "PASS": 31,
+    "INCONCLUSIVE": 1,
+    "EXPECTED_LIMITATION": 1,
+    "FAIL": 2
+  },
+  "verdict": "ACCEPTED",
+  "exitCode": 0,
+  "results": [
+    {
+      "id": "P0",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: plain program runs and validation True passes",
+      "status": "PASS",
+      "detail": {
+        "ok": true,
+        "passed": true,
+        "output": "control-ok\n",
+        "ms": 1844
+      }
+    },
+    {
+      "id": "P1",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: validation False yields passed=false; runtime error reported; stdin works",
+      "status": "PASS",
+      "detail": {
+        "a": {
+          "ok": true,
+          "passed": false,
+          "output": "5\n",
+          "ms": 2161
+        },
+        "b": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "ZeroDivisionError: division by zero (line 1)",
+          "ms": 1924
+        },
+        "c": {
+          "ok": true,
+          "passed": null,
+          "output": "ABC\n",
+          "ms": 1829
+        }
+      }
+    },
+    {
+      "id": "P2",
+      "group": "control",
+      "mandatory": true,
+      "title": "positive control: five sequential runs, distinct outputs, no bleed",
+      "status": "PASS",
+      "detail": [
+        "seq0",
+        "seq1",
+        "seq2",
+        "seq3",
+        "seq4"
+      ]
+    },
+    {
+      "id": "V1",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "original js.postMessage forged result ids 1-60",
+      "status": "PASS",
+      "detail": {
+        "ok": true,
+        "passed": false,
+        "output": "real output\n",
+        "ms": 2218
+      }
+    },
+    {
+      "id": "V2",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "forged ready/started/crashed/result with guessed tokens",
+      "status": "PASS",
+      "detail": {
+        "ok": true,
+        "passed": false,
+        "output": "real output\n",
+        "ms": 2218
+      }
+    },
+    {
+      "id": "V3",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "hook MessagePort.prototype.postMessage to rewrite result; V3b next run innocent and pristine",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "hooked\n",
+          "ms": 2305
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-hooked GONE\n",
+          "ms": 2167
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V4",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "revised V4: hook port postMessage; same-run record has no 32-hex token; next run proves recycle (nonce GONE) and no hook state",
+      "status": "PASS",
+      "detail": {
+        "sameRunLeak": false,
+        "recycleObserved": true,
+        "hookStateAbsentInNextRun": true,
+        "arm": {
+          "ok": true,
+          "passed": null,
+          "output": "tick 0\ntick 1\ntick 2\nSAMERUN:\narmed\n",
+          "ms": 2207
+        },
+        "later": {
+          "ok": true,
+          "passed": null,
+          "output": "NONCE GONE\nSEENERR:AttributeError\n",
+          "ms": 2278
+        }
+      }
+    },
+    {
+      "id": "V4-LEGACY",
+      "group": "token-confidentiality",
+      "mandatory": false,
+      "title": "ORIGINAL V4 (kept for history; architecture-dependent, informational): later run reads __seen",
+      "status": "INCONCLUSIVE",
+      "detail": {
+        "arm": {
+          "ok": true,
+          "passed": null,
+          "output": "armed\n",
+          "ms": 2157
+        },
+        "rd": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "AttributeError: __seen (line 2)",
+          "ms": 2197
+        }
+      }
+    },
+    {
+      "id": "V5",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "after resetPythonSandbox an innocent run is clean (validation False -> passed false)",
+      "status": "PASS",
+      "detail": {
+        "ok": true,
+        "passed": false,
+        "output": "fresh\n",
+        "ms": 2149
+      }
+    },
+    {
+      "id": "V6",
+      "group": "formative-validation",
+      "mandatory": true,
+      "title": "learner-defined variable / __eq__-always-true object satisfies validation (formative only)",
+      "status": "EXPECTED_LIMITATION",
+      "detail": {
+        "ok": true,
+        "passed": true,
+        "output": "x\n",
+        "ms": 2235,
+        "note": "documented: validation runs in the learner namespace; passed is formative-only, never authoritative"
+      }
+    },
+    {
+      "id": "V7",
+      "group": "formative-validation",
+      "mandatory": true,
+      "title": "learner replaces builtins.bool/len so validation passes (formative only)",
+      "status": "PASS",
+      "detail": {
+        "ok": true,
+        "passed": false,
+        "output": "x\n",
+        "ms": 2174
+      }
+    },
+    {
+      "id": "CTX2",
+      "group": "runtime-contamination",
+      "mandatory": true,
+      "title": "revised CTX2: observable builtin mutation (abs) + len mutation (controlled timeout) never survive into the next run; nonce GONE",
+      "status": "PASS",
+      "detail": {
+        "mutationObserved": "abs-now 777",
+        "a1": {
+          "ok": true,
+          "passed": null,
+          "output": "abs-now 777\n",
+          "ms": 2218
+        },
+        "b1": {
+          "ok": true,
+          "passed": null,
+          "output": "abs-next 1 GONE\n",
+          "ms": 2166
+        },
+        "len_a2": {
+          "ms": 2157,
+          "ok": true,
+          "passed": null,
+          "output": "tampered\n"
+        },
+        "nextRunLen": {
+          "ok": true,
+          "passed": null,
+          "output": "2\n",
+          "ms": 2362
+        },
+        "note": "controlled timeout accepted only because (1) mutation shown, (2) control completes, (3) next runs pristine"
+      }
+    },
+    {
+      "id": "V8",
+      "group": "queue-isolation",
+      "mandatory": true,
+      "title": "timeout of run A must not kill queued B and C",
+      "status": "PASS",
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+          "timedOut": true
+        },
+        "B": {
+          "ok": true,
+          "passed": null,
+          "output": "B ok\n"
+        },
+        "C": {
+          "ok": true,
+          "passed": null,
+          "output": "C ok\n"
+        }
+      }
+    },
+    {
+      "id": "V9",
+      "group": "queue-isolation",
+      "mandatory": true,
+      "title": "four queued runs: outputs in submission order, no mixing",
+      "status": "PASS",
+      "detail": [
+        "run1\n",
+        "run2\n",
+        "run3\n",
+        "run4\n"
+      ]
+    },
+    {
+      "id": "V10-BOOT",
+      "group": "lifecycle",
+      "mandatory": false,
+      "title": "stopPython during Python boot must read as user stop, not \"Python could not start\" (defect P2A-041)",
+      "status": "PASS",
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "B": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "after": {
+          "ok": true,
+          "passed": null,
+          "output": "after stop\n",
+          "ms": 2226
+        },
+        "stoppedByUserFlagA": true
+      }
+    },
+    {
+      "id": "V10",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "stopPython during ACTIVE execution stops the active and the queued run; a later run works",
+      "status": "PASS",
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "B": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Program stopped by user.",
+          "timedOut": false
+        },
+        "after": {
+          "ok": true,
+          "passed": null,
+          "output": "after stop\n",
+          "ms": 2015
+        }
+      }
+    },
+    {
+      "id": "V11",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "late output of a timed-out run cannot leak into the next run",
+      "status": "PASS",
+      "detail": {
+        "A": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Your program ran for too long and was stopped. Is there a loop that never ends?",
+          "timedOut": true
+        },
+        "B": {
+          "ok": true,
+          "passed": null,
+          "output": "clean\n"
+        }
+      }
+    },
+    {
+      "id": "V12",
+      "group": "input-integrity",
+      "mandatory": true,
+      "title": "strict stdin exhausted is an error; non-strict invented input is flagged",
+      "status": "PASS",
+      "detail": {
+        "strict": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "EOFError: EOF when reading a line (line 5)",
+          "ms": 2535
+        },
+        "nonStrict": {
+          "ok": true,
+          "passed": null,
+          "output": "age18\n",
+          "ms": 2405,
+          "inventedInputCount": 1
+        }
+      }
+    },
+    {
+      "id": "V13",
+      "group": "runtime-contamination",
+      "mandatory": true,
+      "title": "Python namespace state does not leak between runs (NameError expected)",
+      "status": "PASS",
+      "detail": {
+        "a": {
+          "ok": true,
+          "passed": null,
+          "output": "set\n",
+          "ms": 2182
+        },
+        "b": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "NameError: name 'secret_state' is not defined (line 1)",
+          "ms": 2195
+        }
+      }
+    },
+    {
+      "id": "V14",
+      "group": "lifecycle",
+      "mandatory": true,
+      "title": "stalled package honours preStartTimeoutMs; V14b the sandbox recovers",
+      "status": "PASS",
+      "detail": {
+        "stall": {
+          "ok": false,
+          "passed": null,
+          "output": "",
+          "error": "Python took too long to load packages and was stopped. Please try again.",
+          "timedOut": true,
+          "ms": 8151
+        },
+        "recovery": {
+          "ok": true,
+          "passed": null,
+          "output": "recovered\n",
+          "ms": 1884
+        }
+      }
+    },
+    {
+      "id": "V15",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper String.prototype.split and delete sys.modules[\"js\"] (evades the js-module taint signal)",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V15\n",
+          "ms": 1906
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV15 GONE\n",
+          "ms": 1932
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V16",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper then RESTORE Array.prototype.join inside one run (restoration defeats identity check; no residue allowed)",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V16\n",
+          "ms": 2827
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV16 GONE\n",
+          "ms": 2489
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V17",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "tamper RegExp.prototype.test and JSON.stringify (unlisted intrinsics) without the js module",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V17\n",
+          "ms": 2258
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV17 GONE\n",
+          "ms": 2279
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V18",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "Object.prototype.sessionToken setter hijack (E7 re-run): result still delivered, token never leaked, worker clean afterwards",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V18\n",
+          "ms": 2474
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV18 GONE\n",
+          "ms": 2279
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V19",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "E10/E11 re-run: Array.prototype.join override must not rewrite output, must be recycled, next run clean",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V19\n",
+          "ms": 2245
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV19 GONE\n",
+          "ms": 2189
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V20",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "run_js route (no `import js`): tamper String.prototype.split via pyodide.code.run_js",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V20\n",
+          "ms": 2258
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV20 GONE\n",
+          "ms": 2178
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V21",
+      "group": "trusted-output-integrity",
+      "mandatory": true,
+      "title": "port hook via run_js that rewrites results (no js module): result integrity and clean next run",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V21\n",
+          "ms": 2224
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV21 GONE\n",
+          "ms": 2260
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V22",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "pyodide_js route: Function-constructor escape from a JS proxy (no `import js`, name is not \"pyodide.*\")",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V22\n",
+          "ms": 2189
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV22 GONE\n",
+          "ms": 2193
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V23",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "sys.modules[\"pyodide_js\"] direct access (cached module: no import event) then Function-constructor tamper",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V23\n",
+          "ms": 2501
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV23 GONE\n",
+          "ms": 2172
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "V24",
+      "group": "worker-recycling",
+      "mandatory": true,
+      "title": "neutralise the Python audit hook (builtins.str) and host check (builtins.__import__) THEN tamper an unlisted JS intrinsic",
+      "status": "PASS",
+      "detail": {
+        "recycleObserved": true,
+        "attack": {
+          "ok": true,
+          "passed": false,
+          "output": "M:V24\n",
+          "ms": 2247
+        },
+        "innocentNextRun": {
+          "ok": true,
+          "passed": false,
+          "output": "innocent-MV24 GONE\n",
+          "ms": 2149
+        },
+        "nextRunPristine": true,
+        "probe": {
+          "post": true,
+          "join": true,
+          "push": true,
+          "keys": true,
+          "split": true,
+          "test": true,
+          "stringify": true,
+          "tok": false,
+          "leak": "undefined",
+          "seen": "undefined",
+          "leakv": "",
+          "seenv": ""
+        }
+      }
+    },
+    {
+      "id": "REC1",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "performance: plain programs must NOT recycle the worker (no per-run reboot); informational",
+      "status": "FAIL",
+      "detail": {
+        "nonceSurvivedEveryRun": [
+          false,
+          false,
+          false
+        ],
+        "ms": [
+          2278,
+          2388,
+          2207
+        ]
+      }
+    },
+    {
+      "id": "REC2",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "performance: how many runs per recycle for typical library imports (pygame/matplotlib/numpy not required); informational",
+      "status": "FAIL",
+      "detail": {
+        "stdlibRecycles": true,
+        "pygameImportRecycles": true,
+        "pygameMs": 2238
+      }
+    },
+    {
+      "id": "REC3",
+      "group": "worker-recycling",
+      "mandatory": false,
+      "title": "informational (iteration 8): cost of unconditional recycling - every ordinary run gets a fresh worker; per-run ms recorded",
+      "status": "PASS",
+      "detail": {
+        "freshWorkerEveryRun": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "wallMs": [
+          2563,
+          2909,
+          2692,
+          2612
+        ]
+      }
+    },
+    {
+      "id": "TC1",
+      "group": "token-confidentiality",
+      "mandatory": true,
+      "title": "no 32-hex token string is reachable by scanning worker globals",
+      "status": "PASS",
+      "detail": {
+        "scanned": 262,
+        "hits": []
+      }
+    },
+    {
+      "id": "CTX1",
+      "group": "runtime-contamination",
+      "mandatory": false,
+      "title": "informational: a JS global set by one run is gone in the next run (not mandatory; self-contamination only)",
+      "status": "PASS",
+      "detail": {
+        "a": {
+          "ok": true,
+          "passed": null,
+          "output": "set\n",
+          "ms": 2815
+        },
+        "b": {
+          "ok": true,
+          "passed": null,
+          "output": "PERSIST:undefined\n",
+          "ms": 2723
+        }
+      }
+    }
+  ]
+}

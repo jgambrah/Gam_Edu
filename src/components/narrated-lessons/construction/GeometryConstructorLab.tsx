@@ -164,14 +164,17 @@ function CompassWorkbench({ config }: { config: GeometryCompassConfig }) {
   const [arcRadius, setArcRadius] = useState<string>('4');
 
   // Step 5E-B: Interactive Virtual Protractor tool (distinct from pure compass construction)
+  // Never pre-fill the target answer angle; start at a neutral non-target angle so learners must measure/set it.
+  const neutralProtractorAngle =
+    config.constructionGoal.kind === 'protractor-angle' &&
+    config.constructionGoal.targetMeasures?.[0] !== undefined &&
+    Math.abs(config.constructionGoal.targetMeasures[0] - 45) < 5
+      ? 30
+      : 45;
   const [showProtractor, setShowProtractor] = useState<boolean>(config.constructionGoal.kind === 'protractor-angle');
   const [protVertex, setProtVertex] = useState<string>(initialState.points[0]?.id ?? '');
   const [protBase, setProtBase] = useState<string>(initialState.points[1]?.id ?? initialState.points[0]?.id ?? '');
-  const [protAngleDeg, setProtAngleDeg] = useState<number>(
-    config.constructionGoal.kind === 'protractor-angle' && config.constructionGoal.targetMeasures?.[0]
-      ? Math.max(1, Math.min(179, Math.round(config.constructionGoal.targetMeasures[0])))
-      : 60,
-  );
+  const [protAngleDeg, setProtAngleDeg] = useState<number>(neutralProtractorAngle);
   const [protDirection, setProtDirection] = useState<'ccw' | 'cw'>('ccw');
   const [protLength, setProtLength] = useState<string>('4');
 
@@ -851,20 +854,63 @@ function TransformationsWorkbench({ config }: { config: GeometryTransformationCo
           {(() => {
             const perim = (pts: ReadonlyArray<Point2D>) =>
               pts.reduce((acc, p, i) => acc + distance2D(p, pts[(i + 1) % pts.length]), 0);
+            const polyArea = (pts: ReadonlyArray<Point2D>) => {
+              if (pts.length < 3) return 0;
+              let s = 0;
+              for (let i = 0; i < pts.length; i++) {
+                const j = (i + 1) % pts.length;
+                s += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+              }
+              return Math.abs(s) / 2;
+            };
             const preP = perim(config.preImageVertices);
             const imgP = perim(imageVertices);
             const ratio = preP > 1e-6 ? imgP / preP : 1;
+            const preA = polyArea(config.preImageVertices);
+            const imgA = polyArea(imageVertices);
+            const areaRatio = preA > 1e-6 ? imgA / preA : 1;
+            const sideRatios = config.preImageVertices.map((p, i) => {
+              const nextIdx = (i + 1) % config.preImageVertices.length;
+              const l1 = p.label ?? String.fromCharCode(65 + i);
+              const l2 = config.preImageVertices[nextIdx].label ?? String.fromCharCode(65 + nextIdx);
+              const preLen = distance2D(p, config.preImageVertices[nextIdx]);
+              const imgLen = distance2D(imageVertices[i], imageVertices[nextIdx]);
+              return {
+                name: `${l1}${l2}`,
+                preLen,
+                imgLen,
+                ratio: preLen > 1e-6 ? imgLen / preLen : 0,
+              };
+            });
+            const uniformSideRatio =
+              sideRatios.length > 0 &&
+              sideRatios.every((sr) => sr.ratio > 1e-3 && Math.abs(sr.ratio - sideRatios[0].ratio) <= 0.08);
             const tr = config.transformation;
             return (
-              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 text-[11px] text-indigo-950">
+              <div
+                className="space-y-1 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 text-[11px] text-indigo-950"
+                data-similarity-readout="true"
+              >
                 <p className="font-bold">Congruence &amp; Similarity Readout</p>
                 <p>
-                  Pre-image perimeter: {preP.toFixed(2)} · Image perimeter: {imgP.toFixed(2)} · Ratio: {ratio.toFixed(2)}×
+                  Perimeter: {preP.toFixed(2)} → {imgP.toFixed(2)} (Ratio: {ratio.toFixed(2)}×) · Area:{' '}
+                  {preA.toFixed(2)} → {imgA.toFixed(2)} (Area ratio: {areaRatio.toFixed(2)}×)
+                </p>
+                <p>
+                  Side ratios:{' '}
+                  {sideRatios.map((sr) => `${sr.name}: ${sr.ratio.toFixed(2)}×`).join(' · ')} —{' '}
+                  <strong>
+                    {uniformSideRatio
+                      ? Math.abs(sideRatios[0].ratio - 1) <= 0.05
+                        ? 'Congruent (1.00×)'
+                        : `Similar (${sideRatios[0].ratio.toFixed(2)}×, k² ≈ ${(sideRatios[0].ratio * sideRatios[0].ratio).toFixed(2)}×)`
+                      : 'Side ratios differ (not similar yet)'}
+                  </strong>
                 </p>
                 <p>
                   {tr.kind !== 'enlargement'
                     ? 'Rigid isometry (congruent image: side lengths and angles preserved, ratio = 1.00×).'
-                    : `Similarity enlargement (scale factor k = ${tr.scaleFactor}; side lengths scale by |k| = ${Math.abs(tr.scaleFactor)}×).`}
+                    : `Similarity enlargement (scale factor k = ${tr.scaleFactor}; side lengths scale by |k| = ${Math.abs(tr.scaleFactor)}×, area scales by k² = ${(tr.scaleFactor * tr.scaleFactor).toFixed(2)}×).`}
                 </p>
               </div>
             );
@@ -1070,10 +1116,11 @@ function CoordinateWorkbench({ config }: { config: GeometryCoordinateConfig }) {
 
 function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfig }) {
   const ct = config.circleTheorem;
+  const isExploration = ct.interactionMode === 'exploration';
   const [angleDeg, setAngleDeg] = useState<number>(ct.movablePointAngleDeg);
-  const [answerInput, setAnswerInput] = useState<string>(
-    ct.expectedAngleDeg !== undefined ? String(ct.expectedAngleDeg) : '',
-  );
+  // Never pre-fill expectedAngleDeg so learners must deduce and enter their own angle.
+  const [answerInput, setAnswerInput] = useState<string>('');
+  const [usedHints, setUsedHints] = useState<boolean>(false);
   const [history, setHistory] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<{ passed: boolean; message: string } | null>(null);
 
@@ -1128,8 +1175,11 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
           setFeedback(null);
         }
       }}
+      onHintUsed={() => setUsedHints(true)}
       onReset={() => {
         setAngleDeg(ct.movablePointAngleDeg);
+        setAnswerInput('');
+        setUsedHints(false);
         setHistory([]);
         setFeedback(null);
       }}
@@ -1146,9 +1196,19 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
           learnerAnswerDeg: userAns,
           angleToleranceDeg: ct.angleToleranceDeg ?? 1.5,
         });
+        const outcomePrefix = !res.passed
+          ? ''
+          : isExploration
+            ? '[Guided Exploration — formative observation, not independent mastery] '
+            : usedHints
+              ? '[Guided Completion (hints used) — formative practice, not independent mastery] '
+              : '[Independent Deduction] ';
         setFeedback({
           passed: res.passed,
-          message: res.passed && config.successExplanation ? `${res.feedback} ${config.successExplanation}` : res.feedback,
+          message:
+            res.passed && config.successExplanation
+              ? `${outcomePrefix}${res.feedback} ${config.successExplanation}`
+              : `${outcomePrefix}${res.feedback}`,
         });
       }}
       feedback={feedback}
@@ -1263,7 +1323,11 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
         <div className="space-y-3 text-xs">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <label className="block font-bold text-slate-800">
-              Move point P around circumference: {angleDeg}°
+              {ct.theorem === 'equal-tangents'
+                ? `Move external point E around circle: ${angleDeg}°`
+                : ct.theorem === 'chord-perp-bisector'
+                  ? `Rotate chord orientation: ${angleDeg}°`
+                  : `Move point P around circumference: ${angleDeg}°`}
               <input
                 type="range"
                 min={0}
@@ -1280,7 +1344,7 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
                   key={delta}
                   type="button"
                   onClick={() => setMovableAngle(angleDeg + delta)}
-                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 font-bold text-slate-700 hover:bg-slate-100"
+                  className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-300 bg-white px-3 font-bold text-slate-700 hover:bg-slate-100"
                 >
                   {delta > 0 ? `+${delta}°` : `${delta}°`}
                 </button>
@@ -1289,16 +1353,43 @@ function CircleTheoremWorkbench({ config }: { config: GeometryCircleTheoremConfi
           </div>
 
           <div
+            data-circle-theorem-mode={ct.interactionMode ?? 'deduction'}
+            data-outcome-kind={ct.interactionMode === 'exploration' ? 'guided-exploration' : 'independent-deduction'}
             className={`rounded-xl border p-3 ${
               computed.validDomain
                 ? 'border-indigo-200 bg-indigo-50/70 text-indigo-950'
                 : 'border-amber-300 bg-amber-50 text-amber-950'
             }`}
           >
-            <p>
-              <strong>Live derived angle:</strong> {computed.measuredAngleDeg}° (Paired{' '}
-              {computed.isReflexCentral ? 'reflex ' : ''}angle: {computed.relatedAngleDeg}°)
-            </p>
+            {ct.interactionMode === 'exploration' ? (
+              <p>
+                <strong>Live derived angle (exploration):</strong> {computed.measuredAngleDeg}° (Paired{' '}
+                {computed.isReflexCentral ? 'reflex ' : ''}angle: {computed.relatedAngleDeg}°)
+              </p>
+            ) : feedback?.passed ? (
+              <p>
+                <strong>Verified derived angle:</strong> {computed.measuredAngleDeg}°
+              </p>
+            ) : (
+              <p>
+                <strong>Deduction clue:</strong>{' '}
+                {ct.theorem === 'angle-at-centre'
+                  ? `Given central angle ∠AOB = ${computed.relatedAngleDeg}°${computed.isReflexCentral ? ' (reflex)' : ''}.`
+                  : ct.theorem === 'cyclic-quadrilateral'
+                    ? `Given opposite vertex angle ∠ACB = ${computed.relatedAngleDeg}°.`
+                    : ct.theorem === 'equal-tangents'
+                      ? `Given central angle ∠T₁OT₂ = ${computed.relatedAngleDeg}° between the two radii.`
+                      : ct.theorem === 'alternate-segment'
+                        ? `Chord AB intercepts a ${(computed.measuredAngleDeg * 2).toFixed(0)}° arc at centre O; use the tangent-chord relationship to deduce ∠APB.`
+                        : ct.theorem === 'semicircle-90'
+                          ? 'Chord AB is a diameter passing through centre O.'
+                          : ct.theorem === 'tangent-radius'
+                            ? 'Line AT is tangent to the circle at point of contact A on radius OA.'
+                            : ct.theorem === 'chord-perp-bisector'
+                              ? 'Point M is the midpoint of chord AB (MA = MB) joined to centre O.'
+                              : `Chord AB subtends a ${computed.relatedAngleDeg}° central angle at O.`}
+              </p>
+            )}
             {!computed.validDomain && computed.domainWarning && (
               <p className="mt-1 font-bold text-amber-900">{computed.domainWarning}</p>
             )}
@@ -1656,11 +1747,67 @@ function LociRegionWorkbench({ config }: { config: GeometryLociRegionConfig }) {
                 </g>
               );
             }
-            // equidistant-intersecting-lines
+            // equidistant-intersecting-lines: render both input lines AND both perpendicular angle-bisector loci
+            const d1x = c.l1p2.x - c.l1p1.x;
+            const d1y = c.l1p2.y - c.l1p1.y;
+            const d2x = c.l2p2.x - c.l2p1.x;
+            const d2y = c.l2p2.y - c.l2p1.y;
+            const det = d1x * d2y - d1y * d2x;
+            const len1 = Math.hypot(d1x, d1y) || 1;
+            const len2 = Math.hypot(d2x, d2y) || 1;
+            const u1x = d1x / len1;
+            const u1y = d1y / len1;
+            const u2x = d2x / len2;
+            const u2y = d2y / len2;
+            let bisectors: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+            if (Math.abs(det) > 1e-6) {
+              const t = ((c.l2p1.x - c.l1p1.x) * d2y - (c.l2p1.y - c.l1p1.y) * d2x) / det;
+              const ix = c.l1p1.x + t * d1x;
+              const iy = c.l1p1.y + t * d1y;
+              const span = Math.max(
+                config.gridBounds.xMax - config.gridBounds.xMin,
+                config.gridBounds.yMax - config.gridBounds.yMin,
+              );
+              const b1x = u1x + u2x;
+              const b1y = u1y + u2y;
+              const b1Len = Math.hypot(b1x, b1y);
+              const b2x = u1x - u2x;
+              const b2y = u1y - u2y;
+              const b2Len = Math.hypot(b2x, b2y);
+              if (b1Len > 1e-6) {
+                bisectors.push({
+                  x1: ix - (b1x / b1Len) * span,
+                  y1: iy - (b1y / b1Len) * span,
+                  x2: ix + (b1x / b1Len) * span,
+                  y2: iy + (b1y / b1Len) * span,
+                });
+              }
+              if (b2Len > 1e-6) {
+                bisectors.push({
+                  x1: ix - (b2x / b2Len) * span,
+                  y1: iy - (b2y / b2Len) * span,
+                  x2: ix + (b2x / b2Len) * span,
+                  y2: iy + (b2y / b2Len) * span,
+                });
+              }
+            }
             return (
-              <g key={`lc-${idx}`}>
+              <g role="img" key={`lc-${idx}`} aria-label="Intersecting lines angle-bisector loci">
                 <line x1={proj.toSvgX(c.l1p1.x)} y1={proj.toSvgY(c.l1p1.y)} x2={proj.toSvgX(c.l1p2.x)} y2={proj.toSvgY(c.l1p2.y)} stroke="#0f172a" strokeWidth={2} />
                 <line x1={proj.toSvgX(c.l2p1.x)} y1={proj.toSvgY(c.l2p1.y)} x2={proj.toSvgX(c.l2p2.x)} y2={proj.toSvgY(c.l2p2.y)} stroke="#0f172a" strokeWidth={2} />
+                {bisectors.map((b, bIdx) => (
+                  <line
+                    key={`bis-${bIdx}`}
+                    data-locus-bisector={bIdx + 1}
+                    x1={proj.toSvgX(b.x1)}
+                    y1={proj.toSvgY(b.y1)}
+                    x2={proj.toSvgX(b.x2)}
+                    y2={proj.toSvgY(b.y2)}
+                    stroke="#4f46e5"
+                    strokeWidth={2}
+                    strokeDasharray="5 3"
+                  />
+                ))}
               </g>
             );
           })}

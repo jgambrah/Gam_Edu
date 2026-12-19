@@ -47,9 +47,14 @@ scratch/membership-audit/
 /public/story-spark-preview/packages/*.*.json
 /public/story-spark-preview/info/*.*.json
 
+# Local version-pinned Monaco static assets (synced by scripts/sync-monaco-assets.mjs on prebuild)
+/public/vendor/monaco/
+
 # Playwright (development-only browser verification) outputs and generated harness bundles
 test-results/
 playwright-report/
 scripts/audit/python-sandbox-harness/*.bundle.js
 audit-output/
 audit-output/
+
+firestore-debug.log

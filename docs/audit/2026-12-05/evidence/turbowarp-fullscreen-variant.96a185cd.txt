@@ -1,0 +1,2 @@
+﻿chromium fullscreen-variant {"fullscreenEnabled":true,"cam":false,"mic":false,"midi":false,"geo":false,"topNav":"blocked:SecurityError"}
+webkit fullscreen-variant {"fullscreenEnabled":true,"cam":"n/a","mic":"n/a","midi":"n/a","geo":"n/a","topNav":"blocked:SecurityError"}
