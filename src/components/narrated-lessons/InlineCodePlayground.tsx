@@ -194,6 +194,20 @@ export function resolveInlineCodeDraftStorage(
   };
 }
 
+/**
+ * C13-01 (CX03-03, shared school computers): assessment attempt history (wrong attempts, hint exposure) is keyed by
+ * the same school + learner scope as drafts, so one learner's prior wrong answers or hints can never contaminate (or be
+ * inherited by) another learner who signs in on the same browser tab. Anonymous/preview use is tab-scoped ("session").
+ */
+export function resolveAssessmentScopeKey(
+  lessonId: string,
+  activityId: string,
+  mode: PlaygroundMode,
+  explicitScope?: InlineCodeDraftScope
+): string {
+  return `assess:${resolveInlineCodeDraftStorage(lessonId, activityId, mode, explicitScope).key}`;
+}
+
 export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: InlineCodePlaygroundProps) {
   const enabled = useMemo(
     () => Boolean(interactiveConfig) || isComputerScienceLesson(lesson),
@@ -839,7 +853,7 @@ export function InlineCodePlayground({ lesson, slideId, interactiveConfig }: Inl
                     stdin={stdinText}
                     trace={visualTrace}
                     predictionCheckpoint={boundCp}
-                    assessmentScopeKey={`${lesson.lessonId}:${activeActivityId}:${mode}`}
+                    assessmentScopeKey={resolveAssessmentScopeKey(lesson.lessonId, activeActivityId, mode)}
                     title={mode === 'python' ? 'Python Visual Execution Trace' : 'Pseudocode Visual Execution Trace'}
                   />
                 );

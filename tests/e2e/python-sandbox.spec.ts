@@ -637,3 +637,34 @@ test('Phase B CX-03 real Pyodide oracle: inline/multiline/side-effect branches (
   expect(r.frameRef.output).toBe('');
   expect(r.frameRef.consoleOutput ?? '').toBe('');
 });
+
+test('Phase B C-13 real Pyodide regression: exception attribution survives bare re-raise, finally, with-statement and keeps genuine returns (C13-02)', async ({ page }) => {
+  test.slow();
+  const run = (src: string) =>
+    page.evaluate(async (s) => {
+      const x = await (window as any).PR.runPython(s, { captureTrace: true, timeoutMs: 30_000 });
+      return { ok: x.ok, frames: x.visualTrace.frames.map((f: any) => ({ line: f.line, kind: f.eventKind, stack: (f.callStack || []).map((c: any) => c.fnName) })) };
+    }, src);
+  const cases: [string, string, number, string[]][] = [
+    ['bare re-raise', 'def f():\n    try:\n        1 / 0\n    except ZeroDivisionError:\n        raise\nf()\n', 3, ['<module>', 'f']],
+    ['finally propagates', 'def f():\n    try:\n        1 / 0\n    finally:\n        z = 5\nf()\n', 3, ['<module>', 'f']],
+    ['re-raise via caller g', 'def f():\n    try:\n        1 / 0\n    except ZeroDivisionError:\n        raise\ndef g():\n    f()\ng()\n', 3, ['<module>', 'g', 'f']],
+    ['with statement', 'class C:\n    def __enter__(self):\n        return self\n    def __exit__(self, a, b, c):\n        return False\ndef f():\n    with C():\n        1 / 0\nf()\n', 8, ['<module>', 'f']],
+    ['new exception in handler', 'def f():\n    try:\n        1 / 0\n    except ZeroDivisionError:\n        y = 2\n        raise KeyError("k")\nf()\n', 6, ['<module>', 'f']],
+  ];
+  for (const [name, src, line, stack] of cases) {
+    const r = await run(src);
+    expect(r.ok, name).toBe(false);
+    const err = r.frames[r.frames.length - 1];
+    expect(err.kind, name).toBe('error');
+    expect(err.line, name).toBe(line);
+    expect(err.stack, name).toEqual(stack);
+    // no fictitious return frame for a function that is unwinding with the exception
+    expect(r.frames.filter((f: any) => f.kind === 'return' && f.stack.includes('f') && f.stack[f.stack.length - 1] === 'f').length, name).toBe(0);
+  }
+  // genuine return frames must still appear: g returns 3 normally and only afterwards the module divides by zero
+  const legit = await run('def g():\n    return 3\nx = g() / 0\n');
+  expect(legit.frames.some((f: any) => f.kind === 'return' && f.stack[f.stack.length - 1] === 'g')).toBe(true);
+  expect(legit.frames[legit.frames.length - 1].kind).toBe('error');
+  expect(legit.frames[legit.frames.length - 1].stack).toEqual(['<module>']);
+});

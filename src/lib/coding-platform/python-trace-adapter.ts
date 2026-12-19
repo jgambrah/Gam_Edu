@@ -53,7 +53,7 @@ export function buildPythonTraceWrappedCode(
 
   return `
 def _gam_vex_entry(_target_ns):
-    import sys as _sys, json as _json, math as _math, types as _types, ast as _ast, traceback as _tb
+    import sys as _sys, json as _json, math as _math, types as _types, ast as _ast, traceback as _tb, dis as _dis
     _USER_CODE = ${codeJson}
     _SRC_LINES = _USER_CODE.replace('\\r\\n', '\\n').split('\\n')
     _SENTINEL = ${sentinelJson}
@@ -151,6 +151,7 @@ def _gam_vex_entry(_target_ns):
     _loop_counts_stack = [{}]
     _exc_stack = []
     _exc_snapshot = [None]
+    _exc_snaps = {}  # C13-02: first-raise snapshot per exception OBJECT (survives except/finally/with lines and bare re-raise), bounded
     _branch_outcomes = {}
     _truncated = [False]
     _truncated_reason = [None]
@@ -474,10 +475,9 @@ def _gam_vex_entry(_target_ns):
                 _snapshot_frame(py_frame, py_frame.f_lineno, 'call', stack_override=_stack, fp_dict=_prev_fp_stack[-1])
             return _tracer
         if event == 'line':
-            # Normal execution resumed (e.g. inside an except handler): clear unwinding state & captured exception snapshot
+            # Normal execution resumed (e.g. inside an except handler): clear this frame's unwinding flag (snapshots are per exception object and are NOT cleared here)
             if _exc_stack:
                 _exc_stack[-1] = False
-            _exc_snapshot[0] = None
             cur_ln = py_frame.f_lineno
             if _pending_stack and _pending_stack[-1] is not None:
                 prev_lineno = _pending_stack[-1]
@@ -492,20 +492,28 @@ def _gam_vex_entry(_target_ns):
             if _exc_stack:
                 _exc_stack[-1] = True
             # CX03-05: Capture failing frame, its locals, and full user call stack BEFORE stack unwind!
-            if _exc_snapshot[0] is None:
+            _exc_obj = arg[1] if isinstance(arg, tuple) and len(arg) > 1 else None
+            if _exc_obj is not None and id(_exc_obj) not in _exc_snaps:
                 _prev_fp = _prev_fp_stack[-1] if _prev_fp_stack else {}
                 _err_locs, _err_cols = _build_locals_and_collections(py_frame, _prev_fp, update_prev=False)
-                _exc_snapshot[0] = {
+                if len(_exc_snaps) >= 32:
+                    del _exc_snaps[next(iter(_exc_snaps))]
+                _exc_snaps[id(_exc_obj)] = (_exc_obj, {
                     'line': int(py_frame.f_lineno),
                     'locals': _err_locs,
                     'collectionViews': _err_cols,
                     'callStack': [dict(s) for s in _stack[:_MAX_DEPTH]] if _stack else [{'fnName': '<module>', 'depth': 0, 'argsPreview': ''}],
-                }
+                })
             if _pending_stack:
                 _pending_stack[-1] = None
             return _tracer
         if event == 'return':
-            is_unwinding = bool(_exc_stack and _exc_stack[-1])
+            # C13-02: a 'return' trace event during exception unwinding is NOT a real return. Decide from the bytecode that is
+            # executing (RETURN_VALUE / YIELD_VALUE = genuine return) instead of a flag that finally/except/with lines reset.
+            try:
+                is_unwinding = _dis.opname[py_frame.f_code.co_code[py_frame.f_lasti]] not in ('RETURN_VALUE', 'YIELD_VALUE', 'RETURN_GENERATOR')
+            except Exception:
+                is_unwinding = bool(_exc_stack and _exc_stack[-1])
             if not is_unwinding:
                 if _pending_stack and _pending_stack[-1] is not None:
                     prev_lineno = _pending_stack[-1]
@@ -553,7 +561,8 @@ def _gam_vex_entry(_target_ns):
     except Exception as _ex:
         _exec_ok = False
         _err_msg = f"{type(_ex).__name__}: {_ex}"
-        _snap = _exc_snapshot[0]
+        _snap_entry = _exc_snaps.get(id(_ex))
+        _snap = _snap_entry[1] if _snap_entry is not None and _snap_entry[0] is _ex else None
         _err_line = _snap['line'] if _snap else None
         if _err_line is None:
             _tbs = _tb.extract_tb(_ex.__traceback__)
