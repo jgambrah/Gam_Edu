@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "genkit:start": "genkit start --tsx genkit.config.ts",
+    "sync:monaco": "node scripts/sync-monaco-assets.mjs",
+    "prebuild": "node scripts/sync-monaco-assets.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

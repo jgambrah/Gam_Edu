@@ -64,7 +64,7 @@ export function VisualExecutionInspector({
   const [showLowDataTable, setShowLowDataTable] = useState(false);
 
   const assessmentKey = predictionCheckpoint
-    ? `${assessmentScopeKey ?? trace?.language ?? 'default'}::${predictionCheckpoint.id}`
+    ? `${assessmentScopeKey ?? trace?.language ?? 'default'}::${predictionCheckpoint.id}::${predictionCheckpoint.questionVersion ?? 'v1'}::${predictionCheckpoint.opportunityId ?? 'initial'}`
     : '';
 
   // Prediction checkpoint state (attempt history persists across Reset/Replay/Rerun/remount via session store; zero Firestore writes)

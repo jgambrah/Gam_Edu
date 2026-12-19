@@ -1214,6 +1214,9 @@ if (self.origin !== 'null') {
       _origLen = _pyBuiltins.len;
       _pySys = py.pyimport('sys');
       ns = py.globals.get('dict')();
+      // H-04 (C13-03): Set __name__ = '__main__' so ordinary if __name__ == "__main__": programs
+      // behave identically in plain Run and traced Run, matching standard CPython script semantics.
+      py.runPython("__name__ = '__main__'", { globals: ns });
       if (usesPlot) await py.runPythonAsync("import matplotlib\\nmatplotlib.use('Agg')\\nimport matplotlib.pyplot as plt\\nplt.close('all')\\nplt.show = lambda *a, **k: None", { globals: ns });
       py.runPython('import os, sys\\nif "pygame" in sys.modules:\\n    sys.modules["pygame"]._event_calls = 0\\ntry:\\n    os.chdir(' + _jsonStringify(cwd || '/home/pyodide') + ')\\nexcept Exception:\\n    pass', { globals: ns });
       if (strictInput) {

@@ -667,4 +667,54 @@ test('Phase B C-13 real Pyodide regression: exception attribution survives bare 
   expect(legit.frames.some((f: any) => f.kind === 'return' && f.stack[f.stack.length - 1] === 'g')).toBe(true);
   expect(legit.frames[legit.frames.length - 1].kind).toBe('error');
   expect(legit.frames[legit.frames.length - 1].stack).toEqual(['<module>']);
+
+  // Variant 7: nested finally + inner function re-raise preserves innermost failing line & full stack
+  const nestedFinally = await run('def inner():\n    try:\n        1 / 0\n    finally:\n        cleaned = True\ndef outer():\n    try:\n        inner()\n    except ZeroDivisionError:\n        raise\nouter()\n');
+  expect(nestedFinally.ok).toBe(false);
+  expect(nestedFinally.frames[nestedFinally.frames.length - 1].kind).toBe('error');
+  expect(nestedFinally.frames[nestedFinally.frames.length - 1].line).toBe(3);
+  expect(nestedFinally.frames[nestedFinally.frames.length - 1].stack).toEqual(['<module>', 'outer', 'inner']);
+
+  // Variant 8: with-statement that suppresses exception (__exit__ returns True) completes cleanly with no error frame
+  const withSuppress = await run('class Suppress:\n    def __enter__(self):\n        return self\n    def __exit__(self, a, b, c):\n        return True\ndef f():\n    with Suppress():\n        1 / 0\n    return 42\nres = f()\n');
+  expect(withSuppress.ok).toBe(true);
+  expect(withSuppress.frames.some((f: any) => f.kind === 'error')).toBe(false);
+});
+
+test('Phase B H-04 real Pyodide regression: plain vs traced __name__ == "__main__" consistency (C13-03) and _gam_vex_br hidden from globals()/dir() (C13-04)', async ({ page }) => {
+  test.slow();
+  const r = await page.evaluate(async () => {
+    const PR = (window as any).PR;
+    const mainProgram = 'def greet():\n    print("MAIN_OK")\nprint(__name__)\nif __name__ == "__main__":\n    greet()\n';
+    const plain = await PR.runPython(mainProgram, { captureTrace: false, timeoutMs: 30_000 });
+    const traced = await PR.runPython(mainProgram, { captureTrace: true, timeoutMs: 30_000 });
+
+    const globalsProgram = [
+      'x = 5',
+      'if x > 3:',
+      '    y = x * 2',
+      'print("in_globals=" + str("_gam_vex_br" in globals()))',
+      'print("in_dir=" + str("_gam_vex_br" in dir()))',
+      'print("y=" + str(y))',
+    ].join('\n') + '\n';
+    const tracedGlobals = await PR.runPython(globalsProgram, { captureTrace: true, timeoutMs: 30_000 });
+    return { plain, traced, tracedGlobals };
+  });
+
+  // C13-03: Identical __name__ and output in plain Run and traced Run
+  expect(r.plain.ok, r.plain.error).toBe(true);
+  expect(r.traced.ok, r.traced.error).toBe(true);
+  expect(r.plain.output.trim()).toBe('__main__\nMAIN_OK');
+  expect(r.traced.output.trim()).toBe('__main__\nMAIN_OK');
+  expect(r.traced.output.trim()).toBe(r.plain.output.trim());
+
+  // C13-04: _gam_vex_br is NOT exposed in globals() or dir() or learner variable frames, yet branch tracing still works
+  expect(r.tracedGlobals.ok, r.tracedGlobals.error).toBe(true);
+  expect(r.tracedGlobals.output.trim()).toBe('in_globals=False\nin_dir=False\ny=10');
+  const brFrame = r.tracedGlobals.visualTrace.frames.find((f: any) => f.eventKind === 'branch');
+  expect(brFrame?.controlFlow?.branchTaken).toBe(true);
+  for (const frame of r.tracedGlobals.visualTrace.frames) {
+    const names = [...(frame.globals || []), ...(frame.locals || [])].map((v: any) => v.name);
+    expect(names).not.toContain('_gam_vex_br');
+  }
 });

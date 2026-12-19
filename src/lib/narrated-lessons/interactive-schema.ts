@@ -1467,6 +1467,8 @@ export function validateSlideInteractiveConfig(
     }
     const PREDICTION_CHECKPOINT_ALLOWED_KEYS = new Set([
       'id',
+      'questionVersion',
+      'opportunityId',
       'targetStepIndex',
       'targetLine',
       'prompt',
@@ -1477,6 +1479,7 @@ export function validateSlideInteractiveConfig(
       'matchMode',
       'numericTolerance',
       'allowOnFailedTrace',
+      'misconceptions',
     ]);
     const VALID_MATCH_MODES = new Set([
       'auto',
@@ -1541,6 +1544,32 @@ export function validateSlideInteractiveConfig(
       }
       if (cp.allowOnFailedTrace !== undefined && typeof cp.allowOnFailedTrace !== 'boolean') {
         errors.push(`code-playground ${label}.allowOnFailedTrace must be a boolean.`);
+      }
+      if (cp.questionVersion !== undefined && (typeof cp.questionVersion !== 'string' || cp.questionVersion.trim().length === 0 || cp.questionVersion.length > 32)) {
+        errors.push(`code-playground ${label}.questionVersion must be a non-empty string (<= 32 chars).`);
+      }
+      if (cp.opportunityId !== undefined && (typeof cp.opportunityId !== 'string' || cp.opportunityId.trim().length === 0 || cp.opportunityId.length > 64)) {
+        errors.push(`code-playground ${label}.opportunityId must be a non-empty string (<= 64 chars).`);
+      }
+      if (cp.misconceptions !== undefined) {
+        if (!Array.isArray(cp.misconceptions) || cp.misconceptions.length > 10) {
+          errors.push(`code-playground ${label}.misconceptions must be an array of at most 10 entries.`);
+        } else {
+          cp.misconceptions.forEach((m: unknown, mIdx: number) => {
+            if (!m || typeof m !== 'object' || Array.isArray(m)) {
+              errors.push(`code-playground ${label}.misconceptions[${mIdx}] must be an object.`);
+              return;
+            }
+            const mo = m as Record<string, unknown>;
+            checkAllowedKeys(mo, new Set(['wrongValue', 'feedback']), `${label}.misconceptions[${mIdx}]`, errors);
+            if (typeof mo.wrongValue !== 'string' || mo.wrongValue.trim().length === 0) {
+              errors.push(`code-playground ${label}.misconceptions[${mIdx}].wrongValue must be a non-empty string.`);
+            }
+            if (typeof mo.feedback !== 'string' || mo.feedback.trim().length === 0) {
+              errors.push(`code-playground ${label}.misconceptions[${mIdx}].feedback must be a non-empty string.`);
+            }
+          });
+        }
       }
     };
 

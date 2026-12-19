@@ -36,10 +36,18 @@ import { Textarea } from '@/components/ui/textarea';
 import dynamic from 'next/dynamic';
 import { useCurrentSchool } from '@/hooks/use-current-school';
 
-const Editor = dynamic(() => import('@monaco-editor/react'), {
-  ssr: false,
-  loading: () => <div className="flex h-64 items-center justify-center bg-slate-950 text-slate-400">Loading editor compiler...</div>,
-});
+// Resilient route-scoped Python editor (locally served Monaco + bounded-timeout textarea fallback, C13-06)
+const ResilientPythonEditor = dynamic(
+  () => import('@/components/coding-platform/ResilientPythonEditor'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center bg-slate-950 text-slate-400 text-xs">
+        Loading Python code editor...
+      </div>
+    ),
+  },
+);
 
 const VisualExecutionInspector = dynamic(
   () => import('@/components/coding-platform/VisualExecutionInspector'),
@@ -269,6 +277,13 @@ function PythonAcademy() {
       // ignore URL errors
     }
   }, [allMissions]);
+
+  const retryPythonRuntime = () => {
+    setPyState('loading');
+    preparePython()
+      .then(() => setPyState('ready'))
+      .catch(() => setPyState('failed'));
+  };
 
   // Python loads once per browser tab, in the background (it survives switching tabs on this page).
   useEffect(() => {
@@ -661,13 +676,31 @@ function PythonAcademy() {
                 )}
               </div>
               <div className="flex flex-wrap justify-between items-center gap-2 mt-1">
-                <Badge variant="outline" className={`text-[10px] py-0.5 font-bold flex items-center gap-1 ${
-                    pyState === 'ready' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
-                    : pyState === 'failed' ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
-                    : 'text-amber-300 bg-amber-500/10 border-amber-500/25 animate-pulse'}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${pyState === 'ready' ? 'bg-emerald-400' : pyState === 'failed' ? 'bg-rose-400' : 'bg-amber-300'}`} />
-                  {pyState === 'ready' ? 'Python ready' : pyState === 'failed' ? 'Python could not load — reload the page' : 'Loading Python...'}
-                </Badge>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="outline" className={`text-[10px] py-0.5 font-bold flex items-center gap-1 ${
+                      pyState === 'ready' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
+                      : pyState === 'failed' ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
+                      : 'text-amber-300 bg-amber-500/10 border-amber-500/25 animate-pulse'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${pyState === 'ready' ? 'bg-emerald-400' : pyState === 'failed' ? 'bg-rose-400' : 'bg-amber-300'}`} />
+                    {pyState === 'ready'
+                      ? 'Python ready'
+                      : pyState === 'failed'
+                        ? 'Python runtime offline (editor still works)'
+                        : 'Loading Python...'}
+                  </Badge>
+                  {pyState === 'failed' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={retryPythonRuntime}
+                      data-testid="python-runtime-retry"
+                      className="h-7 px-2 text-[10px] font-bold bg-rose-950/60 border-rose-700/60 text-rose-100 hover:bg-rose-900 hover:text-white rounded-lg"
+                    >
+                      <RefreshCw className="h-3 w-3 mr-1" /> Retry Python
+                    </Button>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <Button variant="ghost" onClick={showExample} className="h-10 px-3 text-[11px] font-bold text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl">
                     <BookOpen className="h-3.5 w-3.5 mr-1" /> Show example
@@ -686,22 +719,22 @@ function PythonAcademy() {
               <PythonRuntimeStatusBanner isRunning={isRunning} runId={activeRunId} />
             </div>
 
+            {pyState === 'failed' && (
+              <div
+                role="status"
+                data-testid="python-runtime-offline-notice"
+                className="px-4 py-2 bg-rose-950/60 border-b border-rose-800/60 text-rose-100 text-xs flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>
+                  Python execution needs an internet connection to load Pyodide from CDN. You can continue drafting and saving your code in the editor below, then click <strong>Retry Python</strong> once connected.
+                </span>
+              </div>
+            )}
+
             <div className="flex-grow relative bg-[#1e1e1e] min-h-[300px] border-b border-slate-950">
-                <Editor
-                    height="100%"
-                    defaultLanguage="python"
-                    theme="vs-dark"
+                <ResilientPythonEditor
                     value={code}
-                    onChange={(v) => setCode(v || "")}
-                    options={{
-                        fontSize: 15,
-                        minimap: { enabled: false },
-                        padding: { top: 15 },
-                        automaticLayout: true,
-                        scrollBeyondLastLine: false,
-                        lineNumbers: 'on',
-                        fontFamily: 'monospace'
-                    }}
+                    onChange={(v) => setCode(v)}
                 />
 
                 {isPassed && (

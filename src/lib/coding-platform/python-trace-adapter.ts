@@ -537,7 +537,9 @@ def _gam_vex_entry(_target_ns):
     def _exec_isolated(_c, _ns):
         exec(_c, _ns, _ns)
 
-    _user_ns = {'__name__': '__main__', '_gam_vex_br': _gam_vex_br}
+    import builtins as _builtins_mod
+    # H-04 (C13-04): Keep _gam_vex_br out of _user_ns so learner globals()/dir() stays clean.
+    _user_ns = {'__name__': '__main__'}
     _exec_ok = True
     _err_msg = None
     _status = 'complete'
@@ -547,6 +549,7 @@ def _gam_vex_entry(_target_ns):
                 _nondet.add(_mod)
         if _parse_error is not None:
             raise _parse_error
+        setattr(_builtins_mod, '_gam_vex_br', _gam_vex_br)
         _sys.stdout = _StdoutTee()
         _sys.settrace(_tracer)
         try:
@@ -558,6 +561,10 @@ def _gam_vex_entry(_target_ns):
         finally:
             _sys.settrace(None)
             _sys.stdout = _orig_stdout
+            try:
+                delattr(_builtins_mod, '_gam_vex_br')
+            except Exception:
+                pass
     except Exception as _ex:
         _exec_ok = False
         _err_msg = f"{type(_ex).__name__}: {_ex}"

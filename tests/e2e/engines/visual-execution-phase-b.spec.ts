@@ -85,6 +85,21 @@ test.describe('Step 5H Phase B — VisualExecutionInspector Real-Browser Verific
         'guided-completion',
       );
 
+      // 6c. C13-05: Full page reload MUST preserve prior wrong attempt history (no false independence)
+      if (vp.name === 'desktop-1280') {
+        await page.reload();
+        await page.waitForSelector('[data-testid="visual-execution-inspector"]');
+        const reloadedInspector = page.getByTestId('visual-execution-inspector');
+        await reloadedInspector.focus();
+        await page.keyboard.press('End');
+        await page.fill('#vex-prediction-input', '12');
+        await page.getByRole('button', { name: /Check Prediction/i }).click();
+        await expect(page.getByTestId('prediction-result')).toHaveAttribute(
+          'data-outcome-tier',
+          'guided-completion',
+        );
+      }
+
       // 7. Low-Data Table fallback toggles cleanly with zero page overflow
       await page.getByRole('button', { name: /Low-Data Table/i }).click();
       await expect(page.getByTestId('low-data-trace-table')).toContainText('Step | Line | Event');

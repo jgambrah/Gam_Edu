@@ -164,6 +164,44 @@ export interface PredictionCheckpoint {
   expectedSourceHash?: string;
   /** CX03-02: Optional revision hash of the authored starter stdin this checkpoint was written for. */
   expectedInputHash?: string;
+  /** H-04 (C13-05): Optional question/content version for durable assessment scoping (defaults to `'v1'`). */
+  questionVersion?: string;
+  /** H-04 (C13-05): Optional legitimate assessment opportunity identifier (defaults to `'initial'`). */
+  opportunityId?: string;
+  /** H-04 (Section 7): Optional misconception-specific feedback rules (never leaks `expectedValue`). */
+  misconceptions?: ReadonlyArray<{ wrongValue: string; feedback: string }>;
+}
+
+export interface AssessmentOpportunityDescriptor {
+  schoolId: string;
+  learnerId: string;
+  lessonId: string;
+  activityId: string;
+  runtime: string;
+  checkpointId: string;
+  questionVersion?: string;
+  opportunityId?: string;
+}
+
+function sanitizeScopeSegment(raw: string | undefined | null, fallback: string): string {
+  const cleaned = String(raw ?? '').trim().replace(/[:\s/\\]+/g, '_');
+  return cleaned || fallback;
+}
+
+/**
+ * H-04 (C13-05): Builds a stable, non-PII, learner-and-opportunity-scoped assessment key.
+ * Uses opaque identifiers only (never learner names, emails, or raw answers).
+ */
+export function buildDurableAssessmentKey(desc: AssessmentOpportunityDescriptor): string {
+  const schoolSeg = sanitizeScopeSegment(desc.schoolId, 'independent');
+  const learnerSeg = sanitizeScopeSegment(desc.learnerId, 'session');
+  const lessonSeg = sanitizeScopeSegment(desc.lessonId, 'lesson');
+  const activitySeg = sanitizeScopeSegment(desc.activityId, 'activity');
+  const runtimeSeg = sanitizeScopeSegment(desc.runtime, 'default');
+  const checkpointSeg = sanitizeScopeSegment(desc.checkpointId, 'cp');
+  const versionSeg = sanitizeScopeSegment(desc.questionVersion, 'v1');
+  const oppSeg = sanitizeScopeSegment(desc.opportunityId, 'initial');
+  return `gam:assess-history:v1:${schoolSeg}:${learnerSeg}:${lessonSeg}:${activitySeg}:${runtimeSeg}:${checkpointSeg}:${versionSeg}:${oppSeg}`;
 }
 
 export interface CheckpointAlignmentResult {
@@ -177,35 +215,143 @@ export interface CheckpointAttemptHistory {
   hintsUsed: boolean;
   revealed: boolean;
   reassessmentGeneration: number;
+  /** H-04 (C13-05): Explicit non-authoritative marker; client storage supports formative continuity only. */
+  trustLevel?: 'client-formative-cache';
 }
 
+const ASSESS_HISTORY_STORAGE_PREFIX = 'gam:assess-history:v1:';
 const checkpointHistoryStore = new Map<string, CheckpointAttemptHistory>();
 
-/** CX03-03: Reads persistent session-scoped attempt history (survives Reset, Replay, Rerun, view switch & remount). */
+function isAnonymousSessionKey(assessmentKey: string): boolean {
+  return (
+    assessmentKey.includes(':session:') ||
+    assessmentKey.startsWith('session:') ||
+    !assessmentKey.includes(':')
+  );
+}
+
+function resolveHistoryWebStorage(assessmentKey: string): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return isAnonymousSessionKey(assessmentKey)
+      ? window.sessionStorage
+      : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function toStorageKey(assessmentKey: string): string {
+  return assessmentKey.startsWith(ASSESS_HISTORY_STORAGE_PREFIX)
+    ? assessmentKey
+    : `${ASSESS_HISTORY_STORAGE_PREFIX}${assessmentKey}`;
+}
+
+function readPersistedHistory(assessmentKey: string): CheckpointAttemptHistory | null {
+  const storage = resolveHistoryWebStorage(assessmentKey);
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(toStorageKey(assessmentKey));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const wrongAttempts =
+      typeof parsed.wrongAttempts === 'number' && Number.isFinite(parsed.wrongAttempts) && parsed.wrongAttempts >= 0
+        ? Math.floor(parsed.wrongAttempts)
+        : 0;
+    const reassessmentGeneration =
+      typeof parsed.reassessmentGeneration === 'number' &&
+      Number.isFinite(parsed.reassessmentGeneration) &&
+      parsed.reassessmentGeneration >= 0
+        ? Math.floor(parsed.reassessmentGeneration)
+        : 0;
+    return {
+      wrongAttempts,
+      hintsUsed: parsed.hintsUsed === true,
+      revealed: parsed.revealed === true,
+      reassessmentGeneration,
+      trustLevel: 'client-formative-cache',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedHistory(assessmentKey: string, next: CheckpointAttemptHistory): void {
+  checkpointHistoryStore.set(assessmentKey, { ...next, trustLevel: 'client-formative-cache' });
+  const storage = resolveHistoryWebStorage(assessmentKey);
+  if (!storage) return;
+  try {
+    // Store minimal non-PII formative counters only (never names, emails, source code, or verified mastery claims)
+    const payload = JSON.stringify({
+      schemaVersion: 1,
+      wrongAttempts: next.wrongAttempts,
+      hintsUsed: next.hintsUsed,
+      revealed: next.revealed,
+      reassessmentGeneration: next.reassessmentGeneration,
+      trustLevel: 'client-formative-cache',
+      updatedAtMs: Date.now(),
+    });
+    storage.setItem(toStorageKey(assessmentKey), payload);
+  } catch {
+    // Private browsing or quota full: in-memory fallback remains active
+  }
+}
+
+/**
+ * H-04 (C13-05): Reads durable learner-scoped formative attempt history.
+ * - Authenticated learners persist across page reloads, navigation, and browser restarts via localStorage.
+ * - Anonymous/preview sessions stay isolated to sessionStorage.
+ * - Survives Reset, Replay, Rerun, Restore Starter, and component remounting.
+ * - Never authoritative for verified summative mastery (`trustLevel: 'client-formative-cache'`).
+ */
 export function getCheckpointAttemptHistory(assessmentKey: string): CheckpointAttemptHistory {
+  const persisted = readPersistedHistory(assessmentKey);
+  if (persisted) {
+    checkpointHistoryStore.set(assessmentKey, persisted);
+    return { ...persisted };
+  }
   const existing = checkpointHistoryStore.get(assessmentKey);
   if (existing) return { ...existing };
-  return { wrongAttempts: 0, hintsUsed: false, revealed: false, reassessmentGeneration: 0 };
+  return {
+    wrongAttempts: 0,
+    hintsUsed: false,
+    revealed: false,
+    reassessmentGeneration: 0,
+    trustLevel: 'client-formative-cache',
+  };
 }
 
 export function recordCheckpointWrongAttempt(assessmentKey: string): CheckpointAttemptHistory {
   const cur = getCheckpointAttemptHistory(assessmentKey);
-  const next: CheckpointAttemptHistory = { ...cur, wrongAttempts: cur.wrongAttempts + 1 };
-  checkpointHistoryStore.set(assessmentKey, next);
+  const next: CheckpointAttemptHistory = {
+    ...cur,
+    wrongAttempts: cur.wrongAttempts + 1,
+    trustLevel: 'client-formative-cache',
+  };
+  writePersistedHistory(assessmentKey, next);
   return { ...next };
 }
 
 export function recordCheckpointHintUsed(assessmentKey: string): CheckpointAttemptHistory {
   const cur = getCheckpointAttemptHistory(assessmentKey);
-  const next: CheckpointAttemptHistory = { ...cur, hintsUsed: true };
-  checkpointHistoryStore.set(assessmentKey, next);
+  const next: CheckpointAttemptHistory = {
+    ...cur,
+    hintsUsed: true,
+    trustLevel: 'client-formative-cache',
+  };
+  writePersistedHistory(assessmentKey, next);
   return { ...next };
 }
 
 export function recordCheckpointRevealed(assessmentKey: string): CheckpointAttemptHistory {
   const cur = getCheckpointAttemptHistory(assessmentKey);
-  const next: CheckpointAttemptHistory = { ...cur, revealed: true };
-  checkpointHistoryStore.set(assessmentKey, next);
+  const next: CheckpointAttemptHistory = {
+    ...cur,
+    revealed: true,
+    trustLevel: 'client-formative-cache',
+  };
+  writePersistedHistory(assessmentKey, next);
   return { ...next };
 }
 
@@ -220,9 +366,15 @@ export function startFreshCheckpointReassessment(assessmentKey: string): Checkpo
     hintsUsed: false,
     revealed: false,
     reassessmentGeneration: cur.reassessmentGeneration + 1,
+    trustLevel: 'client-formative-cache',
   };
-  checkpointHistoryStore.set(assessmentKey, next);
+  writePersistedHistory(assessmentKey, next);
   return { ...next };
+}
+
+/** Clears only the in-memory cache (for simulating a full page reload in unit tests). */
+export function clearInMemoryCheckpointHistoryCache(): void {
+  checkpointHistoryStore.clear();
 }
 
 /**
@@ -295,7 +447,8 @@ export type PredictionOutcomeTier =
   | 'formative-step-prediction'
   | 'independent-step-prediction'
   | 'needs-work'
-  | 'blocked-invalid-trace';
+  | 'blocked-invalid-trace'
+  | 'unsupported-range';
 
 export interface PredictionEvaluationResult {
   passed: boolean;
@@ -798,59 +951,72 @@ function pow10BigInt(exp: bigint): bigint {
   return result;
 }
 
+export type ExactComparisonOutcome = 'match' | 'mismatch' | 'unsupported-range';
+
 /**
  * Exact magnitude comparison `|x| <= tol` for non-negative `tol` without allocating huge BigInts
  * when `x` and `tol` have widely separated exponents (e.g., `1e-400` vs `0.1`).
  */
-function exactAbsLessOrEqual(x: ExactDecimal, tol: ExactDecimal): boolean {
-  if (x.mantissa === BIGINT_ZERO) return true;
-  if (tol.mantissa === BIGINT_ZERO) return false;
+function exactAbsLessOrEqual(x: ExactDecimal, tol: ExactDecimal): ExactComparisonOutcome {
+  if (x.mantissa === BIGINT_ZERO) return 'match';
+  if (tol.mantissa === BIGINT_ZERO) return 'mismatch';
   const xAbs = absBigInt(x.mantissa);
   const xDigitsLen = BigInt(xAbs.toString().length);
   const tolDigitsLen = BigInt(tol.mantissa.toString().length);
   const xOrder = xDigitsLen + x.scale;
   const tolOrder = tolDigitsLen + tol.scale;
-  if (xOrder < tolOrder) return true;
-  if (xOrder > tolOrder) return false;
+  if (xOrder < tolOrder) return 'match';
+  if (xOrder > tolOrder) return 'mismatch';
   const minScale = x.scale < tol.scale ? x.scale : tol.scale;
   const span = (x.scale > tol.scale ? x.scale : tol.scale) - minScale;
-  if (span > MAX_APPROX_SCALE_SPAN) return false;
-  return xAbs * pow10BigInt(x.scale - minScale) <= tol.mantissa * pow10BigInt(tol.scale - minScale);
+  if (span > MAX_APPROX_SCALE_SPAN) return 'unsupported-range';
+  return xAbs * pow10BigInt(x.scale - minScale) <= tol.mantissa * pow10BigInt(tol.scale - minScale)
+    ? 'match'
+    : 'mismatch';
 }
 
 /**
- * Exact, bounded decimal tolerance comparison: `|a - b| <= tol` (inclusive, CX03-04).
+ * Exact, bounded decimal tolerance comparison: `|a - b| <= tol` (inclusive, CX03-04 + C13-07).
  * - Zero tolerance (`tol == 0`) requires exact canonical decimal equality.
- * - `0.4` vs `0.3` with `tol = 0.1` evaluates `|4 - 3| <= 1` -> `true` (no IEEE-754 drift).
- * - Rejects unsupported scale spans safely (`false`) without allocating huge BigInts.
+ * - `0.4` vs `0.3` with `tol = 0.1` evaluates `|4 - 3| <= 1` -> `'match'` (no IEEE-754 drift).
+ * - Returns `'unsupported-range'` (never misrepresenting as mathematically incorrect) when scales
+ *   span more than `MAX_APPROX_SCALE_SPAN` (500) orders of magnitude.
  */
-function exactDecimalWithinTolerance(aRaw: string, bRaw: string, tolInput: number | string): boolean {
+export function compareExactDecimalWithinTolerance(
+  aRaw: string,
+  bRaw: string,
+  tolInput: number | string,
+): ExactComparisonOutcome {
   const a = parseExactDecimal(aRaw);
   const b = parseExactDecimal(bRaw);
-  if (!a || !b) return false;
+  if (!a || !b) return 'mismatch';
   const tolStr = typeof tolInput === 'number'
     ? (Number.isFinite(tolInput) && tolInput >= 0 ? String(tolInput) : '')
     : String(tolInput);
   const tol = parseExactDecimal(tolStr);
-  if (!tol || tol.mantissa < BIGINT_ZERO) return false;
+  if (!tol || tol.mantissa < BIGINT_ZERO) return 'mismatch';
 
   if (tol.mantissa === BIGINT_ZERO) {
-    return a.canonical === b.canonical;
+    return a.canonical === b.canonical ? 'match' : 'mismatch';
   }
-  if (a.canonical === b.canonical) return true;
+  if (a.canonical === b.canonical) return 'match';
   if (a.mantissa === BIGINT_ZERO) return exactAbsLessOrEqual(b, tol);
   if (b.mantissa === BIGINT_ZERO) return exactAbsLessOrEqual(a, tol);
 
   const minScale = a.scale < b.scale ? (a.scale < tol.scale ? a.scale : tol.scale) : (b.scale < tol.scale ? b.scale : tol.scale);
   const maxScale = a.scale > b.scale ? (a.scale > tol.scale ? a.scale : tol.scale) : (b.scale > tol.scale ? b.scale : tol.scale);
   if (maxScale - minScale > MAX_APPROX_SCALE_SPAN) {
-    // Reject unsupported extreme scale spans safely without memory blowup
-    return false;
+    // Explicit unsupported-range outcome: bounded resource guard without misclassifying as wrong
+    return 'unsupported-range';
   }
   const aScaled = a.mantissa * pow10BigInt(a.scale - minScale);
   const bScaled = b.mantissa * pow10BigInt(b.scale - minScale);
   const tolScaled = tol.mantissa * pow10BigInt(tol.scale - minScale);
-  return absBigInt(aScaled - bScaled) <= tolScaled;
+  return absBigInt(aScaled - bScaled) <= tolScaled ? 'match' : 'mismatch';
+}
+
+function exactDecimalWithinTolerance(aRaw: string, bRaw: string, tolInput: number | string): boolean {
+  return compareExactDecimalWithinTolerance(aRaw, bRaw, tolInput) === 'match';
 }
 
 /**
@@ -1060,6 +1226,29 @@ export function evaluatePredictionCheckpoint(
     };
   }
 
+  // H-04 (C13-07): Check for unsupported extreme numerical scale spans before marking wrong
+  if (
+    (checkpoint.matchMode ?? 'auto') === 'approximate-numeric' &&
+    typeof checkpoint.numericTolerance === 'number' &&
+    Number.isFinite(checkpoint.numericTolerance) &&
+    checkpoint.numericTolerance >= 0
+  ) {
+    const cmp = compareExactDecimalWithinTolerance(
+      learnerAnswer,
+      checkpoint.expectedValue,
+      checkpoint.numericTolerance,
+    );
+    if (cmp === 'unsupported-range') {
+      return {
+        passed: false,
+        outcomeTier: 'unsupported-range',
+        outcomeLabel: '[Unsupported Numerical Range — cannot assess automatically]',
+        feedback:
+          'These values span more than 500 orders of magnitude, outside the bounded exact comparison limit. No mastery credit is granted or unfairly penalised.',
+      };
+    }
+  }
+
   const isCorrect = matchPredictionAnswer(
     learnerAnswer,
     checkpoint.expectedValue,
@@ -1074,7 +1263,16 @@ export function evaluatePredictionCheckpoint(
     let misconceptionNote = '';
     const trimmedL = typeof learnerAnswer === 'string' ? learnerAnswer.trim() : '';
     const trimmedE = typeof checkpoint.expectedValue === 'string' ? checkpoint.expectedValue.trim() : '';
-    if (trimmedL && trimmedE) {
+
+    // H-04 (Section 7): Check authored misconception-specific feedback first
+    const matchedMisconception = (checkpoint.misconceptions || []).find((m) =>
+      matchPredictionAnswer(trimmedL, m.wrongValue, checkpoint.matchMode ?? 'auto', {
+        numericTolerance: checkpoint.numericTolerance,
+      }),
+    );
+    if (matchedMisconception) {
+      misconceptionNote = ` ${matchedMisconception.feedback}`;
+    } else if (trimmedL && trimmedE) {
       if (trimmedL.toLowerCase() === trimmedE.toLowerCase() && trimmedL !== trimmedE) {
         misconceptionNote = ' Check your exact letter capitalisation (upper-case vs lower-case).';
       } else if (
