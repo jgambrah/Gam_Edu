@@ -1,0 +1,44 @@
+{
+ "cdn_open": {
+  "status": "ready",
+  "ms": 4380,
+  "requests": 13,
+  "bytesTransferredDecoded": 4380554,
+  "top": [
+   [
+    "/editor.api-CalNCsUg.js",
+    3669759,
+    "br"
+   ],
+   [
+    "/editor/editor.main.css",
+    308989,
+    "br"
+   ],
+   [
+    "/assets/editor.worker-Be8ye1pW.js",
+    251818,
+    "br"
+   ],
+   [
+    "/editor/editor.main.js",
+    79052,
+    "br"
+   ],
+   [
+    "/loader.js",
+    39848,
+    "br"
+   ]
+  ],
+  "failedRequests": 0
+ },
+ "cdn_blocked": {
+  "status": "loader-missing",
+  "ms": 1519,
+  "requests": 0,
+  "bytesTransferredDecoded": 0,
+  "top": [],
+  "failedRequests": 1
+ }
+}

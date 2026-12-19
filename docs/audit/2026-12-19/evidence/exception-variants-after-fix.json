@@ -1,0 +1,319 @@
+[
+ {
+  "id": "x01_bare_reraise",
+  "ok": false,
+  "err": "ZeroDivisionError: division by zero",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    1,
+    "call",
+    "<module>>f"
+   ],
+   [
+    2,
+    "line",
+    "<module>>f"
+   ],
+   [
+    4,
+    "line",
+    "<module>>f"
+   ],
+   [
+    3,
+    "error",
+    "<module>>f"
+   ]
+  ]
+ },
+ {
+  "id": "x02_finally_propagate",
+  "ok": false,
+  "err": "ZeroDivisionError: division by zero",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    1,
+    "call",
+    "<module>>f"
+   ],
+   [
+    2,
+    "line",
+    "<module>>f"
+   ],
+   [
+    3,
+    "error",
+    "<module>>f"
+   ]
+  ]
+ },
+ {
+  "id": "x03_nested_reraise_via_g",
+  "ok": false,
+  "err": "ZeroDivisionError: division by zero",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    6,
+    "line",
+    "<module>"
+   ],
+   [
+    6,
+    "call",
+    "<module>>g"
+   ],
+   [
+    1,
+    "call",
+    "<module>>g>f"
+   ],
+   [
+    2,
+    "line",
+    "<module>>g>f"
+   ],
+   [
+    4,
+    "line",
+    "<module>>g>f"
+   ],
+   [
+    3,
+    "error",
+    "<module>>g>f"
+   ]
+  ]
+ },
+ {
+  "id": "x04_raise_from",
+  "ok": false,
+  "err": "ValueError: bad",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    1,
+    "call",
+    "<module>>f"
+   ],
+   [
+    2,
+    "line",
+    "<module>>f"
+   ],
+   [
+    4,
+    "line",
+    "<module>>f"
+   ],
+   [
+    5,
+    "error",
+    "<module>>f"
+   ]
+  ]
+ },
+ {
+  "id": "x05_raise_in_handler_new",
+  "ok": false,
+  "err": "KeyError: 'k'",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    1,
+    "call",
+    "<module>>f"
+   ],
+   [
+    2,
+    "line",
+    "<module>>f"
+   ],
+   [
+    4,
+    "line",
+    "<module>>f"
+   ],
+   [
+    5,
+    "line",
+    "<module>>f"
+   ],
+   [
+    6,
+    "error",
+    "<module>>f"
+   ]
+  ]
+ },
+ {
+  "id": "x06_with_stmt",
+  "ok": false,
+  "err": "ZeroDivisionError: division by zero",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    6,
+    "line",
+    "<module>"
+   ],
+   [
+    6,
+    "call",
+    "<module>>f"
+   ],
+   [
+    2,
+    "call",
+    "<module>>f>__enter__"
+   ],
+   [
+    3,
+    "line",
+    "<module>>f>__enter__"
+   ],
+   [
+    3,
+    "return",
+    "<module>>f>__enter__"
+   ],
+   [
+    7,
+    "line",
+    "<module>>f"
+   ],
+   [
+    4,
+    "call",
+    "<module>>f>__exit__"
+   ],
+   [
+    5,
+    "line",
+    "<module>>f>__exit__"
+   ],
+   [
+    5,
+    "return",
+    "<module>>f>__exit__"
+   ],
+   [
+    8,
+    "error",
+    "<module>>f"
+   ]
+  ]
+ },
+ {
+  "id": "x07_caught_in_caller",
+  "ok": true,
+  "err": null,
+  "out": "ok\nafter\n",
+  "status": "complete",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    3,
+    "line",
+    "<module>"
+   ],
+   [
+    1,
+    "call",
+    "<module>>f"
+   ],
+   [
+    5,
+    "line",
+    "<module>"
+   ],
+   [
+    6,
+    "output",
+    "<module>"
+   ],
+   [
+    7,
+    "output",
+    "<module>"
+   ]
+  ]
+ },
+ {
+  "id": "x08_plain_nested",
+  "ok": false,
+  "err": "ZeroDivisionError: division by zero",
+  "out": "",
+  "status": "failed",
+  "frames": [
+   [
+    1,
+    "line",
+    "<module>"
+   ],
+   [
+    3,
+    "line",
+    "<module>"
+   ],
+   [
+    3,
+    "call",
+    "<module>>g"
+   ],
+   [
+    1,
+    "call",
+    "<module>>g>f"
+   ],
+   [
+    2,
+    "error",
+    "<module>>g>f"
+   ]
+  ]
+ }
+]
